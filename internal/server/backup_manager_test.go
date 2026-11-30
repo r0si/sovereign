@@ -196,9 +196,28 @@ func TestParseCronScheduleBackup(t *testing.T) {
 	}
 }
 
+// TestBackupManagerStartReturnsWithoutRecursiveLock bounds the startup contract
+// so a recursive mutex acquisition fails this test rather than the whole suite.
+func TestBackupManagerStartReturnsWithoutRecursiveLock(t *testing.T) {
+	bm, err := NewBackupManager(backupTestDB(t), "", t.TempDir(), strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan error, 1)
+	go func() { started <- bm.Start("1h") }()
+	select {
+	case err := <-started:
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(bm.Stop)
+	case <-time.After(2 * time.Second):
+		t.Fatal("Start did not return: possible recursive scheduler mutex lock")
+	}
+}
+
 // TestBackupManagerLifecycle covers Start/Stop/PerformBackup: starting twice is
-// idempotent, PerformBackup is a no-op while stopped, and Stop releases the
-// ticker.
+// idempotent, PerformBackup is a no-op while stopped, and Stop releases the ticker.
 func TestBackupManagerLifecycle(t *testing.T) {
 	conn := backupTestDB(t)
 	bm, err := NewBackupManager(conn, "", t.TempDir(), strings.Repeat("ab", 32))

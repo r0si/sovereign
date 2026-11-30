@@ -22,12 +22,7 @@ func TestHandleExportAuditChainStreamsVerifiableRows(t *testing.T) {
 	s := mustTenantServer(t)
 	seedAuditChain(t, s, 3)
 
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/audit/export", nil)
-	c.Set("user", "admin1")
-	c.Set("user_role", db.RoleAdmin)
-	c.Set("user_id", uint(1))
+	c, w := auditRequestContext(s, t, "audit-export-admin", 0, "/api/audit/export")
 	s.handleExportAuditChain(c)
 
 	if w.Code != http.StatusOK {
@@ -104,12 +99,7 @@ func TestHandleExportAuditChainGuards(t *testing.T) {
 
 	s := mustTenantServer(t)
 	seedAuditChain(t, s, 2)
-	w = httptest.NewRecorder()
-	c, _ = gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/audit/export?limit=not-a-number", nil)
-	c.Set("user", "admin1")
-	c.Set("user_role", db.RoleAdmin)
-	c.Set("user_id", uint(1))
+	c, w = auditRequestContext(s, t, "audit-export-admin", 0, "/api/audit/export?limit=not-a-number")
 	s.handleExportAuditChain(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("bad limit answered %d", w.Code)
@@ -136,12 +126,7 @@ func TestHandleExportAuditChainSinceID(t *testing.T) {
 	anchor := rows[1].ID // everything after the second row
 
 	export := func(query string) []auditChainExportRow {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/audit/export"+query, nil)
-		c.Set("user", "admin1")
-		c.Set("user_role", db.RoleAdmin)
-		c.Set("user_id", uint(1))
+		c, w := auditRequestContext(s, t, "audit-export-admin", 0, "/api/audit/export"+query)
 		s.handleExportAuditChain(c)
 		if w.Code != http.StatusOK {
 			t.Fatalf("export%s = %d (%s)", query, w.Code, w.Body.String())

@@ -327,7 +327,8 @@ func (bm *BackupManager) Start(cronSchedule string) error {
 	ticker := time.NewTicker(duration)
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
-	bm.mu.Lock()
+	// Keep initialization atomic under the lock acquired above. Locking again
+	// here deadlocks Start before it can publish the scheduler handles.
 	bm.ticker = ticker
 	bm.stopCh = stopCh
 	bm.done = done
