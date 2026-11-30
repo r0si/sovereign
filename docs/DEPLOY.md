@@ -1,8 +1,8 @@
 # Sovereign Deploy (simplest path)
 
-Prebuilt `sovereign-server` binaries for Linux and Windows are published on every
-`v*` tag via `.github/workflows/release.yml` (frontend already embedded —
-single file, no Node.js needed at runtime).
+GitHub Release publication is retired; version tags no longer trigger binary,
+archive or container publication. Existing historical releases are retained.
+The release-download examples below apply only to those historical assets.
 
 ## Option 0 — from a source checkout: one command
 
@@ -283,7 +283,7 @@ checkout, with a health check and an automatic rollback to the `.prev` binary.
 
 ```bash
 git tag vX.Y.Z
-git push origin vX.Y.Z   # release.yml builds linux/windows × amd64/arm64
+git push origin vX.Y.Z   # records a version only; does not publish artifacts
 ```
 
 The tag is stamped into the binary (`-version` reports it; `/health`

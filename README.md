@@ -43,8 +43,8 @@ docker pull ghcr.io/r0si/sovereign:2.7.2
 docker pull ghcr.io/r0si/sovereign:edge
 ```
 
-`edge` is a rolling development tag, not a stable release. Every **release tag**
-publishes the same image three ways: `vX.Y.Z`, `X.Y.Z` and `:latest`, each a
+`edge` is a rolling development tag, not a stable release. Historical **release tags**
+published the same image three ways: `vX.Y.Z`, `X.Y.Z` and `:latest`, each a
 multi-arch manifest. For reproducible deployments, pin the image **digest**
 (`docker pull ghcr.io/r0si/sovereign@sha256:…`) or a `sha-<commit>` tag.
 If the package is private, authenticate with `docker login ghcr.io` using an account
@@ -122,6 +122,10 @@ Status values match [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md), whic
 is the source of truth and is regenerated from the task registry.
 
 ## Supply chain & updates
+
+GitHub Release publication has been retired. Historical releases remain available,
+but pushing a version tag no longer publishes a new Release or triggers its former
+container publishing chain. The verification notes below describe historical assets.
 
 C2 infrastructure is a high-value target, so the release path is built to be checked rather than trusted:
 

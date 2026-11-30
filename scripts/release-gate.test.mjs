@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import {
   changelogSection,
   compareVersions,
@@ -76,22 +76,16 @@ test("non-tag workflow dispatch remains an artifact-only build", () => {
   assert.deepEqual(result, { publishRelease: false, version: "main", isPrerelease: false });
 });
 
-test("release publication depends on preflight, all bundles, amd64 bundle smoke, and container verification", () => {
-  const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
-  const block = release.slice(release.indexOf("  create-release:"));
-  assert.match(release, /name: Build and smoke container image\n\s+needs: preflight/);
-  assert.match(release, /promote: false/);
-  assert.match(block, /needs:\s*\[preflight, goreleaser, bundle, bundle-smoke, container\]/);
-  assert.match(block, /body_path: release-notes\.md/);
-  assert.match(block, /prerelease: \$\{\{ needs\.preflight\.outputs\.prerelease == 'true' \}\}/);
-  assert.match(release, /scripts\/verify-release-binary\.sh/);
-  assert.match(release, /scripts\/verify-release-bundle\.sh/);
-  assert.match(release, /scripts\/verify-release-signature\.sh/);
-  assert.doesNotMatch(release, /no\s+external database/);
-  assert.match(release, /PostgreSQL is required/);
-  assert.match(release, /\$\{\{ needs\.container\.outputs\.digest \}\}/);
-  assert.ok(block.indexOf("verify-release-signature.sh") < block.indexOf("verify-release-bundle.sh"));
-  assert.ok(block.indexOf("verify-release-bundle.sh") < block.indexOf("scripts/promote-container.sh"));
+test("GitHub Release publication is retired without deleting verification tools", () => {
+  const workflows = new URL("../.github/workflows/", import.meta.url);
+  assert.equal(existsSync(new URL("release.yml", workflows)), false);
+  for (const name of readdirSync(workflows).filter(name => /\.ya?ml$/.test(name))) {
+    const source = readFileSync(new URL(name, workflows), "utf8");
+    assert.doesNotMatch(source, /softprops\/action-gh-release|actions\/create-release|gh\s+release\s+create/, name);
+  }
+  for (const name of ["verify-release-binary.sh", "verify-release-bundle.sh", "verify-release-signature.sh"]) {
+    assert.ok(existsSync(new URL(name, import.meta.url)), name);
+  }
 });
 
 test("container final tags are created only in the post-smoke promotion job", () => {

@@ -45,7 +45,7 @@ docker pull ghcr.io/r0si/sovereign:edge
 
 Go 版本固定为 **Go 1.26.11**（`go.mod` 的 `go 1.26.0` 是语言版本下限，工具链包含标准库安全补丁），前端需要 **Node 24.15+**。`make build` 会按当前操作系统生成正确的二进制名；`make build-linux`、`make build-linux-arm64`、`make build-windows`、`make build-darwin` 可显式交叉编译。完整说明见 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
-`edge` 是滚动开发标签，并非稳定发行版。每个**发行标签**会以三种形式发布同一镜像：
+`edge` 是滚动开发标签，并非稳定发行版。历史**发行标签**曾以三种形式发布同一镜像：
 `vX.Y.Z`、`X.Y.Z` 与 `:latest`，均为多架构 manifest。需要可复现部署时，请固定镜像
 **摘要**（`docker pull ghcr.io/r0si/sovereign@sha256:…`）或 `sha-<commit>` 标签。
 如果包为私有，请使用有包访问权限的账号执行 `docker login ghcr.io`；
@@ -110,6 +110,9 @@ BloodHound 摄入，以及十五个设置分区——暗色与亮色主题齐备
 状态口径与 [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) 一致——那份矩阵是唯一事实源，由任务注册表重新生成。
 
 ## 供应链与更新
+
+已停止 GitHub Release 发布。历史 Release 继续保留，但推送版本标签不再发布新的
+Release，也不会触发原先关联的镜像发布链。下述产物验证说明适用于历史资产。
 
 C2 基础设施本身就是高价值目标，所以发布链路的目标是“可核查”，而不是“请相信”：
 

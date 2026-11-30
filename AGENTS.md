@@ -634,13 +634,10 @@ Manual equivalent when a step has to be isolated:
    and a loopback page may never reach a public Host.
 
 ## Releasing
-Push a `v*` tag. `.github/workflows/release.yml` cross-compiles linux/windows × amd64/arm64, then
-publishes both the raw binaries and the one-click archives `sovereign-v<version>-<os>-<arch>.zip|tar.gz`
-(embedded-console binary, `start.cmd`/`start.sh`, `config.example.yaml`, `QUICKSTART.txt`), each with a
-`.sha256` and — when `RELEASE_SIGNING_KEY` is set — an Ed25519 `.sig`. Tag builds fail closed without
-that secret (`go run ./cmd/sign-release -gen` prints the seed + the public key for
-`crypto.update_signing_key`). The release notes lift the `## [<version>]` section from `CHANGELOG.md`;
-keep that heading in sync with `VERSION` or the job fails.
+GitHub Release publication is retired. There is no release workflow and pushing a
+`v*` tag must not publish binaries, archives or container images. Historical
+releases and their verification tools remain available. The independent container
+workflow is unchanged; do not dispatch it implicitly as part of maintenance.
 
 ## Misc
 - `scripts/setup-dev.sh` generates `config.yaml` (port 8000).
