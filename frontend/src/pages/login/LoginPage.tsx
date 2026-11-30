@@ -184,7 +184,7 @@ function LoginForm() {
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5" aria-label={t("login.form_aria")} noValidate>
+          <form onSubmit={handleSubmit} className="space-y-5" aria-label={t("login.form_aria")} aria-busy={isSubmitting} noValidate>
             <div>
               <Label htmlFor="login-username" className="mb-2 block text-sm text-foreground">{t("login.username")}</Label>
               <div className="relative group">
