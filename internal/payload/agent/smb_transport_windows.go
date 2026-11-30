@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -172,16 +171,9 @@ func serveOneSMBCient(pipeName string) error {
 	}
 	defer conn.Close()
 
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return fmt.Errorf("read len: %w", err)
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return fmt.Errorf("bad len: %d", rlen)
-	}
-	body := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, body); err != nil {
-		return fmt.Errorf("read body: %w", err)
+	body, err := readBeaconFrame(conn)
+	if err != nil {
+		return fmt.Errorf("read frame: %w", err)
 	}
 
 	childID := p2pEnvelopeUUID(body)
@@ -201,11 +193,8 @@ func serveOneSMBCient(pipeName string) error {
 	deadline := time.Now().Add(p2pRelayTimeout)
 	for time.Now().Before(deadline) {
 		if reply := p2pTakeChildReply(childID); reply != nil {
-			if err := binary.Write(conn, binary.BigEndian, uint32(len(reply))); err != nil {
-				return fmt.Errorf("write resp len: %w", err)
-			}
-			if _, err := conn.Write(reply); err != nil {
-				return fmt.Errorf("write resp: %w", err)
+			if err := writeBeaconFrame(conn, reply); err != nil {
+				return fmt.Errorf("write response: %w", err)
 			}
 			return nil
 		}
@@ -234,37 +223,16 @@ func sendSMBBeacon(body []byte) []byte {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		if Debug {
-			fmt.Printf("[!] SMB write header: %v\n", err)
+			fmt.Printf("[!] SMB write frame: %v\n", err)
 		}
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
+	resp, err := readBeaconFrame(conn)
+	if err != nil {
 		if Debug {
-			fmt.Printf("[!] SMB write body: %v\n", err)
-		}
-		return nil
-	}
-
-	var msgLen uint32
-	if err := binary.Read(conn, binary.BigEndian, &msgLen); err != nil {
-		if Debug {
-			fmt.Printf("[!] SMB read resp len: %v\n", err)
-		}
-		return nil
-	}
-	if msgLen == 0 || msgLen > 16*1024*1024 {
-		if Debug {
-			fmt.Printf("[!] SMB bad resp len: %d\n", msgLen)
-		}
-		return nil
-	}
-
-	resp := make([]byte, msgLen)
-	if _, err := io.ReadFull(conn, resp); err != nil {
-		if Debug {
-			fmt.Printf("[!] SMB read resp: %v\n", err)
+			fmt.Printf("[!] SMB read response: %v\n", err)
 		}
 		return nil
 	}

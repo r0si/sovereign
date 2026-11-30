@@ -55,18 +55,54 @@ done
 [ -f "$CONFIG" ] || { echo "ERROR: config '$CONFIG' not found - run 'bash scripts/setup-dev.sh'" >&2; exit 1; }
 ok "toolchain and config present"
 
+# Read a scalar only from the top-level server section. Defaults match config.Load:
+# TLS is on, and an omitted port is 8000.
+server_setting() {
+  awk -v key="$1" '
+    /^[^[:space:]#][^:]*:/ { in_server = ($0 ~ /^server:[[:space:]]*$/) }
+    in_server && $0 ~ "^[[:space:]]+" key ":[[:space:]]*" {
+      sub("^[[:space:]]+" key ":[[:space:]]*", "")
+      sub(/[[:space:]]+#.*$/, "")
+      gsub(/^["'\'' ]+|["'\'' ]+$/, "")
+      print
+      exit
+    }
+  ' "$CONFIG"
+}
+
 if [ "$PORT" -le 0 ]; then
-  PORT=$(awk '/^[[:space:]]*port:[[:space:]]*[0-9]+/ { gsub(/[^0-9]/, "", $2); print $2; exit }' "$CONFIG" 2>/dev/null || true)
+  PORT="${FORGEC2_PORT:-$(server_setting port)}"
   [ -n "$PORT" ] || PORT=8000
 fi
 ok "probe port $PORT"
 
-BIND_HOST=$(awk '/^[[:space:]]*host:[[:space:]]*/ { gsub(/["'\'' ]/, "", $2); print $2; exit }' "$CONFIG" 2>/dev/null || true)
+BIND_HOST="${FORGEC2_HOST:-$(server_setting host)}"
 BIND_HOST="${BIND_HOST:-0.0.0.0}"
+TLS_ENABLED="$(server_setting tls_enabled)"
+if [ "$TLS_ENABLED" = "false" ]; then
+  PROBE_SCHEME=http
+  CURL_ARGS=(-fsS --max-time 3)
+else
+  PROBE_SCHEME=https
+  # The default server certificate is self-signed. Certificate verification is
+  # relaxed only for this loopback deployment probe, never for the server.
+  CURL_ARGS=(-k -fsS --max-time 3)
+fi
+PROBE_BASE="$PROBE_SCHEME://127.0.0.1:$PORT"
+ok "probe scheme $PROBE_SCHEME"
+
 # Same-origin access needs no allowlist, so a wildcard bind means any host
 # that can route here can reach the login page.
 if [ "$BIND_HOST" = "0.0.0.0" ] || [ "$BIND_HOST" = "::" ] || [ -z "$BIND_HOST" ]; then
   warn "the console binds $BIND_HOST - any host that can route to this machine can reach the login page; set server.host: 127.0.0.1 to keep it local"
+fi
+
+# Preserve the last good binary BEFORE the build overwrites it. Otherwise a
+# failed readiness/login probe would roll back to the same failing candidate.
+BINARY="$ROOT_DIR/sovereign-server"
+PREVIOUS="$ROOT_DIR/sovereign-server.prev"
+if [ "$NO_START" -eq 0 ] && [ -f "$BINARY" ]; then
+  cp -f "$BINARY" "$PREVIOUS" && ok "previous binary kept as sovereign-server.prev"
 fi
 
 # -------------------------------------------------------------------- 1. build
@@ -99,16 +135,11 @@ if [ "$NO_START" -eq 1 ]; then
   exit 0
 fi
 
-# ------------------------------------------------- 2. keep the last good build
-BINARY="$ROOT_DIR/sovereign-server"
-PREVIOUS="$ROOT_DIR/sovereign-server.prev"
-[ -f "$BINARY" ] && cp -f "$BINARY" "$PREVIOUS" && ok "previous binary kept as sovereign-server.prev"
-
 # ------------------------------------------------------------- 3. stop the old one
 step "Stop the running instance"
 if pgrep -f "$BINARY" >/dev/null 2>&1; then
   pkill -f "$BINARY" || true
-  for _ in $(seq 1 20); do
+  for ((attempt = 0; attempt < 20; attempt++)); do
     sleep 0.5
     pgrep -f "$BINARY" >/dev/null 2>&1 || break
   done
@@ -122,69 +153,122 @@ else
 fi
 
 # ---------------------------------------------------------------- 4. start it up
-step "Start the new instance"
-mkdir -p logs
-# setsid detaches the server from this shell so the deploy script can exit
-# without taking the server down with it.
-setsid nohup "$BINARY" -config "$CONFIG" >logs/stdout.log 2>logs/stderr.log &
-NEW_PID=$!
-ok "started (PID $NEW_PID)"
-
 # -------------------------------------------------------------------- 5. verify
-step "Health check"
-wait_for_health() {
+wait_for_deployment() {
   local pid="$1" deadline=$(( $(date +%s) + HEALTH_TIMEOUT ))
+  local body
+  PROBE_ERROR="no response"
   while [ "$(date +%s)" -lt "$deadline" ]; do
-    if ! kill -0 "$pid" 2>/dev/null; then return 1; fi
-    if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null | grep -q '"status":"ok"'; then
-      return 0
+    if ! kill -0 "$pid" 2>/dev/null; then
+      PROBE_ERROR="process $pid exited"
+      return 1
     fi
-    if curl -fsSk --max-time 3 "https://127.0.0.1:$PORT/health" 2>/dev/null | grep -q '"status":"ok"'; then
-      return 0
+
+    # A successful loopback HTTP response also proves that the server has
+    # bound the configured port; kill -0 alone cannot distinguish a process
+    # still starting from one serving requests.
+    if ! body="$(curl "${CURL_ARGS[@]}" "$PROBE_BASE/health" 2>/dev/null)"; then
+      PROBE_ERROR="/health did not answer"
+      sleep 1
+      continue
     fi
-    sleep 1
+    if ! grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' <<<"$body"; then
+      PROBE_ERROR="/health returned a non-ok body: $body"
+      sleep 1
+      continue
+    fi
+
+    if ! body="$(curl "${CURL_ARGS[@]}" "$PROBE_BASE/ready" 2>/dev/null)"; then
+      PROBE_ERROR="/ready did not answer"
+      sleep 1
+      continue
+    fi
+    if ! grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' <<<"$body"; then
+      PROBE_ERROR="/ready returned a non-ok body: $body"
+      sleep 1
+      continue
+    fi
+
+    if ! body="$(curl "${CURL_ARGS[@]}" "$PROBE_BASE/login" 2>/dev/null)"; then
+      PROBE_ERROR="/login did not answer"
+      sleep 1
+      continue
+    fi
+    if [ "${#body}" -le 100 ] || ! grep -qi '<html' <<<"$body"; then
+      PROBE_ERROR="/login did not serve the console bundle"
+      sleep 1
+      continue
+    fi
+    return 0
   done
   return 1
 }
+step "Start the new instance"
+mkdir -p logs
+start_instance() {
+  local binary="$1"
+  # nohup is available on both Linux and macOS and keeps the server alive after
+  # this non-interactive deploy shell exits without a session-detaching command.
+  nohup "$binary" -config "$CONFIG" >logs/stdout.log 2>logs/stderr.log &
+  START_PID=$!
+  sleep 1
+  kill -0 "$START_PID" 2>/dev/null
+}
 
-if ! wait_for_health "$NEW_PID"; then
-  fail "the new instance did not become healthy within ${HEALTH_TIMEOUT}s"
+if ! start_instance "$BINARY"; then
+  fail "the new instance exited during startup (PID ${START_PID:-unknown})"
+  [ -f logs/stderr.log ] && tail -n 30 logs/stderr.log
+  if [ "$NO_ROLLBACK" -eq 1 ] || [ ! -f "$PREVIOUS" ]; then
+    fail "no previous binary to roll back to - the box stays down until the build is fixed"
+    exit 1
+  fi
+  step "Rollback"
+  cp -f "$PREVIOUS" "$BINARY"
+  if start_instance "$BINARY" && wait_for_deployment "$START_PID"; then
+    ok "rolled back to the previous build (PID $START_PID) - the console is ready again"
+    exit 1
+  fi
+  fail "the rollback did not become ready either - check logs/sovereign.log"
+  exit 1
+fi
+NEW_PID="$START_PID"
+ok "started (PID $NEW_PID)"
+
+
+rollback() {
+  step "Rollback"
+  kill "$NEW_PID" 2>/dev/null || true
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    kill -0 "$NEW_PID" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -9 "$NEW_PID" 2>/dev/null || true
+  cp -f "$PREVIOUS" "$BINARY"
+  if start_instance "$BINARY" && wait_for_deployment "$START_PID"; then
+    ok "rolled back to the previous build (PID $START_PID) - health, readiness and login are ok"
+  else
+    fail "the rollback did not become ready either ($PROBE_ERROR) - check logs/sovereign.log"
+  fi
+}
+
+if ! wait_for_deployment "$NEW_PID"; then
+  fail "the new instance did not pass health + ready + login within ${HEALTH_TIMEOUT}s: $PROBE_ERROR"
   [ -f logs/sovereign.log ] && tail -n 30 logs/sovereign.log
   if [ "$NO_ROLLBACK" -eq 1 ]; then exit 1; fi
   if [ ! -f "$PREVIOUS" ]; then
     fail "no previous binary to roll back to - the box stays down until the build is fixed"
     exit 1
   fi
-
-  step "Rollback"
-  kill -9 "$NEW_PID" 2>/dev/null || true
-  cp -f "$PREVIOUS" "$BINARY"
-  setsid nohup "$BINARY" -config "$CONFIG" >logs/stdout.log 2>logs/stderr.log &
-  ROLLBACK_PID=$!
-  if wait_for_health "$ROLLBACK_PID"; then
-    ok "rolled back to the previous build (PID $ROLLBACK_PID) - the console is up again"
-  else
-    fail "the rollback did not come up either - check logs/sovereign.log"
-  fi
+  rollback
   exit 1
 fi
 ok "health ok"
-
-# A second probe: /ready must answer too (the DB is reachable), and the login
-# page must render (the embedded bundle is really there).
-if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/ready"; then
-  ok "ready ok"
-else
-  warn "the readiness probe failed"
-fi
-if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/login"; then
-  ok "console bundle served"
-else
-  warn "the login page probe failed"
-fi
+ok "ready ok"
+ok "console bundle served"
 
 echo
 printf '\033[32m==> Deployed (PID %s)\033[0m\n' "$NEW_PID"
-echo "    console : http://127.0.0.1:$PORT/  (bound to $BIND_HOST)"
-echo "    health  : http://127.0.0.1:$PORT/health"
+echo "    console : $PROBE_BASE/  (bound to $BIND_HOST)"
+echo "    health  : $PROBE_BASE/health"
+echo "    ready   : $PROBE_BASE/ready"
 echo "    logs    : logs/sovereign.log, logs/stdout.log, logs/stderr.log"

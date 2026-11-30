@@ -3,6 +3,7 @@ import { memo } from "react";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -211,12 +212,14 @@ function CredentialRowInner({  entry,
           </TooltipTrigger>
           <TooltipContent>{t("common.edit")}</TooltipContent>
         </Tooltip>
+        <Permission perms="credentials.delete">
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={() => onDelete(entry.id)} className="text-destructive-ink hover:text-destructive-ink/80 hover:bg-destructive/5" aria-label={t("cred.delete_title")} />}>
             <Trash2 className="size-4" />
           </TooltipTrigger>
           <TooltipContent>{t("common.delete")}</TooltipContent>
         </Tooltip>
+        </Permission>
         <Tooltip>
           <TooltipTrigger render={<a href={`/events?tab=tasks&credential_id=${encodeURIComponent(entry.id)}`} data-testid={`credential-tasks-link-${entry.id}`} aria-label={t("cred.view_related_tasks")} className="inline-flex items-center justify-center size-7 rounded-md hover:bg-muted" />}>
             <History className="size-4" />

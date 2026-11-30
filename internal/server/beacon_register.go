@@ -139,12 +139,14 @@ func (s *Server) processAuthFrame(env beaconEnvelope, kind beaconFrameKind) ([]b
 		// so the agent trusts it.
 		serverPub := base64.StdEncoding.EncodeToString(s.sessionManager.GetPublicKey())
 		resp := beaconResponse{
-			ProtocolVersion: protocol.CurrentProtocolVersion,
-			Seq:             env.Seq,
-			Reregister:      true,
-			ECDHPub:         serverPub,
-			Mac:             computeAuthMAC(regKey, env.UUID, strconv.FormatUint(env.Seq, 10), serverPub),
-			SessionCipher:   s.sessionManager.Cipher(),
+			ProtocolVersion:      protocol.CurrentProtocolVersion,
+			TunnelReliability:    protocol.TunnelReliabilityFrameIDV1,
+			TunnelReliabilityMAC: protocol.TunnelReliabilityMAC(regKey, env.UUID, protocol.TunnelReliabilityFrameIDV1),
+			Seq:                  env.Seq,
+			Reregister:           true,
+			ECDHPub:              serverPub,
+			Mac:                  computeAuthMAC(regKey, env.UUID, strconv.FormatUint(env.Seq, 10), serverPub),
+			SessionCipher:        s.sessionManager.Cipher(),
 		}
 		// Honor a fleet kill-switch even on the re-register handshake.
 		s.enforceKillSwitch(imp, &resp)
@@ -216,12 +218,14 @@ func (s *Server) processAuthFrame(env beaconEnvelope, kind beaconFrameKind) ([]b
 	}
 	serverPub := base64.StdEncoding.EncodeToString(s.sessionManager.GetPublicKey())
 	resp := beaconResponse{
-		ProtocolVersion: protocol.CurrentProtocolVersion,
-		Seq:             env.Seq,
-		RegOK:           needRegister,
-		ECDHPub:         serverPub,
-		Mac:             computeAuthMAC(regKey, env.UUID, strconv.FormatUint(env.Seq, 10), serverPub),
-		SessionCipher:   s.sessionManager.Cipher(),
+		ProtocolVersion:      protocol.CurrentProtocolVersion,
+		TunnelReliability:    protocol.TunnelReliabilityFrameIDV1,
+		TunnelReliabilityMAC: protocol.TunnelReliabilityMAC(regKey, env.UUID, protocol.TunnelReliabilityFrameIDV1),
+		Seq:                  env.Seq,
+		RegOK:                needRegister,
+		ECDHPub:              serverPub,
+		Mac:                  computeAuthMAC(regKey, env.UUID, strconv.FormatUint(env.Seq, 10), serverPub),
+		SessionCipher:        s.sessionManager.Cipher(),
 	}
 	// Deliver the live network config (encrypted under the per-implant secret)
 	// on registration so the implant can override its compile-time defaults.
@@ -320,11 +324,18 @@ func (s *Server) assembleNetworkConfig(imp db.Implant) *protocol.NetworkConfig {
 // beacon paths so every transport returns identical envelope semantics
 // (AES-256-GCM encrypted with AAD binding agent ID and sequence number).
 func (s *Server) buildBeaconResponse(agentID string, seq uint64, resp beaconResponse) ([]byte, bool) {
+	if resp.ProtocolRejected || resp.ResultsRejected {
+		// HTTP answers 426/503 before reaching this builder. Raw transports
+		// have no status code, so they must send no success envelope; otherwise
+		// an agent clears its inflight results even though none were processed.
+		return nil, false
+	}
 	if s.sessionManager == nil {
 		slog.Error("ECDH response requested but session manager not initialized", "agent_id", agentID)
 		return nil, false
 	}
 	resp.ProtocolVersion = protocol.CurrentProtocolVersion
+	resp.TunnelReliability = protocol.TunnelReliabilityFrameIDV1
 	resp.Seq = seq
 	respBytes, ok := marshalJSONSafe(resp)
 	if !ok {
@@ -447,6 +458,10 @@ func (s *Server) handleBeacon(c *gin.Context) {
 		// A protocol refusal is answered with the reason: the agent has to
 		// learn that it is too old (or that the server is), otherwise it
 		// retries in silence and the operator only sees "offline".
+		if resp.ResultsRejected {
+			respondError(c, http.StatusServiceUnavailable, "beacon result persistence failed")
+			return
+		}
 		if resp.ProtocolRejected {
 			respondError(c, http.StatusUpgradeRequired, resp.ProtocolRejectionReason)
 			return

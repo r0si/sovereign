@@ -11,6 +11,7 @@ import { DataState } from "@/components/ui/data-state";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -109,9 +110,11 @@ export default function GroupsPage() {
             <span className="text-xs-sm text-muted-foreground">{g.agent_count} {t("groups.agent_count")}, {g.child_count} sub-groups{g.created_by ? ` · ${t("groups.created_by")} ${g.created_by}` : ""}{g.created_at ? ` · ${new Date(g.created_at).toLocaleDateString()}` : ""}</span>
           </div>
           <div className="flex gap-1.5">
+            <Permission perms="agents.write">
                 <Button variant="outline" size="sm" onClick={() => openEdit(g)}>{t("groups.edit")}</Button>
              <Button variant="destructive" size="sm" onClick={() => setDeleteId(g.id)}
                disabled={g.agent_count > 0 || hasChildren(g.id)}>{t("groups.delete")}</Button>
+            </Permission>
           </div>
         </div>
         {children.map(c => renderGroup(c, depth + 1))}
@@ -121,7 +124,7 @@ export default function GroupsPage() {
 
   return (
     <PageContainer title={t("groups.title")} subtitle={t("groups.subtitle")} actions={<>
-        <Button onClick={openCreate}><Plus className="size-4" /> {t("groups.new")}</Button>
+        <Permission perms="agents.write"><Button onClick={openCreate}><Plus className="size-4" /> {t("groups.new")}</Button></Permission>
       </>}>
       <DataState
         loading={loading}
@@ -131,7 +134,7 @@ export default function GroupsPage() {
         emptyIcon={Layers}
         emptyTitle={t("groups.empty")}
         emptyMessage={t("groups.empty_desc")}
-        emptyAction={<Button onClick={openCreate}>{t("groups.create")}</Button>}
+        emptyAction={<Permission perms="agents.write"><Button onClick={openCreate}>{t("groups.create")}</Button></Permission>}
         loadingSkeleton={
           <Card className="p-(--card-spacing) space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -144,6 +147,7 @@ export default function GroupsPage() {
           {rootGroups.map(g => renderGroup(g))}
         </Card>
       </DataState>
+      <Permission perms="agents.write">
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent size="md">
           <DialogHeader>
@@ -186,6 +190,7 @@ export default function GroupsPage() {
         </DialogContent>
       </Dialog>
       <ConfirmModal open={deleteId !== null} title={t("groups.delete_title")} message={t("groups.delete_msg")} danger onConfirm={handleDelete} onCancel={() => setDeleteId(null)} />
+      </Permission>
     </PageContainer>
   );
 }

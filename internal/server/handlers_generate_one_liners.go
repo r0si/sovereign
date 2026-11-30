@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -290,7 +291,7 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 	)
 	switch payloadType {
 	case "exe":
-		genPath, genErr = s.withBuildSlot(func() (string, error) { return payload.GenerateWindowsEXE(cfg, agentsDir) })
+		genPath, genErr = s.withBuildSlot(c.Request.Context(), func(ctx context.Context) (string, error) { return payload.GenerateWindowsEXE(ctx, cfg, agentsDir) })
 		filename = "beacon.exe"
 		format = "exe"
 	case "ps1":
@@ -298,7 +299,7 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 		filename = "beacon.ps1"
 		format = "ps1"
 	case "linux":
-		genPath, genErr = s.withBuildSlot(func() (string, error) { return payload.GenerateLinuxELF(cfg, agentsDir) })
+		genPath, genErr = s.withBuildSlot(c.Request.Context(), func(ctx context.Context) (string, error) { return payload.GenerateLinuxELF(ctx, cfg, agentsDir) })
 		filename = "beacon.elf"
 		format = "elf"
 	default:

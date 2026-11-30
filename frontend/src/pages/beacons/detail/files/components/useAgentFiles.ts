@@ -34,6 +34,10 @@ const LISTING_TTL_MS = 60_000;
 const LISTING_CACHE_CAP = 50;
 const PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 
+function listingCacheKey(agentId: string, path: string) {
+  return `${agentId}\u0000${path}`;
+}
+
 function storeListing(
   cache: Map<string, { entries: FileEntry[]; at: number }>,
   path: string,
@@ -81,9 +85,14 @@ export function useAgentFiles(agentId: string) {
   const [osError, setOsError] = useState<string | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
   const lsAbortRef = useRef<AbortController | null>(null);
-  // A push needs the original File to resume; after a reload the operator
-  // must pick it again, so this cache is intentionally session-local.
+  // A push needs the original File to resume; keys include the agent id.
   const pushFilesRef = useRef(new Map<string, File>());
+  const targetRef = useRef({ id: agentId, generation: 0 });
+  if (targetRef.current.id !== agentId) {
+    targetRef.current = { id: agentId, generation: targetRef.current.generation + 1 };
+  }
+  const isCurrentTarget = useCallback((id: string, generation: number) =>
+    targetRef.current.id === id && targetRef.current.generation === generation, []);
   // Live mirror of currentPath: long polls must not rewind a navigation
   // the operator made while waiting (see deleteFile/mkdir/renameFile).
   const currentPathRef = useRef("");
@@ -105,22 +114,29 @@ export function useAgentFiles(agentId: string) {
 
   const loadTransfers = useCallback(async () => {
     if (!agentId) return;
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     try {
       // The server is authoritative after reloads: raw committed offsets only.
       const rows = await listTransfers(agentId);
+      if (!isCurrentTarget(agentId, generation)) return;
       setTransfers((prev) => prev.length === 0 && rows.length === 0 ? prev : rows);
       setTransfersError(null);
     } catch (err) {
+      if (!isCurrentTarget(agentId, generation)) return;
       // Keep the last known sessions; a transient list failure is not a
       // transfer failure and must not render as an empty transfer list.
       setTransfersError(errorText(t, err, () => t("common.load_failed")));
     }
-  }, [agentId, t]);
+  }, [agentId, isCurrentTarget, t]);
   const loadDirectory = useCallback(
     async (path: string, opts?: { refresh?: boolean }) => {
       if (!agentId) return;
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
+      const cacheKey = listingCacheKey(agentId, path);
       if (!opts?.refresh) {
-        const hit = listingCacheRef.current.get(path);
+        const hit = listingCacheRef.current.get(cacheKey);
         if (hit && Date.now() - hit.at <= LISTING_TTL_MS) {
           setEntries(hit.entries);
           setCurrentPath(path);
@@ -129,31 +145,31 @@ export function useAgentFiles(agentId: string) {
           return;
         }
       }
-      listingCacheRef.current.delete(path);
+      listingCacheRef.current.delete(cacheKey);
       lsAbortRef.current?.abort();
       const ac = new AbortController();
       lsAbortRef.current = ac;
       setLoading(true);
       try {
         const data = await api.post(paths.agents.filesLs(agentId), { path }, { signal: ac.signal });
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || !isCurrentTarget(agentId, generation)) return;
         let items = extractImmediateListing(data) ?? [];
         if (isFilesLsAck(data)) {
           const taskId = filesLsTaskId(data);
           if (!taskId) throw new Error(t("agents.dock_files_waiting"));
           const st = await pollTask(agentId, taskId, { signal: ac.signal, timeoutMs: 90_000 });
-          if (ac.signal.aborted) return;
+          if (ac.signal.aborted || !isCurrentTarget(agentId, generation)) return;
           if (st.status === "failed") throw new Error(st.error || t("agents.files_ls_failed"));
           items = parseLsListing(st.result || "");
         }
         // Sorting lives in useFilesView; cache the raw listing as served.
-        storeListing(listingCacheRef.current, path, items);
+        storeListing(listingCacheRef.current, cacheKey, items);
         setEntries(items);
         setListError(null);
         setCurrentPath(path);
         setCurrentPathInput(path);
       } catch (err) {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || !isCurrentTarget(agentId, generation)) return;
         // The toast and the persistent retry card must show the same text:
         // both go through the shared normalizer with the same fallback key.
         toastError(err, "agents.files_ls_failed");
@@ -161,19 +177,22 @@ export function useAgentFiles(agentId: string) {
         // never by wiping entries into a reassuring "directory is empty" card.
         setListError(errorText(t, err, () => t("agents.files_ls_failed")));
       } finally {
-        if (!ac.signal.aborted) setLoading(false);
+        if (!ac.signal.aborted && isCurrentTarget(agentId, generation)) setLoading(false);
       }
     },
-    [agentId, toastError, t],
+    [agentId, isCurrentTarget, toastError, t],
   );
 
   const detectOs = useCallback(async (): Promise<"windows" | "linux" | null> => {
     if (!agentId) return null;
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return null;
     try {
       const data = await api.get<{
         Agent?: { os?: string; OS?: string };
         agent?: { os?: string; OS?: string };
       }>(`${paths.agents.one(agentId)}/files?format=json`);
+      if (!isCurrentTarget(agentId, generation)) return null;
       const agentData = data.agent || data.Agent || {};
       const os = String(agentData.os || agentData.OS || "").toLowerCase();
       if (os.includes("linux") || os.includes("darwin") || os.includes("unix")) {
@@ -187,15 +206,34 @@ export function useAgentFiles(agentId: string) {
       setOsError(t("agents.files_detect_os_unknown"));
       return null;
     } catch (e) {
+      if (!isCurrentTarget(agentId, generation)) return null;
       // Guessing "windows" here would send C:\ paths and Windows path semantics
       // to a Linux agent, so stay unknown and block browsing instead.
       setOsError(errorText(t, e, () => t("agents.files_detect_os_failed")));
       return null;
     }
-  }, [agentId, t]);
+  }, [agentId, isCurrentTarget, t]);
 
   useEffect(() => {
     if (!agentId) return;
+    listingCacheRef.current.clear();
+    pushFilesRef.current.clear();
+    setEntries([]);
+    setTransfers([]);
+    setTransfersError(null);
+    setSelectedFile(null);
+    setPreviewContent("");
+    setPreviewIsImage(false);
+    setShowPreview(false);
+    setDriveOutput("");
+    setShowDrives(false);
+    setFindResults([]);
+    setUsbOutput("");
+    setShowUsb(false);
+    setListError(null);
+    setCurrentPath("C:\\");
+    setCurrentPathInput("C:\\");
+    setOsType("windows");
     void loadTransfers();
     let cancelled = false;
     (async () => {
@@ -241,6 +279,8 @@ export function useAgentFiles(agentId: string) {
 
   const downloadFile = useCallback(
     async (filename: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const remote = joinPath(currentPath, filename, osType);
       const known = entries.find((e) => e.name === filename)?.size ?? 0;
       setPullName(filename);
@@ -253,26 +293,32 @@ export function useAgentFiles(agentId: string) {
           filename,
           fileSize: known,
           t,
-          onProgress: setPullProgress,
+          onProgress: (pct) => { if (isCurrentTarget(agentId, generation)) setPullProgress(pct); },
         });
+        if (!isCurrentTarget(agentId, generation)) return;
         if (kind === "partial") {
           showToast(t("agents.files_pull_partial", { filename, size: String(known || "") }), "info");
         } else {
           showToast(t("agents.files_pulled", { filename }), "success");
         }
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_pull_failed");
       } finally {
-        setPullName(null);
-        setPullProgress(null);
-        void loadTransfers();
+        if (isCurrentTarget(agentId, generation)) {
+          setPullName(null);
+          setPullProgress(null);
+          void loadTransfers();
+        }
       }
     },
-    [agentId, currentPath, entries, osType, showToast, toastError, t, loadTransfers],
+    [agentId, currentPath, entries, osType, isCurrentTarget, showToast, toastError, t, loadTransfers],
   );
 
   const readFile = useCallback(
     async (filename: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const path = joinPath(currentPath, filename, osType);
       const knownSize = entries.find((e) => e.name === filename)?.size ?? 0;
       if (knownSize > PREVIEW_MAX_BYTES) {
@@ -281,12 +327,14 @@ export function useAgentFiles(agentId: string) {
       }
       try {
         const data = await api.post(paths.agents.filesRead(agentId), { path });
+        if (!isCurrentTarget(agentId, generation)) return;
         let raw = "";
         if (isFileTaskAck(data)) {
           const taskId = fileTaskId(data);
           if (!taskId) throw new Error(t("agents.files_read_waiting"));
           showToast(t("agents.files_read_waiting"), "info");
           const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+          if (!isCurrentTarget(agentId, generation)) return;
           if (st.status === "failed") throw new Error(st.error || t("agents.files_read_failed"));
           raw = st.result || "";
         } else {
@@ -294,29 +342,34 @@ export function useAgentFiles(agentId: string) {
           raw = rec.content || rec.data || "";
         }
         const preview = fileReadPreview(raw, isImageFile(filename), filename);
+        if (!isCurrentTarget(agentId, generation)) return;
         if (!preview.content && looksLikeFileTaskAckJson(raw)) throw new Error(t("agents.files_read_waiting"));
         setPreviewContent(preview.content);
         setPreviewIsImage(preview.isImage);
         setShowPreview(true);
         setSelectedFile(filename);
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_read_failed");
       }
     },
-    [agentId, currentPath, entries, osType, showToast, toastError, t],
+    [agentId, currentPath, entries, osType, isCurrentTarget, showToast, toastError, t],
   );
 
   const deleteFile = useCallback(
     async (filename: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const pathAtStart = currentPathRef.current;
       const path = joinPath(pathAtStart, filename, osType);
       try {
         const data = await api.post(paths.agents.filesDelete(agentId), { path });
-        showToast(t("agents.files_delete_queued", { filename }), "info");
+        if (!isCurrentTarget(agentId, generation)) return;
         if (isFileTaskAck(data)) {
           const taskId = fileTaskId(data);
           if (taskId) {
             const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (st.status === "failed") throw new Error(st.error || t("agents.files_delete_failed"));
           }
         }
@@ -326,24 +379,29 @@ export function useAgentFiles(agentId: string) {
         await loadDirectory(pathAtStart, { refresh: true });
         if (selectedFile === filename) setSelectedFile(null);
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_delete_failed");
       }
     },
-    [agentId, osType, selectedFile, loadDirectory, showToast, toastError, t],
+    [agentId, osType, selectedFile, isCurrentTarget, loadDirectory, showToast, toastError, t],
   );
 
   const mkdir = useCallback(
     async (dirname: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const name = dirname.trim().replace(/[\\/]+$/, "");
       if (!name) return;
       const pathAtStart = currentPathRef.current;
       const path = joinPath(pathAtStart, name, osType);
       try {
         const data = await api.post(paths.agents.filesMkdir(agentId), { path });
+        if (!isCurrentTarget(agentId, generation)) return;
         if (isFileTaskAck(data)) {
           const taskId = fileTaskId(data);
           if (taskId) {
             const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (st.status === "failed") throw new Error(st.error || t("agents.files_mkdir_failed"));
           }
         }
@@ -351,14 +409,17 @@ export function useAgentFiles(agentId: string) {
         if (currentPathRef.current !== pathAtStart) return;
         await loadDirectory(pathAtStart, { refresh: true });
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_mkdir_failed");
       }
     },
-    [agentId, osType, loadDirectory, showToast, toastError, t],
+    [agentId, osType, isCurrentTarget, loadDirectory, showToast, toastError, t],
   );
 
   const renameFile = useCallback(
     async (filename: string, newName: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const target = newName.trim().replace(/^[\\/]+/, "");
       if (!target || target === filename) return;
       const pathAtStart = currentPathRef.current;
@@ -367,10 +428,12 @@ export function useAgentFiles(agentId: string) {
       const dst = /[\\/]/.test(target) ? target : joinPath(pathAtStart, target, osType);
       try {
         const data = await api.post(paths.agents.filesRename(agentId), { path: src, dest: dst });
+        if (!isCurrentTarget(agentId, generation)) return;
         if (isFileTaskAck(data)) {
           const taskId = fileTaskId(data);
           if (taskId) {
             const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (st.status === "failed") throw new Error(st.error || t("agents.files_rename_failed"));
           }
         }
@@ -379,24 +442,29 @@ export function useAgentFiles(agentId: string) {
         await loadDirectory(pathAtStart, { refresh: true });
         if (selectedFile === filename) setSelectedFile(null);
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_rename_failed");
       }
     },
-    [agentId, osType, selectedFile, loadDirectory, showToast, toastError, t],
+    [agentId, osType, selectedFile, isCurrentTarget, loadDirectory, showToast, toastError, t],
   );
 
   const chmodFile = useCallback(
     async (filename: string, mode: string) => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const m = mode.trim();
       if (!m) return;
       const pathAtStart = currentPathRef.current;
       const path = joinPath(pathAtStart, filename, osType);
       try {
         const data = await api.post(paths.agents.filesChmod(agentId), { path, mode: m });
+        if (!isCurrentTarget(agentId, generation)) return;
         if (isFileTaskAck(data)) {
           const taskId = fileTaskId(data);
           if (taskId) {
             const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (st.status === "failed") throw new Error(st.error || t("agents.files_chmod_failed"));
           }
         }
@@ -404,10 +472,11 @@ export function useAgentFiles(agentId: string) {
         if (currentPathRef.current !== pathAtStart) return;
         await loadDirectory(pathAtStart, { refresh: true });
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_chmod_failed");
       }
     },
-    [agentId, osType, loadDirectory, showToast, toastError, t],
+    [agentId, osType, isCurrentTarget, loadDirectory, showToast, toastError, t],
   );
 
   // Uploads run through a serial queue: concurrent pushLocalFile calls used
@@ -425,6 +494,8 @@ export function useAgentFiles(agentId: string) {
   const pumpRef = useRef<() => void>(() => undefined);
 
   const pumpUploadQueue = useCallback(() => {
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     if (uploadActiveRef.current) return;
     const next = uploadQueueRef.current.shift();
     if (!next) {
@@ -444,25 +515,25 @@ export function useAgentFiles(agentId: string) {
       destPath: next.dest,
       file: next.file,
       t,
-      onProgress: (pct) => { if (!abort.signal.aborted) setUploadProgress(pct); },
-      onSession: (session) => { if (!abort.signal.aborted) upsertTransfer(session); },
+      onProgress: (pct) => { if (!abort.signal.aborted && isCurrentTarget(agentId, generation)) setUploadProgress(pct); },
+      onSession: (session) => { if (!abort.signal.aborted && isCurrentTarget(agentId, generation)) upsertTransfer(session); },
       signal: abort.signal,
     })
       .then(() => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) return;
         showToast(t("agents.files_push_done", { name: next.file.name }), "success");
         next.onDone?.();
         if (currentPathRef.current === pathAtStart) void loadDirectory(pathAtStart);
         void loadTransfers();
       })
       .catch((err) => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) return;
         toastError(err, "agents.files_push_failed");
       })
       .finally(() => {
         uploadActiveRef.current = false;
         if (uploadAbortRef.current === abort) uploadAbortRef.current = null;
-        if (abort.signal.aborted) {
+        if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) {
           uploadQueueRef.current.length = 0;
           setUploading(false);
           setUploadProgress(0);
@@ -470,8 +541,9 @@ export function useAgentFiles(agentId: string) {
         }
         pumpRef.current();
       });
-  }, [agentId, loadDirectory, loadTransfers, showToast, toastError, t, upsertTransfer]);
+  }, [agentId, isCurrentTarget, loadDirectory, loadTransfers, showToast, toastError, t, upsertTransfer]);
   pumpRef.current = pumpUploadQueue;
+  useEffect(() => () => { uploadQueueRef.current.length = 0; }, [agentId]);
 
   const cancelUpload = useCallback(() => {
     uploadQueueRef.current.length = 0;
@@ -484,14 +556,22 @@ export function useAgentFiles(agentId: string) {
 
   const runTransferAction = useCallback(
     async (id: number, action: "pause" | "resume" | "cancel" | "start-over") => {
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const session = transfers.find((s) => s.id === id);
       if (!session) return;
       setTransferBusyId(id);
       try {
-        if (action === "pause") upsertTransfer(await pauseTransferApi(agentId, id));
-        else if (action === "cancel") upsertTransfer(await cancelTransferApi(agentId, id));
-        else {
-          const file = session.direction === "push" ? pushFilesRef.current.get(session.remote_path) : null;
+        if (action === "pause") {
+          const updated = await pauseTransferApi(agentId, id);
+          if (!isCurrentTarget(agentId, generation)) return;
+          upsertTransfer(updated);
+        } else if (action === "cancel") {
+          const updated = await cancelTransferApi(agentId, id);
+          if (!isCurrentTarget(agentId, generation)) return;
+          upsertTransfer(updated);
+        } else {
+          const file = session.direction === "push" ? pushFilesRef.current.get(listingCacheKey(agentId, session.remote_path)) : null;
           if (session.direction === "push" && !file) throw new Error(t("agents.files_transfer_repick"));
           if (session.direction === "pull") {
             await pullRemoteFile({
@@ -502,7 +582,7 @@ export function useAgentFiles(agentId: string) {
               t,
               transferId: action === "start-over" ? undefined : id,
               fresh: action === "start-over",
-              onProgress: setPullProgress,
+              onProgress: (pct) => { if (isCurrentTarget(agentId, generation)) setPullProgress(pct); },
             });
           } else if (file) {
             await pushLocalFile({
@@ -512,19 +592,23 @@ export function useAgentFiles(agentId: string) {
               t,
               transferId: action === "start-over" ? undefined : id,
               fresh: action === "start-over",
-              onSession: upsertTransfer,
+              onSession: (updated) => { if (isCurrentTarget(agentId, generation)) upsertTransfer(updated); },
             });
           }
         }
+        if (!isCurrentTarget(agentId, generation)) return;
         await loadTransfers();
       } catch (err) {
+        if (!isCurrentTarget(agentId, generation)) return;
         toastError(err, session.direction === "push" ? "agents.files_push_failed" : "agents.files_pull_failed");
       } finally {
-        setTransferBusyId(null);
-        setPullProgress(null);
+        if (isCurrentTarget(agentId, generation)) {
+          setTransferBusyId(null);
+          setPullProgress(null);
+        }
       }
     },
-    [agentId, loadTransfers, t, toastError, transfers, upsertTransfer],
+    [agentId, isCurrentTarget, loadTransfers, t, toastError, transfers, upsertTransfer],
   );
 
   const pauseTransfer = useCallback((id: number) => { void runTransferAction(id, "pause"); }, [runTransferAction]);
@@ -532,13 +616,23 @@ export function useAgentFiles(agentId: string) {
   const cancelTransfer = useCallback((id: number) => { void runTransferAction(id, "cancel"); }, [runTransferAction]);
   const startOverTransfer = useCallback((id: number) => { void runTransferAction(id, "start-over"); }, [runTransferAction]);
   const downloadTransfer = useCallback((session: TransferSession) => {
+    const generation = targetRef.current.generation;
     void downloadTransferFile(agentId, session.id, session.filename || session.remote_path)
-      .catch((err) => toastError(err, "agents.files_pull_failed"));
-  }, [agentId, toastError]);
+      .catch((err) => {
+        if (isCurrentTarget(agentId, generation)) toastError(err, "agents.files_pull_failed");
+      });
+  }, [agentId, isCurrentTarget, toastError]);
 
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const batchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setBatchBusy(false);
+    setBatchProgress(null);
+    setPullName(null);
+    setPullProgress(null);
+    return () => { batchAbortRef.current?.abort(); };
+  }, [agentId]);
 
   const cancelBatch = useCallback(() => {
     batchAbortRef.current?.abort();
@@ -547,6 +641,8 @@ export function useAgentFiles(agentId: string) {
   const deleteFiles = useCallback(
     async (filenames: string[]) => {
       if (filenames.length === 0 || batchBusy) return;
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       setBatchBusy(true);
       const abort = new AbortController();
       batchAbortRef.current = abort;
@@ -560,6 +656,7 @@ export function useAgentFiles(agentId: string) {
           if (abort.signal.aborted) break;
           try {
             const data = await api.post(paths.agents.filesDelete(agentId), { path: joinPath(currentPath, filename, osType) });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (isFileTaskAck(data)) {
               const taskId = fileTaskId(data);
               if (taskId) pending.push({ filename, taskId });
@@ -568,7 +665,7 @@ export function useAgentFiles(agentId: string) {
               ok++;
             }
           } catch (err) {
-            if (abort.signal.aborted) break;
+            if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) break;
             failed++;
             showToast(`${filename}: ${errorText(t, err, () => t("agents.files_delete_failed"))}`, "error");
           }
@@ -580,20 +677,22 @@ export function useAgentFiles(agentId: string) {
           pending.map(async (job) => {
             try {
               const st = await pollTask(agentId, job.taskId, { timeoutMs: 90_000, signal: abort.signal });
+              if (!isCurrentTarget(agentId, generation)) return;
               if (st.status === "failed") throw new Error(st.error || t("agents.files_delete_failed"));
               ok++;
             } catch (err) {
-              if (abort.signal.aborted) return;
+              if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) return;
               failed++;
               showToast(`${job.filename}: ${errorText(t, err, () => t("agents.files_delete_failed"))}`, "error");
             } finally {
               finished++;
-              if (!abort.signal.aborted) {
+              if (!abort.signal.aborted && isCurrentTarget(agentId, generation)) {
                 setBatchProgress({ done: finished, total: pending.length, current: job.filename });
               }
             }
           }),
         );
+        if (!isCurrentTarget(agentId, generation)) return;
         if (abort.signal.aborted) {
           showToast(t("agents.files_batch_cancelled"), "info");
         } else {
@@ -602,17 +701,21 @@ export function useAgentFiles(agentId: string) {
         await loadDirectory(currentPath, { refresh: true });
         setSelectedFile(null);
       } finally {
-        batchAbortRef.current = null;
-        setBatchBusy(false);
-        setBatchProgress(null);
+        if (isCurrentTarget(agentId, generation)) {
+          if (batchAbortRef.current === abort) batchAbortRef.current = null;
+          setBatchBusy(false);
+          setBatchProgress(null);
+        }
       }
     },
-    [agentId, batchBusy, currentPath, osType, loadDirectory, showToast, t],
+    [agentId, batchBusy, currentPath, osType, isCurrentTarget, loadDirectory, showToast, t],
   );
 
   const pullFiles = useCallback(
     async (filenames: string[]) => {
       if (filenames.length === 0 || batchBusy) return;
+      const generation = targetRef.current.generation;
+      if (!isCurrentTarget(agentId, generation)) return;
       const targets = filenames.filter((f) => !entries.find((e) => e.name === f)?.is_dir);
       if (targets.length === 0) {
         showToast(t("agents.files_batch_no_files"), "info");
@@ -625,8 +728,9 @@ export function useAgentFiles(agentId: string) {
       let failed = 0;
       try {
         for (let i = 0; i < targets.length; i++) {
-          if (abort.signal.aborted) break;
+          if (abort.signal.aborted || !isCurrentTarget(agentId, generation)) break;
           const filename = targets[i];
+          if (!isCurrentTarget(agentId, generation)) return;
           setBatchProgress({ done: i, total: targets.length, current: filename });
           setPullName(filename);
           try {
@@ -638,80 +742,96 @@ export function useAgentFiles(agentId: string) {
               fileSize: known,
               t,
               signal: abort.signal,
-              onProgress: setPullProgress,
+              onProgress: (pct) => { if (isCurrentTarget(agentId, generation)) setPullProgress(pct); },
             });
+            if (!isCurrentTarget(agentId, generation)) return;
             if (kind === "partial") {
               showToast(t("agents.files_pull_partial", { filename, size: String(known || "") }), "info");
             }
             ok++;
           } catch (err) {
-            if (abort.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) break;
+            if (abort.signal.aborted || !isCurrentTarget(agentId, generation) || (err instanceof DOMException && err.name === "AbortError")) break;
             failed++;
             showToast(`${filename}: ${errorText(t, err, () => t("agents.files_pull_failed"))}`, "error");
           } finally {
-            setPullProgress(null);
+            if (isCurrentTarget(agentId, generation)) setPullProgress(null);
           }
         }
+        if (!isCurrentTarget(agentId, generation)) return;
         if (abort.signal.aborted) {
           showToast(t("agents.files_batch_cancelled"), "info");
         } else {
           showToast(t("agents.files_batch_pulled", { ok, failed }), failed > 0 ? "error" : "success");
         }
       } finally {
-        batchAbortRef.current = null;
-        setBatchBusy(false);
-        setBatchProgress(null);
-        setPullName(null);
+        if (isCurrentTarget(agentId, generation)) {
+          if (batchAbortRef.current === abort) batchAbortRef.current = null;
+          setBatchBusy(false);
+          setBatchProgress(null);
+          setPullName(null);
+        }
       }
     },
-    [agentId, batchBusy, currentPath, entries, osType, showToast, t],
+    [agentId, batchBusy, currentPath, entries, osType, isCurrentTarget, showToast, t],
   );
 
   const uploadFile = useCallback(
     (file: File, onDone?: () => void) => {
       const dest = joinPath(currentPathRef.current, file.name, osType);
-      pushFilesRef.current.set(dest, file);
+      pushFilesRef.current.set(listingCacheKey(agentId, dest), file);
       uploadQueueRef.current.push({ file, dest, onDone });
       setUploading(true);
       pumpUploadQueue();
     },
-    [osType, pumpUploadQueue],
+    [agentId, osType, pumpUploadQueue],
   );
 
   const loadDrives = useCallback(async () => {
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     try {
       showToast(t("agents.files_drives_waiting"), "info");
       const data = await api.post(paths.agents.drives(agentId));
+      if (!isCurrentTarget(agentId, generation)) return;
       const taskId = fileTaskId(data);
       if (!taskId) throw new Error(t("agents.files_drives_waiting"));
       const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+      if (!isCurrentTarget(agentId, generation)) return;
       if (st.status === "failed") throw new Error(st.error || t("agents.files_no_drives"));
       setDriveOutput(st.result || "");
       setShowDrives(true);
     } catch (err) {
+      if (!isCurrentTarget(agentId, generation)) return;
       toastError(err, "agents.files_drives_failed");
     }
-  }, [agentId, showToast, toastError, t]);
+  }, [agentId, isCurrentTarget, showToast, toastError, t]);
 
   const findFiles = useCallback(async () => {
     if (!findPattern.trim()) return;
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     try {
       showToast(t("agents.files_find_queued"), "info");
       const data = await api.post(paths.agents.find(agentId), { pattern: findPattern, path: currentPath });
+      if (!isCurrentTarget(agentId, generation)) return;
       const taskId = fileTaskId(data);
       if (!taskId) throw new Error(t("agents.files_find_failed"));
       const st = await pollTask(agentId, taskId, { timeoutMs: 180_000 });
+      if (!isCurrentTarget(agentId, generation)) return;
       if (st.status === "failed") throw new Error(st.error || t("agents.files_find_failed"));
       const results = parseFindResult(st.result || "");
       setFindResults(results);
       showToast(t("agents.files_found_results", { n: results.length }), results.length > 0 ? "success" : "info");
     } catch (err) {
+      if (!isCurrentTarget(agentId, generation)) return;
       toastError(err, "agents.files_find_failed");
     }
-  }, [agentId, findPattern, currentPath, showToast, toastError, t]);
+  }, [agentId, findPattern, currentPath, isCurrentTarget, showToast, toastError, t]);
 
   const huntFiles = useCallback(async () => {
     if (!findPattern.trim()) return;
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     try {
       showToast(t("agents.files_find_queued"), "info");
       const data = await api.post(paths.agents.fileHunt(agentId), {
@@ -719,32 +839,40 @@ export function useAgentFiles(agentId: string) {
         path: currentPath,
         download: huntDownload ? "1" : "0",
       });
+      if (!isCurrentTarget(agentId, generation)) return;
       const taskId = fileTaskId(data);
       if (!taskId) throw new Error(t("agents.files_find_failed"));
       const st = await pollTask(agentId, taskId, { timeoutMs: 180_000 });
+      if (!isCurrentTarget(agentId, generation)) return;
       if (st.status === "failed") throw new Error(st.error || t("agents.files_find_failed"));
       const results = parseFindResult(st.result || "");
       setFindResults(results);
       showToast(t("agents.files_found_results", { n: results.length }), results.length > 0 ? "success" : "info");
     } catch (err) {
+      if (!isCurrentTarget(agentId, generation)) return;
       toastError(err, "agents.files_find_failed");
     }
-  }, [agentId, findPattern, currentPath, huntDownload, showToast, toastError, t]);
+  }, [agentId, findPattern, currentPath, huntDownload, isCurrentTarget, showToast, toastError, t]);
 
   const loadUsb = useCallback(async () => {
+    const generation = targetRef.current.generation;
+    if (!isCurrentTarget(agentId, generation)) return;
     try {
       showToast(t("agents.files_usb_waiting"), "info");
       const data = await api.post(paths.agents.usbEnum(agentId));
+      if (!isCurrentTarget(agentId, generation)) return;
       const taskId = fileTaskId(data);
       if (!taskId) throw new Error(t("agents.files_usb_failed"));
       const st = await pollTask(agentId, taskId, { timeoutMs: 90_000 });
+      if (!isCurrentTarget(agentId, generation)) return;
       if (st.status === "failed") throw new Error(st.error || t("agents.files_usb_failed"));
       setUsbOutput(st.result || "");
       setShowUsb(true);
     } catch (err) {
+      if (!isCurrentTarget(agentId, generation)) return;
       toastError(err, "agents.files_usb_failed");
     }
-  }, [agentId, showToast, toastError, t]);
+  }, [agentId, isCurrentTarget, showToast, toastError, t]);
 
   const quickPaths = useMemo(
     () =>

@@ -23,11 +23,17 @@ import (
 // A requested transformation that cannot be applied is an error: silently
 // returning an unstripped or partially modified payload would violate the
 // operator's selection.
-func finalizePE(outPath string, cfg ImplantConfig, goarch string) error {
+func finalizePE(ctx context.Context, outPath string, cfg ImplantConfig, goarch string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	_ = goarch // kept for call-site symmetry with the architecture-specific validators
 	data, err := os.ReadFile(outPath)
 	if err != nil {
 		return fmt.Errorf("read PE: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	// Artifact stripping is unconditional. Timestamp mode only controls the
 	// COFF timestamp, not whether the Rich header / debug directory survive:
@@ -47,7 +53,10 @@ func finalizePE(outPath string, cfg ImplantConfig, goarch string) error {
 		}
 		ApplyTimestamp(data, ts)
 	}
-	// Optional PE section name randomization
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Optional PE section name randomization.
 	if cfg.PESectionMode == "random" {
 		cfgSec := PESectionConfig{
 			Text:  "." + randomHex(3),
@@ -56,6 +65,9 @@ func finalizePE(outPath string, cfg ImplantConfig, goarch string) error {
 			Reloc: "." + randomHex(3),
 		}
 		ApplyPESectionNames(data, cfgSec)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	// Optional benign import mimic with per-build subset jitter: even in
 	// kernel32+user32 mode we randomly drop to kernel32-only for some builds
@@ -78,9 +90,15 @@ func finalizePE(outPath string, cfg ImplantConfig, goarch string) error {
 		}
 		data = out
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// #nosec G306 -- finalized PE artifacts are executables by contract.
 	if err := os.WriteFile(outPath, data, 0755); err != nil { // #nosec G306
 		return fmt.Errorf("write finalized PE: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -488,7 +506,10 @@ func validateCertificateTable(data []byte, security pe.DataDirectory) error {
 // a possibly corrupt binary. The original permission bits are preserved on
 // every restore path so a failed UPX pass cannot turn an ELF into a
 // non-executable file.
-func maybeCompressUPX(outPath string, cfg ImplantConfig, format string) error {
+func maybeCompressUPX(ctx context.Context, outPath string, cfg ImplantConfig, format string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !cfg.UPX {
 		return nil
 	}
@@ -500,6 +521,9 @@ func maybeCompressUPX(outPath string, cfg ImplantConfig, format string) error {
 	if err != nil {
 		fmt.Printf("upx: binary not found in PATH, skipping compression (install UPX to enable)\n")
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	orig, err := os.ReadFile(outPath)
 	if err != nil {
@@ -513,7 +537,7 @@ func maybeCompressUPX(outPath string, cfg ImplantConfig, format string) error {
 		_ = os.WriteFile(outPath, orig, origMode)
 		_ = os.Chmod(outPath, origMode)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, upxPath, "--lzma", "-q", outPath)
 	cmd.Env = goModuleEnv()
@@ -521,7 +545,14 @@ func maybeCompressUPX(outPath string, cfg ImplantConfig, format string) error {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		restore()
+		if ctx.Err() != nil {
+			return fmt.Errorf("upx compression canceled: %w", ctx.Err())
+		}
 		return fmt.Errorf("upx compression failed (original restored): %w\n%s", err, stderr.String())
+	}
+	if err := ctx.Err(); err != nil {
+		restore()
+		return fmt.Errorf("upx compression canceled: %w", err)
 	}
 	compressed, err := os.ReadFile(outPath)
 	if err != nil || len(compressed) == 0 || len(compressed) >= len(orig) {
@@ -531,6 +562,10 @@ func maybeCompressUPX(outPath string, cfg ImplantConfig, format string) error {
 			return nil
 		}
 		return fmt.Errorf("upx: compressed output invalid, original restored")
+	}
+	if err := ctx.Err(); err != nil {
+		restore()
+		return err
 	}
 	fmt.Printf("upx: compressed %d -> %d bytes\n", len(orig), len(compressed))
 	return nil

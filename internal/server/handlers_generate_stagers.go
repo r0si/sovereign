@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -140,7 +141,7 @@ func stagerFetch(form *stagerGenerateForm, token, sig, keyHex string) payload.St
 // full beacon (stage-2), persists it AES-encrypted at rest, registers the
 // signed stage token, then builds the minimal stager that fetches, decrypts
 // and executes the stage-2. Returns the generated stager path.
-func (s *Server) generateTokenStager(goos string, form *stagerGenerateForm) (string, error) {
+func (s *Server) generateTokenStager(ctx context.Context, goos string, form *stagerGenerateForm) (string, error) {
 	proto := form.Protocol
 	if proto == "" {
 		proto = "http"
@@ -202,9 +203,9 @@ func (s *Server) generateTokenStager(goos string, form *stagerGenerateForm) (str
 	}
 	var stagePath string
 	if strings.EqualFold(goos, "linux") {
-		stagePath, err = payload.GenerateStagerStage2Linux(stagerCfg, agentsDir)
+		stagePath, err = payload.GenerateStagerStage2Linux(ctx, stagerCfg, agentsDir)
 	} else {
-		stagePath, err = payload.GenerateStagerStage2(stagerCfg, agentsDir)
+		stagePath, err = payload.GenerateStagerStage2(ctx, stagerCfg, agentsDir)
 	}
 	if err != nil {
 		return "", fmt.Errorf("stage-2 build: %w", err)
@@ -244,9 +245,9 @@ func (s *Server) generateTokenStager(goos string, form *stagerGenerateForm) (str
 	fetch := stagerFetch(form, token, sig, keyHex)
 	var stagerPath string
 	if strings.EqualFold(goos, "linux") {
-		stagerPath, err = payload.GenerateTokenStagerLinux(cfg, agentsDir, fetch)
+		stagerPath, err = payload.GenerateTokenStagerLinux(ctx, cfg, agentsDir, fetch)
 	} else {
-		stagerPath, err = payload.GenerateTokenStager(cfg, agentsDir, fetch)
+		stagerPath, err = payload.GenerateTokenStager(ctx, cfg, agentsDir, fetch)
 	}
 	if err != nil {
 		return "", err
@@ -267,8 +268,8 @@ func (s *Server) handleGenerateStager(c *gin.Context) {
 	}
 	tenantID := s.currentTenantID(c)
 
-	stagerPath, err := s.withBuildSlot(func() (string, error) {
-		return s.generateTokenStager("windows", form)
+	stagerPath, err := s.withBuildSlot(c.Request.Context(), func(ctx context.Context) (string, error) {
+		return s.generateTokenStager(ctx, "windows", form)
 	})
 	if err != nil {
 		s.logStagerBuild(tenantID, "windows", form, "failed", err.Error())
@@ -292,8 +293,8 @@ func (s *Server) handleGenerateStagerLinux(c *gin.Context) {
 	}
 	tenantID := s.currentTenantID(c)
 
-	stagerPath, err := s.withBuildSlot(func() (string, error) {
-		return s.generateTokenStager("linux", form)
+	stagerPath, err := s.withBuildSlot(c.Request.Context(), func(ctx context.Context) (string, error) {
+		return s.generateTokenStager(ctx, "linux", form)
 	})
 	if err != nil {
 		s.logStagerBuild(tenantID, "linux", form, "failed", err.Error())

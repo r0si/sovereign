@@ -15,6 +15,7 @@ import { useMutation } from "@/lib/hooks/useMutation";
 import { PageContainer } from "@/components/ui/page-container";
 import { ErrorState } from "@/components/ui/error-state";
 import { Permission } from "@/components/ui/permission";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 import { PageSpinner } from "@/components/ui/spinner";
 import { DataError } from "@/components/ui/data-state";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -75,6 +76,8 @@ function sectionFromHash(): string | null {
 
 export default function SettingsPage() {
   const { t, setLocale } = useI18n();
+  const { can, isGlobalAdmin } = usePermissions();
+  const canGlobalManage = isGlobalAdmin && can("settings.write");
   const {
     data,
     loading,
@@ -300,6 +303,8 @@ export default function SettingsPage() {
       { key: "emergency", label: t("settings.emergency.title"), icon: <AlertTriangle className="size-4" /> },
       { key: "about", label: t("settings.about"), icon: <Cpu className="size-4" /> },
   ];
+  const visibleSections = sections.filter((section) =>
+    canGlobalManage || (section.key !== "backup" && section.key !== "emergency"));
 
   const sectionGroups = [
       { key: "account", label: t("settings.group_account"), members: ["appearance", "security"] },
@@ -309,7 +314,7 @@ export default function SettingsPage() {
     { key: "maintenance", label: t("settings.group_maintenance"), members: ["maintenance", "emergency", "about"] },
   ].map((group) => ({
     ...group,
-    items: sections.filter((section) => group.members.includes(section.key)),
+    items: visibleSections.filter((section) => group.members.includes(section.key)),
   }));
   const normalizedSectionQuery = sectionQuery.trim().toLocaleLowerCase();
   const visibleSectionGroups = sectionGroups
@@ -431,7 +436,7 @@ export default function SettingsPage() {
               <TabsContent value="agent" className="mt-0"><AgentSection form={agentForm} setForm={setAgentForm} saving={saving} onSave={handleSaveAgent} settingsLoaded={settingsLoaded} /></TabsContent>
               <TabsContent value="malleable" className="mt-0"><Suspense fallback={null}><MalleableSection form={malleableForm} setForm={setMalleableForm} saving={saving} onSave={handleSaveMalleable} settingsLoaded={settingsLoaded} /></Suspense></TabsContent>
               <TabsContent value="database" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<DatabaseSection data={data} saving={saving} onVacuum={handleVacuum} onBackup={handleBackup} onDownloadDB={handleDownloadDB} />)}</Suspense></TabsContent>
-              <TabsContent value="backup" className="mt-0"><Suspense fallback={null}><BackupSection /></Suspense></TabsContent>
+              <TabsContent value="backup" className="mt-0">{canGlobalManage && <Suspense fallback={null}><BackupSection /></Suspense>}</TabsContent>
               <TabsContent value="maintenance" className="mt-0"><Suspense fallback={null}><MaintenanceSection purgeDays={purgeDays} setPurgeDays={setPurgeDays} saving={saving} onPurge={handlePurge} onPurgeScreenshots={async () => { if (await confirmPurge({ message: t("settings.confirm.purge_screenshots"), confirmText: t("settings.btn.purge") })) handlePurge("screenshots"); }} /></Suspense></TabsContent>
               <TabsContent value="notifications" className="mt-0"><Suspense fallback={null}><NotificationsSection /></Suspense></TabsContent>
               <TabsContent value="about" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<AboutSection data={data} onCheckUpdate={handleCheckUpdate} />)}</Suspense></TabsContent>
@@ -439,7 +444,7 @@ export default function SettingsPage() {
               <TabsContent value="siem" className="mt-0"><Suspense fallback={null}><SIEMRulesSection /></Suspense></TabsContent>
               <TabsContent value="certificates" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<CertificatesSection data={data} saving={saving} onRefresh={loadSettings} />)}</Suspense></TabsContent>
               <TabsContent value="modules" className="mt-0"><Suspense fallback={null}><ModulesSection /></Suspense></TabsContent>
-              <TabsContent value="emergency" className="mt-0"><Suspense fallback={null}><EmergencySection /></Suspense></TabsContent>
+              <TabsContent value="emergency" className="mt-0">{canGlobalManage && <Suspense fallback={null}><EmergencySection /></Suspense>}</TabsContent>
             </div>
           </div>
         </div>

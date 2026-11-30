@@ -134,9 +134,14 @@ func beaconFingerprint(req beaconRequest) string {
 		h.Write([]byte(strconv.FormatInt(r.Offset, 10)))
 		h.Write([]byte(r.Path))
 	}
+	h.Write([]byte(req.TunnelReliability))
+	for _, id := range req.SocksAckIDs {
+		h.Write([]byte(id))
+	}
 	for _, f := range req.SocksData {
 		h.Write([]byte(strconv.FormatUint(f.ConnID, 10)))
 		h.Write([]byte(f.Action))
+		h.Write([]byte(f.ID))
 		h.Write(f.Data)
 	}
 	for _, id := range req.AckTaskIDs {
@@ -222,54 +227,85 @@ func evictDedupOldest(cache map[string]time.Time, order *[]dedupStamp, head *int
 	}
 }
 
-// isDuplicateBeacon checks if this beacon was recently processed.
-func (s *Server) isDuplicateBeacon(req beaconRequest) bool {
-	if s.beaconDedupCache == nil {
-		return false
-	}
+// beaconDedup checks a frame fingerprint and, when record is true, marks it
+// processed. Failed frames must never enter the cache or a retry would be
+// acknowledged without being applied.
+func (s *Server) beaconDedup(req beaconRequest, record bool) bool {
 	fp := beaconFingerprint(req)
 	if fp == "" {
 		return false
 	}
 	s.beaconDedupMu.Lock()
 	defer s.beaconDedupMu.Unlock()
-	if t, ok := s.beaconDedupCache[fp]; ok {
-		if time.Since(t) < BeaconDedupWindow {
-			return true
-		}
+	if t, ok := s.beaconDedupCache[fp]; ok && time.Since(t) < BeaconDedupWindow {
+		return true
+	}
+	if !record {
+		return false
+	}
+	if s.beaconDedupCache == nil {
+		s.beaconDedupCache = make(map[string]time.Time)
 	}
 	now := time.Now()
 	if len(s.beaconDedupCache) >= MaxBeaconDedupEntries {
-		evictDedupOldest(s.beaconDedupCache, &s.beaconDedupOrder, &s.beaconDedupHead, MaxBeaconDedupEntries-1) // one slot for the key below
+		evictDedupOldest(s.beaconDedupCache, &s.beaconDedupOrder, &s.beaconDedupHead, MaxBeaconDedupEntries-1)
 	}
 	s.beaconDedupCache[fp] = now
 	s.beaconDedupOrder = append(s.beaconDedupOrder, dedupStamp{key: fp, at: now})
 	return false
 }
 
-// isDuplicateResult reports whether this task result was already applied for
-// this agent. Agent results carry a per-result id; re-sends after dropped
-// frames arrive with a new envelope seq, so idempotency keys on (agent, rid).
-func (s *Server) isDuplicateResult(agentID string, r taskResult) bool {
+// isDuplicateBeacon retains the historical check-and-record helper used by
+// dedupe benchmarks and tests. Production processing uses the split helpers.
+func (s *Server) isDuplicateBeacon(req beaconRequest) bool {
+	return s.beaconDedup(req, true)
+}
+
+func (s *Server) isBeaconDuplicate(req beaconRequest) bool {
+	return s.beaconDedup(req, false)
+}
+
+func (s *Server) markBeaconProcessed(req beaconRequest) {
+	s.beaconDedup(req, true)
+}
+
+func (s *Server) resultDedup(agentID string, r taskResult, record bool) bool {
 	if r.ResultID == "" {
 		return false
 	}
 	key := agentID + "/" + r.ResultID
 	s.resultDedupeMu.Lock()
 	defer s.resultDedupeMu.Unlock()
-	if s.resultDedupeCache == nil {
-		s.resultDedupeCache = make(map[string]time.Time)
-	}
 	if t, ok := s.resultDedupeCache[key]; ok && time.Since(t) < BeaconDedupWindow {
 		return true
 	}
+	if !record {
+		return false
+	}
+	if s.resultDedupeCache == nil {
+		s.resultDedupeCache = make(map[string]time.Time)
+	}
 	now := time.Now()
 	if len(s.resultDedupeCache) >= MaxBeaconDedupEntries {
-		evictDedupOldest(s.resultDedupeCache, &s.resultDedupeOrder, &s.resultDedupeHead, MaxBeaconDedupEntries-1) // one slot for the key below
+		evictDedupOldest(s.resultDedupeCache, &s.resultDedupeOrder, &s.resultDedupeHead, MaxBeaconDedupEntries-1)
 	}
 	s.resultDedupeCache[key] = now
 	s.resultDedupeOrder = append(s.resultDedupeOrder, dedupStamp{key: key, at: now})
 	return false
+}
+
+// isDuplicateResult retains the historical check-and-record helper used by
+// tests. Production result processing marks only committed results.
+func (s *Server) isDuplicateResult(agentID string, r taskResult) bool {
+	return s.resultDedup(agentID, r, true)
+}
+
+func (s *Server) isResultDuplicate(agentID string, r taskResult) bool {
+	return s.resultDedup(agentID, r, false)
+}
+
+func (s *Server) markResultCommitted(agentID string, r taskResult) {
+	s.resultDedup(agentID, r, true)
 }
 
 // processBeacon contains the core beacon logic (registration, result processing,
@@ -298,7 +334,7 @@ func (s *Server) processBeaconWithBudget(req beaconRequest, publicIP string, fra
 	now := time.Now()
 
 	// Dedup: skip recently processed identical beacons
-	if s.isDuplicateBeacon(req) {
+	if s.isBeaconDuplicate(req) {
 		slog.Warn("Duplicate beacon dropped", "agent_id", req.UUID)
 		return beaconResponse{}
 	}
@@ -341,8 +377,14 @@ func (s *Server) processBeaconWithBudget(req beaconRequest, publicIP string, fra
 	// NOTE: the plugin connect hook fires inside processAgentRegistration
 	// (new + reconnect only) — not per beacon.
 
-	s.processTaskAcknowledgements(req.UUID, req.AckTaskIDs, now)
-	s.processTaskResults(agent, req.Results, req.UUID, now)
+	if err := s.processTaskAcknowledgements(req.UUID, req.AckTaskIDs, now); err != nil {
+		slog.Error("Beacon task acknowledgement failed", "agent_id", req.UUID, "error", err)
+		return beaconResponse{ResultsRejected: true}
+	}
+	if err := s.processTaskResults(agent, req.Results, req.UUID, now); err != nil {
+		slog.Error("Beacon result commit failed", "agent_id", req.UUID, "error", err)
+		return beaconResponse{ResultsRejected: true}
+	}
 
 	// Agent-side result drops (queue-full evictions, oversized singles) are
 	// reported here so gaps are operator-visible instead of silent: warn log
@@ -367,10 +409,17 @@ func (s *Server) processBeaconWithBudget(req beaconRequest, publicIP string, fra
 		for _, rel := range req.Relayed {
 			s.noteBeaconClient(publicIP, rel.AgentID)
 		}
-		s.processRelayedResults(req.Relayed, req.UUID, now)
+		if err := s.processRelayedResults(req.Relayed, req.UUID, now); err != nil {
+			slog.Error("Relayed beacon result commit failed", "parent", req.UUID, "error", err)
+			return beaconResponse{ResultsRejected: true}
+		}
 	}
 
-	relayedReplies := s.processRelayedEnvelopes(req.RelayedFrames, req.UUID, publicIP, now, 0, frameSize, budget)
+	relayedReplies, err := s.processRelayedEnvelopes(req.RelayedFrames, req.UUID, publicIP, now, 0, frameSize, budget)
+	if err != nil {
+		slog.Error("Relayed envelope result commit failed", "parent", req.UUID, "error", err)
+		return beaconResponse{ResultsRejected: true}
+	}
 
 	taskLimit := BeaconTaskFetchLimit
 	if req.TaskCapacity != nil && *req.TaskCapacity >= 0 && *req.TaskCapacity < taskLimit {
@@ -394,6 +443,7 @@ func (s *Server) processBeaconWithBudget(req beaconRequest, publicIP string, fra
 		Relayed:            s.fetchRelayedChildTasks(req.UUID),
 		RelayedReplies:     relayedReplies,
 		ProtocolVersion:    protocol.CurrentProtocolVersion,
+		TunnelReliability:  protocol.TunnelReliabilityFrameIDV1,
 		ProtocolDeprecated: decision.Level == protocol.SupportDeprecated,
 		// The frame reached this point only after acceptSeq persisted req.Seq
 		// with its compare-and-swap, so the accepted value IS the stored
@@ -411,7 +461,8 @@ func (s *Server) processBeaconWithBudget(req beaconRequest, publicIP string, fra
 
 	s.enforceKillDate(agent, &resp, now)
 	s.enforceKillSwitch(agent, &resp)
-	s.processSOCKSRelayWithBudget(req.UUID, req.SocksData, &resp, frameSize, budget)
+	s.processSOCKSRelayWithBudget(req.UUID, req.SocksData, req.SocksAckIDs, req.TunnelReliability == protocol.TunnelReliabilityFrameIDV1, &resp, frameSize, budget)
 
+	s.markBeaconProcessed(req)
 	return resp
 }

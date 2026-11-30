@@ -7,14 +7,12 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"io"
 	"sync"
 	"time"
 
 	"github.com/quic-go/quic-go"
+	"github.com/r0si/sovereign/pkg/protocol"
 )
-
-const quicMaxBeacon = 16 * 1024 * 1024
 
 var (
 	quicMu   sync.Mutex
@@ -111,22 +109,16 @@ func quicRoundTrip(conn *quic.Conn, body []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer stream.CancelRead(0)
-	if _, err := stream.Write(body); err != nil {
+	if err := protocol.WriteAll(stream, body); err != nil {
 		return nil, err
 	}
 	// Half-close write so the server sees EOF on the request.
 	if err := stream.Close(); err != nil {
 		return nil, err
 	}
-	resp, err := io.ReadAll(io.LimitReader(stream, quicMaxBeacon+1))
+	resp, err := readBoundedBeaconResponse(stream)
 	if err != nil {
 		return nil, err
-	}
-	if len(resp) == 0 {
-		return nil, fmt.Errorf("empty QUIC beacon response")
-	}
-	if len(resp) > quicMaxBeacon {
-		return nil, fmt.Errorf("QUIC response exceeds %d bytes", quicMaxBeacon)
 	}
 	return resp, nil
 }

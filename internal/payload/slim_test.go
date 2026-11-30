@@ -1,6 +1,7 @@
 package payload
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,18 +199,18 @@ func TestMaybeCompressUPXSkipPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Disabled flag: untouched, no error.
-	if err := maybeCompressUPX(f, ImplantConfig{}, "exe"); err != nil {
+	if err := maybeCompressUPX(context.Background(), f, ImplantConfig{}, "exe"); err != nil {
 		t.Fatalf("disabled upx must no-op: %v", err)
 	}
 	// Unsupported format: skipped even when enabled.
-	if err := maybeCompressUPX(f, ImplantConfig{UPX: true}, "macho"); err != nil {
+	if err := maybeCompressUPX(context.Background(), f, ImplantConfig{UPX: true}, "macho"); err != nil {
 		t.Fatalf("macho upx must skip: %v", err)
 	}
 	// Missing upx binary: skipped, file untouched. (If upx IS installed,
 	// it rejects the fake input, restores the backup and returns an
 	// error — either way the file must survive byte-identical.)
 	before, _ := os.ReadFile(f)
-	_ = maybeCompressUPX(f, ImplantConfig{UPX: true}, "exe")
+	_ = maybeCompressUPX(context.Background(), f, ImplantConfig{UPX: true}, "exe")
 	after, _ := os.ReadFile(f)
 	if string(before) != string(after) {
 		t.Fatal("upx must never corrupt the input on skip/failure paths")

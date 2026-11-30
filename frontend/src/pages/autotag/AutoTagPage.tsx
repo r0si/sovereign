@@ -11,6 +11,7 @@ import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
 import { Banner } from "@/components/ui/banner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,12 +172,14 @@ export default function AutoTagPage() {
 
   return (
     <PageContainer title={t("autotag.title")} subtitle={t("autotag.subtitle")} actions={<>
+        <Permission perms="settings.write">
         <Button onClick={handleApplyAll}>
           <Play className="size-4" /> {t("autotag.apply_all")}
         </Button>
         <Button onClick={() => { resetForm(); setShowForm(true); }}>
           <Plus className="size-4" /> {t("autotag.new_rule")}
         </Button>
+        </Permission>
       </>}>
       {message && (
         <Banner tone={message.tone} className="mb-4 animate-fade-in" action={
@@ -190,6 +193,7 @@ export default function AutoTagPage() {
 
       
 
+      <Permission perms="settings.write">
       <Dialog open={showForm} onOpenChange={(open) => { if (!open) { setShowForm(false); resetForm(); } }}>
         <DialogContent size="xl">
           <DialogHeader>
@@ -265,6 +269,7 @@ export default function AutoTagPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </Permission>
 
       {loading ? (
         <div className="space-y-2">
@@ -294,7 +299,7 @@ export default function AutoTagPage() {
           {rules.map((rule) => (
             <Card key={rule.id} className="p-(--card-spacing) hover:shadow-md transition-shadow">
               <div className="flex items-center gap-4">
-                <Switch checked={rule.enabled} onCheckedChange={() => handleToggle(rule.id)} aria-label={t("autotag.toggle_rule")} />
+                <Permission perms="settings.write"><Switch checked={rule.enabled} onCheckedChange={() => handleToggle(rule.id)} aria-label={t("autotag.toggle_rule")} /></Permission>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-sm text-foreground">{rule.name}</span>
@@ -309,6 +314,7 @@ export default function AutoTagPage() {
                     {renderCondition(rule.condition)}
                   </div>
                 </div>
+                <Permission perms="settings.write">
                 <div className="flex gap-1 shrink-0">
                   <Button variant="outline" size="icon" onClick={() => editRule(rule)} aria-label={t("common.edit")}>
                     <Pencil className="size-4" />
@@ -317,6 +323,7 @@ export default function AutoTagPage() {
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
+                </Permission>
               </div>
             </Card>
           ))}

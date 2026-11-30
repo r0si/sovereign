@@ -184,34 +184,49 @@ jobs:
         run: bash scripts/ci-package-smoke.sh
 
   backup-restore:
-    name: PostgreSQL backup restore drill (row counts)
+    name: PostgreSQL product backup restore drill
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start PostgreSQL
-        run: |
-          docker run -d --name sovereign-pg \
-            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=sovereign -e POSTGRES_DB=sovereign \
-            -p 5432:5432 postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
-          # Two consecutive successes: the entrypoint's temporary init server
-          # accepts briefly, then shuts down before the real server starts.
-          pg_ready=0
-          for i in $(seq 1 90); do
-            if docker exec sovereign-pg pg_isready -U sovereign -d sovereign >/dev/null 2>&1; then
-              pg_ready=$((pg_ready + 1))
-              if [ "$pg_ready" -ge 2 ]; then break; fi
-            else
-              pg_ready=0
-            fi
-            sleep 1
-          done
-          docker exec sovereign-pg pg_isready -U sovereign -d sovereign || { docker logs sovereign-pg | tail -n 50; exit 1; }
-      - name: Dump, restore into scratch DB, compare row counts
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Product encrypted backup and verified scratch restore
         run: bash scripts/ci-pg-restore-drill.sh
-      - name: PostgreSQL log (failure only)
-        if: failure()
-        run: docker logs sovereign-pg | tail -n 100
 
+
+  postgres-integration:
+    name: PostgreSQL integration contracts
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: sovereign
+          POSTGRES_PASSWORD: sovereign
+          POSTGRES_DB: sovereign
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sovereign -d sovereign"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      CI: "true"
+      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+          cache-dependency-path: go.sum
+      - run: go mod download
+      - name: Real PostgreSQL migration, tenant, transaction and readiness contracts
+        run: go test ./internal/db ./internal/server -run '^TestPostgresIntegration' -count=1 -timeout 8m
   race:
     name: Race detector (${{ matrix.suite }})
     runs-on: ubuntu-latest
@@ -273,15 +288,10 @@ jobs:
           if-no-files-found: ignore
 
   # Windows-only attack code is compiled for GOOS=windows by the build jobs, but
-  # every test job runs on ubuntu-latest, where //go:build windows files (and
-  # their tests) are EXCLUDED -- so a runtime defect in that code ships with a
-  # green CI. This is not hypothetical: the NTLM relay challenge builder had an
-  # out-of-range slice that panicked on every negotiate, and CI never executed
-  # it. This job runs the windows-gated tests on a Windows runner so they are
-  # actually executed. It targets pure-logic tests only (relay parsing, beacon
-  # timing math -- no OS/WMI probing), so it stays deterministic, and it omits
-  # -race on purpose: the agent's Windows syscall code trips Go's checkptr under
-  # the race detector on Windows (documented in AGENTS.md).
+  # every Linux test job excludes //go:build windows files and their tests. Run
+  # the complete agent package on Windows so new platform-gated tests cannot
+  # hide behind a hand-maintained regex. No -race: the Windows syscall/pointer
+  # paths intentionally trip checkptr (documented in AGENTS.md).
   windows-agent-tests:
     name: Windows agent logic tests
     runs-on: windows-latest
@@ -297,8 +307,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test ./internal/payload/agent/ -count=1 -timeout 10m \
-            -run 'TestGenerateNTLMChallengeIsRandom|TestParseNTLMAuthMalformedIsBounded|TestBeaconRandomization|TestAdaptiveFactor|TestNoBeaconStorm|TestFloorBeaconInterval|TestComputeBeacon|TestApplyMaxRandomCap|TestGaussianRandom|TestExponentialRandom|TestComputeSleepDuration|TestRemoteInput|TestSelectScreenRect|TestCropScreenToRect|TestDisplayDescriptors|TestSortScreenRects|TestParseDisplayArg|TestParseXRandRMonitors|TestBuildScreenFFmpegArgs|TestSanitizeRemoteMessage'
+          go test ./internal/payload/agent/ -count=1 -timeout 10m
 
   # The C implant ships as source and is assembled on operator machines, so no
   # other job would notice a syntax error, a fresh compiler warning, a task type
@@ -836,7 +845,7 @@ jobs:
 
   verify:
     name: Aggregate verify
-    needs: [go, backup-restore, race, windows-agent-tests, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
+    needs: [go, postgres-integration, backup-restore, race, windows-agent-tests, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

@@ -97,10 +97,10 @@ func TestLPortFwdTunnelLoopback(t *testing.T) {
 		t.Fatalf("expected EOF after close frame, got n=%d err=%v", n, err)
 	}
 
-	// Beacon drain: closed legs are reaped only after their residual frames
-	// (the trailing close) ship on the next collect. Without this the entry
-	// would linger in lpfConns until the next beacon, polluting the next test.
+	// Beacon drain followed by acceptance reaps the closed leg after its
+	// trailing close frame ships.
 	lportfwdCollectOutbound()
+	lportfwdAcknowledgeOutbound()
 }
 
 // TestStopLPortForward covers stop semantics: active connections torn down,

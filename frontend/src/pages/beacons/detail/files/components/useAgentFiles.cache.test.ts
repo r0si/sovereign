@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useAgentFiles } from "./useAgentFiles";
 import { api, pollTask } from "@/lib/api";
-
+import { listTransfers } from "@/lib/agent-files/file-transfer";
 vi.mock("@/lib/agent-files/file-transfer", () => ({
   listTransfers: vi.fn(() => Promise.resolve([])),
   pushLocalFile: vi.fn(),
@@ -27,6 +27,7 @@ vi.mock("sonner", () => ({
 const mockedPost = vi.mocked(api.post);
 const mockedGet = vi.mocked(api.get);
 const mockedPoll = vi.mocked(pollTask);
+const mockedTransfers = vi.mocked(listTransfers);
 
 const lsResult = (names: string[]) => ({
   files: names.map((name) => ({ name, is_dir: false, size: 10 })),
@@ -168,5 +169,64 @@ describe("useAgentFiles listing cache", () => {
     expect(lsCalls()).toHaveLength(1);
     expect(lsCalls()[0]?.[1]).toEqual({ path: "/" });
     expect(result.current.osError).toBeNull();
+  });
+});
+
+describe("useAgentFiles target isolation", () => {
+  it("never reuses a listing cached for another agent", async () => {
+    mockedPost.mockImplementation(async (url: string) =>
+      lsResult([String(url).includes("agent-1") ? "agent-1.txt" : "agent-2.txt"]));
+    const { result, rerender } = renderHook(
+      ({ agentId }) => useAgentFiles(agentId),
+      { initialProps: { agentId: "agent-1" } },
+    );
+    await flush();
+    expect(result.current.entries[0]?.name).toBe("agent-1.txt");
+
+    rerender({ agentId: "agent-2" });
+    await flush();
+    expect(result.current.entries[0]?.name).toBe("agent-2.txt");
+    expect(lsCalls()).toHaveLength(2);
+  });
+
+  it("ignores a preview response that arrives after switching agents", async () => {
+    let resolveRead!: (value: unknown) => void;
+    const readResponse = new Promise((resolve) => { resolveRead = resolve; });
+    mockedPost.mockImplementation(async (url: string) => {
+      if (String(url).endsWith("/files/read")) return readResponse;
+      return lsResult(["a.txt"]);
+    });
+    const { result, rerender } = renderHook(
+      ({ agentId }) => useAgentFiles(agentId),
+      { initialProps: { agentId: "agent-1" } },
+    );
+    await flush();
+    act(() => { void result.current.readFile("a.txt"); });
+    rerender({ agentId: "agent-2" });
+    await flush();
+
+    await act(async () => { resolveRead({ content: "agent-1-secret" }); });
+    await flush();
+    expect(result.current.showPreview).toBe(false);
+    expect(result.current.previewContent).toBe("");
+  });
+
+  it("ignores a transfer list response that arrives after switching agents", async () => {
+    let resolveOld!: (value: unknown) => void;
+    const oldResponse = new Promise((resolve) => { resolveOld = resolve; });
+    mockedTransfers.mockImplementation((agentId: string) =>
+      agentId === "agent-1" ? oldResponse as never : Promise.resolve([]) as never);
+    const { result, rerender } = renderHook(
+      ({ agentId }) => useAgentFiles(agentId),
+      { initialProps: { agentId: "agent-1" } },
+    );
+    rerender({ agentId: "agent-2" });
+    await flush();
+
+    await act(async () => {
+      resolveOld([{ id: 99, agent_id: "agent-1", remote_path: "C:\\secret.txt" }]);
+    });
+    await flush();
+    expect(result.current.transfers).toEqual([]);
   });
 });

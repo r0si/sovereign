@@ -185,6 +185,36 @@ func TestRDWebRTCInputRelayCarriesExtendedFields(t *testing.T) {
 		t.Fatalf("relayed wheel = %+v", ev)
 	}
 
+	send(`{"type":"input","event":{"type":"mouse_down","x":10,"y":20,"button":"right"}}`)
+	ev = readAgentInput()
+	if ev["type"] != "mouse_down" || ev["button"] != "right" {
+		t.Fatalf("mouse down relay = %+v", ev)
+	}
+	send(`{"type":"input","event":{"type":"mouse_up","x":10,"y":20,"button":"right"}}`)
+	ev = readAgentInput()
+	if ev["type"] != "mouse_up" || ev["button"] != "right" {
+		t.Fatalf("mouse up relay = %+v", ev)
+	}
+	send(`{"type":"input","event":{"type":"key_down","key":"c"}}`)
+	ev = readAgentInput()
+	if ev["type"] != "key_down" || ev["key"] != "c" {
+		t.Fatalf("key down relay = %+v", ev)
+	}
+	send(`{"type":"input","event":{"type":"key_up","key":"c"}}`)
+	ev = readAgentInput()
+	if ev["type"] != "key_up" || ev["key"] != "c" {
+		t.Fatalf("key up relay = %+v", ev)
+	}
+	// A previous holder can always release held input after a take-over.
+	if _, granted := s.claimControl("rd-input", 8, "other", true); !granted {
+		t.Fatal("failed to set up control take-over")
+	}
+	send(`{"type":"input","event":{"type":"input_release"}}`)
+	ev = readAgentInput()
+	if ev["type"] != "input_release" {
+		t.Fatalf("input release relay = %+v", ev)
+	}
+
 	// An invalid event is answered with input_rejected instead of being
 	// dropped at a bare continue (the operator used to see nothing happen).
 	send(`{"type":"input","event":{"type":"key","key":"a","mods":["hyper"]}}`)
@@ -374,5 +404,89 @@ func TestRDWebRTCSignalOperatorLoop(t *testing.T) {
 	send(`{"type":"offer","sdp":""}`)
 	if frame := readFrame(); frame["type"] != "error" {
 		t.Fatalf("empty offer frame = %+v", frame)
+	}
+}
+
+func TestRDWebRTCQualityRelay(t *testing.T) {
+	s := mustTenantServer(t)
+	s.wsUpgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	if err := s.db.Create(&db.Implant{ID: "rd-quality", TenantID: 1, Hostname: "quality", Status: "online"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.WebRTC.Enabled = true
+	sess, _, err := s.webRTCHub().createSession("rd-quality", 7, 1, webrtcStartOptions{}, 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.end("test")
+	agentSide, agentPeer := newTestWSPair(t)
+	if _, ok := sess.attachAgent(agentSide); !ok {
+		t.Fatal("attachAgent refused")
+	}
+
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.GET("/probe", func(c *gin.Context) {
+		c.Set("user_role", db.RoleAdmin)
+		c.Set("user_id", uint(7))
+		s.handleRDWebRTCSignal(c)
+	})
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/probe?session="+sess.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := conn.ReadMessage(); err != nil {
+		t.Fatal(err)
+	}
+	send := func(payload string) {
+		t.Helper()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readError := func() map[string]any {
+		t.Helper()
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var frame map[string]any
+		if json.Unmarshal(raw, &frame) != nil || frame["type"] != "quality_error" {
+			t.Fatalf("quality error frame = %s", raw)
+		}
+		return frame
+	}
+	readAgentQuality := func() {
+		t.Helper()
+		agentPeer.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, raw, err := agentPeer.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var frame map[string]any
+		if json.Unmarshal(raw, &frame) != nil || frame["type"] != "quality" || frame["bitrate_kbps"] != float64(1200) || frame["fps"] != float64(15) {
+			t.Fatalf("quality relay frame = %s", raw)
+		}
+	}
+
+	send(`{"type":"quality","bitrate_kbps":499,"fps":15}`)
+	readError()
+	send(`{"type":"quality","bitrate_kbps":8001,"fps":15}`)
+	readError()
+	send(`{"type":"quality","bitrate_kbps":1200,"fps":14}`)
+	readError()
+	send(`{"type":"quality","bitrate_kbps":1200,"fps":31}`)
+	readError()
+	for range webrtcQualityChangesPerWindow {
+		send(`{"type":"quality","bitrate_kbps":1200,"fps":15}`)
+		readAgentQuality()
+	}
+	send(`{"type":"quality","bitrate_kbps":1200,"fps":15}`)
+	if reason, _ := readError()["reason"].(string); !strings.Contains(reason, "rate limit") {
+		t.Fatalf("seventh quality change error = %v", reason)
 	}
 }

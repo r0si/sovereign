@@ -368,6 +368,7 @@ func (s *Server) commitTransferChunk(agent db.Implant, r taskResult, task *db.Ta
 	var chunkLen int64
 	var final bool
 	claimed := false
+	pullPublished := false
 	// Derive the chain key on the pooled handle BEFORE opening the write
 	// transaction: on a single-connection SQLite test DB a nested s.db query
 	// would deadlock against our own transaction.
@@ -381,8 +382,8 @@ func (s *Server) commitTransferChunk(agent db.Implant, r taskResult, task *db.Ta
 		return true, err
 	}
 
+	var session db.FileTransfer
 	txErr := s.db.Transaction(func(tx *gorm.DB) error {
-		var session db.FileTransfer
 		if err := tx.First(&session, transferID).Error; err != nil {
 			return err
 		}
@@ -471,6 +472,7 @@ func (s *Server) commitTransferChunk(agent db.Implant, r taskResult, task *db.Ta
 				if err != nil {
 					return fail("could not finalize pull: " + err.Error())
 				}
+				pullPublished = true
 				computedSHA = digest
 			}
 		} else if final {
@@ -494,7 +496,7 @@ func (s *Server) commitTransferChunk(agent db.Implant, r taskResult, task *db.Ta
 			CreatedAt:  now,
 		}
 		if err := tx.Create(&ledger).Error; err != nil {
-			return fail("could not record transfer chunk")
+			return fmt.Errorf("record transfer chunk: %w", err)
 		}
 
 		updates := map[string]any{
@@ -528,10 +530,21 @@ func (s *Server) commitTransferChunk(agent db.Implant, r taskResult, task *db.Ta
 		// The lock was taken before the transaction, so a rollback leaves it
 		// behind. Clear it now instead of waiting for the reservation TTL.
 		s.releaseTransferReservation(ft, lockToken)
+		if pullPublished {
+			if err := s.rollbackPullPublish(session); err != nil {
+				slog.Error("Failed to roll back published pull file", "agent_id", agent.ID, "transfer_id", transferID, "error", err)
+			}
+		}
 		if !errors.Is(txErr, errTransferStale) {
 			slog.Error("Failed to commit transfer chunk", "agent_id", agent.ID, "transfer_id", transferID, "task_id", task.ID, "error", txErr)
 		}
 		return true, txErr
+	}
+	if pullPublished && taskStatus == "failed" {
+		dir, _ := s.transfersDir()
+		if dir != "" {
+			_ = os.Remove(transferFinalPath(dir, session.Filename, session.ID))
+		}
 	}
 	if !claimed {
 		return true, errTransferStale
@@ -601,7 +614,11 @@ func (s *Server) writePullChunk(ft db.FileTransfer, offset int64, data []byte) e
 	if err != nil {
 		return err
 	}
-	if info.Size() != offset {
+	if info.Size() > offset {
+		if err := f.Truncate(offset); err != nil {
+			return err
+		}
+	} else if info.Size() < offset {
 		return fmt.Errorf("partial file is %d bytes, expected %d", info.Size(), offset)
 	}
 	if len(data) > 0 {
@@ -612,14 +629,8 @@ func (s *Server) writePullChunk(ft db.FileTransfer, offset int64, data []byte) e
 	return f.Sync()
 }
 
-// finishPullFile verifies the assembled file and atomically publishes it.
-func (s *Server) finishPullFile(ft db.FileTransfer) (string, error) {
-	dir, err := s.transfersDir()
-	if err != nil {
-		return "", err
-	}
-	part := transferPartPath(dir, ft.ID)
-	f, err := os.Open(part)
+func verifyPullFile(ft db.FileTransfer, path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
@@ -639,11 +650,32 @@ func (s *Server) finishPullFile(ft db.FileTransfer) (string, error) {
 	if ft.SHA256 != "" && !strings.EqualFold(digest, ft.SHA256) {
 		return "", errors.New("pulled file SHA-256 mismatch")
 	}
+	return digest, nil
+}
+
+// finishPullFile verifies the assembled file and atomically publishes it.
+// The final name is unique per transfer; an existing file is accepted only
+// when it has the same verified digest, never deleted to make room.
+func (s *Server) finishPullFile(ft db.FileTransfer) (string, error) {
+	dir, err := s.transfersDir()
+	if err != nil {
+		return "", err
+	}
+	part := transferPartPath(dir, ft.ID)
+	digest, err := verifyPullFile(ft, part)
+	if err != nil {
+		return "", err
+	}
 	final := transferFinalPath(dir, ft.Filename, ft.ID)
 	if _, err := os.Lstat(final); err == nil {
-		if err := os.Remove(final); err != nil {
+		existingDigest, verifyErr := verifyPullFile(ft, final)
+		if verifyErr != nil || existingDigest != digest {
+			return "", errors.New("final transfer path already exists with different content")
+		}
+		if err := os.Remove(part); err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
+		return digest, nil
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
@@ -651,6 +683,22 @@ func (s *Server) finishPullFile(ft db.FileTransfer) (string, error) {
 		return "", err
 	}
 	return digest, nil
+}
+
+// rollbackPullPublish restores the staging name when the DB transaction that
+// owns the publish rolls back. Startup reconciliation covers a crash between
+// rename and rollback.
+func (s *Server) rollbackPullPublish(ft db.FileTransfer) error {
+	dir, err := s.transfersDir()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(transferPartPath(dir, ft.ID)); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return os.Rename(transferFinalPath(dir, ft.Filename, ft.ID), transferPartPath(dir, ft.ID))
 }
 
 // reconcileFileTransfers heals sessions after a restart or a crashed chunk
@@ -756,6 +804,10 @@ func (s *Server) replayCompletedPushTask(ft db.FileTransfer) {
 	if err != nil {
 		return
 	}
+	if !strings.EqualFold(task.PrevMAC, ft.PrevMAC) || !strings.EqualFold(task.MAC, nextMAC) {
+		slog.Warn("Completed push task has invalid chain MAC", "transfer_id", ft.ID, "task_id", task.ID)
+		return
+	}
 	sum := sha256.Sum256(data)
 	chunkSHA := hex.EncodeToString(sum[:])
 	var ledger db.FileTransferChunk
@@ -801,7 +853,14 @@ func (s *Server) replayCompletedPushTask(ft db.FileTransfer) {
 			}
 			updates["computed_sha256"] = actual
 		}
-		return tx.Model(&db.FileTransfer{}).Where("id = ? AND current_task_id = ?", ft.ID, *ft.CurrentTaskID).Updates(updates).Error
+		res := tx.Model(&db.FileTransfer{}).Where("id = ? AND current_task_id = ?", ft.ID, *ft.CurrentTaskID).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errTransferStale
+		}
+		return nil
 	}); err != nil {
 		slog.Warn("Failed to replay completed push task", "transfer_id", ft.ID, "task_id", task.ID, "error", err)
 	}
@@ -819,6 +878,19 @@ func (s *Server) reconcilePartialFile(ft db.FileTransfer) {
 		return
 	}
 	part := transferPartPath(dir, ft.ID)
+	if _, err := os.Stat(part); os.IsNotExist(err) {
+		final := transferFinalPath(dir, ft.Filename, ft.ID)
+		if _, statErr := os.Stat(final); statErr == nil {
+			if renameErr := os.Rename(final, part); renameErr != nil {
+				slog.Warn("Failed to restore published pull staging file", "transfer_id", ft.ID, "error", renameErr)
+				return
+			}
+		} else {
+			return
+		}
+	} else if err != nil {
+		return
+	}
 	info, err := os.Stat(part)
 	if err != nil {
 		return

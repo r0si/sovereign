@@ -208,3 +208,39 @@ func TestDecryptInvalidFormat(t *testing.T) {
 		t.Fatal("DecryptLoot invalid format should return error")
 	}
 }
+
+func TestLootKeyHistorySurvivesRepeatedRotation(t *testing.T) {
+	lootKeyMu.Lock()
+	oldKey, oldID := lootKey, lootKeyID
+	oldPrev, oldPrevID := prevLootKey, prevLootKeyID
+	oldHistory := lootKeyHistory
+	lootKey, lootKeyID = nil, ""
+	prevLootKey, prevLootKeyID = nil, ""
+	lootKeyHistory = nil
+	lootKeyMu.Unlock()
+	t.Cleanup(func() {
+		lootKeyMu.Lock()
+		lootKey, lootKeyID = oldKey, oldID
+		prevLootKey, prevLootKeyID = oldPrev, oldPrevID
+		lootKeyHistory = oldHistory
+		lootKeyMu.Unlock()
+	})
+
+	InitLootEncryption(testHexKey)
+	ciphertext, err := EncryptLoot("still-readable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	InitLootEncryption(strings.Repeat("ab", 32))
+	InitLootEncryption(strings.Repeat("cd", 32))
+	if plain, err := DecryptLoot(ciphertext); err != nil || plain != "still-readable" {
+		t.Fatalf("oldest key was orphaned by repeated rotation: %q %v", plain, err)
+	}
+	normalized, changed, err := ReencryptLoot(ciphertext)
+	if err != nil || !changed {
+		t.Fatalf("history value was not rebuilt: changed=%v err=%v", changed, err)
+	}
+	if plain, err := DecryptLoot(normalized); err != nil || plain != "still-readable" {
+		t.Fatalf("rebuilt value unreadable: %q %v", plain, err)
+	}
+}

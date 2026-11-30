@@ -3,25 +3,27 @@ package main
 import (
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
-// The server enables TLS by default (self-signed cert), so plain HTTP fails.
-// Try HTTPS (skip verify: the cert is self-signed by design) first, then HTTP.
-// Host/port follow FORGEC2_HOST/FORGEC2_PORT so custom-port deploys don't
-// report unhealthy forever.
+// /health describes process/database liveness. Container health uses /ready so
+// a listener or PostgreSQL restore-checkpoint failure cannot be reported as
+// healthy. The server enables self-signed TLS by default; plain HTTP is tried
+// only when the HTTPS connection itself fails.
 func endpoint(scheme string) string {
-	host := os.Getenv("FORGEC2_HOST")
-	if host == "" || host == "0.0.0.0" {
+	host := strings.TrimSpace(os.Getenv("FORGEC2_HOST"))
+	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "localhost"
 	}
-	port := os.Getenv("FORGEC2_PORT")
+	port := strings.TrimSpace(os.Getenv("FORGEC2_PORT"))
 	if port == "" {
 		port = "8000"
 	}
-	return scheme + "://" + host + ":" + port + "/health"
+	return scheme + "://" + net.JoinHostPort(host, port) + "/ready"
 }
 
 func check(client *http.Client, url string) (int, error) {
@@ -33,28 +35,32 @@ func check(client *http.Client, url string) (int, error) {
 	return resp.StatusCode, nil
 }
 
+func run(httpsClient, httpClient *http.Client) int {
+	if code, err := check(httpsClient, endpoint("https")); err == nil {
+		if code == http.StatusOK {
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "readiness check got status %d\n", code)
+		return 1
+	}
+
+	code, err := check(httpClient, endpoint("http"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "readiness check failed: %v\n", err)
+		return 1
+	}
+	if code != http.StatusOK {
+		fmt.Fprintf(os.Stderr, "readiness check got status %d\n", code)
+		return 1
+	}
+	return 0
+}
+
 func main() {
 	httpsClient := &http.Client{
 		Timeout:   5 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // healthcheck against our own self-signed cert
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // probe our own self-signed certificate
 	}
-	if code, err := check(httpsClient, endpoint("https")); err == nil {
-		if code == 200 {
-			os.Exit(0)
-		}
-		fmt.Fprintf(os.Stderr, "healthcheck got status %d\n", code)
-		os.Exit(1)
-	}
-
 	httpClient := &http.Client{Timeout: 5 * time.Second}
-	code, err := check(httpClient, endpoint("http"))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
-		os.Exit(1)
-	}
-	if code != 200 {
-		fmt.Fprintf(os.Stderr, "healthcheck got status %d\n", code)
-		os.Exit(1)
-	}
-	os.Exit(0)
+	os.Exit(run(httpsClient, httpClient))
 }

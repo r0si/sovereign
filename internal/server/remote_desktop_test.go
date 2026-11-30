@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -53,5 +54,32 @@ func TestRDAPIScreenshotCrossTenant404(t *testing.T) {
 	s.handleRDAPIScreenshot(c)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant screenshot: got %d, want 404; body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestRDWebSocketInputHonorsExclusiveControlLease(t *testing.T) {
+	s := mustTenantServer(t)
+	s.wsHub = NewWebSocketHub()
+	beacon := &WebSocketBeacon{AgentID: "rd-lease", Send: make(chan []byte, 2)}
+	s.wsHub.Register("rd-lease", beacon)
+	if _, ok := s.claimControl("rd-lease", 2, "other", false); !ok {
+		t.Fatal("seed control holder")
+	}
+
+	accepted, reason := s.sendRDInput("rd-lease", 1, "operator", remoteInputRequest{Type: "click", X: 1, Y: 2, Count: 1})
+	if accepted || reason == "" || len(beacon.Send) != 0 {
+		t.Fatalf("non-holder input forwarded: accepted=%v reason=%q queued=%d", accepted, reason, len(beacon.Send))
+	}
+	if accepted, reason := s.sendRDInput("rd-lease", 1, "operator", remoteInputRequest{Type: "input_release"}); !accepted || reason != "" {
+		t.Fatalf("holder release was refused: accepted=%v reason=%q", accepted, reason)
+	}
+	<-beacon.Send
+
+	s.releaseControl("rd-lease", 2)
+	if accepted, reason := s.sendRDInput("rd-lease", 1, "operator", remoteInputRequest{Type: "click", X: 1, Y: 2, Count: 1}); !accepted || reason != "" {
+		t.Fatalf("free lease was not claimed: accepted=%v reason=%q", accepted, reason)
+	}
+	if payload := string(<-beacon.Send); !strings.Contains(payload, `"input_type":"click"`) {
+		t.Fatalf("forwarded payload = %s", payload)
 	}
 }

@@ -4,34 +4,74 @@
  * modifier is held, how a wheel pixel delta becomes a notch) is testable
  * without a DOM.
  *
- * The wire types mirror the Go server (`remoteInputRequest.normalize`):
- *   move | click | click_right | click_middle | wheel | key
+ *   move | click | click_right | click_middle | wheel | key |
+ *   mouse_down | mouse_up | key_down | key_up
  */
 
 export type RemoteModifier = "ctrl" | "alt" | "shift" | "meta";
 
-export type RemotePointerEvent = {
-  type: "move" | "click" | "click_right" | "click_middle" | "wheel";
-  x: number;
-  y: number;
-  count?: number;
-  delta?: number;
-  mods?: RemoteModifier[];
-};
+export type RemoteMouseButton = "left" | "right" | "middle";
+
+export type RemotePointerEvent =
+  | {
+      type: "move" | "click" | "click_right" | "click_middle" | "wheel";
+      x: number;
+      y: number;
+      count?: number;
+      delta?: number;
+      mods?: RemoteModifier[];
+    }
+  | {
+      type: "mouse_down" | "mouse_up";
+      x: number;
+      y: number;
+      button: RemoteMouseButton;
+      mods?: RemoteModifier[];
+    };
 
 export type RemoteKeyEvent = {
-  type: "key";
+  type: "key" | "key_down" | "key_up";
   key: string;
   mods?: RemoteModifier[];
 };
 
-export type RemoteInputEvent = RemotePointerEvent | RemoteKeyEvent;
+export type RemoteInputEvent = RemotePointerEvent | RemoteKeyEvent | { type: "input_release" };
 
 interface ModifierState {
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
   metaKey: boolean;
+}
+
+/** Browser pointer button → the agent's canonical mouse button. */
+export function mouseButtonFromEvent(button: number): RemoteMouseButton | null {
+  switch (button) {
+    case 0:
+      return "left";
+    case 1:
+      return "middle";
+    case 2:
+      return "right";
+    default:
+      return null;
+  }
+}
+
+/** Browser modifier key name → the agent's canonical modifier. */
+export function modifierFromEvent(e: { key: string }): RemoteModifier | null {
+  switch (e.key) {
+    case "Control":
+      return "ctrl";
+    case "Alt":
+      return "alt";
+    case "Shift":
+      return "shift";
+    case "Meta":
+      return "meta";
+    default:
+      return null;
+  }
 }
 
 /** Canonical modifier list for one browser event. */

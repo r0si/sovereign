@@ -25,6 +25,30 @@ type taskPageAgent struct {
 	IP       string `gorm:"column:ip" json:"ip"`
 }
 
+// taskHistoryOrder maps the task page's sort controls to an allowlisted SQL
+// ordering. Unknown columns/directions fall back to the historical default;
+// raw client text never reaches Order.
+func taskHistoryOrder(c *gin.Context) string {
+	var column string
+	switch c.Query("sort") {
+	case "type":
+		column = "type"
+	case "command":
+		column = "command"
+	case "status":
+		column = "status"
+	case "created_at":
+		column = "created_at"
+	default:
+		return "created_at desc, id desc"
+	}
+	direction := strings.ToLower(c.Query("dir"))
+	if direction != "asc" && direction != "desc" {
+		direction = "desc"
+	}
+	return column + " " + direction + ", id desc"
+}
+
 func (s *Server) handleTaskHistory(c *gin.Context) {
 	p := parsePagination(c, DefaultTaskPageSize, MaxTaskPageSize)
 	filterType := c.Query("type")
@@ -76,7 +100,7 @@ func (s *Server) handleTaskHistory(c *gin.Context) {
 
 	var tasks []db.Task
 	if err := query.
-		Order("created_at desc").Offset(p.Offset).Limit(p.PageSize).Find(&tasks).Error; err != nil {
+		Order(taskHistoryOrder(c)).Offset(p.Offset).Limit(p.PageSize).Find(&tasks).Error; err != nil {
 		handleQueryError(c, err, "Failed to query tasks")
 		return
 	}

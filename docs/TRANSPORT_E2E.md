@@ -222,11 +222,31 @@ Pass criteria:
   production yields 225 B for the same 9 KiB frame but costs ~8 µs / 260 B
   instead of ~112 µs / 815 KiB, verified race-clean with 64 concurrent frames.
 
+## WebSocket beacon framing
+
+The beacon WebSocket carries the same v2 envelope as HTTP, with an optional
+outer gzip layer and a `{"messages":[...]}` batch envelope. Plain `ws` uses a
+raw TCP dial; `wss` performs exactly one uTLS handshake through Gorilla's TLS
+dial hook. The implant decodes gzip and batches before beacon parsing, caps the
+decoded frame at 16 MiB, and demultiplexes `remote_input` controls instead of
+mistaking them for a beacon response. A malformed frame closes the connection
+so the endpoint is retried.
+
+| Step | Action | Pass? |
+|------|--------|-------|
+| 1 | Return a plain single-envelope WebSocket frame | |
+| 2 | Return the same envelope gzip-compressed | |
+| 3 | Return a batch containing a control message and an envelope | |
+| 4 | Send a control frame before the envelope in a separate frame | |
+| 5 | Send a gzip stream that expands beyond 16 MiB | |
+
+Pass criteria: all four valid shapes yield the envelope; the control is
+consumed without entering beacon JSON parsing; the oversized stream is rejected
+without unbounded allocation.
+
 ## UDP fragmentation (beacons larger than one MTU)
 
-UDP previously required the whole v2 envelope to fit one datagram; the FC2I
-framing already used by ICMP is now shared with UDP (transport-neutral helpers
-in `pkg/protocol`).
+UDP and ICMP share the transport-neutral FC2I framing in `pkg/protocol`.
 
 | Step | Action | Pass? |
 |------|--------|-------|
@@ -234,20 +254,41 @@ in `pkg/protocol`).
 | 2 | Capture the beacon: multiple datagrams, each with the 12-byte FC2I header | |
 | 3 | Deliver them out of order / drop one part and replay it | |
 | 4 | Agent appears online and the result arrives exactly once (gRPC/HTTP task view) | |
-| 5 | Force a large task list (many queued tasks): the response arrives as several parts and the agent reassembles it | |
+| 5 | Force a large task list: the response arrives as several parts and the agent reassembles it | |
+| 6 | Enable a malleable prepend/append profile and repeat plain and fragmented replies | |
 
 Pass criteria:
 
 - Parts carry a random 32-bit message id, a total count and a 0-based index;
-  a partial set never reaches the beacon parser (no half-envelope errors).
+  a partial set never reaches the beacon parser.
 - Per-key assembly is capped at 256 KiB, 256 parts and 1024 concurrent keys;
   entries expire after 30 s and are swept periodically even when traffic stops.
-- Unfragmented datagrams are byte-identical to the old transport.
+- The splitter refuses a body above 256 KiB, matching the assembler. Datagram
+  payloads are capped at 1220 bytes so FC2I + UDP + IPv6 headers fit a 1280-byte
+  MTU; healthy IPv4 links still use the configured 1200-byte part size.
+- Identical duplicate parts are idempotent even near the byte cap; conflicting
+  duplicates, invalid total/index values and empty parts are rejected.
+- Unfragmented datagrams remain byte-identical to the old transport. Both plain
+  and reassembled replies have the configured malleable cover removed; non-JSON
+  noise is ignored rather than reported as a successful beacon.
 - Healthy link (8+ fast samples) uses 1200 B parts, medium 768 B, degraded/no
   data 512 B; every size reassembles to the same body.
-- A body needing >256 parts is split with larger parts automatically; a body
-  beyond the framing's capacity is refused (beacon stays queued) instead of
-  emitting parts the peer is forced to reject.
+
+## Length-prefixed stream framing
+
+TCP, SMB and P2P beacon streams use one codec in `pkg/protocol`: a four-byte
+big-endian payload length followed by exactly that many bytes. Beacon frames
+are limited to 16 MiB; gossip control frames retain their 64 KiB limit. Reads
+validate the length before allocation and use `io.ReadFull`; writes loop until
+every byte is delivered, so a legal short write cannot truncate an envelope.
+QUIC and SSH apply the same full-write and bounded-response rules to their
+stream-framed exchanges.
+
+| Step | Action | Pass? |
+|------|--------|-------|
+| 1 | Exchange a beacon over TCP, Unix SMB and P2P with short reads/writes | |
+| 2 | Send zero length, a length above the transport limit, and a truncated body | |
+| 3 | Verify the peer rejects each invalid frame without allocating its claimed body | |
 
 ## Link-quality adaptation (beacon cadence)
 

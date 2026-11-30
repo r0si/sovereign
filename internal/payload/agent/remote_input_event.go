@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
+	"sync"
 )
 
 // remoteInputEvent is the operator-side wire shape of one remote-control
@@ -13,16 +15,21 @@ import (
 //	click         x,y [count] [mods]        left button
 //	click_right   x,y [count] [mods]
 //	click_middle  x,y [count] [mods]
+//	mouse_down    x,y [button] [mods]
+//	mouse_up      x,y [button] [mods]
 //	wheel         x,y delta
 //	key           key [mods]
+//	key_down      key [mods]
+//	key_up        key [mods]
 type remoteInputEvent struct {
-	Type  string   `json:"type"`
-	X     int      `json:"x"`
-	Y     int      `json:"y"`
-	Key   string   `json:"key"`
-	Count int      `json:"count"`
-	Delta int      `json:"delta"`
-	Mods  []string `json:"mods"`
+	Type   string   `json:"type"`
+	X      int      `json:"x"`
+	Y      int      `json:"y"`
+	Key    string   `json:"key"`
+	Count  int      `json:"count"`
+	Delta  int      `json:"delta"`
+	Mods   []string `json:"mods"`
+	Button string   `json:"button"`
 }
 
 // parseRemoteInputEvent decodes and canonicalises the event type. The payload
@@ -60,6 +67,66 @@ func normalizeRemoteInputMods(mods []string) []string {
 		out = append(out, mod)
 	}
 	return out
+}
+
+// heldInputState tracks transitions that must be released when a signaling
+// socket disappears or the operator explicitly sends input_release.
+type heldInputState struct {
+	mu      sync.Mutex
+	keys    map[string]struct{}
+	buttons map[string]struct{}
+}
+
+func (h *heldInputState) recordKey(key string, down bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.keys == nil {
+		h.keys = make(map[string]struct{})
+	}
+	key = strings.ToLower(strings.TrimSpace(key))
+	if key == "" {
+		return
+	}
+	if down {
+		h.keys[key] = struct{}{}
+	} else {
+		delete(h.keys, key)
+	}
+}
+
+func (h *heldInputState) recordButton(button string, down bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.buttons == nil {
+		h.buttons = make(map[string]struct{})
+	}
+	button = strings.ToLower(strings.TrimSpace(button))
+	if button == "" {
+		button = "left"
+	}
+	if down {
+		h.buttons[button] = struct{}{}
+	} else {
+		delete(h.buttons, button)
+	}
+}
+
+func (h *heldInputState) releaseAll() (keys, buttons []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	keys = make([]string, 0, len(h.keys))
+	for key := range h.keys {
+		keys = append(keys, key)
+	}
+	buttons = make([]string, 0, len(h.buttons))
+	for button := range h.buttons {
+		buttons = append(buttons, button)
+	}
+	sort.Strings(keys)
+	sort.Strings(buttons)
+	h.keys = nil
+	h.buttons = nil
+	return keys, buttons
 }
 
 // mergeRemoteInputMods unions two modifier lists, keeping the first list's

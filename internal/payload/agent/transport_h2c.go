@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -89,7 +88,7 @@ func sendH2CBeacon(body []byte) []byte {
 			continue
 		}
 
-		data, err := io.ReadAll(resp.Body)
+		data, err := readBoundedBeaconResponse(resp.Body)
 		if err != nil {
 			continue
 		}

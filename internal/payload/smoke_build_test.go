@@ -3,6 +3,7 @@ package payload
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func TestSmokeGenerateWindowsEXE(t *testing.T) {
 				BeaconTransport: "http",
 				Architecture:    tc.arch,
 			}
-			path, err := GenerateWindowsEXE(cfg, outDir)
+			path, err := GenerateWindowsEXE(context.Background(), cfg, outDir)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("GenerateWindowsEXE(%s) expected rejection, got path %q", tc.arch, path)
@@ -101,7 +102,7 @@ func TestSmokeLinuxELFSmoke(t *testing.T) {
 				BeaconTransport: "http",
 				Architecture:    arch,
 			}
-			path, err := GenerateLinuxELF(cfg, outDir)
+			path, err := GenerateLinuxELF(context.Background(), cfg, outDir)
 			if err != nil {
 				t.Fatalf("GenerateLinuxELF(%s) failed: %v", arch, err)
 			}
@@ -143,7 +144,7 @@ func TestSmokeMacOSMachO(t *testing.T) {
 				BeaconTransport: "http",
 				Architecture:    arch,
 			}
-			path, err := GenerateMacOS(cfg, outDir)
+			path, err := GenerateMacOS(context.Background(), cfg, outDir)
 			if err != nil {
 				t.Fatalf("GenerateMacOS(%s) failed: %v", arch, err)
 			}
@@ -177,7 +178,7 @@ func TestSmokeWindowsPEOptions(t *testing.T) {
 		PESectionMode:   "random",
 		PEImportMode:    "kernel32+user32",
 	}
-	path, err := GenerateWindowsEXE(cfg, t.TempDir())
+	path, err := GenerateWindowsEXE(context.Background(), cfg, t.TempDir())
 	if err != nil {
 		t.Fatalf("PE option build failed: %v", err)
 	}
@@ -209,7 +210,7 @@ func TestSmokeWindowsLNKZip(t *testing.T) {
 		DisguiseAs:      "pdf",
 		LNKDisguise:     true,
 	}
-	path, err := GenerateWindowsEXE(cfg, outDir)
+	path, err := GenerateWindowsEXE(context.Background(), cfg, outDir)
 	if err != nil {
 		t.Fatalf("LNK build failed: %v", err)
 	}
@@ -249,7 +250,7 @@ func TestSmokeSelfCheck(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		fn   func(ImplantConfig, string) (string, error)
+		fn   func(context.Context, ImplantConfig, string) (string, error)
 		arch string
 		sign bool
 	}{
@@ -275,7 +276,7 @@ func TestSmokeSelfCheck(t *testing.T) {
 				cfg.SignMode = "self"
 				cfg.SignOrg = "Self Check Test"
 			}
-			path, err := tc.fn(cfg, t.TempDir())
+			path, err := tc.fn(context.Background(), cfg, t.TempDir())
 			if err != nil {
 				t.Fatalf("self-check build failed: %v", err)
 			}
@@ -349,10 +350,14 @@ func TestSmokeObfuscatedBuild(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		fn   func(ImplantConfig, string) (string, error)
+		fn   func(context.Context, ImplantConfig, string) (string, error)
 	}{
-		{"windows-exe", func(c ImplantConfig, dir string) (string, error) { return GenerateWindowsEXE(c, dir) }},
-		{"linux-elf", func(c ImplantConfig, dir string) (string, error) { return GenerateLinuxELF(c, dir) }},
+		{"windows-exe", func(ctx context.Context, c ImplantConfig, dir string) (string, error) {
+			return GenerateWindowsEXE(ctx, c, dir)
+		}},
+		{"linux-elf", func(ctx context.Context, c ImplantConfig, dir string) (string, error) {
+			return GenerateLinuxELF(ctx, c, dir)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			outDir := t.TempDir()
@@ -369,7 +374,7 @@ func TestSmokeObfuscatedBuild(t *testing.T) {
 				Architecture:    "amd64",
 				Obfuscate:       true,
 			}
-			path, err := tc.fn(cfg, outDir)
+			path, err := tc.fn(context.Background(), cfg, outDir)
 			if err != nil {
 				t.Fatalf("obfuscated build failed: %v", err)
 			}
@@ -413,7 +418,7 @@ func TestSmokeTokenStagerBuild(t *testing.T) {
 
 	for _, tc := range []struct {
 		goos string
-		fn   func(ImplantConfig, string, StagerFetch) (string, error)
+		fn   func(context.Context, ImplantConfig, string, StagerFetch) (string, error)
 	}{
 		{"windows", GenerateTokenStager},
 		{"linux", GenerateTokenStagerLinux},
@@ -421,7 +426,7 @@ func TestSmokeTokenStagerBuild(t *testing.T) {
 		outDir := t.TempDir()
 		cfg := ImplantConfig{Filename: "tokstager", C2URL: "http://127.0.0.1:8080/http", Architecture: "amd64"}
 		cfg.Protocol = "http"
-		path, err := tc.fn(cfg, outDir, fetch)
+		path, err := tc.fn(context.Background(), cfg, outDir, fetch)
 		if err != nil {
 			t.Fatalf("GenerateTokenStager(%s) failed: %v", tc.goos, err)
 		}

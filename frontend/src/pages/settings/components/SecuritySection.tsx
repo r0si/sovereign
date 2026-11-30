@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Key, Lock, RotateCw, Save } from "lucide-react";
 import { Field } from "@/components/ui/field";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 
 export default function SecuritySection({
   data, passwordForm, setPasswordForm,
@@ -19,6 +20,8 @@ export default function SecuritySection({
   onRegenerateJWT: () => void;
 }) {
   const { t } = useI18n();
+  const { can, isGlobalAdmin } = usePermissions();
+  const canRotateJWT = isGlobalAdmin && can("settings.write");
 
   return (
     <Card className="overflow-hidden">
@@ -44,6 +47,7 @@ export default function SecuritySection({
           </form>
         </div>
 
+        {canRotateJWT && (
         <div className="border-t border-border pt-6">
           <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Key className="size-4" />{t("settings.security.jwt_secret")}</h3>
           <div className="flex items-center gap-4 p-4 bg-warning/10 rounded-lg border border-warning/20">
@@ -56,6 +60,7 @@ export default function SecuritySection({
             </Button>
           </div>
         </div>
+        )}
       </div>
     </Card>
   );

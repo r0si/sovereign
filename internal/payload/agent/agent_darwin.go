@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -689,22 +688,11 @@ func sendP2PSMBBeacon(body []byte) []byte {
 		return nil
 	}
 
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
-		return nil
-	}
-
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return nil
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return nil
-	}
-	rbuf := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, rbuf); err != nil {
+	rbuf, err := readBeaconFrame(conn)
+	if err != nil {
 		return nil
 	}
 	// Strip any malleable cover the parent wrapped around the raw P2P frame.
@@ -1013,9 +1001,9 @@ func remoteInputDispatch(payload string) (string, error) {
 	mods := normalizeRemoteInputMods(ev.Mods)
 
 	switch ev.Type {
-	case "move", "click", "click_right", "click_middle", "wheel":
+	case "move", "click", "click_right", "click_middle", "wheel", "mouse_down", "mouse_up":
 		return "", fmt.Errorf("remote_input: pointer injection is not available on macOS (keyboard control works; use a VNC-class tool for the pointer)")
-	case "key":
+	case "key", "key_down":
 		script, ok := darwinKeyScript(ev.Key, mods)
 		if !ok {
 			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
@@ -1024,6 +1012,8 @@ func remoteInputDispatch(payload string) (string, error) {
 			return "", fmt.Errorf("remote_input: osascript failed: %v (%s)", err, strings.TrimSpace(string(out)))
 		}
 		return fmt.Sprintf("remote_input: key %s injected (mods=%v)", ev.Key, mods), nil
+	case "key_up":
+		return fmt.Sprintf("remote_input: key %s released (no injection on macOS)", ev.Key), nil
 	default:
 		return "", fmt.Errorf("remote_input: unknown type: %s", ev.Type)
 	}

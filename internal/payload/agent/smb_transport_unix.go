@@ -4,7 +4,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"net"
 	"strings"
@@ -23,27 +22,14 @@ func sendSMBBeacon(body []byte) []byte {
 	defer conn.Close()
 
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
-
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
+	resp, err := readBeaconFrame(conn)
+	if err != nil {
 		return nil
 	}
-
-	var msgLen uint32
-	if err := binary.Read(conn, binary.BigEndian, &msgLen); err != nil {
-		return nil
-	}
-	if msgLen == 0 || msgLen > 16*1024*1024 {
-		return nil
-	}
-
-	resp := make([]byte, msgLen)
-	if _, err := conn.Read(resp); err != nil {
-		return nil
-	}
-	return resp
+	return stripMalleableWrapping(resp)
 }
 
 // ConnectSMBChildPipe is a no-op on non-Windows platforms.

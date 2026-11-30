@@ -1,9 +1,9 @@
 @echo off
 rem One-click start for the Windows Sovereign bundle.
 rem
-rem The web console is embedded in the binary: no Node.js, no Go toolchain and
-rem no external database are required. Keep this file next to sovereign-server.exe,
-rem config.example.yaml and QUICKSTART.txt (i.e. do not move the .exe on its own).
+rem The web console is embedded in the binary: no Node.js or Go toolchain is
+rem required. PostgreSQL 18 is required; configure database.dsn in config.yaml
+rem or set FORGEC2_DB_DSN before starting.
 setlocal EnableExtensions
 chcp 65001 >nul
 title Sovereign
@@ -29,9 +29,9 @@ if not exist "config.yaml" (
 
 echo.
 echo   Sovereign is starting.
-echo   Console : https://127.0.0.1:8000/   (self-signed certificate: accept once)
-echo   Login   : the first start prints the generated "admin" password below.
-echo   Stop    : press Ctrl+C in this window.
+echo   Database : PostgreSQL (configure database.dsn or FORGEC2_DB_DSN)
+echo   Console  : https://127.0.0.1:8000/   (self-signed certificate: accept once)
+echo   Login    : the first start prints the generated "admin" password below.
 echo.
 
 rem Give the listener a moment, then open the console in the default browser.

@@ -117,9 +117,10 @@ const apiRefs = [
 
 export default function ScriptingPage() {
   const { t } = useI18n();
-  const { role } = usePermissions();
-  const { confirm, modal } = useConfirm();
+  const { can, role } = usePermissions();
+  const canManage = can("settings.write");
   const canRun = role === "admin";
+  const { confirm, modal } = useConfirm();
   const [selectedAgent, setSelectedAgent] = useState("");
   const [scriptId, setScriptId] = useState<string | null>(null);
   const [scriptName, setScriptName] = useState("");
@@ -152,6 +153,7 @@ export default function ScriptingPage() {
   const runHistory = data?.runHistory ?? [];
 
   const handleSaveScript = async () => {
+    if (!canManage) return;
     if (!scriptName.trim() || !scriptCode.trim()) return;
     try {
       const saved = await api.postJson<{ id?: string | number }>(paths.scripts.list, {
@@ -165,6 +167,7 @@ export default function ScriptingPage() {
   };
 
   const handleDeleteScript = async (target: SavedScript) => {
+    if (!canManage) return;
     const id = target.id;
     if (!id) return;
     const ok = await confirm({
@@ -315,9 +318,11 @@ export default function ScriptingPage() {
                           </Button>
                           {s.created_by && <p className="text-xs-sm text-muted-foreground">{t("groups.created_by")} {s.created_by}</p>}
                         </div>
+                        {canManage && (
                         <Button variant="ghost" size="sm" onClick={() => handleDeleteScript(s)} className="text-muted-foreground hover:text-destructive-ink ml-2 shrink-0" aria-label={t("scripting.delete_title")}>
                           <Trash2 className="size-4" />
                         </Button>
+                        )}
                       </div>
                     ))
                   )}
@@ -347,7 +352,7 @@ export default function ScriptingPage() {
                       className="bg-transparent border-none text-sm font-semibold focus:outline-none w-48 h-auto p-0" />
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={handleSaveScript} disabled={!scriptName.trim()}>
+                    <Button variant="outline" size="sm" onClick={handleSaveScript} disabled={!canManage || !scriptName.trim()}>
                       <Save className="size-4" />{t("scripting.save")}
                     </Button>
                     <Button size="sm" onClick={handleRunScript} disabled={running || !canRun || !scriptCode.trim()}

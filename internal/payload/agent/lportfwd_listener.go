@@ -23,12 +23,24 @@ import (
 // This is the reverse of rportfwd_listener.go, which bridges directly to a
 // target on the agent's own network without a C2 round trip.
 
+const (
+	// Closed legs retain their final frames until an accepted beacon. Keep a
+	// bounded FIFO of those tombstones so repeated short-lived connections
+	// cannot grow the process indefinitely while the C2 link is down.
+	lpfMaxClosedConnections = 1024
+	// Includes open connections and closed tombstones; excess accepts close
+	// immediately rather than allocating unbounded tunnel state.
+	lpfMaxConnections = 4096
+)
+
 var (
 	lpfMu        sync.Mutex
 	lpfListeners = map[int]*lpfListener{}
 	// lpfConns tracks tunneled connections by ConnID so inbound frames from
 	// the server can be written back into the local process's socket.
-	lpfConns = map[uint64]*lpfConn{}
+	lpfConns       = map[uint64]*lpfConn{}
+	lpfClosedOrder = []uint64{}
+	lpfClosedSet   = make(map[uint64]struct{})
 )
 
 type lpfListener struct {
@@ -118,19 +130,31 @@ func (h *lpfListener) acceptLoop() {
 	}
 }
 
-// tunnel frames one accepted local connection through the C2 channel.
 func (h *lpfListener) tunnel(in net.Conn) {
 	defer h.wg.Done()
 	cid := lpfNextConnID()
 
 	lc := &lpfConn{connID: cid, tcpConn: in}
 	lpfMu.Lock()
+	if len(lpfConns) >= lpfMaxConnections {
+		lpfMu.Unlock()
+		recordTunnelDrop(socksFrame{ConnID: cid, Action: "lportfwd_connect", Data: []byte(h.target)})
+		_ = in.Close()
+		return
+	}
 	lpfConns[cid] = lc
 	lpfMu.Unlock()
 
 	// Announce the connection with its target so the server side stays
-	// stateless w.r.t. session configuration.
-	lpfEnqueueOut(lc, "lportfwd_connect", []byte(h.target))
+	// stateless w.r.t. session configuration. A full global outage budget
+	// rejects the new leg instead of creating an unbounded tombstone.
+	if !lpfEnqueueOut(lc, "lportfwd_connect", []byte(h.target)) {
+		lpfMu.Lock()
+		delete(lpfConns, cid)
+		lpfMu.Unlock()
+		_ = in.Close()
+		return
+	}
 
 	defer func() {
 		lpfEnqueueOut(lc, "lportfwd_close", nil)
@@ -141,6 +165,7 @@ func (h *lpfListener) tunnel(in net.Conn) {
 		lc.closed = true
 		lc.tcpConn.Close()
 		lc.mu.Unlock()
+		lpfNoteClosed(cid)
 		in.Close()
 	}()
 
@@ -160,37 +185,133 @@ func (h *lpfListener) tunnel(in net.Conn) {
 // lpfEnqueueOut buffers an outbound frame for the connection, applying the
 // same drop-oldest bound as the SOCKS relay so a fast local writer cannot
 // grow agent memory without limit while the beacon link is slow.
-func lpfEnqueueOut(lc *lpfConn, action string, data []byte) {
+func lpfEnqueueOut(lc *lpfConn, action string, data []byte) bool {
+	frame := socksFrame{ConnID: lc.connID, Action: action, Data: data}
+	lpfMu.Lock()
+	if lpfConns[lc.connID] != lc {
+		lpfMu.Unlock()
+		recordTunnelDrop(frame)
+		return false
+	}
 	lc.mu.Lock()
-	defer lc.mu.Unlock()
 	if lc.closed && action == "lportfwd_data" {
-		return
+		lc.mu.Unlock()
+		lpfMu.Unlock()
+		recordTunnelDrop(frame)
+		return false
 	}
-	if len(lc.outbound) >= socksMaxConnOut {
-		lc.outbound = lc.outbound[1:]
-	}
-	lc.outbound = append(lc.outbound, socksFrame{ConnID: lc.connID, Action: action, Data: data})
+	queue, ok := appendRetainedTunnelFrame(lc.outbound, frame, socksMaxConnOut)
+	lc.outbound = queue
+	lc.mu.Unlock()
+	lpfMu.Unlock()
+	return ok
 }
 
 // lportfwdCollectOutbound drains every tunneled connection's pending frames
-// for attachment to the next beacon (called from doBeacon). Closed legs are
-// reaped only after full drain so their tail frames always ship.
+// for attachment to the next beacon (called from doBeacon). Reaping is
+// deferred until an accepted beacon acknowledges the drained batch.
 func lportfwdCollectOutbound() []socksFrame {
 	lpfMu.Lock()
 	defer lpfMu.Unlock()
 	var frames []socksFrame
-	for cid, lc := range lpfConns {
+	for _, lc := range lpfConns {
 		lc.mu.Lock()
 		if len(lc.outbound) > 0 {
 			frames = append(frames, lc.outbound...)
 			lc.outbound = nil
 		}
-		if lc.closed && len(lc.outbound) == 0 {
-			delete(lpfConns, cid)
-		}
+		// Reaping is deferred until an accepted beacon acknowledges this
+		// batch, allowing failed transmissions to restore the tail frames.
 		lc.mu.Unlock()
 	}
 	return frames
+}
+
+func lportfwdRequeueOutbound(frames []socksFrame) {
+	byConn := make(map[uint64][]socksFrame)
+	for _, frame := range frames {
+		byConn[frame.ConnID] = append(byConn[frame.ConnID], frame)
+	}
+	lpfMu.Lock()
+	defer lpfMu.Unlock()
+	for connID, failed := range byConn {
+		if lc := lpfConns[connID]; lc != nil {
+			lc.mu.Lock()
+			lc.outbound = prependRetainedTunnelFrames(lc.outbound, failed, socksMaxConnOut)
+			lc.mu.Unlock()
+		} else {
+			for i := range failed {
+				releaseTunnelBytes(tunnelFrameBytes(failed[i]))
+				recordTunnelDrop(failed[i])
+			}
+		}
+	}
+}
+
+func lportfwdAcknowledgeOutbound() {
+	lpfMu.Lock()
+	defer lpfMu.Unlock()
+	for connID, lc := range lpfConns {
+		lc.mu.Lock()
+		if lc.closed && len(lc.outbound) == 0 {
+			delete(lpfConns, connID)
+			lpfForgetClosedLocked(connID)
+		}
+		lc.mu.Unlock()
+	}
+}
+
+// lpfNoteClosed records a closed leg in insertion order. The caller has
+// already marked it closed; acknowledgement remains the normal removal path.
+func lpfNoteClosed(connID uint64) {
+	lpfMu.Lock()
+	defer lpfMu.Unlock()
+	lc := lpfConns[connID]
+	if lc == nil {
+		return
+	}
+	lc.mu.Lock()
+	closed := lc.closed
+	lc.mu.Unlock()
+	if !closed {
+		return
+	}
+	if _, exists := lpfClosedSet[connID]; exists {
+		return
+	}
+	for len(lpfClosedSet) >= lpfMaxClosedConnections && len(lpfClosedOrder) > 0 {
+		oldest := lpfClosedOrder[0]
+		lpfClosedOrder[0] = 0
+		lpfClosedOrder = lpfClosedOrder[1:]
+		delete(lpfClosedSet, oldest)
+		if old := lpfConns[oldest]; old != nil {
+			old.mu.Lock()
+			if old.closed {
+				delete(lpfConns, oldest)
+				for i := range old.outbound {
+					releaseTunnelBytes(tunnelFrameBytes(old.outbound[i]))
+					recordTunnelDrop(old.outbound[i])
+					old.outbound[i] = socksFrame{}
+				}
+				old.outbound = nil
+			}
+			old.mu.Unlock()
+		}
+	}
+	lpfClosedOrder = append(lpfClosedOrder, connID)
+	lpfClosedSet[connID] = struct{}{}
+}
+
+func lpfForgetClosedLocked(connID uint64) {
+	delete(lpfClosedSet, connID)
+	for i, id := range lpfClosedOrder {
+		if id == connID {
+			copy(lpfClosedOrder[i:], lpfClosedOrder[i+1:])
+			lpfClosedOrder[len(lpfClosedOrder)-1] = 0
+			lpfClosedOrder = lpfClosedOrder[:len(lpfClosedOrder)-1]
+			return
+		}
+	}
 }
 
 // lportfwdHandleFrames applies server-bound traffic arriving inside beacon
@@ -214,22 +335,25 @@ func lpfWrite(connID uint64, data []byte) {
 		return
 	}
 	lc.mu.Lock()
-	defer lc.mu.Unlock()
 	if lc.closed || lc.tcpConn == nil {
+		lc.mu.Unlock()
 		return
 	}
 	lc.tcpConn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	if _, err := lc.tcpConn.Write(data); err != nil {
 		lc.closed = true
 		lc.tcpConn.Close()
+		lc.mu.Unlock()
+		lpfNoteClosed(connID)
 		return
 	}
 	lc.tcpConn.SetWriteDeadline(time.Time{})
+	lc.mu.Unlock()
 }
 
 // lpfCloseLocal tears down the local leg after the server reports the target
 // leg closed (or failed to open). The entry stays queued until the collector
-// drains the trailing close frame, then reaps it.
+// drains the trailing close frame and the batch is acknowledged.
 func lpfCloseLocal(connID uint64) {
 	lpfMu.Lock()
 	lc, ok := lpfConns[connID]
@@ -247,6 +371,7 @@ func lpfCloseLocal(connID uint64) {
 	if !wasClosed {
 		lpfEnqueueOut(lc, "lportfwd_close", nil)
 	}
+	lpfNoteClosed(connID)
 }
 
 // stopLPortForward closes the loopback listener and all live tunnels.

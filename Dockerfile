@@ -84,6 +84,9 @@ COPY --from=backend-builder /build/healthcheck /usr/local/bin/healthcheck
 # Docker copies image content (including ownership) into a fresh named volume,
 # so the server can write its data there despite running as nonroot.
 COPY --from=backend-builder --chown=nonroot:nonroot /data /data
+# Seed the persistent volume with a writable config. The server fills missing
+# JWT/beacon/storage secrets on first boot; later starts keep this file.
+COPY --chown=nonroot:nonroot config.example.yaml /data/config.yaml
 EXPOSE 8000 443 8443 53
 USER nonroot:nonroot
 WORKDIR /home/nonroot

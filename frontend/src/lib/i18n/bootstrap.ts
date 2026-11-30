@@ -89,6 +89,7 @@ export const enBootstrap: Record<string, string> = {
   "error.agents_load_failed": "Failed to load beacons",
   "error.reload_page": "Reload Page",
   "error.try_again": "Try again",
+  "nav.transport_matrix": "Transport Matrix",
   "login.error_failed": "Login failed",
   "login.error_network": "Network error. Please try again.",
   "login.footer": "Sovereign — Authorized access only",

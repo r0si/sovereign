@@ -14,9 +14,8 @@ import (
 	"time"
 
 	"github.com/quic-go/quic-go"
+	"github.com/r0si/sovereign/pkg/protocol"
 )
-
-const quicMaxBeacon = 16 * 1024 * 1024
 
 // quicMaxIncomingStreams bounds streams accepted per QUIC connection
 // (one beacon cycle per stream; well above any realistic agent duty cycle).
@@ -157,9 +156,8 @@ func (l *QUICBeaconListener) handleStream(stream *quic.Stream) {
 		}
 	}()
 	defer stream.Close()
-	limited := io.LimitReader(stream, quicMaxBeacon+1)
-	req, err := io.ReadAll(limited)
-	if err != nil || len(req) == 0 || len(req) > quicMaxBeacon {
+	req, err := io.ReadAll(io.LimitReader(stream, protocol.MaxBeaconFrameSize+1))
+	if err != nil || len(req) == 0 || len(req) > protocol.MaxBeaconFrameSize {
 		return
 	}
 	l.mu.Lock()
@@ -172,7 +170,9 @@ func (l *QUICBeaconListener) handleStream(stream *quic.Stream) {
 	if len(resp) == 0 {
 		return
 	}
-	_, _ = stream.Write(resp)
+	if err := protocol.WriteAll(stream, resp); err != nil {
+		slog.Debug("QUIC beacon response write failed", "error", err)
+	}
 }
 
 func (l *QUICBeaconListener) Stop() error {

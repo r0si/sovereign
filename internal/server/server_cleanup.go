@@ -371,15 +371,11 @@ func (s *Server) agentStatus(a db.Implant) AgentStatusInfo {
 // cleanupGhostAgents removes invalid or long-dead implant records.
 func (s *Server) cleanupGhostAgents() {
 	ghostCutoff := time.Now().Add(-GhostAgentCutoff)
-	var ghosts []db.Implant
-	if err := s.db.Where("(hostname = '' OR hostname IS NULL) AND (ip = '' OR ip IS NULL) AND last_seen < ?", ghostCutoff).Limit(500).Find(&ghosts).Error; err != nil {
+	var ghostIDs []string
+	if err := s.db.Where("(hostname = '' OR hostname IS NULL) AND (ip = '' OR ip IS NULL) AND last_seen < ?", ghostCutoff).Limit(500).Pluck("id", &ghostIDs).Error; err != nil {
 		return
 	}
-	if len(ghosts) > 0 {
-		ghostIDs := make([]string, len(ghosts))
-		for i, a := range ghosts {
-			ghostIDs[i] = a.ID
-		}
+	if len(ghostIDs) > 0 {
 		if err := s.db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Where("agent_id IN ?", ghostIDs).Delete(&db.Task{}).Error; err != nil {
 				return err
@@ -392,28 +388,24 @@ func (s *Server) cleanupGhostAgents() {
 		}); err != nil {
 			slog.Error("Failed to remove ghost agents", "err", err)
 		} else {
-			slog.Info("Removed ghost agents", "count", len(ghosts))
+			slog.Info("Removed ghost agents", "count", len(ghostIDs))
 		}
 	}
 
 	retention := s.cleanupRetentionDays()
 	offlineCutoff := time.Now().AddDate(0, 0, -retention)
-	var stale []db.Implant
-	if err := s.db.Where("last_seen < ?", offlineCutoff).Limit(500).Find(&stale).Error; err != nil {
+	var staleIDs []string
+	if err := s.db.Where("last_seen < ?", offlineCutoff).Limit(500).Pluck("id", &staleIDs).Error; err != nil {
 		return
 	}
-	if len(stale) > 0 {
-		idStrs := make([]string, len(stale))
-		for i, a := range stale {
-			idStrs[i] = a.ID
-		}
-		slog.Info("Removing stale offline agents", "count", len(stale), "age_days", retention)
+	if len(staleIDs) > 0 {
+		slog.Info("Removing stale offline agents", "count", len(staleIDs), "age_days", retention)
 		if err := s.db.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Where("agent_id IN ?", idStrs).Delete(&db.Task{}).Error; err != nil {
+			if err := tx.Where("agent_id IN ?", staleIDs).Delete(&db.Task{}).Error; err != nil {
 				return err
 			}
 			// Soft delete (tombstone), same rationale as ghosts above.
-			return tx.Where("id IN ?", idStrs).Delete(&db.Implant{}).Error
+			return tx.Where("id IN ?", staleIDs).Delete(&db.Implant{}).Error
 		}); err != nil {
 			slog.Error("Failed to remove stale agents", "err", err)
 		}
@@ -433,12 +425,9 @@ func (s *Server) cleanOldFiles(dir string, cutoff time.Time) {
 		path := filepath.Join(dir, e.Name())
 		if e.IsDir() {
 			s.cleanOldFiles(path, cutoff)
-			remaining, _ := os.ReadDir(path)
-			if len(remaining) == 0 {
-				if err := os.Remove(path); err != nil {
-					slog.Debug("Failed to remove empty directory", "path", path, "err", err)
-				}
-			}
+			// Remove succeeds only when recursion left the directory empty; a
+			// second ReadDir walk was otherwise paid for every subdirectory.
+			_ = os.Remove(path)
 			continue
 		}
 		info, err := e.Info()

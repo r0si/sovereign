@@ -2,18 +2,18 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/pkg/protocol"
+	"golang.org/x/sync/singleflight"
 )
 
 // BuildJob tracks an asynchronous binary build.
@@ -345,55 +345,153 @@ func (s *Server) buildJobSnapshotsForTenant(tenantID uint) []gin.H {
 	return resp
 }
 
-// runBuildAndUpdateJob is a helper to run a build function and update the job.
-func (s *Server) runBuildAndUpdateJob(job *BuildJob, buildFn func() (string, error), platform, format, c2URL string, listenerID uint, filename string) {
-	// Check build cache before running the build
-	cacheKey := job.ConfigHash
-	if cacheKey == "" {
-		// Fallback: compute from the job's stored fields (for backward compat
-		// with jobs created before ConfigHash was tracked).
-		cacheKey = generateCacheKeyFromFields(job.Platform, job.Format, job.C2URL, job.ProfileName, job.Filename)
+type buildArtifact struct {
+	leaderID  string
+	builtPath string
+	cachePath string
+}
+
+type buildFlight struct {
+	mu               sync.Mutex
+	active           bool
+	generation       uint64
+	leaderGeneration uint64
+	leaderID         string
+	changed          chan struct{}
+}
+
+func (s *Server) acquireBuildFlight(key string) (*buildFlight, uint64) {
+	for {
+		if value, ok := s.buildFlights.Load(key); ok {
+			flight := value.(*buildFlight)
+			flight.mu.Lock()
+			current, _ := s.buildFlights.Load(key)
+			if current == flight {
+				if !flight.active {
+					flight.active = true
+					flight.generation++
+					flight.changed = make(chan struct{})
+				}
+				generation := flight.generation
+				flight.mu.Unlock()
+				return flight, generation
+			}
+			flight.mu.Unlock()
+			continue
+		}
+		flight := &buildFlight{active: true, generation: 1, changed: make(chan struct{})}
+		actual, _ := s.buildFlights.LoadOrStore(key, flight)
+		if actual == flight {
+			return flight, 1
+		}
 	}
-	if s.buildCache != nil {
+}
+
+func (f *buildFlight) setLeader(jobID string, generation uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.generation != generation || f.leaderGeneration != 0 {
+		return
+	}
+	f.leaderGeneration = generation
+	f.leaderID = jobID
+	close(f.changed)
+}
+
+func (s *Server) finishBuildFlight(key string, flight *buildFlight, generation uint64) {
+	flight.mu.Lock()
+	defer flight.mu.Unlock()
+	if flight.generation == generation && flight.leaderGeneration == generation {
+		flight.active = false
+	}
+	if current, ok := s.buildFlights.Load(key); ok && current == flight {
+		s.buildFlights.Delete(key)
+	}
+}
+
+func (f *buildFlight) cancellationRole(jobID string, generation uint64) (known, leader bool, changed <-chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.leaderGeneration == 0 {
+		return false, false, f.changed
+	}
+	if f.leaderGeneration != generation {
+		return true, false, nil
+	}
+	return true, f.leaderID == jobID, nil
+}
+
+func waitCanceledBuild(ctx context.Context, resultCh <-chan singleflight.Result, flight *buildFlight, generation uint64, jobID string) (singleflight.Result, bool, error) {
+	for {
+		known, leader, changed := flight.cancellationRole(jobID, generation)
+		if known {
+			if leader {
+				// The shared closure owns the build slot until compilation and
+				// cache publication have both actually finished.
+				result := <-resultCh
+				return result, true, ctx.Err()
+			}
+			return singleflight.Result{}, false, ctx.Err()
+		}
+		select {
+		case <-changed:
+		case result := <-resultCh:
+			return result, true, ctx.Err()
+		}
+	}
+}
+
+func (s *Server) cleanupCanceledBuildResult(result singleflight.Result, jobID string) {
+	if result.Err != nil {
+		return
+	}
+	if artifact, ok := result.Val.(buildArtifact); ok && artifact.leaderID == jobID {
+		// Waiters may still need this as their cache-copy fallback. Transfer
+		// ownership to the transient-artifact sweeper instead of unlinking it.
+		s.registerTransientArtifact(artifact.builtPath)
+	}
+}
+
+// runBuildAndUpdateJob runs a context-aware build and records one job-owned
+// artifact. Identical cache-miss builds share compilation, never file ownership.
+func (s *Server) runBuildAndUpdateJob(ctx context.Context, job *BuildJob, buildFn func(context.Context) (string, error), platform, format, c2URL string, listenerID uint, filename string) {
+	var outPath string
+	var err error
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic in build: %v", r)
+			slog.Error("Async build panicked", "build_id", job.ID, "platform", platform, "format", format, "panic", r)
+			s.recordBuildOutcome(job, "", err, platform, format, c2URL, listenerID, filename, false)
+		}
+	}()
+	if err = ctx.Err(); err != nil {
+		s.recordBuildOutcome(job, "", err, platform, format, c2URL, listenerID, filename, false)
+		return
+	}
+
+	cacheKey := job.ConfigHash
+	if cacheKey != "" && s.buildCache != nil {
 		if cachedPath, ok := s.buildCache.Get(cacheKey); ok {
+			if err = ctx.Err(); err != nil {
+				s.recordBuildOutcome(job, "", err, platform, format, c2URL, listenerID, filename, false)
+				return
+			}
 			slog.Info("Build cache hit", "build_id", job.ID, "cache_key", cacheKey)
-			s.completeBuildJob(job, cachedPath, nil)
-			s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "success", "", cachedPath, job.ProfileName, job.ProfileHash)
-			s.broadcastOperatorEvent(map[string]interface{}{
-				"type":      "build_update",
-				"build_id":  job.ID,
-				"status":    "completed",
-				"platform":  platform,
-				"format":    format,
-				"cache_hit": true,
-			})
-			s.emitBuildOutcomeEvent(job, nil, platform, format, filename, true)
-			return
+			outPath, err = s.materializeCachedArtifact(cachedPath, s.jobOutputPath(job, cachedPath))
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				s.recordBuildOutcome(job, outPath, ctxErr, platform, format, c2URL, listenerID, filename, true)
+				return
+			}
+			if err == nil {
+				s.recordBuildOutcome(job, outPath, nil, platform, format, c2URL, listenerID, filename, true)
+				return
+			}
+			cleanupBuildArtifact(outPath)
+			outPath = ""
+			slog.Warn("Cached artifact could not be materialized; rebuilding", "build_id", job.ID, "cache_key", cacheKey, "error", err)
 		}
 	}
 
-	// A panic in the toolchain must never kill the worker goroutine (that
-	// would silently stop the whole queue). Recover, mark the job failed,
-	// and let the worker continue with the next queued build.
-	defer func() {
-		if r := recover(); r != nil {
-			err := fmt.Errorf("panic in build: %v", r)
-			slog.Error("Async build panicked", "build_id", job.ID, "platform", platform, "format", format, "panic", r)
-			s.completeBuildJob(job, "", err)
-			s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "failed", err.Error(), "", job.ProfileName, job.ProfileHash)
-			s.broadcastOperatorEvent(map[string]interface{}{
-				"type":         "build_update",
-				"build_id":     job.ID,
-				"status":       "failed",
-				"platform":     platform,
-				"format":       format,
-				"error":        err.Error(),
-				"completed_at": job.CompletedAt,
-			})
-		}
-	}()
-	// The job is registered as "building" already; tell dashboards it has
-	// actually started executing (queue wait is over).
 	s.buildJobsMu.Lock()
 	job.Phase = "building"
 	job.StartedAt = time.Now()
@@ -406,23 +504,177 @@ func (s *Server) runBuildAndUpdateJob(job *BuildJob, buildFn func() (string, err
 		"platform": platform,
 		"format":   format,
 	})
-	outPath, err := buildFn()
-	if err == nil {
-		// Store successful build in cache
-		if cacheKey == "" {
-			cacheKey = generateCacheKeyFromFields(job.Platform, job.Format, job.C2URL, job.ProfileName, job.Filename)
-		}
-		if s.buildCache != nil {
-			if err := s.buildCache.Put(cacheKey, outPath); err != nil {
-				slog.Warn("Failed to store build in cache", "build_id", job.ID, "error", err)
+
+	cacheHit := false
+	sharedLeader := false
+	if cacheKey != "" && s.buildCache != nil {
+		flight, generation := s.acquireBuildFlight(cacheKey)
+		resultCh := s.buildGroup.DoChan(cacheKey, func() (interface{}, error) {
+			flight.setLeader(job.ID, generation)
+			defer s.finishBuildFlight(cacheKey, flight, generation)
+			artifact := buildArtifact{leaderID: job.ID}
+			builtPath, buildErr := invokeBuild(ctx, buildFn)
+			artifact.builtPath = builtPath
+			if buildErr != nil {
+				cleanupBuildArtifact(artifact.builtPath)
+				return artifact, buildErr
+			}
+			artifact.cachePath = artifact.builtPath
+			if putErr := s.buildCache.Put(cacheKey, artifact.builtPath); putErr != nil {
+				slog.Warn("Failed to store build in cache", "build_id", job.ID, "error", putErr)
+			} else {
+				artifact.cachePath, _ = s.buildCache.Get(cacheKey)
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				cleanupBuildArtifact(artifact.builtPath)
+				return artifact, ctxErr
+			}
+			return artifact, nil
+		})
+		var canceledResult singleflight.Result
+		var consumed bool
+		select {
+		case <-ctx.Done():
+			canceledResult, consumed, err = waitCanceledBuild(ctx, resultCh, flight, generation, job.ID)
+			if consumed && canceledResult.Err == nil {
+				s.cleanupCanceledBuildResult(canceledResult, job.ID)
+			}
+		case result := <-resultCh:
+			err = result.Err
+			if err == nil {
+				artifact := result.Val.(buildArtifact)
+				if artifact.leaderID == job.ID {
+					outPath = artifact.builtPath
+					sharedLeader = true
+				} else {
+					cacheHit = true
+					outPath, err = s.materializeCachedArtifact(artifact.cachePath, s.jobOutputPath(job, artifact.cachePath))
+					if err != nil && artifact.builtPath != artifact.cachePath {
+						// A concurrent TTL/LRU eviction must not fail an in-flight waiter.
+						outPath, err = s.materializeCachedArtifact(artifact.builtPath, s.jobOutputPath(job, artifact.builtPath))
+					}
+				}
 			}
 		}
-	}
-	s.completeBuildJob(job, outPath, err)
-	if err != nil {
-		s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "failed", buildFailureText(err), "", job.ProfileName, job.ProfileHash)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr
+			if sharedLeader && outPath != "" {
+				s.registerTransientArtifact(outPath)
+				outPath = ""
+			}
+		}
 	} else {
-		s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "success", "", outPath, job.ProfileName, job.ProfileHash)
+		outPath, err = invokeBuild(ctx, buildFn)
+	}
+	s.recordBuildOutcome(job, outPath, err, platform, format, c2URL, listenerID, filename, cacheHit)
+}
+
+func invokeBuild(ctx context.Context, fn func(context.Context) (string, error)) (path string, err error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic in build: %v", r)
+		}
+	}()
+	path, err = fn(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
+	return path, err
+}
+
+func cleanupBuildArtifact(path string) {
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		slog.Warn("Failed to remove unpublished build artifact", "path", path, "error", err)
+	}
+}
+
+func (s *Server) jobOutputPath(job *BuildJob, artifactPath string) string {
+	name := filepath.Base(job.Filename)
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "build" + filepath.Ext(artifactPath)
+	}
+	return filepath.Join(s.extractAgentsDir(), job.ID+"-"+name)
+}
+
+func prepareBuildOutput(outputDir, outName string) (finalPath, tempPath string, err error) {
+	if err := os.MkdirAll(outputDir, 0o750); err != nil {
+		return "", "", err
+	}
+	finalPath, err = filepath.Abs(filepath.Join(outputDir, outName))
+	if err != nil {
+		return "", "", err
+	}
+	temp, err := os.CreateTemp(outputDir, ".build-*.tmp")
+	if err != nil {
+		return "", "", err
+	}
+	tempPath = temp.Name()
+	if err := temp.Close(); err != nil {
+		os.Remove(tempPath)
+		return "", "", err
+	}
+	if err := os.Remove(tempPath); err != nil {
+		return "", "", err
+	}
+	return finalPath, tempPath, nil
+}
+
+func commitBuildOutput(tempPath, finalPath string, mode os.FileMode) error {
+	if err := replaceFile(tempPath, finalPath); err != nil {
+		return err
+	}
+	return os.Chmod(finalPath, mode)
+}
+
+func (s *Server) materializeCachedArtifact(cachePath, finalPath string) (string, error) {
+	if s.buildArtifactMaterializer != nil {
+		return s.buildArtifactMaterializer(cachePath, finalPath)
+	}
+	return materializeBuildArtifact(cachePath, finalPath)
+}
+
+func materializeBuildArtifact(cachePath, finalPath string) (string, error) {
+	info, err := os.Stat(cachePath)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("cached artifact is not a regular file: %s", cachePath)
+	}
+	finalPath, tempPath, err := prepareBuildOutput(filepath.Dir(finalPath), filepath.Base(finalPath))
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tempPath)
+	if err := copyFile(cachePath, tempPath); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(tempPath, info.Mode().Perm()); err != nil {
+		return "", err
+	}
+	if err := commitBuildOutput(tempPath, finalPath, info.Mode().Perm()); err != nil {
+		_ = os.Remove(finalPath)
+		return "", err
+	}
+	return finalPath, nil
+}
+
+func (s *Server) recordBuildOutcome(job *BuildJob, outputPath string, buildErr error, platform, format, c2URL string, listenerID uint, filename string, cacheHit bool) {
+	if buildErr != nil && outputPath != "" {
+		cleanupBuildArtifact(outputPath)
+		outputPath = ""
+	}
+	s.completeBuildJob(job, outputPath, buildErr)
+	if buildErr != nil {
+		s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "failed", buildFailureText(buildErr), "", job.ProfileName, job.ProfileHash)
+	} else {
+		s.logBuildWithProfile(job.TenantID, platform, format, c2URL, listenerID, filename, "success", "", outputPath, job.ProfileName, job.ProfileHash)
 	}
 	event := map[string]interface{}{
 		"type":     "build_update",
@@ -430,6 +682,9 @@ func (s *Server) runBuildAndUpdateJob(job *BuildJob, buildFn func() (string, err
 		"status":   job.Status,
 		"platform": platform,
 		"format":   format,
+	}
+	if cacheHit {
+		event["cache_hit"] = true
 	}
 	if job.Error != "" {
 		event["error"] = job.Error
@@ -446,15 +701,11 @@ func (s *Server) runBuildAndUpdateJob(job *BuildJob, buildFn func() (string, err
 		event["completed_at"] = job.CompletedAt
 	}
 	s.broadcastOperatorEvent(event)
-
-	s.emitBuildOutcomeEvent(job, err, platform, format, filename, false)
+	s.emitBuildOutcomeEvent(job, buildErr, platform, format, filename, cacheHit)
 }
 
 // emitBuildOutcomeEvent publishes the build outcome on the automation bus.
 // cacheHit is true when the artifact was served from the build cache.
-//
-// Kept separate from the websocket broadcast so a test can drive it with a job and an error without a live build: the event is the part
-// a rule depends on, and it should be verifiable without a toolchain.
 func (s *Server) emitBuildOutcomeEvent(job *BuildJob, err error, platform, format, filename string, cacheHit bool) {
 	if s.eventManager == nil {
 		return
@@ -505,23 +756,32 @@ const (
 // queuedBuild is a build job waiting for a worker slot.
 type queuedBuild struct {
 	job        *BuildJob
-	buildFn    func() (string, error)
+	buildFn    func(context.Context) (string, error)
 	platform   string
 	format     string
 	c2URL      string
 	listenerID uint
 	filename   string
+	ctx        context.Context
+	cancel     context.CancelFunc
 }
 
 // submitBuild enqueues a build on the serialized worker queue. The job is
 // registered with startBuildJob BEFORE submission so the frontend can poll its
 // status immediately. Returns false when the queue is full.
-func (s *Server) submitBuild(job *BuildJob, fn func() (string, error), platform, format, c2URL string, listenerID uint, filename string) bool {
+func (s *Server) submitBuild(job *BuildJob, fn func(context.Context) (string, error), platform, format, c2URL string, listenerID uint, filename string) bool {
 	s.ensureBuildQueue()
+	base := s.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithCancel(base)
+	q := &queuedBuild{job: job, buildFn: fn, platform: platform, format: format, c2URL: c2URL, listenerID: listenerID, filename: filename, ctx: ctx, cancel: cancel}
 	select {
-	case s.buildQueue <- &queuedBuild{job, fn, platform, format, c2URL, listenerID, filename}:
+	case s.buildQueue <- q:
 		return true
 	default:
+		cancel()
 		return false
 	}
 }
@@ -537,11 +797,14 @@ func (s *Server) ensureBuildQueue() {
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		for i := 0; i < buildWorkers; i++ {
+		for range buildWorkers {
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
 				for {
+					if ctx.Err() != nil {
+						return
+					}
 					select {
 					case <-ctx.Done():
 						return
@@ -549,9 +812,21 @@ func (s *Server) ensureBuildQueue() {
 						if !ok {
 							return
 						}
-						s.buildSem <- struct{}{}
-						s.runBuildAndUpdateJob(q.job, q.buildFn, q.platform, q.format, q.c2URL, q.listenerID, q.filename)
+						if err := q.ctx.Err(); err != nil {
+							q.cancel()
+							s.recordBuildOutcome(q.job, "", err, q.platform, q.format, q.c2URL, q.listenerID, q.filename, false)
+							continue
+						}
+						select {
+						case s.buildSem <- struct{}{}:
+						case <-q.ctx.Done():
+							q.cancel()
+							s.recordBuildOutcome(q.job, "", q.ctx.Err(), q.platform, q.format, q.c2URL, q.listenerID, q.filename, false)
+							continue
+						}
+						s.runBuildAndUpdateJob(q.ctx, q.job, q.buildFn, q.platform, q.format, q.c2URL, q.listenerID, q.filename)
 						<-s.buildSem
+						q.cancel()
 					}
 				}
 			}()
@@ -562,11 +837,18 @@ func (s *Server) ensureBuildQueue() {
 // withBuildSlot runs fn while holding a slot from the shared build semaphore,
 // bounding concurrent toolchain invocations across BOTH the async queue worker
 // and synchronous stager/one-liner/shellcode handlers.
-func (s *Server) withBuildSlot(fn func() (string, error)) (string, error) {
+func (s *Server) withBuildSlot(ctx context.Context, fn func(context.Context) (string, error)) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	s.ensureBuildQueue()
-	s.buildSem <- struct{}{}
+	select {
+	case s.buildSem <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 	defer func() { <-s.buildSem }()
-	return fn()
+	return fn(ctx)
 }
 
 // registerTransientArtifact marks a generated file for automatic cleanup after
@@ -695,15 +977,4 @@ func parseArchitecture(arch string) string {
 		return "386"
 	}
 	return arch
-}
-
-// generateCacheKeyFromFields is a simplified fallback cache key for jobs that
-// were created before ConfigHash was tracked. It hashes only the fields that
-// were available at job creation.
-func generateCacheKeyFromFields(platform, format, c2URL, profileName, filename string) string {
-	cacheKey := fmt.Sprintf("%s:%s:%s:%s:%s", platform, format, c2URL, profileName, filename)
-	h := sha256.New()
-	fmt.Fprintf(h, "%s", cacheKey)
-	sum := h.Sum(nil)
-	return hex.EncodeToString(sum)[:32]
 }

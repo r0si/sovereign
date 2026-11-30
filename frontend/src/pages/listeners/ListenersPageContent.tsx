@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/ui/status-indicator";
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DataError } from "@/components/ui/data-state";
 import { Badge } from "@/components/ui/badge";
@@ -435,10 +436,12 @@ export default function ListenersPageContent() {
                             <Power className="size-4" />
                                <span className="hidden sm:inline">{enabled ? t("listeners.stop") : t("listeners.start")}</span>
                          </Button>
+                         <Permission perms="listeners.delete">
                           <Button variant="ghost" onClick={() => handleDelete(l)} className="size-9 sm:px-3 sm:py-1 sm:w-auto sm:h-auto text-xs bg-destructive/10 hover:bg-destructive/20 text-destructive-ink rounded-lg flex items-center justify-center gap-x-1">
                            <Trash2 className="size-4" />
                              <span className="hidden sm:inline">{t("listeners.delete")}</span>
                          </Button>
+                         </Permission>
                        </div>
                      </TableCell>
                   </TableRow>

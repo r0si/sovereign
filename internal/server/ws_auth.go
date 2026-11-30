@@ -68,9 +68,8 @@ func (s *Server) wsSessionUserOK(claims *middleware.Claims) bool {
 
 // startWSAuthRecheck periodically re-validates a live operator WS session and
 // closes the connection when the account is disabled, force-logged-out, the
-// session row is revoked, or a previously granted tasks.read permission is
-// removed. done must be closed when the read loop exits.
-func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, done <-chan struct{}, hadTaskAccess bool, closeFn func()) {
+// session row is revoked, or previously granted task/presence access is removed.
+func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, done <-chan struct{}, hadTaskAccess, hadPresenceAccess, hadAgentAccess bool, closeFn func()) {
 	if claims == nil || tokenStr == "" || closeFn == nil {
 		return
 	}
@@ -86,7 +85,7 @@ func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, 
 			case <-done:
 				return
 			case <-ticker.C:
-				if !s.wsSessionStillValid(tokenStr, claims, hadTaskAccess) {
+				if !s.wsSessionStillValid(tokenStr, claims, hadTaskAccess, hadPresenceAccess, hadAgentAccess) {
 					closeFn()
 					return
 				}
@@ -99,7 +98,7 @@ func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, 
 // hadTaskAccess snapshots the authority present when the socket opened: a
 // socket that never had task access stays useful for non-task events, while a
 // socket that had it must disconnect promptly when that permission is revoked.
-func (s *Server) wsSessionStillValid(tokenStr string, claims *middleware.Claims, hadTaskAccess bool) bool {
+func (s *Server) wsSessionStillValid(tokenStr string, claims *middleware.Claims, hadTaskAccess, hadPresenceAccess, hadAgentAccess bool) bool {
 	revoked, err := s.isSessionRevoked(tokenStr)
 	if err != nil || revoked {
 		return false
@@ -108,6 +107,12 @@ func (s *Server) wsSessionStillValid(tokenStr string, claims *middleware.Claims,
 		return false
 	}
 	if hadTaskAccess && !s.userCanViewTasks(claims.Username) {
+		return false
+	}
+	if hadPresenceAccess && !s.userCanViewPresence(claims.Username) {
+		return false
+	}
+	if hadAgentAccess && !s.userCanViewAgents(claims.Username) {
 		return false
 	}
 	return true

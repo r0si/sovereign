@@ -27,6 +27,11 @@ func TestRemoteInputKeyToVK(t *testing.T) {
 		{"pageup", 0x21, nil},
 		{"insert", 0x2D, nil},
 		{"win", 0x5B, nil},
+		{"ctrl", 0x11, nil},
+		{"control", 0x11, nil},
+		{"alt", 0x12, nil},
+		{"shift", 0x10, nil},
+		{"meta", 0x5B, nil},
 	}
 	for _, tc := range cases {
 		vk, mods, ok := keyToVK(tc.key)
@@ -93,6 +98,9 @@ func TestRemoteInputMouseButtonFlags(t *testing.T) {
 		{"click", mouseEventLeftDown, mouseEventLeftUp},
 		{"click_right", mouseEventRightDown, mouseEventRightUp},
 		{"click_middle", mouseEventMiddleDown, mouseEventMiddleUp},
+		{"left", mouseEventLeftDown, mouseEventLeftUp},
+		{"right", mouseEventRightDown, mouseEventRightUp},
+		{"middle", mouseEventMiddleDown, mouseEventMiddleUp},
 	} {
 		down, up := mouseButtonFlags(tc.inputType)
 		if down != tc.down || up != tc.up {

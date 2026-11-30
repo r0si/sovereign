@@ -10,9 +10,11 @@ import type { PermissionKey } from "@/lib/permissions";
 export function usePermissions() {
   const permissions = useAppStore((s) => s.currentPermissions);
   const role = useAppStore((s) => s.currentUserRole);
+  const tenantID = useAppStore((s) => s.currentTenantID);
   return {
     permissions,
     role,
+    isGlobalAdmin: role === "admin" && tenantID === 0,
     can: (perm: PermissionKey) => can(permissions, perm),
     canAny: (perms: readonly PermissionKey[]) => canAny(permissions, perms),
     canAll: (perms: readonly PermissionKey[]) => canAll(permissions, perms),

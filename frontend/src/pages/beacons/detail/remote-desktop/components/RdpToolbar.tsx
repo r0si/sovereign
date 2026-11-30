@@ -236,6 +236,7 @@ export default memo(function RdpToolbar({
                 size="icon-lg"
                 onClick={onToggleFullscreen}
                 aria-label={isFullscreen ? t("agents.rdp_exit_fullscreen") : t("agents.rdp_enter_fullscreen")}
+                title={t("agents.rdp_fullscreen_shortcut")}
               />}>
               {isFullscreen ? <Compass className="size-4" /> : <Expand className="size-4" />}
             </TooltipTrigger>

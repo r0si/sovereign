@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Permission } from "@/components/ui/permission";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowDown, ArrowUp, Download, Eye, File, FilePenLine, Folder, ImageIcon, Lock, Pencil, Trash2, X } from "lucide-react";
@@ -50,6 +51,8 @@ export default memo(function FilesTable(props: FilesTableProps) {
     onBatchPull, onBatchDelete, onCancelBatch,
     dragOver, onDragOver, onDragLeave, onDrop,
   } = props;
+  const { can } = usePermissions();
+  const canWrite = can("files.write");
 
   const sortHead = (key: FileSortKey, labelKey: string, className?: string) => (
     <TableHead className={className}>
@@ -66,9 +69,11 @@ export default memo(function FilesTable(props: FilesTableProps) {
       {selected.size > 0 && (
         <Card className="flex flex-wrap items-center gap-2 p-(--card-spacing)">
           <span className="text-xs text-muted-foreground">{t("agents.files_selected", { n: selected.size })}</span>
+          <Permission perms="files.write">
           <Button variant="secondary" size="sm" disabled={batchBusy} onClick={onBatchPull}>
             <Download className="size-4" /> {t("agents.files_pull_selected")}
           </Button>
+          </Permission>
           <Permission perms="files.write">
             <Button variant="destructive" size="sm" disabled={batchBusy} onClick={onBatchDelete}>
               <Trash2 className="size-4" /> {t("agents.files_delete_selected")}
@@ -85,8 +90,6 @@ export default memo(function FilesTable(props: FilesTableProps) {
         </Card>
       )}
 
-      <Permission perms="files.write">
-        {canWrite => (
       <Card
         className={`min-h-0 flex-1 overflow-hidden ${dragOver ? "ring-2 ring-primary" : ""}`}
         onDragOver={(e) => { if (canWrite) { e.preventDefault(); onDragOver(); } }}
@@ -207,8 +210,6 @@ export default memo(function FilesTable(props: FilesTableProps) {
           </TableBody>
         </Table>
       </Card>
-        )}
-      </Permission>
       </>
     </Permission>
   );

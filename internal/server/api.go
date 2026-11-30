@@ -240,7 +240,6 @@ func (s *Server) apiCreateTask(c *gin.Context) {
 	}
 	s.auditTaskCreation(c, task)
 
-
 	s.broadcastTaskUpdate(req.AgentID, *task)
 	slog.Info("Task created via API", "task_id", task.ID, "agent_id", task.AgentID, "type", task.Type)
 	respond(c, taskForOperator(c, *task))
@@ -381,7 +380,7 @@ func (s *Server) apiDashboardStats(c *gin.Context) {
 	})
 	var onlineUsersList []UserSession
 	g.Go(func() error {
-		onlineUsersList = s.getOnlineUsers()
+		onlineUsersList = s.getOnlineUsersForTenant(tid)
 		return nil
 	})
 	if err := g.Wait(); err != nil {
@@ -389,30 +388,6 @@ func (s *Server) apiDashboardStats(c *gin.Context) {
 		return
 	}
 
-	if tid != 0 && len(onlineUsersList) > 0 {
-		usernames := make([]string, 0, len(onlineUsersList))
-		for _, session := range onlineUsersList {
-			usernames = append(usernames, session.Username)
-		}
-		var tenantUsernames []string
-		if err := s.db.WithContext(c.Request.Context()).Model(&db.User{}).
-			Where("tenant_id = ? AND username IN ?", tid, usernames).
-			Pluck("username", &tenantUsernames).Error; err != nil {
-			handleQueryError(c, err, "API: failed to scope online users")
-			return
-		}
-		allowed := make(map[string]struct{}, len(tenantUsernames))
-		for _, username := range tenantUsernames {
-			allowed[username] = struct{}{}
-		}
-		filtered := onlineUsersList[:0]
-		for _, session := range onlineUsersList {
-			if _, ok := allowed[session.Username]; ok {
-				filtered = append(filtered, session)
-			}
-		}
-		onlineUsersList = filtered
-	}
 	onlineUsers := int64(len(onlineUsersList))
 
 	canViewTasks := middleware.HasPermission(c, db.PermTasksRead)
@@ -584,14 +559,34 @@ func (s *Server) apiHealth(c *gin.Context) {
 	if s != nil && s.backupManager != nil {
 		bh := s.backupManager.Health()
 		health["backup"] = gin.H{
-			"retain":       bh.Retain,
-			"age_seconds":  bh.AgeSeconds,
-			"last_success": bh.LastSuccess,
-			"last_failure": bh.LastFailure,
-			"last_error":   bh.LastError,
+			"enabled":              bh.Enabled,
+			"retain":               bh.Retain,
+			"age_seconds":          bh.AgeSeconds,
+			"never_succeeded":      bh.NeverSucceeded,
+			"manager_up":           bh.ManagerUp,
+			"ready":                bh.Ready,
+			"warnings":             bh.Warnings,
+			"probed_at":            bh.ProbedAt,
+			"last_success":         bh.LastSuccess,
+			"last_failure":         bh.LastFailure,
+			"last_error":           bh.LastError,
+			"snapshot_dir":         bh.SnapshotDir,
+			"last_restore":         bh.LastRestore,
+			"last_restore_failure": bh.LastRestoreFailure,
+			"last_restore_error":   bh.LastRestoreError,
+			"checkpoint_ready":     bh.CheckpointReady,
+			"restore_checkpoint":   bh.RestoreCheckpoint,
 		}
 	} else {
-		health["backup"] = gin.H{"enabled": false, "checkpoint_ready": false}
+		health["backup"] = gin.H{
+			"enabled":          false,
+			"never_succeeded":  true,
+			"manager_up":       false,
+			"ready":            false,
+			"warnings":         []string{"backup manager is not initialized"},
+			"probed_at":        time.Now().UTC(),
+			"checkpoint_ready": false,
+		}
 	}
 
 	// Audit backlog: the async queue is bounded and non-blocking; operators can

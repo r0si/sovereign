@@ -117,26 +117,32 @@ export function AgentContextMenu({ point, onClose, onAction }: AgentContextMenuP
       <MenuRow icon={<Terminal />} label={t("agents.interact")} onClick={() => run("interact")} />
       <MenuRow icon={<MoreHorizontal />} label={t("agents.context_open_details")} onClick={() => run("details")} />
       <Separator className="my-1" />
-      <MenuRow icon={<Camera />} label={t("agents.screenshot")} onClick={() => run("screenshot")} />
-      <MenuRow icon={<Radio />} label={t("agents.beacon_now")} onClick={() => run("beacon_now")} />
-      <MenuRow icon={<Clock />} label={t("agents.quick_sleep")} onClick={() => run("sleep")} />
-      <MenuRow icon={<StickyNote />} label={t("agents.edit_notes")} onClick={() => run("notes")} />
+      <Permission perms="agents.write">
+        <MenuRow icon={<Camera />} label={t("agents.screenshot")} onClick={() => run("screenshot")} />
+        <MenuRow icon={<Radio />} label={t("agents.beacon_now")} onClick={() => run("beacon_now")} />
+        <MenuRow icon={<Clock />} label={t("agents.quick_sleep")} onClick={() => run("sleep")} />
+        <MenuRow icon={<StickyNote />} label={t("agents.edit_notes")} onClick={() => run("notes")} />
+      </Permission>
       <Separator className="my-1" />
       <Permission perms="files.read">
         <MenuRow icon={<FolderOpen />} label={t("agents.files_title")} onClick={() => run("files")} />
       </Permission>
-      <MenuRow icon={<Network />} label={t("agents.dock_cmd_socks")} onClick={() => run("socks")} />
+      <Permission perms="agents.write">
+        <MenuRow icon={<Network />} label={t("agents.dock_cmd_socks")} onClick={() => run("socks")} />
+        <MenuRow icon={<RefreshCw />} label={t("agents.rebuild_payload")} onClick={() => run("rebuild")} />
+      </Permission>
       <MenuRow icon={<Copy />} label={t("agents.copy_id")} onClick={() => run("copy_id")} />
-      <MenuRow icon={<RefreshCw />} label={t("agents.rebuild_payload")} onClick={() => run("rebuild")} />
       <MenuRow icon={<IdCard />} label={`${t("nav.beacon_token")} · ${t("generate.quality_hardened")}`} onClick={() => run("tokens")} />
-      <MenuRow icon={<Monitor />} label={`${t("nav.beacon_screen")} · ${t("generate.quality_hardened")}`} onClick={() => run("screen")} />
+      <Permission perms="agents.write"><MenuRow icon={<Monitor />} label={`${t("nav.beacon_screen")} · ${t("generate.quality_hardened")}`} onClick={() => run("screen")} /></Permission>
       <Separator className="my-1" />
       <div className="px-2 py-1 text-micro-sm uppercase tracking-wider text-muted-foreground">
         {t("agents.context_danger")}
       </div>
-      <MenuRow icon={<Skull />} label={t("agents.kill_agent")} onClick={() => run("kill")} danger />
-      <MenuRow icon={<Trash2 />} label={t("agents.uninstall")} onClick={() => run("uninstall")} danger />
-      <MenuRow icon={<Trash2 />} label={t("agents.delete")} onClick={() => run("delete")} danger />
+      <Permission perms="agents.write">
+        <MenuRow icon={<Skull />} label={t("agents.kill_agent")} onClick={() => run("kill")} danger />
+        <MenuRow icon={<Trash2 />} label={t("agents.uninstall")} onClick={() => run("uninstall")} danger />
+      </Permission>
+      <Permission perms="agents.delete"><MenuRow icon={<Trash2 />} label={t("agents.delete")} onClick={() => run("delete")} danger /></Permission>
     </div>,
     document.body,
   );

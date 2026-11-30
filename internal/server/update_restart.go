@@ -20,8 +20,7 @@ import (
 // directory next to the binary:
 //
 //	pending.json  what the running server is about to install (written by Go)
-//	ok            "the new server booted and bound its port" (written by the
-//	              new server once its listener is up)
+//	ok            "the new server passed /ready" (written by the new server)
 //	last          the outcome of the attempt (written by the restarter)
 //
 // The restarter rolls back to the previous binary when "ok" does not appear
@@ -53,6 +52,7 @@ type updatePending struct {
 	DBPath    string    `json:"db_path,omitempty"`
 	DBBackup  string    `json:"db_backup,omitempty"`
 	Script    string    `json:"script,omitempty"`
+	ReadyURL  string    `json:"ready_url,omitempty"`
 }
 
 // updateStateDir is the directory that holds the hot-update markers.
@@ -240,6 +240,13 @@ func (s *Server) awaitUpdateResult(dir string) {
 // markUpdateBootOK writes the boot marker when this process is the binary a
 // pending hot update installed.
 func (s *Server) markUpdateBootOK() {
+	s.updateBootOnce.Do(func() {
+		s.reportUpdateBootOK()
+	})
+}
+
+// reportUpdateBootOK performs the marker check once, after /ready has passed.
+func (s *Server) reportUpdateBootOK() {
 	exePath, err := os.Executable()
 	if err != nil {
 		return
@@ -277,6 +284,7 @@ type restartPlan struct {
 	Script   string
 	DBPath   string
 	DBBackup string
+	ReadyURL string
 	// Deadline bounds how long the restarter waits for the old process to
 	// exit and for the new build to report a healthy boot. Zero means the
 	// production default.
@@ -328,6 +336,7 @@ func renderUnixRestartScript(p restartPlan) string {
 	fmt.Fprintf(&b, "OLD_PID=%d\n", p.OldPID)
 	fmt.Fprintf(&b, "WORKDIR=%s\n", quoteSh(p.WorkDir))
 	fmt.Fprintf(&b, "DEADLINE=%d\n", p.deadline())
+	fmt.Fprintf(&b, "READYURL=%s\n", quoteSh(p.ReadyURL))
 	b.WriteString("\nwrite_last() {\n")
 	b.WriteString("  {\n")
 	b.WriteString("    echo \"status=$1\"\n")
@@ -372,11 +381,13 @@ func renderUnixRestartScript(p restartPlan) string {
 	b.WriteString("i=0\n")
 	b.WriteString("while [ \"$i\" -lt \"$DEADLINE\" ]; do\n")
 	b.WriteString("  if [ -f \"$OKFILE\" ]; then\n")
-	b.WriteString("    write_last success \"\"\n")
-	b.WriteString("    cleanup\n")
-	b.WriteString("    rm -f \"$PREV\" 2>/dev/null\n")
-	b.WriteString("    rm -f \"$0\" 2>/dev/null\n")
-	b.WriteString("    exit 0\n")
+	b.WriteString("    if [ -z \"$READYURL\" ] || curl -kfsS --max-time 2 \"$READYURL\" >/dev/null 2>&1; then\n")
+	b.WriteString("      write_last success \"\"\n")
+	b.WriteString("      cleanup\n")
+	b.WriteString("      rm -f \"$PREV\" 2>/dev/null\n")
+	b.WriteString("      rm -f \"$0\" 2>/dev/null\n")
+	b.WriteString("      exit 0\n")
+	b.WriteString("    fi\n")
 	b.WriteString("  fi\n")
 	b.WriteString("  if ! kill -0 \"$NEW_PID\" 2>/dev/null; then break; fi\n")
 	b.WriteString("  i=$((i + 1))\n")
@@ -438,6 +449,7 @@ func renderWindowsRestartScript(p restartPlan) string {
 	fmt.Fprintf(&b, "$OldPid = %d\n", p.OldPID)
 	fmt.Fprintf(&b, "$WorkDir = %s\n", quotePs(p.WorkDir))
 	fmt.Fprintf(&b, "$Deadline = %d\n", p.deadline())
+	fmt.Fprintf(&b, "$ReadyUrl = %s\n", quotePs(p.ReadyURL))
 	b.WriteString("$ArgLine = " + quotePs(windowsArgLine(p.Args)) + "\n\n")
 	b.WriteString("function Write-Last([string]$status, [string]$err) {\n")
 	b.WriteString("  $lines = @(\"status=$status\", \"version=$Target\", \"at=$([DateTime]::UtcNow.ToString('o'))\")\n")
@@ -451,6 +463,9 @@ func renderWindowsRestartScript(p restartPlan) string {
 	b.WriteString("  return Start-Process -FilePath $Exe -ArgumentList $ArgLine -WorkingDirectory $WorkDir -PassThru -WindowStyle Hidden\n")
 	b.WriteString("}\n\n")
 	b.WriteString("Set-Location -LiteralPath $WorkDir -ErrorAction SilentlyContinue\n\n")
+	b.WriteString("if ($ReadyUrl -like 'https://*') {\n")
+	b.WriteString("  [System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }\n")
+	b.WriteString("}\n\n")
 	b.WriteString("# 1. wait for the old process to exit\n")
 	b.WriteString("$waited = 0\n")
 	b.WriteString("while ($waited -lt $Deadline) {\n")
@@ -495,11 +510,20 @@ func renderWindowsRestartScript(p restartPlan) string {
 	b.WriteString("$waited = 0\n")
 	b.WriteString("while ($waited -lt $Deadline) {\n")
 	b.WriteString("  if (Test-Path -LiteralPath $OkFile) {\n")
-	b.WriteString("    Write-Last 'success' ''\n")
-	b.WriteString("    Remove-Item -LiteralPath $New,$Pending,$OkFile,$LockFile,$DbBackup -Force -ErrorAction SilentlyContinue\n")
-	b.WriteString("    Remove-Item -LiteralPath $Prev -Force -ErrorAction SilentlyContinue\n")
-	b.WriteString("    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n")
-	b.WriteString("    exit 0\n")
+	b.WriteString("    $ready = $ReadyUrl -eq ''\n")
+	b.WriteString("    if (-not $ready) {\n")
+	b.WriteString("      try {\n")
+	b.WriteString("        Invoke-WebRequest -Uri $ReadyUrl -UseBasicParsing -TimeoutSec 2 | Out-Null\n")
+	b.WriteString("        $ready = $true\n")
+	b.WriteString("      } catch { $ready = $false }\n")
+	b.WriteString("    }\n")
+	b.WriteString("    if ($ready) {\n")
+	b.WriteString("      Write-Last 'success' ''\n")
+	b.WriteString("      Remove-Item -LiteralPath $New,$Pending,$OkFile,$LockFile,$DbBackup -Force -ErrorAction SilentlyContinue\n")
+	b.WriteString("      Remove-Item -LiteralPath $Prev -Force -ErrorAction SilentlyContinue\n")
+	b.WriteString("      Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n")
+	b.WriteString("      exit 0\n")
+	b.WriteString("    }\n")
 	b.WriteString("  }\n")
 	b.WriteString("  if ($null -eq $proc -or $proc.HasExited) { break }\n")
 	b.WriteString("  Start-Sleep -Seconds 1\n")

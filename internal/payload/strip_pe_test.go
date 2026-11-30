@@ -1,6 +1,7 @@
 package payload
 
 import (
+	"context"
 	"debug/pe"
 	"encoding/binary"
 	"os"
@@ -430,7 +431,7 @@ func TestFinalizePETimestampModes(t *testing.T) {
 				DebugDir:     true,
 				ExceptionDir: true,
 			}))
-			if err := finalizePE(path, ImplantConfig{PETimestampMode: tc.mode}, "amd64"); err != nil {
+			if err := finalizePE(context.Background(), path, ImplantConfig{PETimestampMode: tc.mode}, "amd64"); err != nil {
 				t.Fatalf("finalizePE: %v", err)
 			}
 			data, err := os.ReadFile(path)
@@ -457,7 +458,7 @@ func TestFinalizePETimestampModes(t *testing.T) {
 
 func TestFinalizePERandomizesSectionNames(t *testing.T) {
 	path := writeTestPE(t, makePE(t, 0x8664, true))
-	if err := finalizePE(path, ImplantConfig{PESectionMode: "random"}, "amd64"); err != nil {
+	if err := finalizePE(context.Background(), path, ImplantConfig{PESectionMode: "random"}, "amd64"); err != nil {
 		t.Fatalf("finalizePE: %v", err)
 	}
 	data, err := os.ReadFile(path)
@@ -482,7 +483,7 @@ func TestStripPEArtifactsRejectsNonPE(t *testing.T) {
 	if err := stripPEArtifacts(path); err == nil {
 		t.Fatal("expected non-PE input to fail stripping")
 	}
-	if err := finalizePE(path, ImplantConfig{}, "amd64"); err == nil {
+	if err := finalizePE(context.Background(), path, ImplantConfig{}, "amd64"); err == nil {
 		t.Fatal("expected finalizePE to reject a non-PE")
 	}
 }

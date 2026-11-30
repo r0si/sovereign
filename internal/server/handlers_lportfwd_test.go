@@ -69,7 +69,7 @@ func TestLPortFwdServerRelay(t *testing.T) {
 	var gotPong bool
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) && !gotPong {
-		for _, f := range s.collectSocksFrames(agentID, 0, 0) {
+		for _, f := range s.collectSocksFrames(agentID, 0, 0, false) {
 			if f.Action == "lportfwd_data" && string(f.Data) == "pong" {
 				gotPong = true
 			}
@@ -90,7 +90,7 @@ func TestLPortFwdServerRelay(t *testing.T) {
 		t.Fatal("connection still tracked after close")
 	}
 	var sawClose bool
-	for _, f := range s.collectSocksFrames(agentID, 0, 0) {
+	for _, f := range s.collectSocksFrames(agentID, 0, 0, false) {
 		if f.Action == "lportfwd_close" && f.ConnID == 42 {
 			sawClose = true
 		}

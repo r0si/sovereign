@@ -17,6 +17,7 @@ vi.mock("@/lib/hooks/usePermissions", () => ({
   usePermissions: () => ({
     permissions: [],
     role: mockRole.current,
+    isGlobalAdmin: mockRole.current === "admin",
     can: () => true,
     canAny: () => true,
     canAll: () => true,

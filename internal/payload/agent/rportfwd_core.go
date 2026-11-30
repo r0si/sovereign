@@ -32,29 +32,82 @@ func rportfwdCollectOutbound() []socksFrame {
 	rportfwdMu.Lock()
 	defer rportfwdMu.Unlock()
 	var frames []socksFrame
-	for connID, rc := range rportfwdConns {
+	for _, rc := range rportfwdConns {
 		rc.mu.Lock()
 		if len(rc.outbound) > 0 {
 			frames = append(frames, rc.outbound...)
 			rc.outbound = nil
 		}
-		// Reap closed legs only AFTER their residual bytes have been drained
-		// (covers both peer-close and dial-failure tombstones; previously the
-		// tombstones were never removed and grew the map without bound).
-		if rc.closed && len(rc.outbound) == 0 {
-			delete(rportfwdConns, connID)
-		}
+		// Reaping is deferred until an accepted beacon acknowledges this
+		// batch, allowing failed transmissions to restore the tail frames.
 		rc.mu.Unlock()
 	}
 	return frames
 }
 
+func rportfwdRequeueOutbound(frames []socksFrame) {
+	byConn := make(map[uint64][]socksFrame)
+	for _, frame := range frames {
+		byConn[frame.ConnID] = append(byConn[frame.ConnID], frame)
+	}
+	rportfwdMu.Lock()
+	defer rportfwdMu.Unlock()
+	for connID, failed := range byConn {
+		if rc := rportfwdConns[connID]; rc != nil {
+			rc.mu.Lock()
+			rc.outbound = prependRetainedTunnelFrames(rc.outbound, failed, socksMaxConnOut)
+			rc.mu.Unlock()
+		} else {
+			for i := range failed {
+				releaseTunnelBytes(tunnelFrameBytes(failed[i]))
+				recordTunnelDrop(failed[i])
+			}
+		}
+	}
+}
+
+func rportfwdAcknowledgeOutbound() {
+	rportfwdMu.Lock()
+	defer rportfwdMu.Unlock()
+	for connID, rc := range rportfwdConns {
+		rc.mu.Lock()
+		if rc.closed && len(rc.outbound) == 0 {
+			delete(rportfwdConns, connID)
+		}
+		rc.mu.Unlock()
+	}
+}
+
+// releaseRportfwdOutboundLocked drops a replaced connection's queued frames.
+// The caller holds rc.mu; collected in-flight frames are released by the batch
+// acknowledgement instead.
+func releaseRportfwdOutboundLocked(rc *rportfwdConn) {
+	for i := range rc.outbound {
+		releaseTunnelBytes(tunnelFrameBytes(rc.outbound[i]))
+		recordTunnelDrop(rc.outbound[i])
+		rc.outbound[i] = socksFrame{}
+	}
+	rc.outbound = nil
+}
+
 func rportfwdDial(connID uint64, target string) {
 	conn, err := net.DialTimeout("tcp", target, 10*time.Second)
+	rportfwdMu.Lock()
+	if previous := rportfwdConns[connID]; previous != nil {
+		previous.mu.Lock()
+		previous.closed = true
+		if previous.tcpConn != nil {
+			previous.tcpConn.Close()
+			previous.tcpConn = nil
+		}
+		releaseRportfwdOutboundLocked(previous)
+		previous.mu.Unlock()
+	}
 	if err != nil {
-		rportfwdMu.Lock()
 		rc := &rportfwdConn{connID: connID, target: target, closed: true}
-		rc.outbound = append(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_error", Data: []byte(err.Error())})
+		rc.mu.Lock()
+		rc.outbound, _ = appendRetainedTunnelFrame(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_error", Data: []byte(err.Error())}, socksMaxConnOut)
+		rc.mu.Unlock()
 		rportfwdConns[connID] = rc
 		rportfwdMu.Unlock()
 		return
@@ -65,28 +118,30 @@ func rportfwdDial(connID uint64, target string) {
 		target:  target,
 		tcpConn: conn,
 	}
-	rportfwdMu.Lock()
+	rc.mu.Lock()
+	rc.outbound, _ = appendRetainedTunnelFrame(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_connected"}, socksMaxConnOut)
+	rc.mu.Unlock()
 	rportfwdConns[connID] = rc
 	rportfwdMu.Unlock()
-
-	rc.mu.Lock()
-	rc.outbound = append(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_connected"})
-	rc.mu.Unlock()
 
 	go func() {
 		buf := make([]byte, 10240)
 		for {
 			n, err := conn.Read(buf)
+			rportfwdMu.Lock()
+			if rportfwdConns[connID] != rc {
+				rportfwdMu.Unlock()
+				return
+			}
 			if err != nil {
-				rportfwdClose(connID)
+				rportfwdCloseLocked(connID)
+				rportfwdMu.Unlock()
 				return
 			}
 			rc.mu.Lock()
-			if len(rc.outbound) >= socksMaxConnOut {
-				rc.outbound = rc.outbound[1:]
-			}
-			rc.outbound = append(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_data", Data: append([]byte{}, buf[:n]...)})
+			rc.outbound, _ = appendRetainedTunnelFrame(rc.outbound, socksFrame{ConnID: connID, Action: "rportfwd_data", Data: append([]byte{}, buf[:n]...)}, socksMaxConnOut)
 			rc.mu.Unlock()
+			rportfwdMu.Unlock()
 		}
 	}()
 }
@@ -116,10 +171,18 @@ func rportfwdWrite(connID uint64, data []byte) {
 }
 
 // rportfwdClose marks the leg closed. The entry and any still-buffered
-// outbound bytes are kept until rportfwdCollectOutbound has drained them —
-// deleting here silently dropped the final window of target->server data.
+// outbound bytes are kept until the collector drains them and an accepted
+// beacon acknowledges the batch.
 func rportfwdClose(connID uint64) {
 	rportfwdMu.Lock()
+	rportfwdCloseLocked(connID)
+	rportfwdMu.Unlock()
+}
+
+// rportfwdCloseLocked requires rportfwdMu. A read goroutine uses it directly
+// so an old, replaced connection can never close the replacement with the same
+// ID.
+func rportfwdCloseLocked(connID uint64) {
 	if rc, ok := rportfwdConns[connID]; ok {
 		rc.mu.Lock()
 		rc.closed = true
@@ -129,5 +192,4 @@ func rportfwdClose(connID uint64) {
 		}
 		rc.mu.Unlock()
 	}
-	rportfwdMu.Unlock()
 }

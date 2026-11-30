@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # One-click start for the Linux/macOS Sovereign bundle.
 #
-# The web console is embedded in the binary: no Node.js, no Go toolchain and no
-# external database are required. Keep this file next to the sovereign-server
-# binary, config.example.yaml and QUICKSTART.txt.
+# The web console is embedded in the binary: no Node.js or Go toolchain is
+# required. PostgreSQL 18 is required; configure database.dsn in config.yaml
+# or set FORGEC2_DB_DSN before starting.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
@@ -28,9 +28,10 @@ fi
 cat <<'BANNER'
 
   Sovereign is starting.
-  Console : https://127.0.0.1:8000/   (self-signed certificate: accept once)
-  Login   : the first start prints the generated "admin" password below.
-  Stop    : press Ctrl+C in this terminal.
+  Database : PostgreSQL (configure database.dsn or FORGEC2_DB_DSN)
+  Console  : https://127.0.0.1:8000/   (self-signed certificate: accept once)
+  Login    : the first start prints the generated "admin" password below.
+  Stop     : press Ctrl+C in this terminal.
 
 BANNER
 

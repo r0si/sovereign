@@ -1,0 +1,47 @@
+groups:
+  - name: sovereign-backup
+    rules:
+      - alert: SovereignBackupNeverSucceeded
+        expr: sovereign_backup_never_succeeded == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sovereign has never completed a successful backup
+          description: Check backup tooling, crypto.backup_key and the server backup log.
+
+      - alert: SovereignBackupManagerDown
+        expr: sovereign_backup_manager_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Sovereign backup manager is unavailable
+          description: Constructor, PostgreSQL DSN or scheduler startup failed; inspect /api/v1/health backup.manager_up and warnings.
+
+      - alert: SovereignBackupNotReady
+        expr: sovereign_backup_ready_status == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Sovereign backup freshness or restore evidence is unhealthy
+          description: Inspect backup age, last_error, last_restore_failure and restore_checkpoint in /api/v1/health.
+
+      - alert: SovereignBackupFailures
+        expr: increase(sovereign_backup_failures_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sovereign scheduled or manual backups are failing
+          description: The unified backup result path recorded at least one failure in the last 15 minutes.
+
+      - alert: SovereignBackupProbeStale
+        expr: time() - sovereign_backup_probe_timestamp_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sovereign backup health probe is stale
+          description: The metrics endpoint has not observed a recent backup health update.

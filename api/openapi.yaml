@@ -192,7 +192,7 @@ paths:
     get:
       tags: [Monitor]
       summary: Health check
-      description: Liveness probe 鈥?no authentication required
+      description: Liveness probe; bare JSON, no authentication required
       operationId: healthCheck
       responses:
         '200':
@@ -200,15 +200,13 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/HealthResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
 
   /api/agents:
     get:
@@ -2686,36 +2684,42 @@ paths:
                 description: One audit row per line for ndjson, or one ECS event per line for ecs.
             application/json:
               schema:
-                type: object
-                required: [count, truncated, filtered, scope, chain_contiguous, format, rows]
-                properties:
-                  count: {type: integer}
-                  truncated: {type: boolean}
-                  filtered: {type: boolean}
-                  scope: {type: string}
-                  chain_contiguous: {type: boolean}
-                  warning: {type: string}
-                  format: {type: string, enum: [json]}
-                  rows:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, tenant_id, user, action, resource, agent_id, ip, success, error, details, prev_hash, entry_hash, created_at]
-                      properties:
-                        id: {type: integer}
-                        tenant_id: {type: integer}
-                        user: {type: string}
-                        action: {type: string}
-                        resource: {type: string}
-                        agent_id: {type: string}
-                        ip: {type: string}
-                        success: {type: boolean}
-                        error: {type: string}
-                        details: {type: string}
-                        prev_hash: {type: string}
-                        entry_hash: {type: string}
-                        created_at: {type: string}
-                        signature: {type: string}
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [count, truncated, filtered, scope, chain_contiguous, format, rows]
+                        properties:
+                          count: {type: integer}
+                          truncated: {type: boolean}
+                          filtered: {type: boolean}
+                          scope: {type: string}
+                          chain_contiguous: {type: boolean}
+                          warning: {type: string}
+                          format: {type: string, enum: [json]}
+                          rows:
+                            type: array
+                            items:
+                              type: object
+                              required: [id, tenant_id, user, action, resource, agent_id, ip, success, error, details, prev_hash, entry_hash, created_at]
+                              properties:
+                                id: {type: integer}
+                                tenant_id: {type: integer}
+                                user: {type: string}
+                                action: {type: string}
+                                resource: {type: string}
+                                agent_id: {type: string}
+                                ip: {type: string}
+                                success: {type: boolean}
+                                error: {type: string}
+                                details: {type: string}
+                                prev_hash: {type: string}
+                                entry_hash: {type: string}
+                                created_at: {type: string}
+                                signature: {type: string}
             text/plain:
               schema:
                 type: string
@@ -3068,21 +3072,27 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      event_type: {type: string}
-                      notification_title: {type: string}
-                      automation: {type: object, description: Same shape as /api/automation/preview}
-                      notifications:
+                      data:
                         type: object
-                        description: >-
-                          Same shape as /api/notification-routes/preview, plus delivery health per route (`state`,
-                          `delivered`, `failed`) because "would deliver" and "has been failing all morning" are different
-                          answers to the same question.
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              event_type: {type: string}
+                              notification_title: {type: string}
+                              automation: {type: object, description: Same shape as /api/automation/preview}
+                              notifications:
+                                type: object
+                                description: >-
+                                  Same shape as /api/notification-routes/preview, plus delivery health per route (`state`,
+                                  `delivered`, `failed`) because "would deliver" and "has been failing all morning" are different
+                                  answers to the same question.
         '400':
           description: Missing event_type, malformed body or unknown notification severity
   /api/automation/action-stats/reset:
@@ -3108,15 +3118,21 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      cleared: {type: integer}
-                      scope: {type: string, enum: [rule, all]}
-                      rule_id: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              cleared: {type: integer}
+                              scope: {type: string, enum: [rule, all]}
+                              rule_id: {type: string}
         '400': {description: The id was given in the wrong shape}
         '404': {description: No such rule}
   /api/automation/rules/{id}/test:
@@ -3156,25 +3172,31 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      rule_id: {type: string}
-                      executed: {type: integer}
-                      failed: {type: integer}
-                      errors:
-                        type: array
-                        items: {type: string}
-                      event:
+                      data:
                         type: object
                         properties:
-                          event_type: {type: string}
-                          agent_id: {type: string}
-                          hostname: {type: string}
-                      note: {type: string}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              rule_id: {type: string}
+                              executed: {type: integer}
+                              failed: {type: integer}
+                              errors:
+                                type: array
+                                items: {type: string}
+                              event:
+                                type: object
+                                properties:
+                                  event_type: {type: string}
+                                  agent_id: {type: string}
+                                  hostname: {type: string}
+                              note: {type: string}
         '400': {description: Missing confirm, or a malformed body}
         '404': {description: No such rule in the caller's tenant}
         '429': {description: This rule was tested moments ago; see Retry-After}
@@ -3194,17 +3216,23 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      version: {type: integer}
-                      count: {type: integer}
-                      rules:
-                        type: array
-                        items: {type: object}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              version: {type: integer}
+                              count: {type: integer}
+                              rules:
+                                type: array
+                                items: {type: object}
   /api/automation/rules/{id}/export:
     get:
       tags: [Automation]
@@ -3228,22 +3256,28 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      rule:
+                      data:
                         type: object
                         properties:
-                          name: {type: string}
-                          event_type: {type: string}
-                          enabled: {type: boolean}
-                          conditions: {type: array, items: {type: object}}
-                          actions: {type: array, items: {type: object}}
-                          cooldown_seconds: {type: integer}
-                          schedule: {type: string}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              rule:
+                                type: object
+                                properties:
+                                  name: {type: string}
+                                  event_type: {type: string}
+                                  enabled: {type: boolean}
+                                  conditions: {type: array, items: {type: object}}
+                                  actions: {type: array, items: {type: object}}
+                                  cooldown_seconds: {type: integer}
+                                  schedule: {type: string}
         '404': {description: No such rule in the caller's tenant}
 
   /api/automation/rules/import:
@@ -3288,22 +3322,28 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      rule_id: {type: string}
-                      overwrote: {type: boolean}
-                      enabled: {type: boolean}
-                      warnings:
-                        type: array
-                        description: >-
-                          References in the imported document that do not resolve here (agent, script, macro). The import
-                          still SUCCEEDS - a rule may legitimately arrive before the agent it targets - but the operator is
-                          looking at the answer, which is the only moment the mismatch is cheap to fix.
-                        items: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              rule_id: {type: string}
+                              overwrote: {type: boolean}
+                              enabled: {type: boolean}
+                              warnings:
+                                type: array
+                                description: >-
+                                  References in the imported document that do not resolve here (agent, script, macro). The import
+                                  still SUCCEEDS - a rule may legitimately arrive before the agent it targets - but the operator is
+                                  looking at the answer, which is the only moment the mismatch is cheap to fix.
+                                items: {type: string}
         '400': {description: Missing name, missing event type, no actions, or a malformed body}
         '409': {description: A rule with that name already exists and overwrite was not set}
 
@@ -3324,28 +3364,34 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      count: {type: integer}
-                      note: {type: string}
-                      events:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            event_type: {type: string}
-                            answers: {type: string, description: What the event means, in one phrase}
-                            fields:
-                              type: array
-                              description: >-
-                                Payload keys a condition may reference, besides agent.hostname which every event resolves. Always an array:
-                                an empty list means "this event carries no payload fields", which a caller must be able to tell from
-                                "unknown".
-                              items: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              count: {type: integer}
+                              note: {type: string}
+                              events:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    event_type: {type: string}
+                                    answers: {type: string, description: What the event means, in one phrase}
+                                    fields:
+                                      type: array
+                                      description: >-
+                                        Payload keys a condition may reference, besides agent.hostname which every event resolves. Always an array:
+                                        an empty list means "this event carries no payload fields", which a caller must be able to tell from
+                                        "unknown".
+                                      items: {type: string}
   /api/automation/health:
     get:
       tags: [Automation]
@@ -3368,62 +3414,68 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      summary:
+                      data:
                         type: object
                         properties:
-                          rules: {type: integer}
-                          errors: {type: integer}
-                          warnings: {type: integer}
-                      rules:
-                        type: array
-                        description: >-
-                          Firing statistics per rule. A rule that has never fired (after a 24 h grace, so a rule created
-                          minutes ago is not reported) and one that fires constantly look identical in the rule list, and
-                          both are operational facts.
-                        items:
-                          type: object
-                          properties:
-                            rule_id: {type: string}
-                            rule_name: {type: string}
-                            enabled: {type: boolean}
-                            run_count: {type: integer}
-                            last_triggered: {type: string, nullable: true}
-                            action_state:
-                              type: string
-                              enum: [unused, dispatching, degraded, failing]
-                              description: >-
-                                Whether the rules action DISPATCHES are landing. run_count counts firings, not successes,
-                                so a rule firing into a void looked identical to one that works.
-                            actions_ok: {type: integer}
-                            actions_failed: {type: integer}
-                            last_action_error: {type: string}
-                      findings:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            rule_id: {type: string}
-                            rule_name: {type: string}
-                            severity: {type: string, enum: [error, warning]}
-                            code:
-                              type: string
-                              enum:
-                                - unconditional_mutating_action
-                                - missing_agent
-                                - missing_script
-                                - missing_macro
-                                - duplicate_rule
-                                - never_fired
-                                - firing_often
-                                - action_failing
-                                - target_unavailable
-                            detail: {type: string}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              summary:
+                                type: object
+                                properties:
+                                  rules: {type: integer}
+                                  errors: {type: integer}
+                                  warnings: {type: integer}
+                              rules:
+                                type: array
+                                description: >-
+                                  Firing statistics per rule. A rule that has never fired (after a 24 h grace, so a rule created
+                                  minutes ago is not reported) and one that fires constantly look identical in the rule list, and
+                                  both are operational facts.
+                                items:
+                                  type: object
+                                  properties:
+                                    rule_id: {type: string}
+                                    rule_name: {type: string}
+                                    enabled: {type: boolean}
+                                    run_count: {type: integer}
+                                    last_triggered: {type: string, nullable: true}
+                                    action_state:
+                                      type: string
+                                      enum: [unused, dispatching, degraded, failing]
+                                      description: >-
+                                        Whether the rules action DISPATCHES are landing. run_count counts firings, not successes,
+                                        so a rule firing into a void looked identical to one that works.
+                                    actions_ok: {type: integer}
+                                    actions_failed: {type: integer}
+                                    last_action_error: {type: string}
+                              findings:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    rule_id: {type: string}
+                                    rule_name: {type: string}
+                                    severity: {type: string, enum: [error, warning]}
+                                    code:
+                                      type: string
+                                      enum:
+                                        - unconditional_mutating_action
+                                        - missing_agent
+                                        - missing_script
+                                        - missing_macro
+                                        - duplicate_rule
+                                        - never_fired
+                                        - firing_often
+                                        - action_failing
+                                        - target_unavailable
+                                    detail: {type: string}
   /api/automation/preview:
     post:
       tags: [Automation]
@@ -3459,40 +3511,46 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      event_type: {type: string}
-                      summary:
+                      data:
                         type: object
                         properties:
-                          total: {type: integer}
-                          would_run: {type: integer}
-                          blocked_by_conditions: {type: integer}
-                          blocked_by_cooldown: {type: integer}
-                          disabled: {type: integer}
-                      rules:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            rule_id: {type: string}
-                            rule_name: {type: string}
-                            enabled: {type: boolean}
-                            would_run: {type: boolean}
-                            matched: {type: boolean}
-                            cooldown_open: {type: boolean}
-                            cooldown_remaining: {type: integer}
-                            first_reason: {type: string}
-                            event_type: {type: string}
-                      # The notification half of the same response carries delivery health per route:
-                      #   state: unused | delivering | degraded | failing
-                      #   delivered / failed: counters since process start
-                      # "would deliver" and "has been failing all morning" are different answers to
-                      # "who would be told", and only the second one is actionable.
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              event_type: {type: string}
+                              summary:
+                                type: object
+                                properties:
+                                  total: {type: integer}
+                                  would_run: {type: integer}
+                                  blocked_by_conditions: {type: integer}
+                                  blocked_by_cooldown: {type: integer}
+                                  disabled: {type: integer}
+                              rules:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    rule_id: {type: string}
+                                    rule_name: {type: string}
+                                    enabled: {type: boolean}
+                                    would_run: {type: boolean}
+                                    matched: {type: boolean}
+                                    cooldown_open: {type: boolean}
+                                    cooldown_remaining: {type: integer}
+                                    first_reason: {type: string}
+                                    event_type: {type: string}
+                              # The notification half of the same response carries delivery health per route:
+                              #   state: unused | delivering | degraded | failing
+                              #   delivered / failed: counters since process start
+                              # "would deliver" and "has been failing all morning" are different answers to
+                              # "who would be told", and only the second one is actionable.
         '400':
           description: Malformed body or missing event_type
   /api/automation/rules:
@@ -3639,39 +3697,45 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      rule_id: {type: string}
-                      rule_name: {type: string}
-                      would_run: {type: boolean}
-                      matched: {type: boolean}
-                      cooldown_open: {type: boolean}
-                      cooldown_remaining: {type: integer}
-                      reasons:
-                        type: array
-                        items: {type: string}
-                      conditions:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            field: {type: string}
-                            operator: {type: string}
-                            value: {type: string}
-                            actual: {type: string}
-                            matched: {type: boolean}
-                      actions:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            type: {type: string}
-                            would_run: {type: boolean}
-                            template: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              rule_id: {type: string}
+                              rule_name: {type: string}
+                              would_run: {type: boolean}
+                              matched: {type: boolean}
+                              cooldown_open: {type: boolean}
+                              cooldown_remaining: {type: integer}
+                              reasons:
+                                type: array
+                                items: {type: string}
+                              conditions:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    field: {type: string}
+                                    operator: {type: string}
+                                    value: {type: string}
+                                    actual: {type: string}
+                                    matched: {type: boolean}
+                              actions:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    type: {type: string}
+                                    would_run: {type: boolean}
+                                    template: {type: string}
         '400':
           description: Missing rule id or malformed body
         '404':
@@ -4307,19 +4371,25 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      updated: {type: integer}
-                      expires_at: {type: string, description: The applied deadline, or "cleared"}
-                      skipped:
-                        type: array
-                        description: Requested ids the caller could not see
-                        items: {type: string}
-                      engagement_id: {type: integer}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              updated: {type: integer}
+                              expires_at: {type: string, description: The applied deadline, or "cleared"}
+                              skipped:
+                                type: array
+                                description: Requested ids the caller could not see
+                                items: {type: string}
+                              engagement_id: {type: integer}
         '400':
           description: No selection, no deadline, a malformed deadline, or more than 500 ids
   /api/agents/{id}/expiry:
@@ -4362,16 +4432,22 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      agent_id: {type: string}
-                      expires_at: {type: string, description: RFC3339, or "none"}
-                      previous: {type: string, description: RFC3339, or "none"}
-                      expired: {type: boolean}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              agent_id: {type: string}
+                              expires_at: {type: string, description: RFC3339, or "none"}
+                              previous: {type: string, description: RFC3339, or "none"}
+                              expired: {type: boolean}
         '400':
           description: Neither expires_at nor clear, or expires_at is not RFC3339
         '404':
@@ -4396,117 +4472,123 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      task_export: {$ref: '#/components/schemas/ExportCapabilities'}
-                      audit_export: {$ref: '#/components/schemas/ExportCapabilities'}
-                      task_output_download: {$ref: '#/components/schemas/ExportCapabilities'}
-                      plugins_index: {$ref: '#/components/schemas/ExportCapabilities'}
-                      engagement_bundle:
-                        type: object
-                        description: The handover archive; signing state is reported so an operator need not produce one to find out.
-                        properties:
-                          path: {type: string}
-                          verify_path: {type: string}
-                          members:
-                            type: array
-                            items: {type: string}
-                          signed: {type: boolean}
-                          signature_algorithm: {type: string}
-                          public_key: {type: string, description: Empty when unsigned; hand it to the receiver for verification}
-                          headers:
-                            type: array
-                            items: {type: string}
-                          notes:
-                            type: array
-                            items: {type: string}
-                      diagnostics:
-                        type: array
-                        description: >-
-                          The endpoints that answer "what would happen" and execute nothing: the automation previews, the
-                          rule-set health report, the composed diagnosis and the notification delivery preview. Listed
-                          here because a client author who cannot enumerate them has to read the source.
-                        items:
-                          type: object
-                          properties:
-                            path: {type: string}
-                            method: {type: string}
-                            answers: {type: string}
-                            side_effects:
-                              type: boolean
-                              description: >-
-                                True for the one diagnostic that acts outside the server (the route test delivers a real
-                                message). A client offering "run all diagnostics" must exclude those.
-                            body:
-                              type: array
-                              items: {type: string}
-                            notes:
-                              type: array
-                              items: {type: string}
-                      maintenance:
-                        type: array
-                        description: >-
-                          Endpoints that change what a report will say next, listed apart from the diagnostics because
-                          every diagnostic answers a question. Each names the audit action it writes.
-                        items:
-                          type: object
-                          properties:
-                            path: {type: string}
-                            method: {type: string}
-                            clears: {type: string}
-                            audited: {type: string}
-                            params:
-                              type: array
-                              items: {type: string}
-                      diagnostic_rate_limit:
-                        type: object
-                        description: >-
-                          The diagnostics family is throttled separately from the write endpoints it shares a permission
-                          with. Published so a client can back off before it receives a 429 (which carries Retry-After),
-                          and derived from the constants the limiter uses.
-                        properties:
-                          requests: {type: integer}
-                          window_seconds: {type: integer}
-                          scope: {type: string}
-                          notes:
-                            type: array
-                            items: {type: string}
-                      signature_kinds:
-                        type: object
-                        description: >-
-                          The four things this system calls a "signature", published so a client compares against strings rather
-                          than prose: only the bundle and plugin kinds are keyed; the audit chain is an unkeyed hash and the
-                          failure shape is not cryptographic at all, so neither should be described as authenticated.
-                        properties:
-                          audit: {type: string}
-                          bundle: {type: string}
-                          plugin: {type: string}
-                          failure: {type: string}
-                          note: {type: string}
-                      exposure:
-                        type: object
-                        description: >-
-                          The response headers the two downloads use to say what they contain. A filtered export looks exactly
-                          like an unfiltered one, so each file carries its own scope; published by name because a client
-                          should not have to reverse-engineer a header from a changelog.
-                        properties:
-                          task_export_scope_header: {type: string}
-                          audit_export_scope_header: {type: string}
-                          scope_format: {type: string}
-                          task_export_truncated_header: {type: string}
-                          audit_export_truncated_header: {type: string}
-                          audit_export_filtered_header: {type: string}
-                      limits:
+                      data:
                         type: object
                         properties:
-                          task_export_rows: {type: integer}
-                          audit_export_rows: {type: integer}
-                          audit_export_bytes: {type: integer}
-                          stats_sample_rows: {type: integer}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              task_export: {$ref: '#/components/schemas/ExportCapabilities'}
+                              audit_export: {$ref: '#/components/schemas/ExportCapabilities'}
+                              task_output_download: {$ref: '#/components/schemas/ExportCapabilities'}
+                              plugins_index: {$ref: '#/components/schemas/ExportCapabilities'}
+                              engagement_bundle:
+                                type: object
+                                description: The handover archive; signing state is reported so an operator need not produce one to find out.
+                                properties:
+                                  path: {type: string}
+                                  verify_path: {type: string}
+                                  members:
+                                    type: array
+                                    items: {type: string}
+                                  signed: {type: boolean}
+                                  signature_algorithm: {type: string}
+                                  public_key: {type: string, description: Empty when unsigned; hand it to the receiver for verification}
+                                  headers:
+                                    type: array
+                                    items: {type: string}
+                                  notes:
+                                    type: array
+                                    items: {type: string}
+                              diagnostics:
+                                type: array
+                                description: >-
+                                  The endpoints that answer "what would happen" and execute nothing: the automation previews, the
+                                  rule-set health report, the composed diagnosis and the notification delivery preview. Listed
+                                  here because a client author who cannot enumerate them has to read the source.
+                                items:
+                                  type: object
+                                  properties:
+                                    path: {type: string}
+                                    method: {type: string}
+                                    answers: {type: string}
+                                    side_effects:
+                                      type: boolean
+                                      description: >-
+                                        True for the one diagnostic that acts outside the server (the route test delivers a real
+                                        message). A client offering "run all diagnostics" must exclude those.
+                                    body:
+                                      type: array
+                                      items: {type: string}
+                                    notes:
+                                      type: array
+                                      items: {type: string}
+                              maintenance:
+                                type: array
+                                description: >-
+                                  Endpoints that change what a report will say next, listed apart from the diagnostics because
+                                  every diagnostic answers a question. Each names the audit action it writes.
+                                items:
+                                  type: object
+                                  properties:
+                                    path: {type: string}
+                                    method: {type: string}
+                                    clears: {type: string}
+                                    audited: {type: string}
+                                    params:
+                                      type: array
+                                      items: {type: string}
+                              diagnostic_rate_limit:
+                                type: object
+                                description: >-
+                                  The diagnostics family is throttled separately from the write endpoints it shares a permission
+                                  with. Published so a client can back off before it receives a 429 (which carries Retry-After),
+                                  and derived from the constants the limiter uses.
+                                properties:
+                                  requests: {type: integer}
+                                  window_seconds: {type: integer}
+                                  scope: {type: string}
+                                  notes:
+                                    type: array
+                                    items: {type: string}
+                              signature_kinds:
+                                type: object
+                                description: >-
+                                  The four things this system calls a "signature", published so a client compares against strings rather
+                                  than prose: only the bundle and plugin kinds are keyed; the audit chain is an unkeyed hash and the
+                                  failure shape is not cryptographic at all, so neither should be described as authenticated.
+                                properties:
+                                  audit: {type: string}
+                                  bundle: {type: string}
+                                  plugin: {type: string}
+                                  failure: {type: string}
+                                  note: {type: string}
+                              exposure:
+                                type: object
+                                description: >-
+                                  The response headers the two downloads use to say what they contain. A filtered export looks exactly
+                                  like an unfiltered one, so each file carries its own scope; published by name because a client
+                                  should not have to reverse-engineer a header from a changelog.
+                                properties:
+                                  task_export_scope_header: {type: string}
+                                  audit_export_scope_header: {type: string}
+                                  scope_format: {type: string}
+                                  task_export_truncated_header: {type: string}
+                                  audit_export_truncated_header: {type: string}
+                                  audit_export_filtered_header: {type: string}
+                              limits:
+                                type: object
+                                properties:
+                                  task_export_rows: {type: integer}
+                                  audit_export_rows: {type: integer}
+                                  audit_export_bytes: {type: integer}
+                                  stats_sample_rows: {type: integer}
   /api/engagements:
     get:
       tags: [Engagements]
@@ -4525,16 +4607,22 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      count: {type: integer}
-                      engagements:
-                        type: array
-                        items: {$ref: '#/components/schemas/Engagement'}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              count: {type: integer}
+                              engagements:
+                                type: array
+                                items: {$ref: '#/components/schemas/Engagement'}
     post:
       tags: [Engagements]
       summary: Create an engagement
@@ -4564,13 +4652,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      engagement: {$ref: '#/components/schemas/Engagement'}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              engagement: {$ref: '#/components/schemas/Engagement'}
         '400':
           description: Missing name, unparseable timestamps, or ends_at not after starts_at
         '409':
@@ -4601,13 +4695,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      engagement: {$ref: '#/components/schemas/Engagement'}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              engagement: {$ref: '#/components/schemas/Engagement'}
         '404':
           description: No such engagement in the caller's tenant
         '409':
@@ -4641,7 +4741,13 @@ paths:
               schema: {type: string}
             application/json:
               schema:
-                type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
         '400':
           description: Unknown format
         '404':
@@ -4670,40 +4776,46 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      engagement: {$ref: '#/components/schemas/Engagement'}
-                      window:
+                      data:
                         type: object
                         properties:
-                          starts_at: {type: string, format: date-time}
-                          ends_at: {type: string, format: date-time, description: earliest of agreed end, close time and now}
-                          open: {type: boolean}
-                      agents:
-                        type: object
-                        properties:
-                          total: {type: integer}
-                          online: {type: integer}
-                          expired: {type: integer}
-                      tasks:
-                        type: object
-                        properties:
-                          pending: {type: integer}
-                          running: {type: integer}
-                          completed: {type: integer}
-                          failed: {type: integer}
-                      actions:
-                        type: array
-                        description: Audited actions inside the window, highest count first (max 25)
-                        items:
-                          type: object
-                          properties:
-                            action: {type: string}
-                            count: {type: integer}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              engagement: {$ref: '#/components/schemas/Engagement'}
+                              window:
+                                type: object
+                                properties:
+                                  starts_at: {type: string, format: date-time}
+                                  ends_at: {type: string, format: date-time, description: earliest of agreed end, close time and now}
+                                  open: {type: boolean}
+                              agents:
+                                type: object
+                                properties:
+                                  total: {type: integer}
+                                  online: {type: integer}
+                                  expired: {type: integer}
+                              tasks:
+                                type: object
+                                properties:
+                                  pending: {type: integer}
+                                  running: {type: integer}
+                                  completed: {type: integer}
+                                  failed: {type: integer}
+                              actions:
+                                type: array
+                                description: Audited actions inside the window, highest count first (max 25)
+                                items:
+                                  type: object
+                                  properties:
+                                    action: {type: string}
+                                    count: {type: integer}
         '404':
           description: No such engagement in the caller's tenant
   /api/engagements/{id}/bundle:
@@ -4805,51 +4917,57 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      ok: {type: boolean, description: True when nothing mismatched, was missing or arrived unlisted}
-                      checked: {type: integer}
-                      verified: {type: integer}
-                      mismatched:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            name: {type: string}
-                            problem: {type: string}
-                      unverifiable:
-                        type: array
-                        description: Members with no published digest
-                        items:
-                          type: object
-                          properties:
-                            name: {type: string}
-                            problem: {type: string}
-                      extra:
-                        type: array
-                        description: Members present in the archive but not listed in the manifest
-                        items: {type: string}
-                      engagement:
+                      data:
                         type: object
                         properties:
-                          id: {type: integer}
-                          name: {type: string}
-                      generated_at: {type: string}
-                      signature:
-                        type: object
-                        properties:
-                          present: {type: boolean}
-                          valid: {type: boolean, description: The signature verifies against the key it carries}
-                          trusted: {type: boolean, description: Valid AND signed by the public_key the caller supplied}
-                          algorithm: {type: string}
-                          public_key: {type: string}
-                          signed_members: {type: integer}
-                          problem: {type: string}
-                      note: {type: string, description: The stated limitation of an unkeyed, self-contained manifest}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              ok: {type: boolean, description: True when nothing mismatched, was missing or arrived unlisted}
+                              checked: {type: integer}
+                              verified: {type: integer}
+                              mismatched:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    name: {type: string}
+                                    problem: {type: string}
+                              unverifiable:
+                                type: array
+                                description: Members with no published digest
+                                items:
+                                  type: object
+                                  properties:
+                                    name: {type: string}
+                                    problem: {type: string}
+                              extra:
+                                type: array
+                                description: Members present in the archive but not listed in the manifest
+                                items: {type: string}
+                              engagement:
+                                type: object
+                                properties:
+                                  id: {type: integer}
+                                  name: {type: string}
+                              generated_at: {type: string}
+                              signature:
+                                type: object
+                                properties:
+                                  present: {type: boolean}
+                                  valid: {type: boolean, description: The signature verifies against the key it carries}
+                                  trusted: {type: boolean, description: Valid AND signed by the public_key the caller supplied}
+                                  algorithm: {type: string}
+                                  public_key: {type: string}
+                                  signed_members: {type: integer}
+                                  problem: {type: string}
+                              note: {type: string, description: The stated limitation of an unkeyed, self-contained manifest}
         '400':
           description: Empty or non-zip body, missing MANIFEST.json, or a manifest that is not valid JSON
         '404':
@@ -4875,53 +4993,58 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      total: {type: integer}
-                      bounded: {type: integer, description: Implants that carry a deadline}
-                      unbounded: {type: integer, description: Implants with no deadline}
-                      expired: {type: integer}
-                      within_24h: {type: integer}
-                      within_7d: {type: integer}
-                      earliest:
+                      data:
                         type: object
                         properties:
-                          agent_id: {type: string}
-                          hostname: {type: string}
-                          expires_at: {type: string, format: date-time}
-                          expired: {type: boolean}
-                      agents:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            agent_id: {type: string}
-                            hostname: {type: string}
-                            expires_at: {type: string, format: date-time}
-                            expired: {type: boolean}
-                      engagements:
-                        type: array
-                        description: One entry per engagement in the tenant, ordered by when it ends
-                        items:
-                          type: object
-                          properties:
-                            id: {type: integer}
-                            name: {type: string}
-                            state:
-                              type: string
-                              enum: [scheduled, active, ended, closed]
-                            starts_at: {type: string, format: date-time}
-                            ends_at: {type: string, format: date-time}
-                            closed_at: {type: string, format: date-time}
-                            active: {type: boolean}
-                            agents: {type: integer, description: Implants linked to this engagement}
-                            agents_expired: {type: integer}
-                            ends_in_seconds: {type: integer}
-
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              total: {type: integer}
+                              bounded: {type: integer, description: Implants that carry a deadline}
+                              unbounded: {type: integer, description: Implants with no deadline}
+                              expired: {type: integer}
+                              within_24h: {type: integer}
+                              within_7d: {type: integer}
+                              earliest:
+                                type: object
+                                properties:
+                                  agent_id: {type: string}
+                                  hostname: {type: string}
+                                  expires_at: {type: string, format: date-time}
+                                  expired: {type: boolean}
+                              agents:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    agent_id: {type: string}
+                                    hostname: {type: string}
+                                    expires_at: {type: string, format: date-time}
+                                    expired: {type: boolean}
+                              engagements:
+                                type: array
+                                description: One entry per engagement in the tenant, ordered by when it ends
+                                items:
+                                  type: object
+                                  properties:
+                                    id: {type: integer}
+                                    name: {type: string}
+                                    state:
+                                      type: string
+                                      enum: [scheduled, active, ended, closed]
+                                    starts_at: {type: string, format: date-time}
+                                    ends_at: {type: string, format: date-time}
+                                    closed_at: {type: string, format: date-time}
+                                    active: {type: boolean}
+                                    agents: {type: integer, description: Implants linked to this engagement}
+                                    agents_expired: {type: integer}
+                                    ends_in_seconds: {type: integer}
   /api/plugins/failures:
     get:
       tags: [Plugins]
@@ -4942,22 +5065,28 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      plugins_enabled: {type: boolean}
-                      count: {type: integer}
-                      failures:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            name: {type: string}
-                            reason: {type: string}
-                            hint: {type: string, description: Present only when the reason is recognisable}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              plugins_enabled: {type: boolean}
+                              count: {type: integer}
+                              failures:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    name: {type: string}
+                                    reason: {type: string}
+                                    hint: {type: string, description: Present only when the reason is recognisable}
   /api/plugins/index:
     get:
       tags: [Plugins]
@@ -4979,34 +5108,40 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      count: {type: integer}
-                      plugins:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            name: {type: string}
-                            version: {type: string}
-                            type: {type: string}
-                            description: {type: string}
-                            author: {type: string}
-                            category: {type: string}
-                            interpreter: {type: string}
-                            entry: {type: string}
-                            params:
-                              type: array
-                              items: {type: string}
-                            digest:
-                              type: string
-                              description: '"sha256:..." computed by plugin.PackageDigest; empty when the package is missing'
-                            signed: {type: boolean}
-                            loaded: {type: boolean}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              count: {type: integer}
+                              plugins:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    name: {type: string}
+                                    version: {type: string}
+                                    type: {type: string}
+                                    description: {type: string}
+                                    author: {type: string}
+                                    category: {type: string}
+                                    interpreter: {type: string}
+                                    entry: {type: string}
+                                    params:
+                                      type: array
+                                      items: {type: string}
+                                    digest:
+                                      type: string
+                                      description: '"sha256:..." computed by plugin.PackageDigest; empty when the package is missing'
+                                    signed: {type: boolean}
+                                    loaded: {type: boolean}
   /api/plugins/index/verify:
     post:
       tags: [Plugins]
@@ -5047,26 +5182,32 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      in_sync: {type: boolean}
-                      checked: {type: integer}
-                      missing:
-                        type: array
-                        items: {$ref: '#/components/schemas/PluginIndexDifference'}
-                      extra:
-                        type: array
-                        items: {$ref: '#/components/schemas/PluginIndexDifference'}
-                      changed:
-                        type: array
-                        items: {$ref: '#/components/schemas/PluginIndexDifference'}
-                      unverifiable:
-                        type: array
-                        items: {$ref: '#/components/schemas/PluginIndexDifference'}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              in_sync: {type: boolean}
+                              checked: {type: integer}
+                              missing:
+                                type: array
+                                items: {$ref: '#/components/schemas/PluginIndexDifference'}
+                              extra:
+                                type: array
+                                items: {$ref: '#/components/schemas/PluginIndexDifference'}
+                              changed:
+                                type: array
+                                items: {$ref: '#/components/schemas/PluginIndexDifference'}
+                              unverifiable:
+                                type: array
+                                items: {$ref: '#/components/schemas/PluginIndexDifference'}
         '400':
           description: Empty, malformed or oversized index document
   /api/plugins:
@@ -9589,7 +9730,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HealthResponse'
 
   /api/v1/task-types:
     get:
@@ -11919,16 +12066,30 @@ paths:
       responses:
         '200':
           description: Ready
+          headers:
+            Content-Disposition:
+              description: Attachment filename when download=1
+              schema: {type: string}
+            X-Export-Scope:
+              description: Probe instant when download=1
+              schema: {type: string}
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ReadyResponse'
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          description: One or more readiness checks failed
+          headers:
+            Content-Disposition:
+              description: Attachment filename when download=1
+              schema: {type: string}
+            X-Export-Scope:
+              description: Probe instant when download=1
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
   /api/v1/listeners:
     get:
       tags: [Listeners]
@@ -13310,15 +13471,21 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      cleared: {type: integer}
-                      scope: {type: string, enum: [route, all]}
-                      route_id: {type: integer}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              cleared: {type: integer}
+                              scope: {type: string, enum: [route, all]}
+                              route_id: {type: integer}
         '400': {description: The id is not a number}
         '404': {description: No such route}
   /api/notification-routes/preview:
@@ -13355,28 +13522,34 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      severity: {type: string}
-                      would_deliver: {type: integer}
-                      total_routes: {type: integer}
-                      no_route_at_all: {type: boolean, description: No routes are configured at all}
-                      routes:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id: {type: integer}
-                            name: {type: string}
-                            channel: {type: string}
-                            enabled: {type: boolean}
-                            min_severity: {type: string}
-                            would_deliver: {type: boolean}
-                            reason: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              severity: {type: string}
+                              would_deliver: {type: integer}
+                              total_routes: {type: integer}
+                              no_route_at_all: {type: boolean, description: No routes are configured at all}
+                              routes:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: {type: integer}
+                                    name: {type: string}
+                                    channel: {type: string}
+                                    enabled: {type: boolean}
+                                    min_severity: {type: string}
+                                    would_deliver: {type: boolean}
+                                    reason: {type: string}
         '400':
           description: Missing title, malformed body or unknown severity
   /api/notification-routes:
@@ -13453,17 +13626,23 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      route_id: {type: integer}
-                      channel: {type: string}
-                      target: {type: string, description: Host only; the path may hold a credential}
-                      delivered: {type: boolean}
-                      error: {type: string, description: The sender reason, present when delivered is false}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              route_id: {type: integer}
+                              channel: {type: string}
+                              target: {type: string, description: Host only; the path may hold a credential}
+                              delivered: {type: boolean}
+                              error: {type: string, description: The sender reason, present when delivered is false}
         '404': {description: No such route}
         '409': {description: The route is disabled}
         '429': {description: This route was tested moments ago; see Retry-After}
@@ -14183,41 +14362,47 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      ok: {type: boolean, description: Exactly "problems is empty"}
-                      go:
+                      data:
                         type: object
                         properties:
-                          available: {type: boolean}
-                          path: {type: string}
-                          version: {type: string}
-                          error: {type: string, description: Found but not runnable}
-                      gocache:
-                        type: object
-                        properties:
-                          path: {type: string}
-                          source: {type: string}
-                          writable: {type: boolean}
-                          error: {type: string}
-                      garble:
-                        type: object
-                        properties:
-                          available: {type: boolean}
-                          path: {type: string}
-                      agents_dir:
-                        type: object
-                        properties:
-                          path: {type: string}
-                          present: {type: boolean}
-                      problems:
-                        type: array
-                        items: {type: string}
-                      note: {type: string}
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              ok: {type: boolean, description: Exactly "problems is empty"}
+                              go:
+                                type: object
+                                properties:
+                                  available: {type: boolean}
+                                  path: {type: string}
+                                  version: {type: string}
+                                  error: {type: string, description: Found but not runnable}
+                              gocache:
+                                type: object
+                                properties:
+                                  path: {type: string}
+                                  source: {type: string}
+                                  writable: {type: boolean}
+                                  error: {type: string}
+                              garble:
+                                type: object
+                                properties:
+                                  available: {type: boolean}
+                                  path: {type: string}
+                              agents_dir:
+                                type: object
+                                properties:
+                                  path: {type: string}
+                                  present: {type: boolean}
+                              problems:
+                                type: array
+                                items: {type: string}
+                              note: {type: string}
   /api/builds/effectiveness:
     get:
       tags: [Builds]
@@ -14411,45 +14596,51 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      count: {type: integer}
-                      runs:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id: {type: integer}
-                            name: {type: string}
-                            state: {type: string}
-                            created_by: {type: string}
-                            updated_at: {type: string}
-                            settled: {type: integer}
-                            total: {type: integer}
-                            blocked_steps:
-                              type: array
-                              description: >-
-                                Steps waiting for a HUMAN (an approval step that has not been approved). On the list on purpose: a run that
-                                only says "blocked" makes the reader open each one to learn whether the blocker is a person or a
-                                dependency, and those need different people.
-                              items: {type: string}
-                            next_step:
-                              type: string
-                              description: The first step that may run now, empty when nothing can
-                            running_steps:
-                              type: array
-                              description: Steps currently in progress
-                              items: {type: string}
-                            stalled:
-                              type: boolean
-                              description: >-
-                                A running step untouched for more than 12 hours. The state machine is right to call the run "running", so nothing
-                                is wrong and nothing draws attention - which is why the flag exists. attention=1 keeps these runs too.
-                      stall_grace_seconds: {type: integer}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              count: {type: integer}
+                              runs:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: {type: integer}
+                                    name: {type: string}
+                                    state: {type: string}
+                                    created_by: {type: string}
+                                    updated_at: {type: string}
+                                    settled: {type: integer}
+                                    total: {type: integer}
+                                    blocked_steps:
+                                      type: array
+                                      description: >-
+                                        Steps waiting for a HUMAN (an approval step that has not been approved). On the list on purpose: a run that
+                                        only says "blocked" makes the reader open each one to learn whether the blocker is a person or a
+                                        dependency, and those need different people.
+                                      items: {type: string}
+                                    next_step:
+                                      type: string
+                                      description: The first step that may run now, empty when nothing can
+                                    running_steps:
+                                      type: array
+                                      description: Steps currently in progress
+                                      items: {type: string}
+                                    stalled:
+                                      type: boolean
+                                      description: >-
+                                        A running step untouched for more than 12 hours. The state machine is right to call the run "running", so nothing
+                                        is wrong and nothing draws attention - which is why the flag exists. attention=1 keeps these runs too.
+                              stall_grace_seconds: {type: integer}
   /api/playbooks/runs/{id}/history:
     get:
       tags: [Playbooks]
@@ -14472,26 +14663,32 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      run_id: {type: integer}
-                      count: {type: integer}
-                      note: {type: string}
-                      entries:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            action: {type: string}
-                            user: {type: string}
-                            details: {type: string}
-                            success: {type: boolean}
-                            at: {type: string, format: date-time}
-                            entry_hash: {type: string, description: Matches the row in the audit export}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              run_id: {type: integer}
+                              count: {type: integer}
+                              note: {type: string}
+                              entries:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    action: {type: string}
+                                    user: {type: string}
+                                    details: {type: string}
+                                    success: {type: boolean}
+                                    at: {type: string, format: date-time}
+                                    entry_hash: {type: string, description: Matches the row in the audit export}
         '404': {description: No such run - an empty history would read as "nothing happened yet"}
   /api/playbooks/runs/{id}/transitions:
     post:
@@ -14580,28 +14777,34 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      queued: {type: integer}
-                      stalled_agents: {type: integer}
-                      stall_grace_seconds: {type: integer}
-                      note: {type: string}
-                      agents:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            agent_id: {type: string}
-                            hostname: {type: string}
-                            pending: {type: integer}
-                            running: {type: integer}
-                            oldest_pending_seconds: {type: integer}
-                            sleep_seconds: {type: integer}
-                            stalled: {type: boolean}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              queued: {type: integer}
+                              stalled_agents: {type: integer}
+                              stall_grace_seconds: {type: integer}
+                              note: {type: string}
+                              agents:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    agent_id: {type: string}
+                                    hostname: {type: string}
+                                    pending: {type: integer}
+                                    running: {type: integer}
+                                    oldest_pending_seconds: {type: integer}
+                                    sleep_seconds: {type: integer}
+                                    stalled: {type: boolean}
   /api/stats/failures/signatures:
     get:
       tags: [Stats]
@@ -14640,75 +14843,81 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      since: {type: string}
-                      engagement: {type: string, description: The scope that was applied, empty when unscoped}
-                      signature_kind:
-                        type: string
-                        description: >-
-                          Which of this system's four "signatures" these rows are: a **failure shape** - normalised error text
-                          with paths, ids and digits collapsed, and no cryptography at all. Stated in the response because the
-                          word is overloaded and a reader who takes it for a keyed signature believes the wrong thing.
-                      task_failures: {type: integer}
-                      note: {type: string}
-                      rerun:
+                      data:
                         type: object
-                        description: >-
-                          What to do with a row: `POST /api/tasks/rerun-by-signature` re-dispatches the failed tasks that share
-                          one shape, and the row signature IS the request body. Carried in the answer so a client does not have
-                          to know the second endpoint exists.
                         properties:
-                          method: {type: string}
-                          path: {type: string}
-                          body:
+                          success: {type: boolean}
+                          data:
                             type: object
-                          note: {type: string}
-                      task_signatures:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            signature: {type: string}
-                            count: {type: integer}
-                            agents_affected:
-                              type: integer
-                              description: >-
-                                Distinct hosts that produced this shape - eleven rows from one beacon is a flaky link, eleven from
-                                eleven beacons is a bad command, and the count alone cannot tell them apart. Matches the field
-                                failures.json reports, so the live view and the handover agree.
-                            top_agent:
-                              type: string
-                              description: >-
-                                The host that produced the most of this shape - "one host" only becomes actionable once it is
-                                named, and the next question is always which beacon is the flaky one.
-                            top_agent_host:
-                              type: string
-                              description: >-
-                                The hostname for top_agent. An id is not actionable on its own - the console lists hosts by
-                                name, and the next step for an operator is to open that host. Resolved for the few rows
-                                returned, not per failure.
-                            top_agent_failures:
-                              type: integer
-                              description: How many of this shape the top agent produced
-                            reasons:
-                              type: array
-                              items: {type: string}
-                            sample: {type: string}
-                      notification_signatures:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            signature: {type: string}
-                            routes:
-                              type: array
-                              description: Route ids that share this shape
-                              items: {type: string}
+                            properties:
+                              since: {type: string}
+                              engagement: {type: string, description: The scope that was applied, empty when unscoped}
+                              signature_kind:
+                                type: string
+                                description: >-
+                                  Which of this system's four "signatures" these rows are: a **failure shape** - normalised error text
+                                  with paths, ids and digits collapsed, and no cryptography at all. Stated in the response because the
+                                  word is overloaded and a reader who takes it for a keyed signature believes the wrong thing.
+                              task_failures: {type: integer}
+                              note: {type: string}
+                              rerun:
+                                type: object
+                                description: >-
+                                  What to do with a row: `POST /api/tasks/rerun-by-signature` re-dispatches the failed tasks that share
+                                  one shape, and the row signature IS the request body. Carried in the answer so a client does not have
+                                  to know the second endpoint exists.
+                                properties:
+                                  method: {type: string}
+                                  path: {type: string}
+                                  body:
+                                    type: object
+                                  note: {type: string}
+                              task_signatures:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    signature: {type: string}
+                                    count: {type: integer}
+                                    agents_affected:
+                                      type: integer
+                                      description: >-
+                                        Distinct hosts that produced this shape - eleven rows from one beacon is a flaky link, eleven from
+                                        eleven beacons is a bad command, and the count alone cannot tell them apart. Matches the field
+                                        failures.json reports, so the live view and the handover agree.
+                                    top_agent:
+                                      type: string
+                                      description: >-
+                                        The host that produced the most of this shape - "one host" only becomes actionable once it is
+                                        named, and the next question is always which beacon is the flaky one.
+                                    top_agent_host:
+                                      type: string
+                                      description: >-
+                                        The hostname for top_agent. An id is not actionable on its own - the console lists hosts by
+                                        name, and the next step for an operator is to open that host. Resolved for the few rows
+                                        returned, not per failure.
+                                    top_agent_failures:
+                                      type: integer
+                                      description: How many of this shape the top agent produced
+                                    reasons:
+                                      type: array
+                                      items: {type: string}
+                                    sample: {type: string}
+                              notification_signatures:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    signature: {type: string}
+                                    routes:
+                                      type: array
+                                      description: Route ids that share this shape
+                                      items: {type: string}
         '400':
           description: Invalid since
   /tasks/rerun-by-signature:
@@ -14741,28 +14950,34 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      signature: {type: string}
-                      since: {type: string}
-                      matched: {type: integer}
-                      queued: {type: integer}
-                      task_ids:
-                        type: array
-                        items: {type: integer}
-                      skipped:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id: {type: integer}
-                            type: {type: string}
-                            reason: {type: string}
-                      note: {type: string, description: Present when nothing matched}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              signature: {type: string}
+                              since: {type: string}
+                              matched: {type: integer}
+                              queued: {type: integer}
+                              task_ids:
+                                type: array
+                                items: {type: integer}
+                              skipped:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: {type: integer}
+                                    type: {type: string}
+                                    reason: {type: string}
+                              note: {type: string, description: Present when nothing matched}
         '400': {description: Missing signature or an invalid window}
   /api/stats/tasks/failures:
     get:
@@ -14808,45 +15023,51 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      since: {type: string}
-                      group_by: {type: string}
-                      failed: {type: integer}
-                      retried:
-                        type: integer
-                        description: >-
-                          Tasks in the window that ran more than once because an automatic retry re-issued a failed read-only
-                          enumeration. A window with many retries points at the LINK rather than the task - and it is invisible
-                          in a list of reasons, because every retried task ended up somewhere else in the report.
-                      retry_note: {type: string, description: One sentence explaining the retry count}
-                      truncated: {type: boolean}
-                      note: {type: string}
-                      buckets:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            key: {type: string}
-                            count: {type: integer}
-                            sample: {type: string}
-                            distinct_types: {type: integer}
-                      other_signatures:
-                        type: array
-                        description: >-
-                          Present when `group_by=reason`: the errors nobody classified, grouped by their own normalised
-                          shape (paths, hex runs and digits collapsed). "other: 7" is a dead end; "3 of them say RPC
-                          server unavailable" is a lead. Capped at the top five shapes.
-                        items:
-                          type: object
-                          properties:
-                            signature: {type: string}
-                            count: {type: integer}
-                            sample: {type: string}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              since: {type: string}
+                              group_by: {type: string}
+                              failed: {type: integer}
+                              retried:
+                                type: integer
+                                description: >-
+                                  Tasks in the window that ran more than once because an automatic retry re-issued a failed read-only
+                                  enumeration. A window with many retries points at the LINK rather than the task - and it is invisible
+                                  in a list of reasons, because every retried task ended up somewhere else in the report.
+                              retry_note: {type: string, description: One sentence explaining the retry count}
+                              truncated: {type: boolean}
+                              note: {type: string}
+                              buckets:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    key: {type: string}
+                                    count: {type: integer}
+                                    sample: {type: string}
+                                    distinct_types: {type: integer}
+                              other_signatures:
+                                type: array
+                                description: >-
+                                  Present when `group_by=reason`: the errors nobody classified, grouped by their own normalised
+                                  shape (paths, hex runs and digits collapsed). "other: 7" is a dead end; "3 of them say RPC
+                                  server unavailable" is a lead. Capped at the top five shapes.
+                                items:
+                                  type: object
+                                  properties:
+                                    signature: {type: string}
+                                    count: {type: integer}
+                                    sample: {type: string}
         '400':
           description: Invalid since or group_by
   /api/stats/builds/failures:
@@ -14878,29 +15099,35 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      since: {type: string, format: date-time}
-                      window_hours: {type: integer}
-                      total_failed: {type: integer}
-                      summary: {type: string}
-                      note: {type: string}
-                      causes:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            code: {type: string, description: Same closed set as error_hint}
-                            advice: {type: string}
-                            count: {type: integer}
-                            platforms:
-                              type: array
-                              items: {type: string}
-                            example: {type: string, description: One bounded failure text}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              since: {type: string, format: date-time}
+                              window_hours: {type: integer}
+                              total_failed: {type: integer}
+                              summary: {type: string}
+                              note: {type: string}
+                              causes:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    code: {type: string, description: Same closed set as error_hint}
+                                    advice: {type: string}
+                                    count: {type: integer}
+                                    platforms:
+                                      type: array
+                                      items: {type: string}
+                                    example: {type: string, description: One bounded failure text}
         '400': {description: since is not a duration or an hour count}
   /api/stats/tasks/duration:
     get:
@@ -14957,44 +15184,50 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      since: {type: string}
-                      group_by: {type: string}
-                      window_ms: {type: integer}
-                      sampled: {type: integer}
-                      truncated: {type: boolean}
-                      types:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            type: {type: string}
-                            count: {type: integer}
-                            mean_ms: {type: number}
-                            p50_ms: {type: number}
-                            p95_ms: {type: number}
-                            max_ms: {type: number}
-                            completed: {type: integer}
-                            failed: {type: integer}
-                            success_rate: {type: number}
-                            hostname: {type: string}
-                      buckets:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            start: {type: string}
-                            count: {type: integer}
-                            p50_ms: {type: number}
-                            p95_ms: {type: number}
-                            max_ms: {type: number}
-                            failed: {type: integer}
-                            success_rate: {type: number}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              since: {type: string}
+                              group_by: {type: string}
+                              window_ms: {type: integer}
+                              sampled: {type: integer}
+                              truncated: {type: boolean}
+                              types:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    type: {type: string}
+                                    count: {type: integer}
+                                    mean_ms: {type: number}
+                                    p50_ms: {type: number}
+                                    p95_ms: {type: number}
+                                    max_ms: {type: number}
+                                    completed: {type: integer}
+                                    failed: {type: integer}
+                                    success_rate: {type: number}
+                                    hostname: {type: string}
+                              buckets:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    start: {type: string}
+                                    count: {type: integer}
+                                    p50_ms: {type: number}
+                                    p95_ms: {type: number}
+                                    max_ms: {type: number}
+                                    failed: {type: integer}
+                                    success_rate: {type: number}
         '400':
           description: Invalid since, group_by or bucket
   /tasks/{taskId}/output:
@@ -15080,26 +15313,32 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      queued: {type: integer}
-                      task_ids:
-                        type: array
-                        items: {type: integer}
-                      skipped:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id: {type: integer}
-                            type: {type: string}
-                            reason: {type: string}
-                      excluded: {type: integer}
-                      truncated: {type: boolean}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              queued: {type: integer}
+                              task_ids:
+                                type: array
+                                items: {type: integer}
+                              skipped:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id: {type: integer}
+                                    type: {type: string}
+                                    reason: {type: string}
+                              excluded: {type: integer}
+                              truncated: {type: boolean}
         '400':
           description: Invalid since or limit
 
@@ -15120,15 +15359,21 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success: {type: boolean}
-                  data:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
                     properties:
-                      options:
-                        type: array
-                        items: {$ref: '#/components/schemas/CredentialOption'}
+                      data:
+                        type: object
+                        properties:
+                          success: {type: boolean}
+                          data:
+                            type: object
+                            properties:
+                              options:
+                                type: array
+                                items: {$ref: '#/components/schemas/CredentialOption'}
         '403':
           description: Missing credentials.read
 
@@ -15491,12 +15736,19 @@ components:
           type: string
         uptime:
           type: string
+        uptime_seconds:
+          type: number
+          format: double
+        demo_mode:
+          type: boolean
         database:
           type: string
           description: connected, unreachable or unavailable
         backup:
           type: object
-          description: Backup freshness (retain, age_seconds, last_success, last_failure, last_error)
+          description: >-
+            Backup freshness and restore evidence, including never_succeeded,
+            manager_up, ready, warnings, probed_at and last_restore_failure.
           additionalProperties: true
         audit_chain:
           type: object
@@ -15515,6 +15767,7 @@ components:
 
     ReadyResponse:
       type: object
+      required: [status, checks]
       properties:
         status:
           type: string
@@ -15523,7 +15776,62 @@ components:
         checks:
           type: object
           additionalProperties: true
-          description: Component readiness (database, listeners, 鈥?
+          properties:
+            database:
+              type: string
+            listeners:
+              oneOf:
+                - type: integer
+                - type: string
+            listener_failures:
+              type: array
+              items:
+                $ref: '#/components/schemas/ListenerReadinessFailure'
+            backup_restore:
+              $ref: '#/components/schemas/BackupRestoreReadiness'
+        warnings:
+          type: array
+          items: {type: string}
+        probed_at:
+          type: string
+          format: date-time
+
+    ListenerReadinessFailure:
+      type: object
+      required: [listener_id, name, reason]
+      properties:
+        listener_id:
+          type: integer
+        name:
+          type: string
+        scheme:
+          type: string
+        address:
+          type: string
+        reason:
+          type: string
+
+    BackupRestoreReadiness:
+      type: object
+      properties:
+        status:
+          type: string
+        age_seconds:
+          type: number
+          format: double
+        last_success:
+          type: string
+          format: date-time
+        last_failure:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        checkpoint_ready:
+          type: boolean
+        restore_checkpoint:
+          type: object
+          additionalProperties: true
 
     ModuleInfo:
       type: object

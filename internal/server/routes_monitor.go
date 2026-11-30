@@ -54,11 +54,16 @@ func (s *Server) registerDashboardCharts(auth *gin.RouterGroup) {
 	{
 		dashRead.GET("/api/dashboard/os-distribution", s.handleDashboardOSDistribution)
 		dashRead.GET("/api/dashboard/listener-traffic", s.handleDashboardListenerTraffic)
-		dashRead.GET("/api/dashboard/credential-types", s.handleDashboardCredentialTypes)
 		dashRead.GET("/api/dashboard/agent-geo", s.handleDashboardAgentGeo)
 		dashRead.GET("/api/dashboard/attack-path", s.handleDashboardAttackPath)
 		dashRead.GET("/api/dashboard/active-missions", s.handleActiveMissions)
 	}
+
+	// Credential type/count metadata is vault data, not fleet metadata.
+	dashCredsRead := auth.Group("/")
+	dashCredsRead.Use(middleware.RequirePermission(db.PermCredsRead))
+	dashCredsRead.Use(middleware.CacheControl(5))
+	dashCredsRead.GET("/api/dashboard/credential-types", s.handleDashboardCredentialTypes)
 
 	// Task-derived charts expose types, status distribution, agent links and
 	// durations. They require the same tasks.read authority as the task list,

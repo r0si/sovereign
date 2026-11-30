@@ -1,12 +1,15 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { paths } from "@/lib/api-paths";
+import { POLL } from "@/lib/polling";
 import { useListenersData } from "./useListenersData";
 import { emptyCreateForm, emptyEditForm } from "./types";
 
-const { getMock, postJsonMock, putJsonMock, toastError, tMock } = vi.hoisted(() => ({
+const { getMock, postJsonMock, putJsonMock, subscribeMock, toastError, tMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   postJsonMock: vi.fn(),
   putJsonMock: vi.fn(),
+  subscribeMock: vi.fn(),
   toastError: vi.fn(),
   tMock: (key: string) => key,
 }));
@@ -31,7 +34,7 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("@/lib/wsContext", () => ({
-  useWS: () => ({ subscribe: () => () => {} }),
+  useWS: () => ({ subscribe: subscribeMock }),
 }));
 
 vi.mock("@/lib/agents", () => ({
@@ -56,6 +59,7 @@ describe("useListenersData TLS posture payloads", () => {
     postJsonMock.mockReset();
     putJsonMock.mockReset();
     toastError.mockReset();
+    subscribeMock.mockReset().mockReturnValue(() => {});
   });
 
   it("create sends the three TLS fields, with the CA path trimmed, for https/tls listeners", async () => {
@@ -210,5 +214,75 @@ describe("useListenersData TLS posture payloads", () => {
     expect(ok).toBe(false);
     expect(postJsonMock).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith("listeners.toast_name_host_port_required");
+  });
+});
+
+describe("useListenersData health polling", () => {
+  beforeEach(() => {
+    getMock.mockReset();
+    postJsonMock.mockReset();
+    putJsonMock.mockReset();
+    subscribeMock.mockReset().mockReturnValue(() => {});
+    toastError.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps list refreshes separate from the single polling health request", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    let receive: ((message: { type: string }) => void) | undefined;
+    subscribeMock.mockImplementation((callback: (message: { type: string }) => void) => {
+      receive = callback;
+      return () => {};
+    });
+    const pendingHealth = Promise.withResolvers<Record<string, unknown>>();
+    let healthCalls = 0;
+    getMock.mockImplementation((path: string) => {
+      if (path === paths.listeners.list) return Promise.resolve({ data: [] });
+      if (path === paths.circuitBreaker.detail) {
+        healthCalls += 1;
+        if (healthCalls === 1) return Promise.resolve({ listeners: [] });
+        if (healthCalls === 2) return pendingHealth.promise;
+        return Promise.resolve({ listeners: [{ target: "7", status: "healthy" }] });
+      }
+      return Promise.reject(new Error(`unexpected request: ${path}`));
+    });
+
+    const { result } = renderHook(() => useListenersData());
+    await act(async () => {});
+    expect(healthCalls).toBe(1);
+
+    act(() => {
+      vi.advanceTimersByTime(POLL.listeners);
+    });
+    await act(async () => {});
+    expect(healthCalls).toBe(2);
+    const healthRequests = getMock.mock.calls.filter(([path]) => path === paths.circuitBreaker.detail);
+    const pollingSignal = healthRequests[1][1]?.signal as AbortSignal;
+
+    await act(async () => {
+      receive?.({ type: "listener_update" });
+    });
+    await act(async () => {
+      await result.current.loadListeners();
+    });
+
+    expect(healthCalls).toBe(2);
+    expect(pollingSignal.aborted).toBe(false);
+
+    await act(async () => {
+      pendingHealth.resolve({ listeners: [{ target: "7", status: "healthy" }] });
+    });
+    expect(result.current.healthByTarget["7"]?.status).toBe("healthy");
+
+    act(() => {
+      vi.advanceTimersByTime(POLL.listeners);
+    });
+    await act(async () => {});
+    expect(healthCalls).toBe(3);
   });
 });

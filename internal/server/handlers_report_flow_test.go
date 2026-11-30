@@ -176,3 +176,25 @@ func TestHandleGenerateReportValidation(t *testing.T) {
 }
 
 var _ = gin.Params{}
+
+func TestReportGenerationRequiresDomainReadPermissions(t *testing.T) {
+	s := mustTenantServer(t)
+	seedReportFixture(t, s)
+	c, w := missingAPICtx(http.MethodPost, "/report/generate", `{"include":{"agents":true,"tasks":true,"creds":true,"audit":true},"format":"json"}`, nil)
+	c.Set("user_role", "viewer")
+	s.handleGenerateReport(c)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("report without domain permissions = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestReportSectionsAllowedUsesExactDomainPermissions(t *testing.T) {
+	c, _ := missingAPICtx(http.MethodGet, "/report", "", nil)
+	if !reportSectionsAllowed(c, []string{"tasks", "credentials", "audit"}) {
+		t.Fatal("admin should be allowed to read all report sections")
+	}
+	c.Set("user_role", "viewer")
+	if reportSectionsAllowed(c, []string{"tasks"}) || reportSectionsAllowed(c, []string{"credentials"}) {
+		t.Fatal("viewer was allowed to read protected report sections")
+	}
+}

@@ -53,7 +53,7 @@ export function openUpdateDialog(info: UpdateDialogInfo) {
 export function UpdateDialog() {
   const { t } = useI18n();
   const { subscribe } = useWS();
-  const { role } = usePermissions();
+  const { isGlobalAdmin } = usePermissions();
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<UpdateDialogInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("confirm");
@@ -65,7 +65,7 @@ export function UpdateDialog() {
   const pollInFlightRef = useRef(false);
   // The hot update endpoint is admin-only: offering the button to every
   // operator only produced a 403.
-  const isAdmin = (role || "").toLowerCase() === "admin";
+  const isAdmin = isGlobalAdmin;
 
   const stopPolling = useCallback(() => {
     setPolling(false);

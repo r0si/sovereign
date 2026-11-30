@@ -81,6 +81,7 @@ type CurrentUser = {
   username?: string;
   role?: string;
   permissions?: string[];
+  tenant_id?: number;
 };
 
 function readCurrentUser(payload: unknown): CurrentUser {
@@ -95,6 +96,7 @@ function readCurrentUser(payload: unknown): CurrentUser {
     permissions: Array.isArray(candidate.permissions)
       ? candidate.permissions.filter((permission): permission is string => typeof permission === "string")
       : undefined,
+    tenant_id: typeof candidate.tenant_id === "number" ? candidate.tenant_id : undefined,
   };
 }
 
@@ -110,18 +112,25 @@ export function useCurrentUserBootstrap() {
   const setCurrentUsername = useAppStore((state) => state.setCurrentUsername);
   const setCurrentUserRole = useAppStore((state) => state.setCurrentUserRole);
   const setCurrentPermissions = useAppStore((state) => state.setCurrentPermissions);
+  const setAuthStatus = useAppStore((state) => state.setAuthStatus);
+  const setCurrentTenantID = useAppStore((state) => state.setCurrentTenantID);
 
   useEffect(() => {
     let active = true;
+    setAuthStatus("loading");
     void api.get<unknown>(paths.auth.me).then((payload) => {
       if (!active) return;
       const user = readCurrentUser(payload);
       if (user.username) setCurrentUsername(user.username);
       if (user.role) setCurrentUserRole(user.role);
-      if (user.permissions) setCurrentPermissions(user.permissions as PermissionKey[]);
-    }).catch(() => { /* the session and network banners surface auth failures */ });
+      if (user.tenant_id != null) setCurrentTenantID(user.tenant_id);
+      setCurrentPermissions((user.permissions ?? []) as PermissionKey[]);
+      setAuthStatus("ready");
+    }).catch(() => {
+      if (active) setAuthStatus("error");
+    });
     return () => { active = false; };
-  }, [setCurrentPermissions, setCurrentUserRole, setCurrentUsername]);
+  }, [setAuthStatus, setCurrentPermissions, setCurrentTenantID, setCurrentUserRole, setCurrentUsername]);
 }
 
 export default function ClientProvider({ children }: { children: React.ReactNode }) {

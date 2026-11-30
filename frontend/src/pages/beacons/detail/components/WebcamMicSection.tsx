@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n";
 import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { useMutation } from "@/lib/hooks/useMutation";
 import { formatDateTime } from "@/lib/intl";
+import { formatBytes } from "@/lib/utils";
 import { base64ToBytes } from "./task-collect";
 import CollectCard from "./CollectCard";
 
@@ -23,6 +24,7 @@ interface WebcamMicSectionProps {
 }
 
 interface Shot {
+  id: number;
   b64: string;
   time: string;
   device: string;
@@ -30,6 +32,7 @@ interface Shot {
 
 interface Clip {
   b64: string;
+  id: number;
   time: string;
   seconds: number;
 }
@@ -51,14 +54,89 @@ async function runCapture(agentId: string, action: "webcam" | "mic", param: stri
 
 type CaptureKind = "webcam" | "mic";
 
+export const MEDIA_MAX_ITEMS = 12;
+export const MEDIA_MAX_TOTAL_BYTES = 48 * 1024 * 1024;
+export const MEDIA_WEBCAM_MAX_BYTES = 8 * 1024 * 1024;
+export const MEDIA_MIC_MAX_BYTES = 40 * 1024 * 1024;
+
+type MediaNotice =
+  | { kind: "evicted"; items: number; bytes: number }
+  | { kind: "too_large"; captureKind: CaptureKind; limit: number };
+
+interface MediaGallery {
+  shots: Shot[];
+  clips: Clip[];
+  notice: MediaNotice | null;
+}
+
+interface NewCapture {
+  b64: string;
+  time: string;
+  device?: string;
+  seconds?: number;
+}
+
+function mediaNoticeText(notice: MediaNotice, locale: string): string {
+  if (notice.kind === "too_large") {
+    const label = notice.captureKind === "webcam"
+      ? (locale === "zh" ? "拍照" : "webcam")
+      : (locale === "zh" ? "录音" : "microphone");
+    return locale === "zh"
+      ? `此${label}结果超过单条 ${formatBytes(notice.limit)} 上限，未保留。`
+      : `This ${label} capture exceeds the ${formatBytes(notice.limit)} per-capture limit and was not retained.`;
+  }
+  return locale === "zh"
+    ? `画廊已达保留上限，已淘汰最旧的 ${notice.items} 条证据（${formatBytes(notice.bytes)}）。`
+    : `Gallery limit reached; the oldest ${notice.items} capture${notice.items === 1 ? "" : "s"} (${formatBytes(notice.bytes)}) ${notice.items === 1 ? "was" : "were"} removed.`;
+}
+
+function appendMediaCapture(previous: MediaGallery, kind: CaptureKind, id: number, capture: NewCapture): MediaGallery {
+  let shots = kind === "webcam"
+    ? [{ id, b64: capture.b64, time: capture.time, device: capture.device || "default" }, ...previous.shots]
+    : previous.shots;
+  let clips = kind === "mic"
+    ? [{ id, b64: capture.b64, time: capture.time, seconds: capture.seconds || 10 }, ...previous.clips]
+    : previous.clips;
+  let totalBytes = shots.reduce((sum, shot) => sum + shot.b64.length, 0)
+    + clips.reduce((sum, clip) => sum + clip.b64.length, 0);
+  let evictedItems = 0;
+  let evictedBytes = 0;
+
+  while (shots.length + clips.length > MEDIA_MAX_ITEMS || totalBytes > MEDIA_MAX_TOTAL_BYTES) {
+    const oldestShot = shots[shots.length - 1];
+    const oldestClip = clips[clips.length - 1];
+    if (!oldestShot && !oldestClip) break;
+    const removeShot = !oldestClip || (oldestShot !== undefined && oldestShot.id < oldestClip.id);
+    if (removeShot) {
+      if (!oldestShot) break;
+      shots = shots.slice(0, -1);
+      totalBytes -= oldestShot.b64.length;
+      evictedBytes += oldestShot.b64.length;
+    } else {
+      if (!oldestClip) break;
+      clips = clips.slice(0, -1);
+      totalBytes -= oldestClip.b64.length;
+      evictedBytes += oldestClip.b64.length;
+    }
+    evictedItems += 1;
+  }
+
+  return {
+    shots,
+    clips,
+    notice: evictedItems > 0 ? { kind: "evicted", items: evictedItems, bytes: evictedBytes } : null,
+  };
+}
+
 export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { toastError } = useErrorToast();
   const [device, setDevice] = useState("");
   const [seconds, setSeconds] = useState("10");
   const [capturing, setCapturing] = useState<CaptureKind | null>(null);
-  const [shots, setShots] = useState<Shot[]>([]);
-  const [clips, setClips] = useState<Clip[]>([]);
+  const nextMediaIdRef = useRef(0);
+  const [gallery, setGallery] = useState<MediaGallery>({ shots: [], clips: [], notice: null });
+  const { shots, clips, notice } = gallery;
 
   const { mutate: capture, reset: resetCapture } = useMutation({
     fn: (kind: CaptureKind, param: string) => runCapture(agentId, kind, param),
@@ -70,11 +148,19 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
         toast.error(t("agents.media_empty"));
         return;
       }
-      if (kind === "webcam") {
-        setShots((prev) => [{ b64, time: formatDateTime(), device: param || "default" }, ...prev]);
-      } else {
-        setClips((prev) => [{ b64, time: formatDateTime(), seconds: parseInt(param, 10) || 10 }, ...prev]);
+      const limit = kind === "webcam" ? MEDIA_WEBCAM_MAX_BYTES : MEDIA_MIC_MAX_BYTES;
+      if (b64.length > limit) {
+        setGallery((prev) => ({ ...prev, notice: { kind: "too_large", captureKind: kind, limit } }));
+        return;
       }
+      const time = formatDateTime();
+      const id = ++nextMediaIdRef.current;
+      setGallery((prev) => appendMediaCapture(
+        prev,
+        kind,
+        id,
+        kind === "webcam" ? { b64, time, device: param || "default" } : { b64, time, seconds: parseInt(param, 10) || 10 },
+      ));
       toast.success(t("agents.media_captured"));
     },
     onError: (e) => toastError(e, "agents.media_failed"),
@@ -84,8 +170,8 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
   // in-flight completion with it) rather than mixing the two implants.
   useEffect(() => {
     setCapturing(null);
-    setShots([]);
-    setClips([]);
+    nextMediaIdRef.current = 0;
+    setGallery({ shots: [], clips: [], notice: null });
     resetCapture();
   }, [agentId, resetCapture]);
 
@@ -123,13 +209,21 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
   const busy = capturing !== null;
 
   const empty = shots.length === 0 && clips.length === 0;
+  const retainedBytes = shots.reduce((sum, shot) => sum + shot.b64.length, 0)
+    + clips.reduce((sum, clip) => sum + clip.b64.length, 0);
 
-  const gallery = (
+  const galleryContent = (
     <div className="space-y-3">
-            {shots.length > 0 && (
+      {!empty && (
+        <p className="text-xs text-muted-foreground">
+          {locale === "zh" ? "已保留" : "Retained"} {shots.length + clips.length}/{MEDIA_MAX_ITEMS}
+          {" · "}{formatBytes(retainedBytes)}/{formatBytes(MEDIA_MAX_TOTAL_BYTES)}
+        </p>
+      )}
+      {shots.length > 0 && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {shots.map((s, i) => (
-                  <div key={`${s.time}-${i}`} className="group relative overflow-hidden rounded-lg border border-border">
+                  <div key={s.id} className="group relative overflow-hidden rounded-lg border border-border">
                     <SafeImg
                       src={`data:image/jpeg;base64,${s.b64}`}
                       alt={`${t("agents.media_webcam")} ${s.time}`}
@@ -146,7 +240,7 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
                           variant="ghost"
                           size="icon-xs"
                           className="text-white hover:bg-white/20"
-                          onClick={() => setShots((prev) => prev.filter((_, j) => j !== i))}
+                          onClick={() => setGallery((prev) => ({ ...prev, notice: null, shots: prev.shots.filter((_, j) => j !== i) }))}
                           aria-label={t("common.delete")}
                         >
                           <Trash2 className="size-3.5" />
@@ -158,7 +252,7 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
               </div>
             )}
             {clips.map((c, i) => (
-              <div key={`${c.time}-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-2.5 py-2">
+              <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-2.5 py-2">
                 <Mic className="size-4 shrink-0 text-muted-foreground" />
                 <span className="font-mono text-xs text-muted-foreground">
                   {c.time} · {c.seconds}s
@@ -171,7 +265,7 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
                   variant="ghost"
                   size="icon-xs"
                   className="text-destructive-ink"
-                  onClick={() => setClips((prev) => prev.filter((_, j) => j !== i))}
+                  onClick={() => setGallery((prev) => ({ ...prev, notice: null, clips: prev.clips.filter((_, j) => j !== i) }))}
                   aria-label={t("common.delete")}
                 >
                   <Trash2 className="size-3.5" />
@@ -191,11 +285,18 @@ export default memo(function WebcamMicSection({ agentId, online }: WebcamMicSect
       emptyHint={t("agents.media_empty_hint")}
       result={null}
       resultOverride={
-        empty ? (
-          <EmptyState icon={Camera} title={t("agents.media_empty_title")} message={t("agents.media_empty_hint")} />
-        ) : (
-          gallery
-        )
+        <div className="space-y-3">
+          {notice && (
+            <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+              {mediaNoticeText(notice, locale)}
+            </p>
+          )}
+          {empty ? (
+            <EmptyState icon={Camera} title={t("agents.media_empty_title")} message={t("agents.media_empty_hint")} />
+          ) : (
+            galleryContent
+          )}
+        </div>
       }
     >
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_5rem_auto_auto]">

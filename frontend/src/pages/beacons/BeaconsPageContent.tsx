@@ -25,7 +25,10 @@ import { AgentContextMenu } from "./components/AgentContextMenu";
 import AgentsTable from "./components/AgentsTable";
 import AgentsToolbar from "./components/AgentsToolbar";
 import AgentsConfirmDialogs from "./components/AgentsConfirmDialogs";
-import { useAgentFilters, type FailureWindow } from "./components/useAgentFilters";
+import {
+  AGENT_SORT_KEYS, FAILURE_WINDOWS, useAgentFilters,
+  type AgentSortKey, type FailureWindow,
+} from "./components/useAgentFilters";
 import { useAgentSelection } from "./components/useAgentSelection";
 import { useAgentData } from "./components/useAgentData";
 import { useAgentModals } from "./components/useAgentModals";
@@ -48,6 +51,33 @@ import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Plus, Radio } from "luc
 import { useAppStore } from "@/lib/store";
 
 export type { Beacon };
+export interface AgentSavedViewState {
+  search: string;
+  status: string;
+  os: string;
+  tag: string;
+  linked: "" | "direct" | "chained";
+  sortKey: AgentSortKey;
+  sortDir: "asc" | "desc";
+  viewMode: "table" | "grid";
+  groupByHost: boolean;
+  failureWindow: FailureWindow;
+}
+
+export function parseAgentSavedViewState(state: Record<string, unknown>): AgentSavedViewState {
+  return {
+    search: typeof state.search === "string" ? state.search : "",
+    status: typeof state.status === "string" ? state.status : "",
+    os: typeof state.os === "string" ? state.os : "",
+    tag: typeof state.tag === "string" ? state.tag : "",
+    linked: state.linked === "direct" || state.linked === "chained" ? state.linked : "",
+    sortKey: AGENT_SORT_KEYS.find((key) => key === state.sortKey) ?? "last_seen",
+    sortDir: state.sortDir === "asc" || state.sortDir === "desc" ? state.sortDir : "desc",
+    viewMode: state.viewMode === "table" || state.viewMode === "grid" ? state.viewMode : "table",
+    groupByHost: state.groupByHost === true,
+    failureWindow: FAILURE_WINDOWS.find((failureWindow) => failureWindow === state.failureWindow) ?? "24h",
+  };
+}
 
 export default function AgentsPageContent() {
   const { t } = useI18n();
@@ -386,20 +416,20 @@ export default function AgentsPageContent() {
           sortDir,
           viewMode,
           groupByHost,
-          page_size_page: page,
+          failureWindow,
         })}
         applyState={(s) => {
-          if (typeof s.search === "string") setSearchInput(s.search);
-          if (typeof s.status === "string") setStatusFilter(s.status);
-          if (typeof s.os === "string") setOsFilter(s.os);
-          if (typeof s.tag === "string") setTagFilter(s.tag);
-          if (typeof s.linked === "string") setLinkedFilter(s.linked as "" | "direct" | "chained");
-          if (s.sortKey === "hostname" || s.sortKey === "username" || s.sortKey === "os" || s.sortKey === "ip" || s.sortKey === "last_seen" || s.sortKey === "status") {
-            setSortKey(s.sortKey);
-          }
-          if (s.sortDir === "asc" || s.sortDir === "desc") setSortDir(s.sortDir);
-          if (s.viewMode === "table" || s.viewMode === "grid") setViewMode(s.viewMode);
-          setGroupByHost(s.groupByHost === true);
+          const state = parseAgentSavedViewState(s);
+          setSearchInput(state.search);
+          setStatusFilter(state.status);
+          setOsFilter(state.os);
+          setTagFilter(state.tag);
+          setLinkedFilter(state.linked);
+          setSortKey(state.sortKey);
+          setSortDir(state.sortDir);
+          setViewMode(state.viewMode);
+          setGroupByHost(state.groupByHost);
+          setFailureWindow(state.failureWindow);
           setPage(1);
         }}
       />

@@ -110,7 +110,11 @@ func (s *Server) collectSituation(reqCtx *aiReqCtx) aiSituation {
 		credentials.Count(&out.Credentials)
 	}
 	if hasPermission(db.PermUsersRead) && s.operatorSessions != nil {
-		out.OperatorsOnline = s.operatorSessions.ActiveOperatorCount()
+		if scoped {
+			out.OperatorsOnline = s.operatorSessions.ActiveOperatorCountForTenant(reqCtx.Principal.TenantID)
+		} else {
+			out.OperatorsOnline = s.operatorSessions.ActiveOperatorCount()
+		}
 	}
 
 	type osRow struct {

@@ -72,7 +72,7 @@ export default function RemoteDesktopPage() {
           <RdpStage
             t={t}
             status={rdp.status}
-            monitoring={rdp.inputEnabled}
+            inputEnabled={rdp.inputEnabled}
             live={rdp.liveActive}
             liveMode={rdp.mode === "live"}
             lastUpdate={rdp.lastUpdate}
@@ -80,6 +80,13 @@ export default function RemoteDesktopPage() {
             screenData={rdp.screenData}
             liveError={rdp.liveError}
             liveInputError={rdp.liveInputError}
+            qualityError={rdp.qualityError}
+            qualityNotice={rdp.qualityNotice}
+            stats={rdp.liveStats}
+            pointerUnavailable={!rdp.inputCapabilities.pointer}
+            isFullscreen={rdp.isFullscreen}
+            onExitFullscreen={() => void rdp.toggleFullscreen()}
+            onStop={rdp.handleStop}
             nativeWidth={rdp.nativeWidth}
             nativeHeight={rdp.nativeHeight}
             mouseX={rdp.mouseX}
@@ -98,8 +105,12 @@ export default function RemoteDesktopPage() {
             onClick={(e) => void rdp.handleClick(e)}
             onContextMenu={rdp.handleContextMenu}
             onMouseDown={rdp.handleMouseDown}
+            onPointerDown={rdp.handlePointerDown}
+            onPointerMove={rdp.handlePointerMove}
+            onPointerUp={rdp.handlePointerUp}
+            onPointerCancel={rdp.handlePointerCancel}
+            onLostPointerCapture={rdp.handleLostPointerCapture}
             onWheel={rdp.handleWheel}
-            onMouseMove={rdp.handleMouseMove}
             onMouseLeave={rdp.hideCursor}
           />
 

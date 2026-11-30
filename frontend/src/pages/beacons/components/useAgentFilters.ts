@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback } from "react";
 import { useDebounce } from "@/lib/hooks/useDebounce";
 import type { Beacon } from "./types";
 
-export type AgentSortKey = "hostname" | "username" | "os" | "ip" | "last_seen" | "status" | "failures";
+export const AGENT_SORT_KEYS = ["hostname", "username", "os", "ip", "last_seen", "status", "failures"] as const;
+export type AgentSortKey = (typeof AGENT_SORT_KEYS)[number];
 type SortKey = AgentSortKey;
 type LinkedFilter = "" | "direct" | "chained";
 /** The windows the failure counts can describe. */

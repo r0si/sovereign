@@ -8,16 +8,18 @@ import (
 
 // Local copies of protocol types (agent package is not importable as it is package main + build constrained)
 type beaconRequest struct {
-	UUID            string            `json:"uuid"`
-	Seq             uint64            `json:"seq,omitempty"` // frame sequence (mirrors the envelope)
-	ProtocolVersion uint              `json:"pv,omitempty"`
-	Info            map[string]string `json:"info,omitempty"`
-	Results         []taskResult      `json:"results,omitempty"`
-	AckTaskIDs      []uint            `json:"acks,omitempty"`
-	TaskCapacity    *int              `json:"task_capacity,omitempty"`
-	SocksData       []socksFrame      `json:"socks_data,omitempty"`
-	Relayed         []relayedData     `json:"relayed,omitempty"`        // P2P: child results forwarded by parent
-	RelayedFrames   []relayedFrame    `json:"relayed_frames,omitempty"` // P2P v2: opaque child envelopes
+	UUID              string            `json:"uuid"`
+	Seq               uint64            `json:"seq,omitempty"` // frame sequence (mirrors the envelope)
+	ProtocolVersion   uint              `json:"pv,omitempty"`
+	Info              map[string]string `json:"info,omitempty"`
+	Results           []taskResult      `json:"results,omitempty"`
+	AckTaskIDs        []uint            `json:"acks,omitempty"`
+	TaskCapacity      *int              `json:"task_capacity,omitempty"`
+	SocksData         []socksFrame      `json:"socks_data,omitempty"`
+	TunnelReliability string            `json:"tunnel_reliability,omitempty"`
+	SocksAckIDs       []string          `json:"socks_ack_ids,omitempty"`
+	Relayed           []relayedData     `json:"relayed,omitempty"`        // P2P: child results forwarded by parent
+	RelayedFrames     []relayedFrame    `json:"relayed_frames,omitempty"` // P2P v2: opaque child envelopes
 
 	// DroppedResults counts results the agent discarded before sending.
 	// Surfaced in logs/audit so result gaps are visible, not silent.
@@ -125,9 +127,12 @@ type beaconResponse struct {
 	// retrying in silence. Server-internal: it never reaches the wire.
 	ProtocolRejected        bool   `json:"-"`
 	ProtocolRejectionReason string `json:"-"`
-	Seq                     uint64 `json:"seq,omitempty"`
-	RegOK                   bool   `json:"reg_ok,omitempty"`
-	Rekey                   bool   `json:"rekey,omitempty"`
+	// ResultsRejected is set when result/ack persistence failed. No success
+	// envelope may be built so the agent retains its inflight payload.
+	ResultsRejected bool   `json:"-"`
+	Seq             uint64 `json:"seq,omitempty"`
+	RegOK           bool   `json:"reg_ok,omitempty"`
+	Rekey           bool   `json:"rekey,omitempty"`
 	// LastSeq is the server's current accepted sequence for this agent. On a
 	// successful beacon it lets the agent fast-forward if it ever drifted
 	// behind; in a replay-rejection it is returned (MAC-signed) so a desynced
@@ -137,11 +142,15 @@ type beaconResponse struct {
 	// valid handshake from a v3 agent whose implant row was deleted server-side.
 	// The handshake carries no identity key, so the agent must re-enroll with a
 	// fresh registration frame (it holds the identity key locally).
-	Reregister     bool           `json:"reregister,omitempty"`
-	SocksFrames    []socksFrame   `json:"socks_frames,omitempty"`
-	SocksFastMode  bool           `json:"socks_fast,omitempty"`
-	Relayed        []relayedTask  `json:"relayed,omitempty"`         // P2P: tasks for children
-	RelayedReplies []relayedReply `json:"relayed_replies,omitempty"` // P2P v2: opaque child response envelopes
+	Reregister        bool         `json:"reregister,omitempty"`
+	SocksFrames       []socksFrame `json:"socks_frames,omitempty"`
+	SocksFastMode     bool         `json:"socks_fast,omitempty"`
+	TunnelReliability string       `json:"tunnel_reliability,omitempty"`
+	// TunnelReliabilityMAC authenticates the plaintext auth-response
+	// capability. Encrypted beacon responses rely on AEAD instead.
+	TunnelReliabilityMAC string         `json:"tunnel_reliability_mac,omitempty"`
+	Relayed              []relayedTask  `json:"relayed,omitempty"`         // P2P: tasks for children
+	RelayedReplies       []relayedReply `json:"relayed_replies,omitempty"` // P2P v2: opaque child response envelopes
 
 	// Fleet kill-switch broadcast: both fields are set only while the
 	// kill-switch is armed. KillSwitch is the per-arm token (hex) and

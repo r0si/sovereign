@@ -10,7 +10,7 @@ import (
 // whose parts are larger than the historical 512-byte default.
 func TestDatagramFragSplitSizes(t *testing.T) {
 	body := bytes.Repeat([]byte("payload-"), 700) // ~5.6 KiB
-	for _, size := range []int{256, 512, 768, 1200, 5000 /* clamped to 1400 */} {
+	for _, size := range []int{256, 512, 768, 1200, 5000 /* clamped to 1220 */} {
 		frags := DatagramFragSplitWithSize(body, size)
 		if len(frags) < 2 {
 			t.Fatalf("size %d: body was not fragmented", size)
@@ -19,8 +19,8 @@ func TestDatagramFragSplitSizes(t *testing.T) {
 		if want < 64 {
 			want = 64
 		}
-		if want > 1400 {
-			want = 1400
+		if want > 1220 {
+			want = 1220
 		}
 		if len(frags[0]) != ICMPFragHeaderSize+want {
 			t.Fatalf("size %d: first part is %d bytes, want %d", size, len(frags[0]), ICMPFragHeaderSize+want)
@@ -63,8 +63,37 @@ func TestDatagramFragSplitLargeBody(t *testing.T) {
 			t.Fatal("a part of a large body failed the parser")
 		}
 	}
-	// A body beyond the framing's absolute capacity is refused, not sent.
-	if got := DatagramFragSplitWithSize(bytes.Repeat([]byte("y"), 1400*256+1), 1400); got != nil {
-		t.Fatalf("oversized body produced %d fragments", len(got))
+	// The splitter and assembler share the 256 KiB body budget. Every accepted
+	// boundary body reassembles; the first byte above it is refused, not sent.
+	for _, size := range []int{icmpFragMaxAssembly, icmpFragMaxAssembly + 1, 358400, 358401} {
+		body := bytes.Repeat([]byte("y"), size)
+		frags := DatagramFragSplitWithSize(body, 512)
+		if size > icmpFragMaxAssembly {
+			if frags != nil {
+				t.Fatalf("oversized body %d produced %d fragments", size, len(frags))
+			}
+			continue
+		}
+		if len(frags) == 0 || len(frags) > maxICMPFragParts {
+			t.Fatalf("body %d produced %d fragments", size, len(frags))
+		}
+		asm := NewDatagramAssembler()
+		var got []byte
+		for _, frag := range frags {
+			_, total, index, payload, ok := DatagramFragParse(frag)
+			if !ok {
+				t.Fatalf("body %d: invalid fragment", size)
+			}
+			out, err := asm.Add("boundary", total, index, payload)
+			if err != nil {
+				t.Fatalf("body %d: %v", size, err)
+			}
+			if out != nil {
+				got = out
+			}
+		}
+		if !bytes.Equal(got, body) {
+			t.Fatalf("body %d reassembled %d bytes", size, len(got))
+		}
 	}
 }

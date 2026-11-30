@@ -344,35 +344,25 @@ func (s *Server) fetchRelayedChildTasks(parentUUID string) []relayedTask {
 }
 
 func (s *Server) processSOCKSRelay(uuid string, socksData []socksFrame, resp *beaconResponse) {
-	s.processSOCKSRelayWithBudget(uuid, socksData, resp, 0, 0)
+	s.processSOCKSRelayWithBudget(uuid, socksData, nil, false, resp, 0, 0)
 }
 
 // processSOCKSRelayWithBudget is processSOCKSRelay with a tunnel frame
 // budget for datagram transports (frameSize/budget<=0 drains everything).
-func (s *Server) processSOCKSRelayWithBudget(uuid string, socksData []socksFrame, resp *beaconResponse, frameSize, budget int) {
-	// Process relay data coming FROM the agent (includes rportfwd frames)
-	if len(socksData) > 0 {
-		s.processAgentSocksData(uuid, socksData)
-		// Handle rportfwd response frames from agent
-		for _, f := range socksData {
-			if strings.HasPrefix(f.Action, "rportfwd_") {
-				s.processRPortFwdData(uuid, f)
-			}
-			if strings.HasPrefix(f.Action, "lportfwd_") {
-				s.processLPortFwdData(uuid, f)
-			}
-		}
+func (s *Server) processSOCKSRelayWithBudget(uuid string, socksData []socksFrame, ackIDs []string, reliable bool, resp *beaconResponse, frameSize, budget int) {
+	engine := s.socksEngine
+	guard := engine.lockTunnelAgent(uuid)
+	defer guard.unlock()
+
+	if reliable {
+		engine.ackTunnelOutboundLocked(uuid, guard.generation, ackIDs)
 	}
-	// Collect pending relay frames going TO the agent
-	if frames := s.collectSocksFrames(uuid, frameSize, budget); len(frames) > 0 {
+	for _, f := range socksData {
+		s.processTunnelFrame(uuid, f)
+	}
+	if frames := s.collectSocksFramesLocked(uuid, frameSize, budget, reliable, guard.generation); len(frames) > 0 {
 		resp.SocksFrames = frames
 	}
-	// Fast-poll hint only while traffic flows in either direction: an idle
-	// but open session used to pin the agent at 500ms beacons indefinitely
-	// (OPSEC burn with zero benefit). Frames in this response re-arm fast
-	// mode agent-side on their own; inbound frames mean the operator leg is
-	// live. A newly opened operator connection waits for the next normal
-	// beacon — use beacon_now for interactive setup.
 	if len(resp.SocksFrames) > 0 || len(socksData) > 0 {
 		resp.SocksFastMode = true
 	}

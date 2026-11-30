@@ -8,11 +8,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -300,6 +300,32 @@ func p2pDrainChildFrames() []protocol.RelayedFrame {
 	return out
 }
 
+// p2pRequeueChildFrames restores a drained relay batch after transport or
+// server persistence failure. The same per-child bounds as the live queue
+// apply; requeue order preserves the original wire order.
+func p2pRequeueChildFrames(frames []protocol.RelayedFrame) {
+	if len(frames) == 0 {
+		return
+	}
+	p2pRelayMu.Lock()
+	defer p2pRelayMu.Unlock()
+	for _, frame := range frames {
+		if frame.AgentID == "" || len(frame.Envelope) == 0 {
+			continue
+		}
+		if !slices.Contains(p2pChildUUIDs, frame.AgentID) {
+			p2pChildUUIDs = append(p2pChildUUIDs, frame.AgentID)
+		}
+		queue := p2pChildFrames[frame.AgentID]
+		if len(frame.Envelope) <= maxP2PChildFrameBytes {
+			if len(queue) >= maxP2PChildFrames {
+				queue = queue[1:]
+			}
+			p2pChildFrames[frame.AgentID] = append(queue, frame.Envelope)
+		}
+	}
+}
+
 // p2pDeliverChildReplies stores per-child response envelopes so pending
 // child sockets waiting on p2pWaitChildReply can pick their reply up.
 func p2pDeliverChildReplies(replies []protocol.RelayedReply) {
@@ -358,16 +384,8 @@ func p2pHandleChild(conn net.Conn) {
 	// Cover the whole relay round-trip: read + queue + server beacon + reply.
 	conn.SetDeadline(time.Now().Add(p2pRelayTimeout + 30*time.Second))
 
-	// Read request length + body
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return
-	}
-	body := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, body); err != nil {
+	body, err := readBeaconFrame(conn)
+	if err != nil {
 		return
 	}
 
@@ -402,9 +420,9 @@ func p2pHandleChild(conn net.Conn) {
 			// is not distinguishable by an un-wrapped envelope (I2). The child
 			// strips these bytes on read.
 			reply = wrapMalleableResponse(reply)
-			// Peer may disconnect mid-reply; delivery is best-effort.
-			_ = binary.Write(conn, binary.BigEndian, uint32(len(reply)))
-			_, _ = conn.Write(reply)
+			if err := writeBeaconFrame(conn, reply); err != nil && Debug {
+				fmt.Printf("[!] p2p: reply write failed: %v\n", err)
+			}
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -438,22 +456,11 @@ func sendP2PTCPBeacon(body []byte) []byte {
 	// it so the whole envelope exchange is bounded even if the parent stalls.
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
-		return nil
-	}
-
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return nil
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return nil
-	}
-	rbuf := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, rbuf); err != nil {
+	rbuf, err := readBeaconFrame(conn)
+	if err != nil {
 		return nil
 	}
 	// Strip any malleable cover the parent wrapped around the raw frame.

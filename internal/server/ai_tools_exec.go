@@ -280,7 +280,11 @@ func (s *Server) executeToolSwitchCtx(reqCtx *aiReqCtx, name string, argsJSON st
 	case "get_online_operators":
 		var ops []map[string]interface{}
 		if s.operatorSessions != nil {
-			ops = s.operatorSessions.OperatorPresenceSnapshot()
+			tenantID := uint(0)
+			if reqCtx != nil {
+				tenantID = reqCtx.Principal.TenantID
+			}
+			ops = s.operatorSessions.OperatorPresenceSnapshotForTenant(tenantID)
 		}
 		if ops == nil {
 			ops = []map[string]interface{}{}
@@ -910,9 +914,22 @@ func (s *Server) executeToolSwitchCtx(reqCtx *aiReqCtx, name string, argsJSON st
 					skippedSensitive++
 					continue
 				}
+				now := time.Now()
+				if task.CredentialID != nil {
+					if err := validateCredentialSnapshot(s.db, task); err != nil {
+						s.failCredentialSnapshot(task)
+						errs = append(errs, bulkErr{TaskID: tid, Error: errCredentialSnapshot.Error()})
+						continue
+					}
+				}
+				if err := s.authorizeStoredTaskDispatch(task); err != nil {
+					errs = append(errs, bulkErr{TaskID: tid, Error: err.Error()})
+					continue
+				}
 				res := s.db.Model(&db.Task{}).
 					Where("id = ? AND agent_id = ? AND status = ?", tid, task.AgentID, TaskStatusPendingApproval).
-					Updates(map[string]interface{}{"status": "pending", "approved_by": "ai", "approved_at": time.Now()})
+					Where("(approval_expires_at IS NULL OR approval_expires_at > ?)", now).
+					Updates(map[string]interface{}{"status": "pending", "approved_by": "ai", "approved_at": now})
 				if res.Error != nil || res.RowsAffected == 0 {
 					errs = append(errs, bulkErr{TaskID: tid, Error: "state changed concurrently"})
 					continue

@@ -15,15 +15,17 @@ import {
   clickCount,
   keyFromEvent,
   modsFromEvent,
+  modifierFromEvent,
+  mouseButtonFromEvent,
   wheelNotches,
   type RemoteKeyEvent,
-  type RemoteModifier,
+  type RemoteMouseButton,
   type RemotePointerEvent,
 } from "./input-events";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 
-export type RdpStatus = "waiting" | "capturing" | "connected" | "error";
+export type RdpStatus = "waiting" | "capturing" | "connected" | "reconnecting" | "error";
 
 export interface ResolutionOption {
   value: string;
@@ -65,6 +67,15 @@ export function mapContainedPoint(
   };
 }
 
+export function canAcceptRemoteInput(
+  sessionActive: boolean,
+  live: boolean,
+  source: "screen" | "webcam",
+  control: { holder: string; you: boolean } | null,
+): boolean {
+  return sessionActive && sourceAllowsInput(source) && (!live || !control || control.you);
+}
+
 /**
  * Remote-desktop session state: screenshot-stream capture, start/stop,
  * mouse/keyboard remote input, fullscreen, and version gating.
@@ -91,6 +102,9 @@ export function useRemoteDesktop(agentId: string) {
     active: liveActive,
     status: liveStatus,
     error: liveError,
+    liveStats,
+    qualityError,
+    qualityNotice,
     displays: liveDisplays,
     selectedDisplay,
     selectDisplay,
@@ -114,6 +128,7 @@ export function useRemoteDesktop(agentId: string) {
     control: liveControl,
     takeControl: liveTakeControl,
     releaseControl: liveReleaseControl,
+    inputCapabilities: liveInputCapabilities,
     differential: liveDifferential,
     toggleDifferential: liveToggleDifferential,
     audioOn: liveAudioOn,
@@ -218,13 +233,17 @@ export function useRemoteDesktop(agentId: string) {
   const versionBlocked = implantBlocksDest(agentVersion, "experimental");
   const sessionActive = monitoring || liveActive;
   // A camera view has no desktop to click or type into.
-  const inputEnabled = sessionActive && sourceAllowsInput(liveVideoSource);
+  const inputEnabled = liveActive
+    ? liveStatus === "connected" && canAcceptRemoteInput(sessionActive, true, liveVideoSource, liveControl)
+    : canAcceptRemoteInput(sessionActive, false, liveVideoSource, liveControl);
   const displayStatus: RdpStatus = liveActive
     ? liveStatus === "connected"
       ? "connected"
-      : liveStatus === "error"
-        ? "error"
-        : "capturing"
+      : liveStatus === "reconnecting"
+        ? "reconnecting"
+        : liveStatus === "error"
+          ? "error"
+          : "capturing"
     : mode === "live"
       ? liveStatus === "error"
         ? "error"
@@ -431,8 +450,38 @@ export function useRemoteDesktop(agentId: string) {
   // Backpressure for move frames: at most one in flight, so slow links don't
   // stack unbounded POSTs behind the 50ms throttle.
   const moveInflightRef = useRef(false);
+  const activePointerRef = useRef<{
+    pointerId: number;
+    button: RemoteMouseButton;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    dragged: boolean;
+  } | null>(null);
+  const heldKeysRef = useRef<Set<string>>(new Set());
+
+  const releaseHeldInput = useCallback(() => {
+    if (liveActive && (heldKeysRef.current.size > 0 || activePointerRef.current)) {
+      sendLiveInput({ type: "input_release" });
+    }
+    heldKeysRef.current.clear();
+    activePointerRef.current = null;
+  }, [liveActive, sendLiveInput]);
+
+  const previousControlYouRef = useRef(false);
+  useEffect(() => {
+    const you = liveControl?.you === true;
+    if (previousControlYouRef.current && !you) releaseHeldInput();
+    previousControlYouRef.current = you;
+  }, [liveControl, releaseHeldInput]);
+  useEffect(() => () => releaseHeldInput(), [releaseHeldInput]);
+  useEffect(() => {
+    if (liveActive && liveStatus !== "connected") releaseHeldInput();
+  }, [liveActive, liveStatus, releaseHeldInput]);
 
   const handleClick = useCallback(async (e: React.MouseEvent<HTMLDivElement>) => {
+    if (liveActive && liveInputCapabilities.heldInput) return;
     if (!inputEnabled || !id) return;
     const { x, y } = getRelativeCoords(e);
     const mods = modsFromEvent(e);
@@ -446,7 +495,7 @@ export function useRemoteDesktop(agentId: string) {
     } catch (err) {
       toastError(err, "agents.rdp_capture_failed");
     }
-  }, [inputEnabled, liveActive, sendLiveInput, id, getRelativeCoords, toastError]);
+  }, [inputEnabled, liveActive, liveInputCapabilities.heldInput, sendLiveInput, id, getRelativeCoords, toastError]);
 
   // Right click and middle click are separate wire types: an agent build that
   // predates them refuses the event instead of silently left-clicking.
@@ -459,24 +508,63 @@ export function useRemoteDesktop(agentId: string) {
     api.postJson(paths.agents.remoteInput(id), event).catch(() => {});
   }, [inputEnabled, liveActive, sendLiveInput, id]);
 
-  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!inputEnabled) return;
-    // Always suppress the browser menu: a right click on the canvas is meant
-    // for the remote host, not for the console.
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!liveActive || !liveInputCapabilities.heldInput || !liveInputCapabilities.pointer || !inputEnabled || !id) return;
+    const button = mouseButtonFromEvent(e.button);
+    if (!button) return;
     e.preventDefault();
+    e.currentTarget.focus();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y } = coordsFromClient(e.clientX, e.clientY);
+    activePointerRef.current = {
+      pointerId: e.pointerId, button, startX: e.clientX, startY: e.clientY,
+      lastX: e.clientX, lastY: e.clientY, dragged: false,
+    };
+    sendLiveInput({ type: "mouse_down", x, y, button });
+  }, [liveActive, liveInputCapabilities, inputEnabled, id, coordsFromClient, sendLiveInput]);
+
+  const releasePointer = useCallback((pointerId: number, x: number, y: number) => {
+    const active = activePointerRef.current;
+    if (!active || active.pointerId !== pointerId) return;
+    if (liveActive && liveInputCapabilities.heldInput) {
+      const point = coordsFromClient(x, y);
+      sendLiveInput({ type: "mouse_up", ...point, button: active.button });
+    }
+    activePointerRef.current = null;
+  }, [liveActive, liveInputCapabilities.heldInput, coordsFromClient, sendLiveInput]);
+
+  const handlePointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    releasePointer(e.pointerId, e.clientX, e.clientY);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  }, [releasePointer]);
+
+  const handlePointerCancel = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const active = activePointerRef.current;
+    if (active?.pointerId === e.pointerId) releasePointer(e.pointerId, active.lastX, active.lastY);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  }, [releasePointer]);
+
+  const handleLostPointerCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const active = activePointerRef.current;
+    if (active?.pointerId === e.pointerId) releasePointer(e.pointerId, active.lastX, active.lastY);
+  }, [releasePointer]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (liveActive) e.preventDefault();
+    if (!inputEnabled || (liveActive && liveInputCapabilities.heldInput)) return;
     const { x, y } = getRelativeCoords(e);
     const mods = modsFromEvent(e);
     sendPointerAction({ type: "click_right", x, y, count: 1, ...(mods.length ? { mods } : {}) });
-  }, [inputEnabled, getRelativeCoords, sendPointerAction]);
+  }, [inputEnabled, liveActive, liveInputCapabilities.heldInput, getRelativeCoords, sendPointerAction]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 1) return;
-    // Middle click: suppress the browser's autoscroll before forwarding.
-    e.preventDefault();
+    if (liveActive) e.preventDefault();
+    if (!inputEnabled || (liveActive && liveInputCapabilities.heldInput)) return;
     const { x, y } = getRelativeCoords(e);
     const mods = modsFromEvent(e);
     sendPointerAction({ type: "click_middle", x, y, count: 1, ...(mods.length ? { mods } : {}) });
-  }, [getRelativeCoords, sendPointerAction]);
+  }, [inputEnabled, liveActive, liveInputCapabilities.heldInput, getRelativeCoords, sendPointerAction]);
 
   // Wheel events arrive in bursts; accumulate them and send at most one event
   // per animation frame so a fast scroll becomes a few notches, not thirty.
@@ -496,8 +584,6 @@ export function useRemoteDesktop(agentId: string) {
       const delta = wheelAccumRef.current;
       wheelAccumRef.current = 0;
       if (delta === 0) return;
-      // One frame can accumulate more than the server accepts; send it in
-      // bounded chunks so none is rejected.
       let remaining = delta;
       while (remaining !== 0) {
         const step = Math.max(-MAX_WHEEL_NOTCHES, Math.min(MAX_WHEEL_NOTCHES, remaining));
@@ -508,80 +594,109 @@ export function useRemoteDesktop(agentId: string) {
   }, [inputEnabled, coordsFromClient, sendPointerAction]);
 
   useEffect(() => () => {
+    if (moveThrottleRef.current !== null) clearTimeout(moveThrottleRef.current);
     if (wheelRafRef.current !== null) cancelAnimationFrame(wheelRafRef.current);
   }, []);
 
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!inputEnabled || !id) return;
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (rect) {
-        // Throttle cursor re-renders to once per animation frame instead
-        // of a state update per mousemove event.
-        pendingCursorRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        if (cursorRafRef.current === null) {
-          cursorRafRef.current = requestAnimationFrame(() => {
-            cursorRafRef.current = null;
-            const p = pendingCursorRef.current;
-            pendingCursorRef.current = null;
-            if (!p) return;
-            setMouseX(p.x);
-            setMouseY(p.y);
-            setShowCursor(true);
-          });
-        }
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!id) return;
+    const active = activePointerRef.current;
+    if (active?.pointerId === e.pointerId) {
+      active.lastX = e.clientX;
+      active.lastY = e.clientY;
+      if (Math.hypot(e.clientX - active.startX, e.clientY - active.startY) > 3) active.dragged = true;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      pendingCursorRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      if (cursorRafRef.current === null) {
+        cursorRafRef.current = requestAnimationFrame(() => {
+          cursorRafRef.current = null;
+          const p = pendingCursorRef.current;
+          pendingCursorRef.current = null;
+          if (!p) return;
+          setMouseX(p.x);
+          setMouseY(p.y);
+          setShowCursor(true);
+        });
       }
+    }
+    if (!inputEnabled || moveThrottleRef.current) return;
+    const { x, y } = coordsFromClient(e.clientX, e.clientY);
+    moveThrottleRef.current = setTimeout(() => {
+      moveThrottleRef.current = null;
+      if (liveActive) {
+        sendLiveInput({ type: "move", x, y });
+        return;
+      }
+      if (moveInflightRef.current) return;
+      moveInflightRef.current = true;
+      api.postJson(paths.agents.remoteInput(id), { type: "move", x, y })
+        .catch(() => {})
+        .finally(() => { moveInflightRef.current = false; });
+    }, 50);
+  }, [inputEnabled, liveActive, sendLiveInput, id, coordsFromClient]);
 
-      if (moveThrottleRef.current) return;
-      const { x, y } = coordsFromClient(e.clientX, e.clientY);
-      moveThrottleRef.current = setTimeout(() => {
-        moveThrottleRef.current = null;
-        if (liveActive) {
-          sendLiveInput({ type: "move", x, y });
-          return;
-        }
-        if (moveInflightRef.current) return;
-        moveInflightRef.current = true;
-        api.postJson(paths.agents.remoteInput(id), { type: "move", x, y })
-          .catch(() => {})
-          .finally(() => { moveInflightRef.current = false; });
-      }, 50);
-    },
-    [inputEnabled, liveActive, sendLiveInput, id, coordsFromClient],
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => handlePointerMove(e as unknown as React.PointerEvent<HTMLDivElement>),
+    [handlePointerMove],
   );
 
   const hideCursor = useCallback(() => setShowCursor(false), []);
 
   useEffect(() => {
-    if (!inputEnabled || !id) return;
-    const sendKey = (key: string, mods: RemoteModifier[]) => {
-      const event: RemoteKeyEvent = { type: "key", key, ...(mods.length ? { mods } : {}) };
-      if (liveActive) {
-        sendLiveInput(event);
-        return;
-      }
+    if (!id) return;
+    const inDesktop = (target: EventTarget | null) =>
+      target instanceof Node && containerRef.current?.contains(target) === true;
+    const editable = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+    const send = (event: RemoteKeyEvent) => {
+      if (liveActive) return sendLiveInput(event);
       api.postJson(paths.agents.remoteInput(id), event).catch(() => {});
+      return true;
     };
-    const handler = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement ||
-        (e.target instanceof HTMLElement && e.target.isContentEditable)
-      ) {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!inDesktop(e.target) || editable(e.target)) return;
+      if (liveActive && liveInputCapabilities.heldInput) {
+        if (!inputEnabled || e.repeat) return;
+        const key = modifierFromEvent(e) ?? keyFromEvent(e);
+        if (!key) return;
+        if (e.key !== "Escape") e.preventDefault();
+        if (send({ type: "key_down", key })) heldKeysRef.current.add(key);
         return;
       }
+      if (!inputEnabled) return;
       const key = keyFromEvent(e);
-      // null covers bare modifiers (they are held around the next key), dead
-      // keys, IME composition and keys the agent has no name for.
-      if (key === null) return;
-      // The console's own Escape shortcut must still work.
+      if (!key) return;
       if (e.key !== "Escape") e.preventDefault();
-      sendKey(key, modsFromEvent(e));
+      send({ type: "key", key, ...(modsFromEvent(e).length ? { mods: modsFromEvent(e) } : {}) });
     };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [inputEnabled, liveActive, sendLiveInput, id]);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!inDesktop(e.target) || editable(e.target) || !liveActive || !liveInputCapabilities.heldInput) return;
+      const key = modifierFromEvent(e) ?? keyFromEvent(e);
+      if (!key) return;
+      if (e.key !== "Escape") e.preventDefault();
+      send({ type: "key_up", key });
+      heldKeysRef.current.delete(key);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") releaseHeldInput();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseHeldInput);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseHeldInput);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [inputEnabled, liveActive, liveInputCapabilities.heldInput, sendLiveInput, id, releaseHeldInput]);
+
 
   const toggleFullscreen = useCallback(async () => {
     if (!containerRef.current) return;
@@ -597,6 +712,20 @@ export function useRemoteDesktop(agentId: string) {
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
   }, []);
+
+  useEffect(() => {
+    if (!sessionActive) return;
+    const handler = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || !e.shiftKey || e.key.toLowerCase() !== "f") return;
+      const target = e.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) return;
+      e.preventDefault();
+      void toggleFullscreen().catch(() => {});
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [sessionActive, toggleFullscreen]);
 
   const setMode = useCallback((next: "snapshot" | "live") => {
     if (monitoringRef.current || liveActive) return;
@@ -642,11 +771,12 @@ export function useRemoteDesktop(agentId: string) {
     versionBlocked,
     imgRef, containerRef,
     startMonitoring, stopMonitoring, handleStart, handleStop,
-    handleClick, handleMouseMove, handleContextMenu, handleMouseDown, handleWheel, hideCursor,
+    handleClick, handleMouseMove, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel, handleLostPointerCapture,
+    handleContextMenu, handleMouseDown, handleWheel, hideCursor,
     toggleFullscreen,
     setNativeWidth, setNativeHeight,
     mode, setMode,
-    liveActive, liveStatus, liveError, livePresets, livePreset, setLivePreset,
+    liveActive, liveStatus, liveError, liveStats, qualityError, qualityNotice, livePresets, livePreset, setLivePreset,
     liveWidth, liveHeight, liveVideoRef, markLivePlaying, liveInputError: live.inputError,
     displays: liveDisplays, selectedDisplay, selectDisplay,
     clipboard: liveClipboard, clipboardError: liveClipboardError,
@@ -659,6 +789,7 @@ export function useRemoteDesktop(agentId: string) {
     keywordAlerts: liveKeywordAlerts, keywordWatchOn: liveKeywordWatchOn,
     configureKeywordWatch: liveConfigureKeywordWatch,
     control: liveControl, takeControl: liveTakeControl, releaseControl: liveReleaseControl,
+    inputCapabilities: liveInputCapabilities,
     differential: liveDifferential, toggleDifferential: liveToggleDifferential,
     audioOn: liveAudioOn, audioMuted: liveAudioMuted, audioVolume: liveAudioVolume,
     audioError: liveAudioError, audioRef: liveAudioRef, toggleAudio: liveToggleAudio,

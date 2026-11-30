@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -174,13 +175,13 @@ func TestAsyncBuildLogsUseJobTenant(t *testing.T) {
 	s := newBuildTestServer(t)
 	cases := []struct {
 		filename  string
-		build     func() (string, error)
+		build     func(context.Context) (string, error)
 		jobStatus string
 		logStatus string
 	}{
-		{filename: "tenant-success.elf", build: func() (string, error) { return filepath.Join(t.TempDir(), "ok.elf"), nil }, jobStatus: "completed", logStatus: "success"},
-		{filename: "tenant-failure.elf", build: func() (string, error) { return "", errors.New("compile exploded") }, jobStatus: "failed", logStatus: "failed"},
-		{filename: "tenant-panic.elf", build: func() (string, error) { panic("toolchain exploded") }, jobStatus: "failed", logStatus: "failed"},
+		{filename: "tenant-success.elf", build: func(context.Context) (string, error) { return filepath.Join(t.TempDir(), "ok.elf"), nil }, jobStatus: "completed", logStatus: "success"},
+		{filename: "tenant-failure.elf", build: func(context.Context) (string, error) { return "", errors.New("compile exploded") }, jobStatus: "failed", logStatus: "failed"},
+		{filename: "tenant-panic.elf", build: func(context.Context) (string, error) { panic("toolchain exploded") }, jobStatus: "failed", logStatus: "failed"},
 	}
 	for _, tc := range cases {
 		job := s.startBuildJobWithProfile("linux", "elf", "https://c2.example", 1, tc.filename, "", "", "", 2)

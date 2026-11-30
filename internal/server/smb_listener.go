@@ -1,13 +1,13 @@
 package server
 
 import (
-	"encoding/binary"
-	"io"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/protocol"
 )
 
 // newSMBListener is a package-level var so Windows can override via init()
@@ -58,28 +58,17 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 	slog.Info("SMB agent connected", "remote", conn.RemoteAddr().String())
 
 	for {
-		var msgLen uint32
-		if err := binary.Read(conn, binary.BigEndian, &msgLen); err != nil {
-			return
-		}
-		if msgLen == 0 || msgLen > 16*1024*1024 {
+		frame, err := protocol.ReadFrame(conn, protocol.MaxBeaconFrameSize)
+		if err != nil {
 			return
 		}
 
-		buf := make([]byte, msgLen)
-		if _, err := io.ReadFull(conn, buf); err != nil {
-			return
-		}
-
-		env, req, kind := s.decodeBeaconEnvelope(buf)
+		env, req, kind := s.decodeBeaconEnvelope(frame)
 		if kind == frameRejected {
 			// Length-prefixed resync instead of a bare close, mirroring TCP.
 			if body, ok := s.resyncResponseFor(env); ok {
 				syncBytes := s.applyMalleableWrapping(body)
-				if err := binary.Write(conn, binary.BigEndian, uint32(len(syncBytes))); err != nil {
-					return
-				}
-				if _, err := conn.Write(syncBytes); err != nil {
+				if err := protocol.WriteFrame(conn, syncBytes, protocol.MaxBeaconFrameSize); err != nil {
 					return
 				}
 			} else {
@@ -114,10 +103,7 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 		}
 		respBytes = s.applyMalleableWrapping(respBytes)
 		s.jitterBeaconResponse()
-		if err := binary.Write(conn, binary.BigEndian, uint32(len(respBytes))); err != nil {
-			return
-		}
-		if _, err := conn.Write(respBytes); err != nil {
+		if err := protocol.WriteFrame(conn, respBytes, protocol.MaxBeaconFrameSize); err != nil {
 			return
 		}
 	}

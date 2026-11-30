@@ -92,7 +92,7 @@ database:
   # v2.8 removed the SQLite driver: PostgreSQL is the only supported backend.
   # path: below is legacy and ignored when driver is postgres (kept so a
   # pre-2.8 config still parses). Point dsn at your PostgreSQL instance; the
-  # docker-compose profile overrides these via FORGEC2_DB_DRIVER / FORGEC2_DB_DSN.
+  # docker-compose defaults override these via FORGEC2_DB_DRIVER / FORGEC2_DB_DSN.
   driver: postgres
   dsn: "host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
   # path: data/db/sovereign.db   # legacy sqlite path, ignored under postgres

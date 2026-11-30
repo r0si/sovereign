@@ -111,50 +111,73 @@ func TestCurrentGoroutineID(t *testing.T) {
 	}
 }
 
-// TestCancelTaskExecutionStateMachine pins the abort state machine: marking a
-// task aborted is sticky, cancels only a registered running execution, and
-// never panics for unknown ids.
+// TestCancelTaskExecutionStateMachine pins the abort state machine: only
+// accepted queued/running tasks are marked, running executions are cancelled,
+// and unknown ids are safe no-ops.
 func TestCancelTaskExecutionStateMachine(t *testing.T) {
+	pendingMu.Lock()
+	activeTaskIDs = make(map[uint]struct{})
+	pendingMu.Unlock()
+	abortMu.Lock()
+	abortedTasks = make(map[uint]bool)
+	abortMu.Unlock()
+	t.Cleanup(func() {
+		pendingMu.Lock()
+		activeTaskIDs = make(map[uint]struct{})
+		pendingMu.Unlock()
+		abortMu.Lock()
+		abortedTasks = make(map[uint]bool)
+		abortMu.Unlock()
+	})
 	if isTaskAborted(99991) {
 		t.Fatal("fresh task id reported aborted")
 	}
 
-	// No registered execution: flag is set, nothing cancelled.
-	cancelTaskExecution(99991)
+	// Accepted but not running: flag is set, nothing cancelled.
+	pendingMu.Lock()
+	activeTaskIDs[99991] = struct{}{}
+	pendingMu.Unlock()
+	if cancelTaskExecution(99991) {
+		t.Fatal("queued task reported a running execution")
+	}
 	if !isTaskAborted(99991) {
-		t.Fatal("cancelTaskExecution did not mark the id aborted")
+		t.Fatal("cancelTaskExecution did not mark the queued id aborted")
 	}
 
 	// A running execution with a registered cancel func gets cancelled.
 	ctx, cancel := context.WithCancel(context.Background())
 	registerExecCancel(99992, cancel)
-	cancelTaskExecution(99992)
+	pendingMu.Lock()
+	activeTaskIDs[99992] = struct{}{}
+	pendingMu.Unlock()
+	if !cancelTaskExecution(99992) {
+		t.Fatal("registered execution was not reported as running")
+	}
 	if ctx.Err() == nil {
 		t.Error("registered execution was not cancelled")
 	}
 	unregisterExecCancel(99992)
 
-	// Sticky: an aborted task stays aborted even after unregistering.
+	// Sticky until task completion: unregistering alone keeps the marker.
 	if !isTaskAborted(99992) {
 		t.Error("aborted flag was lost after unregistering execution")
 	}
 
-	// Unknown ids are safe no-ops.
+	// Unknown ids are safe no-ops and do not grow the abort map.
 	cancelTaskExecution(99993)
-	if !isTaskAborted(99993) {
-		t.Error("cancelTaskExecution(unknown) did not mark id")
+	if isTaskAborted(99993) {
+		t.Error("cancelTaskExecution(unknown) marked an inactive id")
 	}
 }
 
 // TestRunTaskSkippedWhenAbortedBeforeStart verifies a task cancelled while
 // still queued is skipped with an operator-facing error instead of executing.
 func TestRunTaskSkippedWhenAbortedBeforeStart(t *testing.T) {
+	pendingMu.Lock()
+	activeTaskIDs[99994] = struct{}{}
+	pendingMu.Unlock()
 	cancelTaskExecution(99994)
-	defer func() {
-		abortMu.Lock()
-		delete(abortedTasks, 99994)
-		abortMu.Unlock()
-	}()
+	defer completeTask(99994)
 
 	res := runTask(Task{ID: 99994, Type: "shell", Command: "echo hi"})
 	if res.Error == "" {

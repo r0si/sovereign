@@ -2,6 +2,7 @@ package payload
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -71,7 +72,7 @@ func TestBuildArtifact_EXELoader(t *testing.T) {
 		ImportDLLs:     "ws2_32.dll",
 		OutputFilename: "staged.exe",
 	}
-	artifact, filename, err := BuildArtifact(req, "data")
+	artifact, filename, err := BuildArtifact(context.Background(), req, "data")
 	if err != nil {
 		t.Fatalf("BuildArtifact: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestBuildArtifact_LoaderMethods(t *testing.T) {
 				EncodeKeyHex: tc.key,
 				EntryPoint:   "callback",
 			}
-			artifact, _, err := BuildArtifact(req, "data")
+			artifact, _, err := BuildArtifact(context.Background(), req, "data")
 			if err != nil {
 				t.Fatalf("BuildArtifact: %v", err)
 			}
@@ -155,7 +156,7 @@ func TestBuildArtifact_ServiceEXEAlias(t *testing.T) {
 		ShellcodeB64: base64.StdEncoding.EncodeToString(tinyShellcode),
 		EntryPoint:   "direct",
 	}
-	artifact, filename, err := BuildArtifact(req, "data")
+	artifact, filename, err := BuildArtifact(context.Background(), req, "data")
 	if err != nil {
 		t.Fatalf("BuildArtifact: %v", err)
 	}
@@ -184,7 +185,7 @@ func TestBuildArtifact_PS1Loader(t *testing.T) {
 				EncodeType:   string(tc.method),
 				EncodeKeyHex: tc.key,
 			}
-			script, filename, err := BuildArtifact(req, "data")
+			script, filename, err := BuildArtifact(context.Background(), req, "data")
 			if err != nil {
 				t.Fatalf("BuildArtifact: %v", err)
 			}
@@ -224,7 +225,7 @@ func TestBuildArtifact_RawPassthrough(t *testing.T) {
 		OutputType:   "raw",
 		ShellcodeB64: base64.StdEncoding.EncodeToString(raw),
 	}
-	artifact, _, err := BuildArtifact(req, "data")
+	artifact, _, err := BuildArtifact(context.Background(), req, "data")
 	if err != nil {
 		t.Fatalf("BuildArtifact: %v", err)
 	}
@@ -240,7 +241,7 @@ func TestBuildArtifact_RawEXEPassthroughAndTransforms(t *testing.T) {
 		OutputType:   "exe",
 		ShellcodeB64: base64.StdEncoding.EncodeToString(tinyShellcode),
 	}
-	exe, _, err := BuildArtifact(req, "data")
+	exe, _, err := BuildArtifact(context.Background(), req, "data")
 	if err != nil {
 		t.Fatalf("BuildArtifact(base): %v", err)
 	}
@@ -250,7 +251,7 @@ func TestBuildArtifact_RawEXEPassthroughAndTransforms(t *testing.T) {
 		PESectionText: "BENIGNX",
 		ImportDLLs:    "ws2_32.dll",
 	}
-	artifact, _, err := BuildArtifact(rawReq, "data")
+	artifact, _, err := BuildArtifact(context.Background(), rawReq, "data")
 	if err != nil {
 		t.Fatalf("BuildArtifact(raw): %v", err)
 	}
@@ -285,7 +286,7 @@ func TestBuildArtifact_ValidationErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := BuildArtifact(tc.req, "data")
+			_, _, err := BuildArtifact(context.Background(), tc.req, "data")
 			if err == nil {
 				t.Fatal("expected validation error")
 			}

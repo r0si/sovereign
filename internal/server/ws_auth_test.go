@@ -121,7 +121,7 @@ func TestWsSessionStillValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse token: %v", err)
 	}
-	if !s.wsSessionStillValid(token, claims, true) {
+	if !s.wsSessionStillValid(token, claims, true, false, false) {
 		t.Fatal("fresh session should be valid")
 	}
 
@@ -129,7 +129,7 @@ func TestWsSessionStillValid(t *testing.T) {
 	if err := s.db.Model(&user).Update("force_logout_at", time.Now().Add(time.Hour)).Error; err != nil {
 		t.Fatalf("force logout: %v", err)
 	}
-	if s.wsSessionStillValid(token, claims, true) {
+	if s.wsSessionStillValid(token, claims, true, false, false) {
 		t.Fatal("force-logout must invalidate live WS recheck")
 	}
 
@@ -140,7 +140,7 @@ func TestWsSessionStillValid(t *testing.T) {
 	if !s.revokeSession(token) {
 		t.Fatal("revoke failed")
 	}
-	if s.wsSessionStillValid(token, claims, true) {
+	if s.wsSessionStillValid(token, claims, true, false, false) {
 		t.Fatal("revoked session must fail WS recheck")
 	}
 }
@@ -158,10 +158,10 @@ func TestWsSessionStillValidRevokesTaskAccess(t *testing.T) {
 	if err := s.db.Model(&user).Update("role", "viewer").Error; err != nil {
 		t.Fatal(err)
 	}
-	if s.wsSessionStillValid(token, claims, true) {
+	if s.wsSessionStillValid(token, claims, true, false, false) {
 		t.Fatal("revoked tasks.read must invalidate a socket that had task access")
 	}
-	if !s.wsSessionStillValid(token, claims, false) {
+	if !s.wsSessionStillValid(token, claims, false, false, false) {
 		t.Fatal("a socket without task access must remain valid for other events")
 	}
 }

@@ -32,6 +32,15 @@ func ApplyEnvOverrides(cfg *Config) {
 		cfg.Server.JWTSecret = envSecret
 	}
 
+	// Env override for the beacon key and ExtC2 API token. These are also applied
+	// before secret minting so a read-only config can rely on environment values.
+	if envBeaconKey := os.Getenv("FORGEC2_BEACON_KEY"); envBeaconKey != "" {
+		cfg.Server.BeaconKey = envBeaconKey
+	}
+	if envExtC2Token := os.Getenv("FORGEC2_EXTC2_API_TOKEN"); envExtC2Token != "" {
+		cfg.RateLimit.ExtC2.APIToken = envExtC2Token
+	}
+
 	// Env override for loot key (takes precedence over config file)
 	if envLootKey := os.Getenv("FORGEC2_LOOT_KEY"); envLootKey != "" {
 		cfg.Crypto.LootKey = envLootKey
@@ -148,14 +157,18 @@ func ApplyEnvOverrides(cfg *Config) {
 	}
 }
 
-// applySecretEnvForMinting applies just the JWT secret override, so the minting step
-// can see whether the environment already supplies one. Applying the FULL override
-// set before minting would persist environment values into the file when a generated
-// secret triggers a save, which is how a config file quietly acquires secrets that
-// were meant to stay in the environment.
+// applySecretEnvForMinting applies only secrets that generateMissingSecrets may
+// otherwise mint and persist. The full override set is applied after minting so
+// unrelated environment values are never copied into the config file.
 func applySecretEnvForMinting(cfg *Config) {
 	if envSecret := os.Getenv("FORGEC2_JWT_SECRET"); envSecret != "" {
 		cfg.Server.JWTSecret = envSecret
+	}
+	if envBeaconKey := os.Getenv("FORGEC2_BEACON_KEY"); envBeaconKey != "" {
+		cfg.Server.BeaconKey = envBeaconKey
+	}
+	if envExtC2Token := os.Getenv("FORGEC2_EXTC2_API_TOKEN"); envExtC2Token != "" {
+		cfg.RateLimit.ExtC2.APIToken = envExtC2Token
 	}
 }
 

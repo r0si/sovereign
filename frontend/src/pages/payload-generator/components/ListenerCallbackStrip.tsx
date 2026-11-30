@@ -2,6 +2,7 @@
 import { Link } from "react-router-dom";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Radio } from "lucide-react";
 import type { Listener } from "@/types/generate";
@@ -43,7 +44,7 @@ export function ListenerCallbackStrip({
             <span className="size-1.5 animate-pulse rounded-full bg-warning" aria-hidden="true" />
             {t("generate.toast.select_listener_first")}
           </span>
-          <Button size="xs" onClick={onCreate} className="rounded-full shadow-sm">{t("generate.create_listener")}</Button>
+          <Permission perms="listeners.write"><Button size="xs" onClick={onCreate} className="rounded-full shadow-sm">{t("generate.create_listener")}</Button></Permission>
         </>
       )}
     </div>

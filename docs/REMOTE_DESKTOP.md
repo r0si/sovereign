@@ -19,7 +19,7 @@ agent -> beacon result types screen_frame
 GET  /agents/:id/screenshot          (agentCmd: agents.write + operator)
         -> HTTP fallback: latest cached frame, or newest on-disk PNG
 POST /api/agents/:id/input           (agentCmd: agents.write + operator)
-        -> remote_input task ({"type":"move|click|key","x","y","key"})
+        -> remote_input task (move/click/wheel/key plus held transitions and input_release)
 POST /agents/:id/screen/stop         (agentCmd: agents.write + operator)
 ```
 
@@ -34,8 +34,8 @@ POST /agents/:id/webrtc/start        (agentCmd: agents.write + operator)
            credentials, and queues screen_webrtc_start (encrypted task Data)
 agent   -> GET /ws/rd/agent?session=&token=&agent=   (public route, token auth)
 browser -> GET /ws/rd/operator?session=              (operator auth + ownership)
-browser -> offer / ice / input / stop                (text signaling)
-agent   -> answer / ice / state / error              (text signaling)
+browser -> offer / ice / input / control / quality / stop  (text signaling)
+agent   -> answer / ice / state / quality / error         (text signaling)
 media   -> browser  <==== DTLS-SRTP H.264 ====>  agent
            direct host candidates or embedded Pion TURN relay
 POST /agents/:id/webrtc/stop         (operator ownership checked)
@@ -52,6 +52,15 @@ session does **not** create a task per mouse move:
 - Input is forwarded only while both peers are attached. Rate-limited events
   are dropped; the session open/close and agent connect are audited, not every
   pointer sample.
+- The agent announces `input_capabilities`; older agents keep the legacy
+  full-click/full-key path. Windows/Linux held-input support adds
+  `mouse_down/mouse_up`, `key_down/key_up` and `input_release`.
+- New input requires the exclusive control lease. A displaced operator may
+  still send `input_release`; blur, visibility loss, takeover and teardown
+  release locally tracked keys/buttons.
+- `quality` changes are bounded to 500–8000 kbps and 15–30 fps, rate-limited
+  per operator/agent, acknowledged with the effective link-capped bitrate, and
+  never renegotiate the peer connection.
 
 Lifecycle:
 
@@ -64,6 +73,8 @@ Lifecycle:
 | Server shutdown | all sessions end, TURN listener closes |
 | Second operator/agent for the same session | rejected; one operator and one agent per screen |
 | WebRTC disabled | `POST .../webrtc/start` returns `503` |
+| Recoverable transport failure | console stops the old session and reconnects once with the same display/audio/source settings |
+| Protocol error or explicit stop | no automatic reconnect |
 
 The `screen_webrtc_start` task Data is encrypted at rest (it contains the
 one-shot token and TURN credentials) and on the wire. The browser response
@@ -85,6 +96,10 @@ the first IDR/SPS/PPS is not dropped. Software encoding uses
 `libx264 -tune zerolatency -bf 0 -sc_threshold 0` with repeated headers.
 Hardware encoders are opt-in; they receive no x264-private options and may
 fail on old drivers (the operator sees the ffmpeg error on the stage).
+The console samples inbound video stats every two seconds. Sustained loss, dropped
+frames or RTT degrade bitrate/FPS; consecutive good windows restore them up to
+the selected preset. Missing stats do not trigger adaptation. Region mode keeps
+the requested quality settings but does not start an H.264 pipeline.
 
 ffmpeg capture backends:
 
@@ -137,6 +152,10 @@ Every screen-content read passes three gates; a request must clear all of them.
 The operator signaling socket additionally checks that the session belongs to
 the authenticated user; the agent socket consumes a single-use token bound to
 the session and agent id. The token is removed on first use, so a replay fails.
+Live input also requires the per-agent control lease. The console polls the
+lease every five seconds while active and applies signaling acknowledgements;
+`input_release` bypasses acquisition so a previous holder can always clear held
+state.
 
 ## Limits and rates
 
@@ -154,6 +173,10 @@ the session and agent id. The token is removed on first use, so a replay fails.
 | Input events | 40/second per (operator, agent), fixed window | `remoteInputLimiter` |
 | Coordinates | ±32767 | `remoteInputRequest.normalize` |
 | Key names | 1–32 characters, lowercased | `remoteInputRequest.normalize` |
+| Quality changes | 6 per 10 seconds per (operator, agent) | `allowQualityChange` |
+| Video quality | 500–8000 kbps, 15–30 fps | server + agent validation |
+| Automatic reconnect | one attempt after recoverable transport failure | console hook |
+| Stats sample / quality cooldown | 2 seconds / 3 seconds | console hook |
 | Snapshot websocket keepalive | ping every 30s, 5-minute read deadline | `handleRDWebSocket` |
 | Live websocket keepalive | ping every 30s, 5-minute read deadline | `handleRDWebRTC*` |
 
@@ -176,16 +199,14 @@ turning every mouse sample into an audit-chain write.
 
 ## Known limits
 
-- **Live control is still input-event mapping, not a virtual HID stack.** The
-  agent uses the same `remoteInputDispatch` implementations as snapshot mode
-  (Windows `SetCursorPos`/`mouse_event`/`keybd_event`, Linux
-  `xdotool`/`ydotool`, macOS `osascript`). Modifier chords and some special keys
-  remain best-effort.
+- **Live control is input-event mapping, not a virtual HID stack.** Windows and
+  Linux inject real held key/button transitions; macOS keeps full-key scripting
+  and explicitly reports pointer injection as unavailable. Older agents use
+  the legacy full-click/full-key contract.
 - **Live video coordinates are not desktop pixels.** ffmpeg scales and pads to
   the selected preset, so the agent maps pointer events back to the native
   screen rectangle (including letterbox bars) before injection. This is exact
-  on Windows and X11; the shared Linux/macOS injectors still have their
-  existing snapshot-mode limitations for pointer events.
+  on Windows and X11; macOS pointer injection remains unavailable.
 - **No multi-viewer, no recording, no 4K guarantee.** One operator and one
   screen per session; 1080p30 is the ceiling and is only realistic with a
   hardware H.264 encoder or a strong CPU.
@@ -204,11 +225,11 @@ turning every mouse sample into an audit-chain write.
 ## Verification
 
 ```sh
-# Session tokens/TURN credentials/validation (server)
-go test ./internal/server/ -run 'TestNormalizeWebRTCStart|TestWebRTCSession|TestWebRTCTURNCredentials|TestDetectLocalIPv4' -count=1
+# Session tokens/TURN credentials/quality/input validation (server)
+go test ./internal/server -run 'Test(NormalizeWebRTCStart|WebRTCSession|WebRTCTURNCredentials|DetectLocalIPv4|RDWebRTC|RemoteInput|HandleAgentRemoteInput)' -count=1
 
-# Agent URL/ffmpeg argument helpers
-go test ./internal/payload/agent -run 'TestBuildAgentSignalURL|TestBuildScreenFFmpegArgs|TestEncoderArgsDoNotPassX264OptionsToHardware' -count=1
+# Agent URL/ffmpeg/input/quality helpers
+go test ./internal/payload/agent -run 'Test(BuildAgentSignalURL|BuildScreenFFmpegArgs|EncoderArgsDoNotPassX264OptionsToHardware|MapWebRTCInput|RemoteInput|WebRTC|VideoBitrate|Xdotool|DarwinKey|HeldInput)' -count=1
 
 # Hub/input/rate-limit regression suite
 go test ./internal/server/ -run 'TestRDHub|TestRemoteInput|TestHandleAgentRemoteInput|TestBroadcastScreenshot|TestScreenMonitor|TestScreenPage|TestTokenPage' -count=1

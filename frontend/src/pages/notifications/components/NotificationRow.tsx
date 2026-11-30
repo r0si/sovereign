@@ -2,6 +2,7 @@
 import { memo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Check, CheckCircle, CircleAlert, Info, Trash2, XCircle } from "lucide-react";
@@ -77,6 +78,7 @@ function NotificationRowInner({
         </div>
       </div>
       <div className="flex items-center gap-1 shrink-0">
+        <Permission perms="notifications.write">
         {!n.read && (
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => onMarkRead(n.id)} className="size-8 p-0" aria-label={t("notifications.mark_read")} />}>
@@ -91,6 +93,7 @@ function NotificationRowInner({
           </TooltipTrigger>
           <TooltipContent>{t("notifications.delete")}</TooltipContent>
         </Tooltip>
+        </Permission>
       </div>
     </div>
   );

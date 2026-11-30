@@ -20,6 +20,7 @@ import { formatTime, cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -230,9 +231,9 @@ export default function OpsecPage() {
           <CardContent>
             <div className="flex items-center justify-between mb-4">
               <span className="text-sm font-semibold text-foreground">{t("opsec.col_actions")}</span>
-              <Button onClick={() => { setEditingRule(null); setRuleForm({ name: "", description: "", risk_level: 1, default_action: 1, enabled: true }); setShowRuleModal(true); }}>
+              <Permission perms="opsec.write"><Button onClick={() => { setEditingRule(null); setRuleForm({ name: "", description: "", risk_level: 1, default_action: 1, enabled: true }); setShowRuleModal(true); }}>
                 <Plus className="size-4" />{t("opsec.new_rule")}
-              </Button>
+              </Button></Permission>
             </div>
             <Table className="w-full text-sm">
             <TableHeader>
@@ -269,6 +270,7 @@ export default function OpsecPage() {
                       <span className={cn("inline-flex px-2 py-0.5 rounded-lg text-xs font-medium", action.cls)}>{action.label}</span>
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right">
+                      <Permission perms="opsec.write">
                       <div className="flex items-center justify-end gap-1">
                         <Button onClick={() => openEditRule(rule)} variant="ghost" size="icon" title={t("opsec.dialog_edit")} aria-label={t("opsec.dialog_edit")}>
                           <Pencil className="size-4" />
@@ -277,6 +279,7 @@ export default function OpsecPage() {
                           <Trash2 className="size-4" />
                         </Button>
                       </div>
+                      </Permission>
                     </TableCell>
                   </TableRow>
                 );
@@ -432,6 +435,7 @@ export default function OpsecPage() {
         </Card>
       </PageContainer>
 
+      <Permission perms="opsec.write">
       <Dialog open={showRuleModal} onOpenChange={setShowRuleModal}>
         <DialogContent size="lg">
           <DialogHeader>
@@ -490,6 +494,7 @@ export default function OpsecPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </Permission>
 
       {modal}
     </>

@@ -160,14 +160,14 @@ type Implant struct {
 	PeerCount int    `gorm:"default:0" json:"peer_count"`
 	BestRoute string `gorm:"default:''" json:"best_route"`
 	// Agent metadata (reported every beacon)
-	Version         string `json:"version"`               // agent build version
+	Version         string `json:"version"`                               // agent build version
 	TaskTypes       string `gorm:"type:text" json:"task_types,omitempty"` // comma-separated agent-advertised dispatchable task types
-	ProtocolVersion uint   `json:"protocol_version"`      // wire protocol version
-	PID             int    `gorm:"column:pid" json:"pid"` // agent process ID
-	ProcessName     string `json:"process_name"`          // e.g. sovereign.exe
-	Integrity       string `json:"integrity"`             // Low / Medium / High / System
-	Elevated        bool   `json:"elevated"`              // running as admin/root
-	Domain          string `json:"domain"`                // AD domain or workgroup
+	ProtocolVersion uint   `json:"protocol_version"`                      // wire protocol version
+	PID             int    `gorm:"column:pid" json:"pid"`                 // agent process ID
+	ProcessName     string `json:"process_name"`                          // e.g. sovereign.exe
+	Integrity       string `json:"integrity"`                             // Low / Medium / High / System
+	Elevated        bool   `json:"elevated"`                              // running as admin/root
+	Domain          string `json:"domain"`                                // AD domain or workgroup
 	// Per-agent sleep config (server-side tracking)
 	CurrentInterval int    `json:"current_interval"`                // current sleep interval (seconds)
 	CurrentJitter   int    `json:"current_jitter"`                  // current jitter percentage
@@ -1805,6 +1805,7 @@ type FileTransfer struct {
 	TotalSize            int64      `json:"total_size"`
 	CommittedOffset      int64      `json:"committed_offset"`
 	ChunkSize            int        `json:"chunk_size"`
+	ComputedSHA256       string     `gorm:"size:64" json:"computed_sha256,omitempty"`
 	SHA256               string     `gorm:"size:64" json:"sha256,omitempty"`
 	PrevMAC              string     `gorm:"size:64" json:"-"`
 	Status               string     `gorm:"size:16;index;index:idx_transfers_agent_status,priority:2;index:idx_transfers_tenant_status,priority:2" json:"status"`

@@ -1196,19 +1196,19 @@ func (s *Server) handleAgentRemoteInput(c *gin.Context) {
 	// plus an audit row, so an unbounded client must not be able to drive the
 	// write path at line speed. pushback is reported as 429, not silently
 	// dropped, so a mis-throttled client can tell.
-	if userID, ok := currentUserID(c); ok {
-		if !s.allowRemoteInput(strconv.FormatUint(uint64(userID), 10), id, req.Type) {
-			respondError(c, http.StatusTooManyRequests, "remote input rate limit exceeded")
+	userID, ok := currentUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if !s.allowRemoteInput(strconv.FormatUint(uint64(userID), 10), id, req.Type) {
+		respondError(c, http.StatusTooManyRequests, "remote input rate limit exceeded")
+		return
+	}
+	if req.Type != "input_release" {
+		if holder, granted := s.claimControl(id, userID, c.GetString("user"), false); !granted {
+			respondError(c, http.StatusConflict, controlConflictMessage(holder))
 			return
-		}
-		if req.Type != "input_release" {
-			if holder, granted := s.claimControl(id, userID, c.GetString("user"), false); !granted {
-				// Exclusive control: another operator is driving this beacon. The
-				// refusal names the holder so the operator can ask them to stop or
-				// take over explicitly (POST /agents/:id/control action=take).
-				respondError(c, http.StatusConflict, controlConflictMessage(holder))
-				return
-			}
 		}
 	}
 

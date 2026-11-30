@@ -16,13 +16,13 @@ const DISMISS_KEY = "sovereign_update_dismissed";
 export default function UpdateBanner({ currentVersion }: { currentVersion?: string }) {
   const { subscribe } = useWS();
   const { t } = useI18n();
-  const { role } = usePermissions();
+  const { isGlobalAdmin } = usePermissions();
   const [info, setInfo] = useState<{ latest: string; downloadUrl?: string } | null>(null);
   const [dismissed, setDismissed] = useState(false);
   // The hot update endpoint is admin-only. Offering the button to every
   // operator only produced a 403, so the banner keeps the release link and
   // leaves the installation to an administrator.
-  const isAdmin = (role || "").toLowerCase() === "admin";
+  const isAdmin = isGlobalAdmin;
 
   useEffect(() => {
     try {

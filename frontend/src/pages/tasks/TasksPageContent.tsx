@@ -42,6 +42,7 @@ import SavedViewPicker from "@/components/SavedViewPicker";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import {
   Select,
   SelectContent,
@@ -127,6 +128,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
   const isNarrow = useIsNarrow();
 
   const toggleSort = useCallback((key: SortKey) => {
+    setPage(1);
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else { setSortKey(key); setSortDir(key === "created_at" ? "desc" : "asc"); }
   }, [sortKey]);
@@ -163,7 +165,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
       setLoading(true);
       setError(null);
     }
-    const params = new URLSearchParams({ page: String(page), pageSize: "50" });
+    const params = new URLSearchParams({ page: String(page), pageSize: "50", sort: sortKey, dir: sortDir });
     if (statusFilter) params.set("status", statusFilter);
     if (agentFilter) params.set("agent", agentFilter);
     if (typeFilter) params.set("type", typeFilter);
@@ -204,7 +206,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
       .finally(() => {
         if (!ac.signal.aborted) setLoading(false);
       });
-  }, [page, statusFilter, agentFilter, typeFilter, searchQuery, claimedFilter, credentialFilter, t]);
+  }, [page, statusFilter, agentFilter, typeFilter, searchQuery, claimedFilter, credentialFilter, sortKey, sortDir, t]);
 
   useEffect(() => {
     loadTasks();
@@ -444,25 +446,9 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
   // variable-height mobile card list both break scrollTop→index math.
   const windowingActive = !isNarrow && virtualized && expandedRows.size === 0;
 
-  const sortedTasks = useMemo(() => {
-    const list = [...tasks];
-    const dir = sortDir === "asc" ? 1 : -1;
-    list.sort((a, b) => {
-      if (sortKey === "created_at") {
-        const at = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const bt = b.created_at ? new Date(b.created_at).getTime() : 0;
-        return (at - bt) * dir;
-      }
-      const av = String(a[sortKey as keyof Task] || "");
-      const bv = String(b[sortKey as keyof Task] || "");
-      return av.localeCompare(bv) * dir;
-    });
-    return list;
-  }, [tasks, sortKey, sortDir]);
-
   const visibleTasks = useMemo(
-    () => (windowingActive ? sortedTasks.slice(virtStart, virtEnd) : sortedTasks),
-    [sortedTasks, windowingActive, virtStart, virtEnd],
+    () => (windowingActive ? tasks.slice(virtStart, virtEnd) : tasks),
+    [tasks, windowingActive, virtStart, virtEnd],
   );
 
   const getStatusBadge = useCallback((status: string): React.ReactNode => {
@@ -572,12 +558,14 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
         {selectedIds.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
             <span className="text-xs font-medium text-primary">{t("tasks.selected_count", { n: selectedIds.size })}</span>
-            <Button size="sm" variant="secondary" onClick={() => void handleBulkCancel()}>
-              <Ban className="size-3.5" /> {t("tasks.bulk_cancel")}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => void handleBulkRerun()}>
-              <RotateCw className="size-3.5" /> {t("tasks.bulk_rerun")}
-            </Button>
+            <Permission perms="agents.write">
+              <Button size="sm" variant="secondary" onClick={() => void handleBulkCancel()}>
+                <Ban className="size-3.5" /> {t("tasks.bulk_cancel")}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => void handleBulkRerun()}>
+                <RotateCw className="size-3.5" /> {t("tasks.bulk_rerun")}
+              </Button>
+            </Permission>
             <Button size="sm" variant="ghost" onClick={clearSelection}>
               <X className="size-3.5" /> {t("tasks.clear_selection")}
             </Button>
@@ -636,7 +624,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
                   onCheckedChange={(v) => toggleSelectAll(v !== false)}
                 />
               </div>
-              {sortedTasks.map((task) => (
+              {tasks.map((task) => (
                 <TaskCard
                   key={task.id}
                   task={task}
@@ -912,6 +900,7 @@ const TaskCard = memo(function TaskCard({ task, expanded, selected, onToggleSele
                 variant="link"
                 size="sm"
                 onClick={(e) => { e.stopPropagation(); onToggle(task.id); }}
+                onKeyDown={(e) => e.stopPropagation()}
                 aria-expanded={expanded}
                 aria-label={expanded ? t("tasks.collapse") : t("tasks.expand")}
                 className="text-xs text-primary hover:underline flex items-center gap-1 p-0 h-auto"
@@ -921,7 +910,7 @@ const TaskCard = memo(function TaskCard({ task, expanded, selected, onToggleSele
               </Button>
             )}
           </div>
-          <div className="mt-2 flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
+          <div className="mt-2 flex items-center justify-end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             <TaskActions
               task={task}
               onCancel={onCancel}
@@ -934,7 +923,7 @@ const TaskCard = memo(function TaskCard({ task, expanded, selected, onToggleSele
             />
           </div>
           {expanded && task.result && (
-            <div className="mt-2 border-t border-border pt-2" onClick={(e) => e.stopPropagation()}>
+            <div className="mt-2 border-t border-border pt-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <ExpandedResult task={task} onDetail={onDetail} />
             </div>
           )}
@@ -959,7 +948,8 @@ function TaskActions({ task, onCancel, onRerun, onApprove, onReject, onClaim, on
   const { t } = useI18n();
   const busy = disabledIds.has(task.id);
   return (
-    <div className="flex items-center justify-end gap-1">
+    <Permission perms="agents.write">
+      <div className="flex items-center justify-end gap-1">
       {(!task.operator_claimed_by || task.operator_claimed_by === currentUsername) && (task.status === "pending" || task.status === "running") && (
         <>
           {task.operator_claimed_by !== currentUsername ? (
@@ -993,7 +983,8 @@ function TaskActions({ task, onCancel, onRerun, onApprove, onReject, onClaim, on
           </Button>
         </>
       )}
-    </div>
+      </div>
+    </Permission>
   );
 }
 

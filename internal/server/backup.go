@@ -53,6 +53,12 @@ type BackupManager struct {
 	lastSuccess time.Time
 	lastFailure time.Time
 	lastError   string
+	// resultObserver is called exactly once by noteBackupResult, after the
+	// health state is updated. Scheduled and manual runs share this path.
+	resultObserver func(error)
+	// Startup failures are distinct from backup attempts: a manager that never
+	// started must be visible without inflating backup_failures_total.
+	lastStartError string
 	// PostgreSQL logical backups use the configured DSN and external client
 	// tools. The command/lookPath seams keep the workflow deterministic in tests.
 	postgresDSN   string
@@ -60,9 +66,10 @@ type BackupManager struct {
 	lookPath      backupLookPathFunc
 	// Restore evidence is kept separately from backup freshness: a backup can
 	// succeed while its automatic scratch restore fails.
-	lastRestore      time.Time
-	lastRestoreError string
-	checkpoint       *RestoreCheckpoint
+	lastRestore        time.Time
+	lastRestoreFailure time.Time
+	lastRestoreError   string
+	checkpoint         *RestoreCheckpoint
 	// Sidecar, when set, supplies non-secret snapshot metadata written
 	// alongside each .fbk (key fingerprint, server identity). The restore
 	// path compares key_id up front for an early, explicit mismatch error.
@@ -93,34 +100,50 @@ func (bm *BackupManager) retention() int {
 }
 
 type BackupHealth struct {
-	Enabled           bool               `json:"enabled"`
-	Retain            int                `json:"retain"`
-	LastSuccess       time.Time          `json:"last_success,omitempty"`
-	LastFailure       time.Time          `json:"last_failure,omitempty"`
-	LastError         string             `json:"last_error,omitempty"`
-	AgeSeconds        float64            `json:"age_seconds"`
-	SnapshotDir       string             `json:"snapshot_dir"`
-	LastRestore       time.Time          `json:"last_restore,omitempty"`
-	LastRestoreError  string             `json:"last_restore_error,omitempty"`
-	CheckpointReady   bool               `json:"checkpoint_ready"`
-	RestoreCheckpoint *RestoreCheckpoint `json:"restore_checkpoint,omitempty"`
+	Enabled            bool               `json:"enabled"`
+	Retain             int                `json:"retain"`
+	LastSuccess        time.Time          `json:"last_success,omitempty"`
+	LastFailure        time.Time          `json:"last_failure,omitempty"`
+	LastError          string             `json:"last_error,omitempty"`
+	AgeSeconds         float64            `json:"age_seconds"`
+	NeverSucceeded     bool               `json:"never_succeeded"`
+	ManagerUp          bool               `json:"manager_up"`
+	Ready              bool               `json:"ready"`
+	Warnings           []string           `json:"warnings,omitempty"`
+	ProbedAt           time.Time          `json:"probed_at"`
+	SnapshotDir        string             `json:"snapshot_dir"`
+	LastRestore        time.Time          `json:"last_restore,omitempty"`
+	LastRestoreFailure time.Time          `json:"last_restore_failure,omitempty"`
+	LastRestoreError   string             `json:"last_restore_error,omitempty"`
+	CheckpointReady    bool               `json:"checkpoint_ready"`
+	RestoreCheckpoint  *RestoreCheckpoint `json:"restore_checkpoint,omitempty"`
 }
 
-// Health reports the current backup and restore-verification freshness. Before
-// the first successful run it reports a zero age, which callers treat as "not
-// yet proven".
+// Health reports backup and restore-verification freshness. AgeSeconds remains
+// zero in JSON until the first success for compatibility; NeverSucceeded and
+// Ready make that state explicit, while Prometheus exports an infinite age.
 func (bm *BackupManager) Health() BackupHealth {
+	now := time.Now().UTC()
 	bm.mu.Lock()
+	retain := bm.retain
+	if retain < 1 {
+		retain = defaultBackupRetention
+	}
 	h := BackupHealth{
-		Enabled:          true,
-		Retain:           bm.retention(),
-		LastSuccess:      bm.lastSuccess,
-		LastFailure:      bm.lastFailure,
-		LastError:        bm.lastError,
-		LastRestore:      bm.lastRestore,
-		LastRestoreError: bm.lastRestoreError,
-		CheckpointReady:  bm.checkpoint != nil,
-		SnapshotDir:      bm.backupDir,
+		Enabled:            true,
+		Retain:             retain,
+		LastSuccess:        bm.lastSuccess,
+		LastFailure:        bm.lastFailure,
+		LastError:          bm.lastError,
+		NeverSucceeded:     bm.lastSuccess.IsZero(),
+		ManagerUp:          bm.running && bm.lastStartError == "",
+		Warnings:           []string{},
+		ProbedAt:           now,
+		SnapshotDir:        bm.backupDir,
+		LastRestore:        bm.lastRestore,
+		LastRestoreFailure: bm.lastRestoreFailure,
+		LastRestoreError:   bm.lastRestoreError,
+		CheckpointReady:    bm.checkpoint != nil,
 	}
 	if bm.checkpoint != nil {
 		cp := *bm.checkpoint
@@ -129,7 +152,24 @@ func (bm *BackupManager) Health() BackupHealth {
 	bm.mu.Unlock()
 	if !h.LastSuccess.IsZero() {
 		h.AgeSeconds = time.Since(h.LastSuccess).Seconds()
+		if h.AgeSeconds < 0 {
+			h.AgeSeconds = 0
+		}
 	}
+	if !h.ManagerUp {
+		h.Warnings = append(h.Warnings, "backup manager is not running")
+	}
+	if h.NeverSucceeded {
+		h.Warnings = append(h.Warnings, "no encrypted database backup has succeeded")
+	} else if h.LastFailure.After(h.LastSuccess) {
+		h.Warnings = append(h.Warnings, "latest backup attempt failed: "+h.LastError)
+	}
+	if bm.isPostgresBackup() {
+		if ok, reason, _ := bm.postgresRestoreReadiness(now); !ok {
+			h.Warnings = append(h.Warnings, reason)
+		}
+	}
+	h.Ready = len(h.Warnings) == 0
 	return h
 }
 
@@ -142,15 +182,40 @@ func (bm *BackupManager) noteBackupResult(err error) {
 		bm.lastSuccess = time.Now()
 		bm.lastError = ""
 	}
+	observer := bm.resultObserver
+	bm.mu.Unlock()
+	if observer != nil {
+		observer(err)
+	}
+}
+
+// setResultObserver connects the manager's single result path to Prometheus.
+// It does not replay earlier results; production installs it before Start.
+func (bm *BackupManager) setResultObserver(observer func(error)) {
+	bm.mu.Lock()
+	bm.resultObserver = observer
+	bm.mu.Unlock()
+}
+
+func (bm *BackupManager) noteManagerFailure(err error) {
+	if err == nil {
+		return
+	}
+	bm.mu.Lock()
+	if !bm.running {
+		bm.lastStartError = err.Error()
+	}
 	bm.mu.Unlock()
 }
 
 func (bm *BackupManager) noteRestoreResult(err error) {
+	now := time.Now().UTC()
 	bm.mu.Lock()
-	bm.lastRestore = time.Now()
 	if err != nil {
+		bm.lastRestoreFailure = now
 		bm.lastRestoreError = err.Error()
 	} else {
+		bm.lastRestore = now
 		bm.lastRestoreError = ""
 	}
 	bm.mu.Unlock()
@@ -231,16 +296,21 @@ func databaseDriver(database *gorm.DB) string {
 }
 
 func (bm *BackupManager) isPostgresBackup() bool {
-	return bm.postgresDSN != "" || databaseDriver(bm.db) == "postgres"
+	bm.mu.Lock()
+	dsn := bm.postgresDSN
+	bm.mu.Unlock()
+	return dsn != "" || databaseDriver(bm.db) == "postgres"
 }
 
 func (bm *BackupManager) Start(cronSchedule string) error {
 	duration, err := parseCronSchedule(cronSchedule)
 	if err != nil {
+		bm.noteManagerFailure(err)
 		return err
 	}
 	if bm.isPostgresBackup() {
 		if err := bm.validatePostgresTools(); err != nil {
+			bm.noteManagerFailure(err)
 			return err
 		}
 	}
@@ -250,7 +320,7 @@ func (bm *BackupManager) Start(cronSchedule string) error {
 		return nil
 	}
 	bm.running = true
-	bm.mu.Unlock()
+	bm.lastStartError = ""
 
 	slog.Info("Backup manager started", "schedule", cronSchedule, "interval", duration)
 
@@ -330,6 +400,9 @@ func parseCronSchedule(schedule string) (time.Duration, error) {
 		duration, err := time.ParseDuration(schedule)
 		if err != nil {
 			return 0, fmt.Errorf("invalid backup schedule: %s", schedule)
+		}
+		if duration <= 0 {
+			return 0, fmt.Errorf("backup schedule duration must be positive: %s", schedule)
 		}
 		return duration, nil
 	}

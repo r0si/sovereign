@@ -52,10 +52,10 @@ Go 版本固定为 **Go 1.26.11**（`go.mod` 的 `go 1.26.0` 是语言版本下�
 不要将 Token 直接写在命令或配置文件中。
 可用 `docker buildx imagetools inspect ghcr.io/r0si/sovereign:<tag>` 查看标签实际指向的平台。
 
-启动镜像前，请参考 [config.example.yaml](config.example.yaml) 准备可写的
-`/data/config.yaml`，持久化 `/data` 以保存数据库和密钥，并设置
-`FORGEC2_DATA_DIR=/data`。保持 TLS 启用，控制台仅向本机或可信管理网络开放。
-仅拉取镜像不会启动服务，配置与 TLS 说明见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+默认容器栈包含 PostgreSQL 18，并在首次创建数据卷时生成可写的
+`/data/config.yaml`。复制 `.env.example` 为 `.env`、设置 `DB_PASSWORD`，然后执行
+`docker compose up -d --build`。生成的密钥持久化在 `sovereign_data` 卷中；
+裸二进制需要外部 PostgreSQL DSN。保持 TLS 启用，控制台仅向本机或可信管理网络开放。
 
 ---
 
@@ -63,7 +63,7 @@ Go 版本固定为 **Go 1.26.11**（`go.mod` 的 `go 1.26.0` 是语言版本下�
 
 | | |
 |---|---|
-| 🚀 **一个文件就是全部** | React 控制台、REST API、信标端点与 SQLite 全部跑在一个进程、一个端口里。没有前端服务要守，没有数据库引擎要哄，没有运行时依赖要养。 |
+| 🚀 **一个文件就是全部** | React 控制台、REST API 与信标端点跑在一个进程、一个端口里。生产数据库仅支持 PostgreSQL，默认 Compose 栈已内置。 |
 | 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF / macOS 植入体、XOR stager、shellcode、Donut、一句话，全部服务端交叉编译。自定义图标与 JPG 双扩展名伪装内置。 |
 | 📡 **九种传输 + P2P / 外部 C2** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，外加 SMB/TCP P2P 级联、Discord/Slack 外部 C2，以及实验性的 QUIC/UDP。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude 或任何 OpenAI 兼容模型。在聊天里直接指挥整场行动，支持工具调用与预算感知的上下文。 |
@@ -145,7 +145,7 @@ C2 基础设施本身就是高价值目标，所以发布链路的目标是“�
                     │    │  (embedded)  │  │     + AI     │  │                   │  │
                     │    └──────────────┘  └──────────────┘  └───────────────────┘  │
                     │                                                               │
-                    │ SQLite · plugins · scripting · OPSEC rules                    │
+                    │ PostgreSQL · plugins · scripting · OPSEC rules             │
                     │ build queue ──▶ cross-compiled implants                       │
                     └───────────────────────────────┬───────────────────────────────┘
                                                     │

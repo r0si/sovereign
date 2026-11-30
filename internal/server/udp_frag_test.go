@@ -46,6 +46,10 @@ func TestUDPFragmentedBeaconAssembles(t *testing.T) {
 		t.Fatalf("establish session: %v", err)
 	}
 
+	if err := database.Create(&db.Task{ID: 1, AgentID: agent.uuid, Type: "shell", Command: "fragmented", Status: "running"}).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	// A large encrypted beacon exceeds one datagram.
 	inner, _ := json.Marshal(map[string]interface{}{
 		"uuid": agent.uuid,
@@ -91,5 +95,12 @@ func TestUDPFragmentedBeaconAssembles(t *testing.T) {
 	parts := protocol.DatagramFragSplit([]byte(strings.Repeat("R", protocol.DatagramFragMaxPayload*3+17)))
 	if len(parts) != 4 {
 		t.Fatalf("return path split into %d parts, want 4", len(parts))
+	}
+}
+
+func TestWriteDatagramResponseRejectsUnassemblableBody(t *testing.T) {
+	err := writeDatagramResponse(nil, make([]byte, 256*1024+1), nil)
+	if err == nil || !strings.Contains(err.Error(), "exceeds datagram assembly limit") {
+		t.Fatalf("oversized response error = %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
@@ -25,6 +26,7 @@ const (
 	ICMPFragHeaderSize = 12
 	ICMPFragMaxPayload = 512
 	ICMPFragTTL        = 30 * time.Second
+	maxICMPFragParts   = 256
 )
 
 // ICMPFragSplit chops body into on-wire ICMP payloads using the conservative
@@ -34,18 +36,20 @@ func ICMPFragSplit(body []byte) [][]byte {
 }
 
 // DatagramFragSplitWithSize is the transport-neutral splitter. `desired` is the
-// payload size a congestion-aware caller wants; it is clamped to [64,1400]
-// (safe even on IPv6's 1280-byte minimum MTU). The wire header's total is
-// validated against the assembler's 256-part cap, so a large body automatically
-// uses bigger parts instead of emitting fragments the peer is forced to reject.
+// payload size a congestion-aware caller wants; it is clamped to [64,1220].
+// 1220 leaves room for the 12-byte FC2I header inside IPv6's 1280-byte minimum
+// MTU (40-byte IPv6 + 8-byte UDP + 12-byte FC2I + 1220 = 1280). The body cap
+// matches the assembler's 256 KiB budget, so every accepted body is assemblable.
 func DatagramFragSplitWithSize(body []byte, desired int) [][]byte {
 	if len(body) == 0 {
 		return nil
 	}
+	if len(body) > icmpFragMaxAssembly {
+		return nil
+	}
 	const (
-		minPart  = 64
-		maxPart  = 1400
-		maxParts = 256
+		minPart = 64
+		maxPart = 1220
 	)
 	size := desired
 	if size < minPart {
@@ -54,12 +58,11 @@ func DatagramFragSplitWithSize(body []byte, desired int) [][]byte {
 	if size > maxPart {
 		size = maxPart
 	}
-	if need := (len(body) + maxParts - 1) / maxParts; size < need {
+	if need := (len(body) + maxICMPFragParts - 1) / maxICMPFragParts; size < need {
 		size = need
 	}
-	// A body that cannot be carried in 256 parts of at most 1400 bytes cannot
-	// use this framing at all; the caller must treat that as a send failure
-	// instead of emitting a stream no assembler will accept.
+	// The body cap and part cap are shared with the assembler. Keep this
+	// guard local so a future limit change cannot emit an unassemblable stream.
 	if size > maxPart {
 		return nil
 	}
@@ -97,10 +100,13 @@ func ICMPFragParse(p []byte) (msgID uint32, total, index int, payload []byte, ok
 	if binary.LittleEndian.Uint32(p[0:4]) != ICMPFragMagic {
 		return 0, 0, 0, nil, false
 	}
+	if len(p) == ICMPFragHeaderSize {
+		return 0, 0, 0, nil, false
+	}
 	msgID = binary.LittleEndian.Uint32(p[4:8])
 	total = int(binary.LittleEndian.Uint16(p[8:10]))
 	index = int(binary.LittleEndian.Uint16(p[10:12]))
-	if total <= 0 || total > 256 || index < 0 || index >= total {
+	if total <= 0 || total > maxICMPFragParts || index < 0 || index >= total {
 		return 0, 0, 0, nil, false
 	}
 	return msgID, total, index, append([]byte(nil), p[ICMPFragHeaderSize:]...), true
@@ -137,6 +143,12 @@ func NewICMPAssembler() *ICMPAssembler {
 }
 
 func (a *ICMPAssembler) Add(key string, total, index int, payload []byte) ([]byte, error) {
+	if total <= 0 || total > maxICMPFragParts || index < 0 || index >= total {
+		return nil, fmt.Errorf("invalid fragment total=%d index=%d", total, index)
+	}
+	if len(payload) == 0 || len(payload) > icmpFragMaxAssembly {
+		return nil, fmt.Errorf("invalid fragment payload size %d", len(payload))
+	}
 	if a == nil {
 		return nil, fmt.Errorf("nil assembler")
 	}
@@ -165,26 +177,26 @@ func (a *ICMPAssembler) Add(key string, total, index int, payload []byte) ([]byt
 		st = &icmpAssembly{total: total, parts: make(map[int][]byte), last: time.Now()}
 		a.items[key] = st
 	}
-	// Byte cap: an attacker can pad every part with 8 KiB read-buffer-sized
-	// payloads (total is capped at 256 by ICMPFragParse, ~= 2 MiB per key);
-	// bound the stream itself and discard it once it crosses the limit. The
-	// check uses the conservative upper bound (re-counts a duplicate index),
-	// which can only reject earlier, never later.
+	st.last = time.Now()
+	if st.total != total {
+		delete(a.items, key)
+		return nil, fmt.Errorf("fragment total mismatch")
+	}
+	if previous, duplicate := st.parts[index]; duplicate {
+		if !bytes.Equal(previous, payload) {
+			delete(a.items, key)
+			return nil, fmt.Errorf("conflicting fragment at index %d", index)
+		}
+		return nil, nil
+	}
+	// Count each index once. Checking before insertion makes a retransmitted
+	// part idempotent even when the assembly is already near the byte cap.
 	if st.bytes+len(payload) > icmpFragMaxAssembly {
 		delete(a.items, key)
 		return nil, fmt.Errorf("fragment assembly exceeds %d bytes", icmpFragMaxAssembly)
 	}
-	st.last = time.Now()
-	if st.total != total {
-		return nil, fmt.Errorf("fragment total mismatch")
-	}
-	// Recompute rather than accumulate so a re-sent index (duplicate part)
-	// is counted once. n <= 256 parts, cost is negligible.
 	st.parts[index] = payload
-	st.bytes = 0
-	for _, p := range st.parts {
-		st.bytes += len(p)
-	}
+	st.bytes += len(payload)
 	if len(st.parts) < total {
 		return nil, nil
 	}

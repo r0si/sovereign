@@ -565,3 +565,147 @@ func TestP2PTransferUsesDurableCommit(t *testing.T) {
 		t.Fatal("relayed transfer chunk leaked into Task.Result")
 	}
 }
+
+func TestPullPublishNeverReplacesDifferentFinalFile(t *testing.T) {
+	_, s, _, dataDir := transferTestSetup(t)
+	dir := filepath.Join(dataDir, "transfers")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("hello")
+	sum := sha256.Sum256(payload)
+	ft := db.FileTransfer{ID: 9991, Direction: transferDirectionPull, Filename: "atomic.txt", TotalSize: 5, SHA256: hex.EncodeToString(sum[:])}
+	part := transferPartPath(dir, ft.ID)
+	final := transferFinalPath(dir, ft.Filename, ft.ID)
+	if err := os.WriteFile(part, payload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(final, []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.finishPullFile(ft); err == nil {
+		t.Fatal("published over a different existing final file")
+	}
+	if got, err := os.ReadFile(final); err != nil || string(got) != "other" {
+		t.Fatalf("existing final changed: %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(part); err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("staging file changed after refusal: %q, %v", got, err)
+	}
+
+	if err := os.WriteFile(final, payload, 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := s.finishPullFile(ft)
+	if err != nil || digest != hex.EncodeToString(sum[:]) {
+		t.Fatalf("idempotent publish: digest=%q err=%v", digest, err)
+	}
+	if _, err := os.Stat(part); !os.IsNotExist(err) {
+		t.Fatalf("idempotent publish left staging file: %v", err)
+	}
+}
+
+func TestReconcileRestoresPullPublishedBeforeDatabaseRollback(t *testing.T) {
+	database, s, agent, dataDir := transferTestSetup(t)
+	env := transferRequest(t, s.handleCreateTransfer, agent.ID, "", map[string]any{
+		"direction": "pull", "path": "/tmp/crash.txt", "total_size": 10, "filename": "crash.txt",
+	})
+	ft := env.Data.Transfer
+	if err := database.Model(&db.FileTransfer{}).Where("id = ?", ft.ID).Update("committed_offset", 5).Error; err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(dataDir, "transfers")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	final := transferFinalPath(dir, ft.Filename, ft.ID)
+	if err := os.WriteFile(final, []byte("0123456789"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.reconcileFileTransfers()
+	got, err := os.ReadFile(transferPartPath(dir, ft.ID))
+	if err != nil || string(got) != "01234" {
+		t.Fatalf("restored staging file: %q, %v", got, err)
+	}
+	if _, err := os.Stat(final); !os.IsNotExist(err) {
+		t.Fatalf("published file was not rolled back: %v", err)
+	}
+}
+
+func TestPullPublishRollbackAllowsResultRetry(t *testing.T) {
+	database, s, agent, dataDir := transferTestSetup(t)
+	payload := []byte("retry")
+	sum := sha256.Sum256(payload)
+	env := transferRequest(t, s.handleCreateTransfer, agent.ID, "", map[string]any{
+		"direction": "pull", "path": "/tmp/retry.txt", "total_size": len(payload),
+		"sha256": hex.EncodeToString(sum[:]), "filename": "retry.txt",
+	})
+	ft := reloadTransfer(t, database, env.Data.Transfer.ID)
+	resumed := transferRequest(t, s.handleResumeTransfer, agent.ID, fmt.Sprintf("%d", ft.ID), map[string]any{})
+	var task db.Task
+	if err := database.First(&task, resumed.Data.TaskID).Error; err != nil {
+		t.Fatal(err)
+	}
+	mac := transferChunkMACFor(t, s, agent.ID, ft.PrevMAC, payload)
+	result := taskResult{TaskID: task.ID, Type: "download", Output: base64.StdEncoding.EncodeToString(payload),
+		Encoding: "base64", Offset: 0, Size: int64(len(payload)), MAC: mac, ResultID: "pull-retry-rid", Final: true}
+
+	const callback = "test:fail_transfer_ledger_create"
+	if err := database.Callback().Create().Before("gorm:create").Register(callback, func(tx *gorm.DB) {
+		tx.AddError(fmt.Errorf("injected ledger failure"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Callback().Create().Remove(callback) })
+	if err := s.processTaskResults(agent, []taskResult{result}, agent.ID, time.Now()); err == nil {
+		t.Fatal("ledger failure was reported as committed")
+	}
+	_ = database.Callback().Create().Remove(callback)
+
+	current := reloadTransfer(t, database, ft.ID)
+	if current.Status != transferStatusActive || current.CommittedOffset != 0 || current.ReservationToken != "" {
+		t.Fatalf("failed commit changed session: %+v", current)
+	}
+	dir := filepath.Join(dataDir, "transfers")
+	if got, err := os.ReadFile(transferPartPath(dir, ft.ID)); err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("publish rollback lost staging bytes: %q, %v", got, err)
+	}
+	if _, err := os.Stat(transferFinalPath(dir, ft.Filename, ft.ID)); !os.IsNotExist(err) {
+		t.Fatalf("failed commit left final file: %v", err)
+	}
+	if err := s.processTaskResults(agent, []taskResult{result}, agent.ID, time.Now()); err != nil {
+		t.Fatalf("retry after publish rollback: %v", err)
+	}
+	if got, err := os.ReadFile(transferFinalPath(dir, ft.Filename, ft.ID)); err != nil || !bytes.Equal(got, payload) {
+		var storedTask db.Task
+		_ = database.First(&storedTask, task.ID).Error
+		retried := reloadTransfer(t, database, ft.ID)
+		part, partErr := os.ReadFile(transferPartPath(dir, ft.ID))
+		t.Fatalf("retry did not publish payload: final=%q err=%v part=%q partErr=%v task=%+v transfer=%+v", got, err, part, partErr, storedTask, retried)
+	}
+}
+
+func TestReplayCompletedPushRejectsTamperedChainMAC(t *testing.T) {
+	database, s, agent, _ := transferTestSetup(t)
+	sum := sha256.Sum256([]byte("data"))
+	env := transferRequest(t, s.handleCreateTransfer, agent.ID, "", map[string]any{
+		"direction": "push", "path": "/tmp/tampered.bin", "total_size": 4, "sha256": hex.EncodeToString(sum[:]),
+	})
+	ft := reloadTransfer(t, database, env.Data.Transfer.ID)
+	q := transferRequest(t, s.handlePushTransferChunk, agent.ID, fmt.Sprintf("%d", ft.ID), map[string]any{
+		"offset": 0, "data_base64": base64.StdEncoding.EncodeToString([]byte("data")), "final": true,
+	})
+	if err := database.Model(&db.Task{}).Where("id = ?", q.Data.TaskID).Updates(map[string]any{
+		"status": "completed", "prev_mac": ft.PrevMAC, "mac": strings.Repeat("0", 64),
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Model(&db.FileTransfer{}).Where("id = ?", ft.ID).Update("current_task_id", q.Data.TaskID).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.reconcileFileTransfers()
+	replayed := reloadTransfer(t, database, ft.ID)
+	if replayed.CommittedOffset != 0 || replayed.Status != transferStatusActive {
+		t.Fatalf("tampered replay advanced session: %+v", replayed)
+	}
+}

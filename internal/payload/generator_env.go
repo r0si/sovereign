@@ -264,7 +264,10 @@ func replaceModuleDirective(mod, name string) string {
 // Modern builds first try the root module (no tidy, no network); legacy Win7
 // builds and deployments without module sources keep the generated go.mod and
 // explicit tidy fallback.
-func prepareAgentModule(goCmd, workDir, goos string, isDLL bool, plan agentBuildPlan, win7 bool) error {
+func prepareAgentModule(ctx context.Context, goCmd, workDir, goos string, isDLL bool, plan agentBuildPlan, win7 bool) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("prepare agent module: %w", err)
+	}
 	if win7 {
 		if err := os.WriteFile(filepath.Join(workDir, "go.mod"), []byte(buildGoModWin7()), 0600); err != nil {
 			return err
@@ -272,25 +275,28 @@ func prepareAgentModule(goCmd, workDir, goos string, isDLL bool, plan agentBuild
 		if err := materializeWin7Shim(workDir); err != nil {
 			return err
 		}
-		return runGoModTidy(goCmd, workDir, true)
+		return runGoModTidy(ctx, goCmd, workDir, true)
 	}
 	if ok, err := stageRootAgentModule(workDir); err != nil {
 		return err
 	} else if ok {
-		return nil
+		return ctx.Err()
 	}
 	goMod := buildGoMod(goos, isDLL, plan.TransportsExcluded, false, plan.includes("webrtc"))
 	if err := os.WriteFile(filepath.Join(workDir, "go.mod"), []byte(goMod), 0600); err != nil {
 		return err
 	}
-	return runGoModTidy(goCmd, workDir, false)
+	return runGoModTidy(ctx, goCmd, workDir, false)
 }
 
 // runGoModTidy resolves go.sum entries for the temp build module. Every
 // generate path must run this before `go build`; without it cross-builds
 // fail with "missing go.sum entry" for OS-specific transitive imports.
-func runGoModTidy(goCmd, workDir string, win7 bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), buildTidyTimeout)
+func runGoModTidy(ctx context.Context, goCmd, workDir string, win7 bool) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("go mod tidy: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, buildTidyTimeout)
 	defer cancel()
 	tidyCmd := exec.CommandContext(ctx, goCmd, "mod", "tidy")
 	tidyCmd.Dir = workDir
@@ -300,9 +306,15 @@ func runGoModTidy(goCmd, workDir string, win7 bool) error {
 	tidyCmd.Stderr = &tidyErr
 	if err := tidyCmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("go mod tidy timed out after %s (module proxy unreachable?). Set GOPROXY or implant.goproxy in config.yaml: %w", buildTidyTimeout, err)
+			return fmt.Errorf("go mod tidy timed out after %s (module proxy unreachable?). Set GOPROXY or implant.goproxy in config.yaml: %w (%v)", buildTidyTimeout, ctx.Err(), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("go mod tidy: %w", err)
 		}
 		return fmt.Errorf("go mod tidy failed: %w\n%s\n%s", err, tidyOut.String(), tidyErr.String())
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("go mod tidy: %w", err)
 	}
 	return nil
 }
@@ -311,8 +323,11 @@ func runGoModTidy(goCmd, workDir string, win7 bool) error {
 // When obfuscate is requested, garble is REQUIRED: falling back to a plain
 // build would silently produce an un-obfuscated implant (a false security
 // promise), so a missing/broken garble fails the build instead.
-func buildAgentBinary(goCmd, workDir, ldflags, outPath string, obfuscate bool, goos, goarch, configBlob, sConfigKey string, selfCheck, win7 bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), buildCompileTimeout)
+func buildAgentBinary(ctx context.Context, goCmd, workDir, ldflags, outPath string, obfuscate bool, goos, goarch, configBlob, sConfigKey string, selfCheck, win7 bool) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("agent build: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, buildCompileTimeout)
 	defer cancel()
 	if err := writeConfigInjectFile(workDir, configBlob, sConfigKey, selfCheck); err != nil {
 		return fmt.Errorf("write config inject file: %w", err)
@@ -336,9 +351,15 @@ func buildAgentBinary(goCmd, workDir, ldflags, outPath string, obfuscate bool, g
 		cmd.Stderr = &stderr
 		if err := cmd.Run(); err != nil {
 			if ctx.Err() == context.DeadlineExceeded {
-				return fmt.Errorf("garble build timed out after %s (goos=%s goarch=%s): %w", buildCompileTimeout, goos, goarch, err)
+				return fmt.Errorf("garble build timed out after %s (goos=%s goarch=%s): %w (%v)", buildCompileTimeout, goos, goarch, ctx.Err(), err)
+			}
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("garble build: %w", err)
 			}
 			return fmt.Errorf("garble build failed (obfuscation=on, goos=%s, goarch=%s): %w\n%s\n(re-run without obfuscation or fix the garble install)", goos, goarch, err, scrubBuildLog(stderr.String(), ldflags))
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("garble build: %w", err)
 		}
 		return nil
 	}
@@ -360,9 +381,15 @@ func buildAgentBinary(goCmd, workDir, ldflags, outPath string, obfuscate bool, g
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("go build timed out after %s (goos=%s, goarch=%s): %w", buildCompileTimeout, goos, goarch, err)
+			return fmt.Errorf("go build timed out after %s (goos=%s, goarch=%s): %w (%v)", buildCompileTimeout, goos, goarch, ctx.Err(), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("go build: %w", err)
 		}
 		return fmt.Errorf("go build failed (goos=%s, goarch=%s, obfuscation=off): %w\n%s", goos, goarch, err, scrubBuildLog(stderr.String(), ldflags))
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("go build: %w", err)
 	}
 	return nil
 }

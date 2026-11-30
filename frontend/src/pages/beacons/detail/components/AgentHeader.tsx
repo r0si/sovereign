@@ -184,9 +184,11 @@ export default memo(function AgentHeader({
                       <span className="ml-auto text-micro text-warning-ink"><QualityMark quality="experimental" /></span>
                     ) : null}
                   </DropdownMenuItem>
+                  {can("agents.write") && (
                   <DropdownMenuItem onClick={() => onQuickAction("beacon_now", t("agents.beacon_now"))}>
                     <Radio className="size-4" /> {t("agents.beacon_now")}
                   </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem render={<Link to={`/beacons/${agentId}/config`} />}><SlidersHorizontal className="size-4" /> {t("agents.config_hot_config")}</DropdownMenuItem>
                   <DropdownMenuItem render={<Link to={`/beacons/${agentId}/traffic`} />}><Activity className="size-4" /> {t("agents.traffic_title")}</DropdownMenuItem>
                   {can("audit.read") && (
@@ -194,12 +196,16 @@ export default memo(function AgentHeader({
                       <ScrollText className="size-4" /> {t("agents.header_operations")}
                     </DropdownMenuItem>
                   )}
-                  {onMigrate && (
+                  {onMigrate && can("agents.write") && (
                     <DropdownMenuItem onClick={onMigrate}><RefreshCw className="size-4" /> {t("agents.header_migrate")}</DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={onKill}><Skull className="size-4" /> {t("agents.kill_agent")}</DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onClick={onUninstall}><Trash2 className="size-4" /> {t("agents.uninstall")}</DropdownMenuItem>
+                  {can("agents.write") && (
+                    <>
+                      <DropdownMenuItem variant="destructive" onClick={onKill}><Skull className="size-4" /> {t("agents.kill_agent")}</DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" onClick={onUninstall}><Trash2 className="size-4" /> {t("agents.uninstall")}</DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -208,7 +214,7 @@ export default memo(function AgentHeader({
       </Card>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-4">
-        {quickActions.map((item) => {
+        {quickActions.filter(() => can("agents.write")).map((item) => {
           const needsModule = "needsModule" in item && item.needsModule;
           // mimikatzReady === null means the module list could not be read.
           // Stay disabled (never act on unverified state) but do not claim the

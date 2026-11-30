@@ -1,5 +1,11 @@
 package protocol
 
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+)
+
 // CurrentProtocolVersion is the supported protocol version.
 // Increment when making breaking changes to the wire format.
 // The version history and the compatibility rules live in version.go.
@@ -15,12 +21,16 @@ type BeaconRequest struct {
 	Info            map[string]string `json:"info,omitempty"`
 	Results         []TaskResult      `json:"results,omitempty"`
 	// Compression advertises the inbound gzip capability ("gzip") to the peer.
-	Compression  string        `json:"comp,omitempty"`
-	ResultIDs    []string      `json:"result_ids,omitempty"`
-	AckTaskIDs   []uint        `json:"acks,omitempty"`
-	TaskCapacity *int          `json:"task_capacity,omitempty"`
-	SocksData    []SocksFrame  `json:"socks_data,omitempty"`
-	Relayed      []RelayedData `json:"relayed,omitempty"`
+	Compression  string       `json:"comp,omitempty"`
+	ResultIDs    []string     `json:"result_ids,omitempty"`
+	AckTaskIDs   []uint       `json:"acks,omitempty"`
+	TaskCapacity *int         `json:"task_capacity,omitempty"`
+	SocksData    []SocksFrame `json:"socks_data,omitempty"`
+	// TunnelReliability advertises frame-id based tunnel retransmission.
+	TunnelReliability string `json:"tunnel_reliability,omitempty"`
+	// SocksAckIDs acknowledges server-to-agent tunnel frames.
+	SocksAckIDs []string      `json:"socks_ack_ids,omitempty"`
+	Relayed     []RelayedData `json:"relayed,omitempty"`
 	// RelayedFrames carries opaque v2 beacon envelopes from P2P children. The
 	// parent never inspects or decrypts them: the envelope is authenticated
 	// end-to-end against the server with the child's own session key.
@@ -111,13 +121,15 @@ type BeaconResponse struct {
 	// ProtocolDeprecated tells the agent that the server is serving it on a
 	// version that is on its way out: the beacon still works, but the agent
 	// has to be rebuilt before the compatibility window closes.
-	ProtocolDeprecated bool          `json:"pv_deprecated,omitempty"`
-	Seq                uint64        `json:"seq,omitempty"`
-	RegOK              bool          `json:"reg_ok,omitempty"`
-	Rekey              bool          `json:"rekey,omitempty"`
-	SocksFrames        []SocksFrame  `json:"socks_frames,omitempty"`
-	SocksFastMode      bool          `json:"socks_fast,omitempty"`
-	Relayed            []RelayedTask `json:"relayed,omitempty"`
+	ProtocolDeprecated   bool          `json:"pv_deprecated,omitempty"`
+	Seq                  uint64        `json:"seq,omitempty"`
+	RegOK                bool          `json:"reg_ok,omitempty"`
+	Rekey                bool          `json:"rekey,omitempty"`
+	SocksFrames          []SocksFrame  `json:"socks_frames,omitempty"`
+	TunnelReliability    string        `json:"tunnel_reliability,omitempty"`
+	TunnelReliabilityMAC string        `json:"tunnel_reliability_mac,omitempty"`
+	SocksFastMode        bool          `json:"socks_fast,omitempty"`
+	Relayed              []RelayedTask `json:"relayed,omitempty"`
 	// RelayedFrames carries opaque response envelopes destined for P2P children.
 	// The parent forwards each envelope verbatim to the matching child.
 	RelayedReplies []RelayedReply `json:"relayed_replies,omitempty"`
@@ -189,9 +201,37 @@ type Task struct {
 	ExpectedSHA256 string `json:"expected_sha256,omitempty"`
 }
 
+// TunnelReliabilityFrameIDV1 identifies optional frame-id tunnel reliability.
+const TunnelReliabilityFrameIDV1 = "frame-id-v1"
+
+const tunnelReliabilityMACContext = "tunnel-reliability-v1"
+
+// TunnelReliabilityMAC authenticates the plaintext registration/handshake
+// capability with the per-implant registration key.
+func TunnelReliabilityMAC(regKey []byte, agentID, capability string) string {
+	mac := hmac.New(sha256.New, regKey)
+	_, _ = mac.Write([]byte(agentID))
+	_, _ = mac.Write([]byte{0})
+	_, _ = mac.Write([]byte(tunnelReliabilityMACContext))
+	_, _ = mac.Write([]byte{0})
+	_, _ = mac.Write([]byte(capability))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// VerifyTunnelReliabilityMAC reports whether an auth-response capability was
+// authenticated by the peer holding the registration key.
+func VerifyTunnelReliabilityMAC(regKey []byte, agentID, capability, received string) bool {
+	if regKey == nil || received == "" {
+		return false
+	}
+	expected := TunnelReliabilityMAC(regKey, agentID, capability)
+	return hmac.Equal([]byte(expected), []byte(received))
+}
+
 // SocksFrame carries SOCKS5 proxy relay data between agent and server.
 type SocksFrame struct {
 	ConnID uint64 `json:"conn_id"`
+	ID     string `json:"id,omitempty"`
 	Action string `json:"action"`
 	Data   []byte `json:"data,omitempty"`
 }

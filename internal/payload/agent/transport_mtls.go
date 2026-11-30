@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -132,7 +131,7 @@ func sendMTLSBeacon(body []byte) []byte {
 			continue
 		}
 
-		data, err := io.ReadAll(resp.Body)
+		data, err := readBoundedBeaconResponse(resp.Body)
 		if err != nil {
 			continue
 		}

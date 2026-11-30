@@ -2,20 +2,23 @@ Sovereign - one-click start
 =========================
 
 This archive contains a single self-contained server binary. The web console is
-embedded: no Node.js, no Go toolchain and no external database are required.
+embedded: no Node.js or Go toolchain is required. PostgreSQL 18 is required.
 
 
 Windows (amd64 / arm64)
 -----------------------
 1. Unzip the archive anywhere, e.g. C:\sovereign.
 2. Double-click start.cmd.
-3. The first start
+3. Configure PostgreSQL before the first start: set database.dsn in config.yaml
+   or set the FORGEC2_DB_DSN environment variable. The default expects
+   host=127.0.0.1 port=5432 user=sovereign password=sovereign dbname=sovereign.
+4. The first start
      - creates config.yaml from config.example.yaml,
      - prints a "DEFAULT ADMIN CREDENTIALS" banner with the generated password
        for the "admin" user,
      - serves the console on https://127.0.0.1:8000/ (self-signed certificate:
        accept the browser warning once).
-4. Log in as "admin", then change the password immediately.
+5. Log in as "admin", then change the password immediately.
 
 Windows SmartScreen may flag the unsigned binary: "More info" -> "Run anyway".
 Verify the download first (below) if you do not trust the transport.
@@ -24,15 +27,16 @@ Verify the download first (below) if you do not trust the transport.
 Linux (amd64 / arm64)
 ---------------------
 1. tar xzf sovereign-v*-linux-*.tar.gz && cd sovereign-v*-linux-*
-2. ./start.sh
+2. Configure PostgreSQL (database.dsn or FORGEC2_DB_DSN), then run ./start.sh.
 3. The first start creates config.yaml, prints the generated "admin" password
    and serves the console on https://127.0.0.1:8000/.
 
 
 Both platforms
 --------------
-- Data (SQLite database + uploads) lives under data/ next to the binary.
-  Back up that directory; deleting it resets the server.
+- PostgreSQL holds durable database rows. Back up it with the product backup
+  workflow; data/ holds uploads, keys, backups and logs next to the binary.
+  Deleting data/ resets server state but does not delete PostgreSQL rows.
 - logs/sovereign.log carries the structured log. The generated admin password is
   printed once, on first boot, to the console (not to a browser-visible page).
 - The console listens on 0.0.0.0 by default, so it is reachable from another

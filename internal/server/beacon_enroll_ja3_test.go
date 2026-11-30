@@ -85,3 +85,31 @@ func TestSanitizeInfoKeepsTLSProfile(t *testing.T) {
 		t.Fatal("sanitizeInfo accepted an undeclared key")
 	}
 }
+
+func TestBeaconEnrollmentFastPathReturnsUpdatedState(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := mustTenantServer(t)
+	now := time.Now()
+	if agent, isNew := s.processAgentRegistration(beaconRequest{
+		UUID: "fast-path-agent", Info: map[string]string{"hostname": "old-host"},
+	}, "203.0.113.1", now); !isNew || agent.ID == "" {
+		t.Fatalf("initial enrollment: agent=%+v new=%v", agent, isNew)
+	}
+
+	agent, isNew := s.processAgentRegistration(beaconRequest{
+		UUID: "fast-path-agent",
+		Info: map[string]string{
+			"hostname": "new-host", "username": "new-user", "pid": "4242",
+			"interval": "17", "jitter": "9", "elevated": "true",
+			"env_threat_score": "44", "env_honeypot": "true", "env_class": "vm",
+		},
+	}, "203.0.113.2", now.Add(time.Second))
+	if isNew || agent.ID == "" {
+		t.Fatalf("returning enrollment: agent=%+v new=%v", agent, isNew)
+	}
+	if agent.Hostname != "new-host" || agent.Username != "new-user" || agent.PID != 4242 ||
+		agent.CurrentInterval != 17 || agent.CurrentJitter != 9 || !agent.Elevated ||
+		agent.EnvThreatScore != 44 || !agent.EnvHoneypot || agent.EnvClass != "vm" || agent.PublicIP != "203.0.113.2" {
+		t.Fatalf("returned agent did not mirror committed updates: %+v", agent)
+	}
+}

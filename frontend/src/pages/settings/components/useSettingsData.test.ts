@@ -1,11 +1,11 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsData } from "./useSettingsData";
 
-const { getMock, toastError, tMock } = vi.hoisted(() => ({
+const { getMock, toastError, i18nState } = vi.hoisted(() => ({
   getMock: vi.fn(),
   toastError: vi.fn(),
-  tMock: (key: string) => key,
+  i18nState: { locale: "en" },
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -21,13 +21,56 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/lib/i18n", () => ({
   getLocale: () => "en",
-  useI18n: () => ({ t: tMock }),
+  useI18n: () => ({
+    t: (key: string) => i18nState.locale === "en" ? key : `${i18nState.locale}:${key}`,
+  }),
 }));
 
 describe("useSettingsData", () => {
   beforeEach(() => {
     getMock.mockReset();
     toastError.mockReset();
+    i18nState.locale = "en";
+  });
+
+  it("keeps unsaved forms and skips another settings read when the locale changes", async () => {
+    getMock.mockResolvedValueOnce({ default_interval: 9 });
+
+    const { result, rerender } = renderHook(() => useSettingsData());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    act(() => {
+      result.current.setAgentForm((prev) => ({ ...prev, interval: 41, user_agent: "draft agent" }));
+      result.current.setServerForm((prev) => ({ ...prev, tcp_addr: "draft server" }));
+      result.current.setMalleableForm((prev) => ({ ...prev, headers_text: "draft headers" }));
+    });
+    const loadSettings = result.current.loadSettings;
+
+    i18nState.locale = "zh";
+    rerender();
+
+    expect(result.current.loadSettings).toBe(loadSettings);
+    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(result.current.agentForm.interval).toBe(41);
+    expect(result.current.agentForm.user_agent).toBe("draft agent");
+    expect(result.current.serverForm.tcp_addr).toBe("draft server");
+    expect(result.current.malleableForm.headers_text).toBe("draft headers");
+  });
+
+  it("uses the latest locale for load errors without changing the load callback", async () => {
+    getMock.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error(""));
+
+    const { result, rerender } = renderHook(() => useSettingsData());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const loadSettings = result.current.loadSettings;
+
+    i18nState.locale = "zh";
+    rerender();
+    await act(async () => { await result.current.loadSettings(); });
+
+    expect(result.current.loadSettings).toBe(loadSettings);
+    expect(result.current.error).toBe("zh:settings.toast.load_failed");
+    expect(toastError).toHaveBeenCalledWith("zh:settings.toast.load_failed");
   });
 
   it("keeps the server's malleable response headers so a save cannot wipe them", async () => {

@@ -74,7 +74,7 @@ export interface paths {
         };
         /**
          * Health check
-         * @description Liveness probe 鈥?no authentication required
+         * @description Liveness probe; bare JSON, no authentication required
          */
         get: operations["healthCheck"];
         put?: never;
@@ -11818,9 +11818,12 @@ export interface components {
             status: string;
             version?: string;
             uptime?: string;
+            /** Format: double */
+            uptime_seconds?: number;
+            demo_mode?: boolean;
             /** @description connected, unreachable or unavailable */
             database?: string;
-            /** @description Backup freshness (retain, age_seconds, last_success, last_failure, last_error) */
+            /** @description Backup freshness and restore evidence, including never_succeeded, manager_up, ready, warnings, probed_at and last_restore_failure. */
             backup?: {
                 [key: string]: unknown;
             };
@@ -11837,9 +11840,37 @@ export interface components {
              * @description ok or not ready
              * @example ok
              */
+            status: string;
+            checks: {
+                database?: string;
+                listeners?: number | string;
+                listener_failures?: components["schemas"]["ListenerReadinessFailure"][];
+                backup_restore?: components["schemas"]["BackupRestoreReadiness"];
+            } & {
+                [key: string]: unknown;
+            };
+            warnings?: string[];
+            /** Format: date-time */
+            probed_at?: string;
+        };
+        ListenerReadinessFailure: {
+            listener_id: number;
+            name: string;
+            scheme?: string;
+            address?: string;
+            reason: string;
+        };
+        BackupRestoreReadiness: {
             status?: string;
-            /** @description Component readiness (database, listeners, 鈥? */
-            checks?: {
+            /** Format: double */
+            age_seconds?: number;
+            /** Format: date-time */
+            last_success?: string;
+            /** Format: date-time */
+            last_failure?: string;
+            last_error?: string;
+            checkpoint_ready?: boolean;
+            restore_checkpoint?: {
                 [key: string]: unknown;
             };
         };
@@ -12777,12 +12808,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["HealthResponse"];
-                    };
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            401: components["responses"]["Unauthorized"];
+            /** @description Database is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
         };
     };
     listAgents: {
@@ -14802,31 +14839,33 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": string;
-                    "application/json": {
-                        count: number;
-                        truncated: boolean;
-                        filtered: boolean;
-                        scope: string;
-                        chain_contiguous: boolean;
-                        warning?: string;
-                        /** @enum {string} */
-                        format: "json";
-                        rows: {
-                            id: number;
-                            tenant_id: number;
-                            user: string;
-                            action: string;
-                            resource: string;
-                            agent_id: string;
-                            ip: string;
-                            success: boolean;
-                            error: string;
-                            details: string;
-                            prev_hash: string;
-                            entry_hash: string;
-                            created_at: string;
-                            signature?: string;
-                        }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            count: number;
+                            truncated: boolean;
+                            filtered: boolean;
+                            scope: string;
+                            chain_contiguous: boolean;
+                            warning?: string;
+                            /** @enum {string} */
+                            format: "json";
+                            rows: {
+                                id: number;
+                                tenant_id: number;
+                                user: string;
+                                action: string;
+                                resource: string;
+                                agent_id: string;
+                                ip: string;
+                                success: boolean;
+                                error: string;
+                                details: string;
+                                prev_hash: string;
+                                entry_hash: string;
+                                created_at: string;
+                                signature?: string;
+                            }[];
+                        };
                     };
                     "text/plain": string;
                 };
@@ -15147,15 +15186,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            event_type?: string;
-                            notification_title?: string;
-                            /** @description Same shape as /api/automation/preview */
-                            automation?: Record<string, never>;
-                            /** @description Same shape as /api/notification-routes/preview, plus delivery health per route (`state`, `delivered`, `failed`) because "would deliver" and "has been failing all morning" are different answers to the same question. */
-                            notifications?: Record<string, never>;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                event_type?: string;
+                                notification_title?: string;
+                                /** @description Same shape as /api/automation/preview */
+                                automation?: Record<string, never>;
+                                /** @description Same shape as /api/notification-routes/preview, plus delivery health per route (`state`, `delivered`, `failed`) because "would deliver" and "has been failing all morning" are different answers to the same question. */
+                                notifications?: Record<string, never>;
+                            };
                         };
                     };
                 };
@@ -15187,13 +15228,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            cleared?: number;
-                            /** @enum {string} */
-                            scope?: "rule" | "all";
-                            rule_id?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                cleared?: number;
+                                /** @enum {string} */
+                                scope?: "rule" | "all";
+                                rule_id?: string;
+                            };
                         };
                     };
                 };
@@ -15238,19 +15281,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            rule_id?: string;
-                            executed?: number;
-                            failed?: number;
-                            errors?: string[];
-                            event?: {
-                                event_type?: string;
-                                agent_id?: string;
-                                hostname?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                rule_id?: string;
+                                executed?: number;
+                                failed?: number;
+                                errors?: string[];
+                                event?: {
+                                    event_type?: string;
+                                    agent_id?: string;
+                                    hostname?: string;
+                                };
+                                note?: string;
                             };
-                            note?: string;
                         };
                     };
                 };
@@ -15293,12 +15338,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            version?: number;
-                            count?: number;
-                            rules?: Record<string, never>[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                version?: number;
+                                count?: number;
+                                rules?: Record<string, never>[];
+                            };
                         };
                     };
                 };
@@ -15322,17 +15369,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            rule?: {
-                                name?: string;
-                                event_type?: string;
-                                enabled?: boolean;
-                                conditions?: Record<string, never>[];
-                                actions?: Record<string, never>[];
-                                cooldown_seconds?: number;
-                                schedule?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                rule?: {
+                                    name?: string;
+                                    event_type?: string;
+                                    enabled?: boolean;
+                                    conditions?: Record<string, never>[];
+                                    actions?: Record<string, never>[];
+                                    cooldown_seconds?: number;
+                                    schedule?: string;
+                                };
                             };
                         };
                     };
@@ -15375,14 +15424,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            rule_id?: string;
-                            overwrote?: boolean;
-                            enabled?: boolean;
-                            /** @description References in the imported document that do not resolve here (agent, script, macro). The import still SUCCEEDS - a rule may legitimately arrive before the agent it targets - but the operator is looking at the answer, which is the only moment the mismatch is cheap to fix. */
-                            warnings?: string[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                rule_id?: string;
+                                overwrote?: boolean;
+                                enabled?: boolean;
+                                /** @description References in the imported document that do not resolve here (agent, script, macro). The import still SUCCEEDS - a rule may legitimately arrive before the agent it targets - but the operator is looking at the answer, which is the only moment the mismatch is cheap to fix. */
+                                warnings?: string[];
+                            };
                         };
                     };
                 };
@@ -15418,18 +15469,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            count?: number;
-                            note?: string;
-                            events?: {
-                                event_type?: string;
-                                /** @description What the event means */
-                                answers?: string;
-                                /** @description Payload keys a condition may reference, besides agent.hostname which every event resolves. Always an array: an empty list means "this event carries no payload fields", which a caller must be able to tell from "unknown". */
-                                fields?: string[];
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                count?: number;
+                                note?: string;
+                                events?: {
+                                    event_type?: string;
+                                    /** @description What the event means */
+                                    answers?: string;
+                                    /** @description Payload keys a condition may reference, besides agent.hostname which every event resolves. Always an array: an empty list means "this event carries no payload fields", which a caller must be able to tell from "unknown". */
+                                    fields?: string[];
+                                }[];
+                            };
                         };
                     };
                 };
@@ -15451,39 +15504,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            summary?: {
-                                rules?: number;
-                                errors?: number;
-                                warnings?: number;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                summary?: {
+                                    rules?: number;
+                                    errors?: number;
+                                    warnings?: number;
+                                };
+                                /** @description Firing statistics per rule. A rule that has never fired (after a 24 h grace, so a rule created minutes ago is not reported) and one that fires constantly look identical in the rule list, and both are operational facts. */
+                                rules?: {
+                                    rule_id?: string;
+                                    rule_name?: string;
+                                    enabled?: boolean;
+                                    run_count?: number;
+                                    last_triggered?: string | null;
+                                    /**
+                                     * @description Whether the rules action DISPATCHES are landing. run_count counts firings, not successes, so a rule firing into a void looked identical to one that works.
+                                     * @enum {string}
+                                     */
+                                    action_state?: "unused" | "dispatching" | "degraded" | "failing";
+                                    actions_ok?: number;
+                                    actions_failed?: number;
+                                    last_action_error?: string;
+                                }[];
+                                findings?: {
+                                    rule_id?: string;
+                                    rule_name?: string;
+                                    /** @enum {string} */
+                                    severity?: "error" | "warning";
+                                    /** @enum {string} */
+                                    code?: "unconditional_mutating_action" | "missing_agent" | "missing_script" | "missing_macro" | "duplicate_rule" | "never_fired" | "firing_often" | "action_failing" | "target_unavailable";
+                                    detail?: string;
+                                }[];
                             };
-                            /** @description Firing statistics per rule. A rule that has never fired (after a 24 h grace, so a rule created minutes ago is not reported) and one that fires constantly look identical in the rule list, and both are operational facts. */
-                            rules?: {
-                                rule_id?: string;
-                                rule_name?: string;
-                                enabled?: boolean;
-                                run_count?: number;
-                                last_triggered?: string | null;
-                                /**
-                                 * @description Whether the rules action DISPATCHES are landing. run_count counts firings, not successes, so a rule firing into a void looked identical to one that works.
-                                 * @enum {string}
-                                 */
-                                action_state?: "unused" | "dispatching" | "degraded" | "failing";
-                                actions_ok?: number;
-                                actions_failed?: number;
-                                last_action_error?: string;
-                            }[];
-                            findings?: {
-                                rule_id?: string;
-                                rule_name?: string;
-                                /** @enum {string} */
-                                severity?: "error" | "warning";
-                                /** @enum {string} */
-                                code?: "unconditional_mutating_action" | "missing_agent" | "missing_script" | "missing_macro" | "duplicate_rule" | "never_fired" | "firing_often" | "action_failing" | "target_unavailable";
-                                detail?: string;
-                            }[];
                         };
                     };
                 };
@@ -15518,28 +15573,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            event_type?: string;
-                            summary?: {
-                                total?: number;
-                                would_run?: number;
-                                blocked_by_conditions?: number;
-                                blocked_by_cooldown?: number;
-                                disabled?: number;
-                            };
-                            rules?: {
-                                rule_id?: string;
-                                rule_name?: string;
-                                enabled?: boolean;
-                                would_run?: boolean;
-                                matched?: boolean;
-                                cooldown_open?: boolean;
-                                cooldown_remaining?: number;
-                                first_reason?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
                                 event_type?: string;
-                            }[];
+                                summary?: {
+                                    total?: number;
+                                    would_run?: number;
+                                    blocked_by_conditions?: number;
+                                    blocked_by_cooldown?: number;
+                                    disabled?: number;
+                                };
+                                rules?: {
+                                    rule_id?: string;
+                                    rule_name?: string;
+                                    enabled?: boolean;
+                                    would_run?: boolean;
+                                    matched?: boolean;
+                                    cooldown_open?: boolean;
+                                    cooldown_remaining?: number;
+                                    first_reason?: string;
+                                    event_type?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -15682,28 +15739,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            rule_id?: string;
-                            rule_name?: string;
-                            would_run?: boolean;
-                            matched?: boolean;
-                            cooldown_open?: boolean;
-                            cooldown_remaining?: number;
-                            reasons?: string[];
-                            conditions?: {
-                                field?: string;
-                                operator?: string;
-                                value?: string;
-                                actual?: string;
-                                matched?: boolean;
-                            }[];
-                            actions?: {
-                                type?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                rule_id?: string;
+                                rule_name?: string;
                                 would_run?: boolean;
-                                template?: string;
-                            }[];
+                                matched?: boolean;
+                                cooldown_open?: boolean;
+                                cooldown_remaining?: number;
+                                reasons?: string[];
+                                conditions?: {
+                                    field?: string;
+                                    operator?: string;
+                                    value?: string;
+                                    actual?: string;
+                                    matched?: boolean;
+                                }[];
+                                actions?: {
+                                    type?: string;
+                                    would_run?: boolean;
+                                    template?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -16314,15 +16373,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            updated?: number;
-                            /** @description The applied deadline */
-                            expires_at?: string;
-                            /** @description Requested ids the caller could not see */
-                            skipped?: string[];
-                            engagement_id?: number;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                updated?: number;
+                                /** @description The applied deadline */
+                                expires_at?: string;
+                                /** @description Requested ids the caller could not see */
+                                skipped?: string[];
+                                engagement_id?: number;
+                            };
                         };
                     };
                 };
@@ -16366,15 +16427,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            agent_id?: string;
-                            /** @description RFC3339 */
-                            expires_at?: string;
-                            /** @description RFC3339 */
-                            previous?: string;
-                            expired?: boolean;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                agent_id?: string;
+                                /** @description RFC3339 */
+                                expires_at?: string;
+                                /** @description RFC3339 */
+                                previous?: string;
+                                expired?: boolean;
+                            };
                         };
                     };
                 };
@@ -16410,72 +16473,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            task_export?: components["schemas"]["ExportCapabilities"];
-                            audit_export?: components["schemas"]["ExportCapabilities"];
-                            task_output_download?: components["schemas"]["ExportCapabilities"];
-                            plugins_index?: components["schemas"]["ExportCapabilities"];
-                            /** @description The handover archive; signing state is reported so an operator need not produce one to find out. */
-                            engagement_bundle?: {
-                                path?: string;
-                                verify_path?: string;
-                                members?: string[];
-                                signed?: boolean;
-                                signature_algorithm?: string;
-                                /** @description Empty when unsigned; hand it to the receiver for verification */
-                                public_key?: string;
-                                headers?: string[];
-                                notes?: string[];
-                            };
-                            /** @description The endpoints that answer "what would happen" and execute nothing: the automation previews, the rule-set health report, the composed diagnosis and the notification delivery preview. Listed here because a client author who cannot enumerate them has to read the source. */
-                            diagnostics?: {
-                                path?: string;
-                                method?: string;
-                                answers?: string;
-                                /** @description True for the one diagnostic that acts outside the server (the route test delivers a real message). A client offering "run all diagnostics" must exclude those. */
-                                side_effects?: boolean;
-                                body?: string[];
-                                notes?: string[];
-                            }[];
-                            /** @description Endpoints that change what a report will say next, listed apart from the diagnostics because every diagnostic answers a question. Each names the audit action it writes. */
-                            maintenance?: {
-                                path?: string;
-                                method?: string;
-                                clears?: string;
-                                audited?: string;
-                                params?: string[];
-                            }[];
-                            /** @description The diagnostics family is throttled separately from the write endpoints it shares a permission with. Published so a client can back off before it receives a 429 (which carries Retry-After), and derived from the constants the limiter uses. */
-                            diagnostic_rate_limit?: {
-                                requests?: number;
-                                window_seconds?: number;
-                                scope?: string;
-                                notes?: string[];
-                            };
-                            /** @description The four things this system calls a "signature", published so a client compares against strings rather than prose: only the bundle and plugin kinds are keyed; the audit chain is an unkeyed hash and the failure shape is not cryptographic at all, so neither should be described as authenticated. */
-                            signature_kinds?: {
-                                audit?: string;
-                                bundle?: string;
-                                plugin?: string;
-                                failure?: string;
-                                note?: string;
-                            };
-                            /** @description The response headers the two downloads use to say what they contain. A filtered export looks exactly like an unfiltered one, so each file carries its own scope; published by name because a client should not have to reverse-engineer a header from a changelog. */
-                            exposure?: {
-                                task_export_scope_header?: string;
-                                audit_export_scope_header?: string;
-                                scope_format?: string;
-                                task_export_truncated_header?: string;
-                                audit_export_truncated_header?: string;
-                                audit_export_filtered_header?: string;
-                            };
-                            limits?: {
-                                task_export_rows?: number;
-                                audit_export_rows?: number;
-                                audit_export_bytes?: number;
-                                stats_sample_rows?: number;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                task_export?: components["schemas"]["ExportCapabilities"];
+                                audit_export?: components["schemas"]["ExportCapabilities"];
+                                task_output_download?: components["schemas"]["ExportCapabilities"];
+                                plugins_index?: components["schemas"]["ExportCapabilities"];
+                                /** @description The handover archive; signing state is reported so an operator need not produce one to find out. */
+                                engagement_bundle?: {
+                                    path?: string;
+                                    verify_path?: string;
+                                    members?: string[];
+                                    signed?: boolean;
+                                    signature_algorithm?: string;
+                                    /** @description Empty when unsigned; hand it to the receiver for verification */
+                                    public_key?: string;
+                                    headers?: string[];
+                                    notes?: string[];
+                                };
+                                /** @description The endpoints that answer "what would happen" and execute nothing: the automation previews, the rule-set health report, the composed diagnosis and the notification delivery preview. Listed here because a client author who cannot enumerate them has to read the source. */
+                                diagnostics?: {
+                                    path?: string;
+                                    method?: string;
+                                    answers?: string;
+                                    /** @description True for the one diagnostic that acts outside the server (the route test delivers a real message). A client offering "run all diagnostics" must exclude those. */
+                                    side_effects?: boolean;
+                                    body?: string[];
+                                    notes?: string[];
+                                }[];
+                                /** @description Endpoints that change what a report will say next, listed apart from the diagnostics because every diagnostic answers a question. Each names the audit action it writes. */
+                                maintenance?: {
+                                    path?: string;
+                                    method?: string;
+                                    clears?: string;
+                                    audited?: string;
+                                    params?: string[];
+                                }[];
+                                /** @description The diagnostics family is throttled separately from the write endpoints it shares a permission with. Published so a client can back off before it receives a 429 (which carries Retry-After), and derived from the constants the limiter uses. */
+                                diagnostic_rate_limit?: {
+                                    requests?: number;
+                                    window_seconds?: number;
+                                    scope?: string;
+                                    notes?: string[];
+                                };
+                                /** @description The four things this system calls a "signature", published so a client compares against strings rather than prose: only the bundle and plugin kinds are keyed; the audit chain is an unkeyed hash and the failure shape is not cryptographic at all, so neither should be described as authenticated. */
+                                signature_kinds?: {
+                                    audit?: string;
+                                    bundle?: string;
+                                    plugin?: string;
+                                    failure?: string;
+                                    note?: string;
+                                };
+                                /** @description The response headers the two downloads use to say what they contain. A filtered export looks exactly like an unfiltered one, so each file carries its own scope; published by name because a client should not have to reverse-engineer a header from a changelog. */
+                                exposure?: {
+                                    task_export_scope_header?: string;
+                                    audit_export_scope_header?: string;
+                                    scope_format?: string;
+                                    task_export_truncated_header?: string;
+                                    audit_export_truncated_header?: string;
+                                    audit_export_filtered_header?: string;
+                                };
+                                limits?: {
+                                    task_export_rows?: number;
+                                    audit_export_rows?: number;
+                                    audit_export_bytes?: number;
+                                    stats_sample_rows?: number;
+                                };
                             };
                         };
                     };
@@ -16498,11 +16563,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            count?: number;
-                            engagements?: components["schemas"]["Engagement"][];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                count?: number;
+                                engagements?: components["schemas"]["Engagement"][];
+                            };
                         };
                     };
                 };
@@ -16535,10 +16602,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            engagement?: components["schemas"]["Engagement"];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                engagement?: components["schemas"]["Engagement"];
+                            };
                         };
                     };
                 };
@@ -16576,10 +16645,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            engagement?: components["schemas"]["Engagement"];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                engagement?: components["schemas"]["Engagement"];
+                            };
                         };
                     };
                 };
@@ -16621,7 +16692,9 @@ export interface operations {
                 };
                 content: {
                     "text/markdown": string;
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: Record<string, never>;
+                    };
                 };
             };
             /** @description Unknown format */
@@ -16657,36 +16730,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            engagement?: components["schemas"]["Engagement"];
-                            window?: {
-                                /** Format: date-time */
-                                starts_at?: string;
-                                /**
-                                 * Format: date-time
-                                 * @description earliest of agreed end
-                                 */
-                                ends_at?: string;
-                                open?: boolean;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                engagement?: components["schemas"]["Engagement"];
+                                window?: {
+                                    /** Format: date-time */
+                                    starts_at?: string;
+                                    /**
+                                     * Format: date-time
+                                     * @description earliest of agreed end
+                                     */
+                                    ends_at?: string;
+                                    open?: boolean;
+                                };
+                                agents?: {
+                                    total?: number;
+                                    online?: number;
+                                    expired?: number;
+                                };
+                                tasks?: {
+                                    pending?: number;
+                                    running?: number;
+                                    completed?: number;
+                                    failed?: number;
+                                };
+                                /** @description Audited actions inside the window, highest count first (max 25) */
+                                actions?: {
+                                    action?: string;
+                                    count?: number;
+                                }[];
                             };
-                            agents?: {
-                                total?: number;
-                                online?: number;
-                                expired?: number;
-                            };
-                            tasks?: {
-                                pending?: number;
-                                running?: number;
-                                completed?: number;
-                                failed?: number;
-                            };
-                            /** @description Audited actions inside the window, highest count first (max 25) */
-                            actions?: {
-                                action?: string;
-                                count?: number;
-                            }[];
                         };
                     };
                 };
@@ -16774,42 +16849,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            /** @description True when nothing mismatched */
-                            ok?: boolean;
-                            checked?: number;
-                            verified?: number;
-                            mismatched?: {
-                                name?: string;
-                                problem?: string;
-                            }[];
-                            /** @description Members with no published digest */
-                            unverifiable?: {
-                                name?: string;
-                                problem?: string;
-                            }[];
-                            /** @description Members present in the archive but not listed in the manifest */
-                            extra?: string[];
-                            engagement?: {
-                                id?: number;
-                                name?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                /** @description True when nothing mismatched */
+                                ok?: boolean;
+                                checked?: number;
+                                verified?: number;
+                                mismatched?: {
+                                    name?: string;
+                                    problem?: string;
+                                }[];
+                                /** @description Members with no published digest */
+                                unverifiable?: {
+                                    name?: string;
+                                    problem?: string;
+                                }[];
+                                /** @description Members present in the archive but not listed in the manifest */
+                                extra?: string[];
+                                engagement?: {
+                                    id?: number;
+                                    name?: string;
+                                };
+                                generated_at?: string;
+                                signature?: {
+                                    present?: boolean;
+                                    /** @description The signature verifies against the key it carries */
+                                    valid?: boolean;
+                                    /** @description Valid AND signed by the public_key the caller supplied */
+                                    trusted?: boolean;
+                                    algorithm?: string;
+                                    public_key?: string;
+                                    signed_members?: number;
+                                    problem?: string;
+                                };
+                                /** @description The stated limitation of an unkeyed */
+                                note?: string;
                             };
-                            generated_at?: string;
-                            signature?: {
-                                present?: boolean;
-                                /** @description The signature verifies against the key it carries */
-                                valid?: boolean;
-                                /** @description Valid AND signed by the public_key the caller supplied */
-                                trusted?: boolean;
-                                algorithm?: string;
-                                public_key?: string;
-                                signed_members?: number;
-                                problem?: string;
-                            };
-                            /** @description The stated limitation of an unkeyed */
-                            note?: string;
                         };
                     };
                 };
@@ -16845,49 +16922,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            total?: number;
-                            /** @description Implants that carry a deadline */
-                            bounded?: number;
-                            /** @description Implants with no deadline */
-                            unbounded?: number;
-                            expired?: number;
-                            within_24h?: number;
-                            within_7d?: number;
-                            earliest?: {
-                                agent_id?: string;
-                                hostname?: string;
-                                /** Format: date-time */
-                                expires_at?: string;
-                                expired?: boolean;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                total?: number;
+                                /** @description Implants that carry a deadline */
+                                bounded?: number;
+                                /** @description Implants with no deadline */
+                                unbounded?: number;
+                                expired?: number;
+                                within_24h?: number;
+                                within_7d?: number;
+                                earliest?: {
+                                    agent_id?: string;
+                                    hostname?: string;
+                                    /** Format: date-time */
+                                    expires_at?: string;
+                                    expired?: boolean;
+                                };
+                                agents?: {
+                                    agent_id?: string;
+                                    hostname?: string;
+                                    /** Format: date-time */
+                                    expires_at?: string;
+                                    expired?: boolean;
+                                }[];
+                                /** @description One entry per engagement in the tenant, ordered by when it ends */
+                                engagements?: {
+                                    id?: number;
+                                    name?: string;
+                                    /** @enum {string} */
+                                    state?: "scheduled" | "active" | "ended" | "closed";
+                                    /** Format: date-time */
+                                    starts_at?: string;
+                                    /** Format: date-time */
+                                    ends_at?: string;
+                                    /** Format: date-time */
+                                    closed_at?: string;
+                                    active?: boolean;
+                                    /** @description Implants linked to this engagement */
+                                    agents?: number;
+                                    agents_expired?: number;
+                                    ends_in_seconds?: number;
+                                }[];
                             };
-                            agents?: {
-                                agent_id?: string;
-                                hostname?: string;
-                                /** Format: date-time */
-                                expires_at?: string;
-                                expired?: boolean;
-                            }[];
-                            /** @description One entry per engagement in the tenant, ordered by when it ends */
-                            engagements?: {
-                                id?: number;
-                                name?: string;
-                                /** @enum {string} */
-                                state?: "scheduled" | "active" | "ended" | "closed";
-                                /** Format: date-time */
-                                starts_at?: string;
-                                /** Format: date-time */
-                                ends_at?: string;
-                                /** Format: date-time */
-                                closed_at?: string;
-                                active?: boolean;
-                                /** @description Implants linked to this engagement */
-                                agents?: number;
-                                agents_expired?: number;
-                                ends_in_seconds?: number;
-                            }[];
                         };
                     };
                 };
@@ -16909,17 +16988,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            plugins_enabled?: boolean;
-                            count?: number;
-                            failures?: {
-                                name?: string;
-                                reason?: string;
-                                /** @description Present only when the reason is recognisable */
-                                hint?: string;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                plugins_enabled?: boolean;
+                                count?: number;
+                                failures?: {
+                                    name?: string;
+                                    reason?: string;
+                                    /** @description Present only when the reason is recognisable */
+                                    hint?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -16941,25 +17022,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            count?: number;
-                            plugins?: {
-                                name?: string;
-                                version?: string;
-                                type?: string;
-                                description?: string;
-                                author?: string;
-                                category?: string;
-                                interpreter?: string;
-                                entry?: string;
-                                params?: string[];
-                                /** @description "sha256:..." computed by plugin.PackageDigest; empty when the package is missing */
-                                digest?: string;
-                                signed?: boolean;
-                                loaded?: boolean;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                count?: number;
+                                plugins?: {
+                                    name?: string;
+                                    version?: string;
+                                    type?: string;
+                                    description?: string;
+                                    author?: string;
+                                    category?: string;
+                                    interpreter?: string;
+                                    entry?: string;
+                                    params?: string[];
+                                    /** @description "sha256:..." computed by plugin.PackageDigest; empty when the package is missing */
+                                    digest?: string;
+                                    signed?: boolean;
+                                    loaded?: boolean;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -16992,15 +17075,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            in_sync?: boolean;
-                            checked?: number;
-                            missing?: components["schemas"]["PluginIndexDifference"][];
-                            extra?: components["schemas"]["PluginIndexDifference"][];
-                            changed?: components["schemas"]["PluginIndexDifference"][];
-                            unverifiable?: components["schemas"]["PluginIndexDifference"][];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                in_sync?: boolean;
+                                checked?: number;
+                                missing?: components["schemas"]["PluginIndexDifference"][];
+                                extra?: components["schemas"]["PluginIndexDifference"][];
+                                changed?: components["schemas"]["PluginIndexDifference"][];
+                                unverifiable?: components["schemas"]["PluginIndexDifference"][];
+                            };
                         };
                     };
                 };
@@ -22815,7 +22900,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthResponse"];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: components["schemas"]["HealthResponse"];
+                    };
                 };
             };
         };
@@ -25861,12 +25948,27 @@ export interface operations {
             /** @description Ready */
             200: {
                 headers: {
+                    /** @description Attachment filename when download=1 */
+                    "Content-Disposition"?: string;
+                    /** @description Probe instant when download=1 */
+                    "X-Export-Scope"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["ReadyResponse"];
-                    };
+                    "application/json": components["schemas"]["ReadyResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
+            503: {
+                headers: {
+                    /** @description Attachment filename when download=1 */
+                    "Content-Disposition"?: string;
+                    /** @description Probe instant when download=1 */
+                    "X-Export-Scope"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
         };
@@ -27912,13 +28014,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            cleared?: number;
-                            /** @enum {string} */
-                            scope?: "route" | "all";
-                            route_id?: number;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                cleared?: number;
+                                /** @enum {string} */
+                                scope?: "route" | "all";
+                                route_id?: number;
+                            };
                         };
                     };
                 };
@@ -27968,23 +28072,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            severity?: string;
-                            would_deliver?: number;
-                            total_routes?: number;
-                            /** @description No routes are configured at all */
-                            no_route_at_all?: boolean;
-                            routes?: {
-                                id?: number;
-                                name?: string;
-                                channel?: string;
-                                enabled?: boolean;
-                                min_severity?: string;
-                                would_deliver?: boolean;
-                                reason?: string;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                severity?: string;
+                                would_deliver?: number;
+                                total_routes?: number;
+                                /** @description No routes are configured at all */
+                                no_route_at_all?: boolean;
+                                routes?: {
+                                    id?: number;
+                                    name?: string;
+                                    channel?: string;
+                                    enabled?: boolean;
+                                    min_severity?: string;
+                                    would_deliver?: boolean;
+                                    reason?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -28099,16 +28205,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            route_id?: number;
-                            channel?: string;
-                            /** @description Host only; the path may hold a credential */
-                            target?: string;
-                            delivered?: boolean;
-                            /** @description The sender reason */
-                            error?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                route_id?: number;
+                                channel?: string;
+                                /** @description Host only; the path may hold a credential */
+                                target?: string;
+                                delivered?: boolean;
+                                /** @description The sender reason */
+                                error?: string;
+                            };
                         };
                     };
                 };
@@ -29200,34 +29308,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            /** @description Exactly "problems is empty" */
-                            ok?: boolean;
-                            go?: {
-                                available?: boolean;
-                                path?: string;
-                                version?: string;
-                                /** @description Found but not runnable */
-                                error?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                /** @description Exactly "problems is empty" */
+                                ok?: boolean;
+                                go?: {
+                                    available?: boolean;
+                                    path?: string;
+                                    version?: string;
+                                    /** @description Found but not runnable */
+                                    error?: string;
+                                };
+                                gocache?: {
+                                    path?: string;
+                                    source?: string;
+                                    writable?: boolean;
+                                    error?: string;
+                                };
+                                garble?: {
+                                    available?: boolean;
+                                    path?: string;
+                                };
+                                agents_dir?: {
+                                    path?: string;
+                                    present?: boolean;
+                                };
+                                problems?: string[];
+                                note?: string;
                             };
-                            gocache?: {
-                                path?: string;
-                                source?: string;
-                                writable?: boolean;
-                                error?: string;
-                            };
-                            garble?: {
-                                available?: boolean;
-                                path?: string;
-                            };
-                            agents_dir?: {
-                                path?: string;
-                                present?: boolean;
-                            };
-                            problems?: string[];
-                            note?: string;
                         };
                     };
                 };
@@ -29517,28 +29627,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            count?: number;
-                            runs?: {
-                                id?: number;
-                                name?: string;
-                                state?: string;
-                                created_by?: string;
-                                updated_at?: string;
-                                settled?: number;
-                                total?: number;
-                                /** @description Steps waiting for a HUMAN (an approval step that has not been approved). On the list on purpose: a run that only says "blocked" makes the reader open each one to learn whether the blocker is a person or a dependency, and those need different people. */
-                                blocked_steps?: string[];
-                                /** @description The first step that may run now, empty when nothing can */
-                                next_step?: string;
-                                /** @description Steps currently in progress */
-                                running_steps?: string[];
-                                /** @description A running step untouched for more than 12 hours. The state machine is right to call the run "running", so nothing is wrong and nothing draws attention - which is why the flag exists. attention=1 keeps these runs too. */
-                                stalled?: boolean;
-                            }[];
-                            stall_grace_seconds?: number;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                count?: number;
+                                runs?: {
+                                    id?: number;
+                                    name?: string;
+                                    state?: string;
+                                    created_by?: string;
+                                    updated_at?: string;
+                                    settled?: number;
+                                    total?: number;
+                                    /** @description Steps waiting for a HUMAN (an approval step that has not been approved). On the list on purpose: a run that only says "blocked" makes the reader open each one to learn whether the blocker is a person or a dependency, and those need different people. */
+                                    blocked_steps?: string[];
+                                    /** @description The first step that may run now, empty when nothing can */
+                                    next_step?: string;
+                                    /** @description Steps currently in progress */
+                                    running_steps?: string[];
+                                    /** @description A running step untouched for more than 12 hours. The state machine is right to call the run "running", so nothing is wrong and nothing draws attention - which is why the flag exists. attention=1 keeps these runs too. */
+                                    stalled?: boolean;
+                                }[];
+                                stall_grace_seconds?: number;
+                            };
                         };
                     };
                 };
@@ -29599,22 +29711,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            run_id?: number;
-                            count?: number;
-                            note?: string;
-                            entries?: {
-                                action?: string;
-                                user?: string;
-                                details?: string;
-                                success?: boolean;
-                                /** Format: date-time */
-                                at?: string;
-                                /** @description Matches the row in the audit export */
-                                entry_hash?: string;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                run_id?: number;
+                                count?: number;
+                                note?: string;
+                                entries?: {
+                                    action?: string;
+                                    user?: string;
+                                    details?: string;
+                                    success?: boolean;
+                                    /** Format: date-time */
+                                    at?: string;
+                                    /** @description Matches the row in the audit export */
+                                    entry_hash?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -29732,22 +29846,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            queued?: number;
-                            stalled_agents?: number;
-                            stall_grace_seconds?: number;
-                            note?: string;
-                            agents?: {
-                                agent_id?: string;
-                                hostname?: string;
-                                pending?: number;
-                                running?: number;
-                                oldest_pending_seconds?: number;
-                                sleep_seconds?: number;
-                                stalled?: boolean;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                queued?: number;
+                                stalled_agents?: number;
+                                stall_grace_seconds?: number;
+                                note?: string;
+                                agents?: {
+                                    agent_id?: string;
+                                    hostname?: string;
+                                    pending?: number;
+                                    running?: number;
+                                    oldest_pending_seconds?: number;
+                                    sleep_seconds?: number;
+                                    stalled?: boolean;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -29776,42 +29892,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            since?: string;
-                            /** @description The scope that was applied */
-                            engagement?: string;
-                            /** @description Which of this system's four "signatures" these rows are: a **failure shape** - normalised error text with paths, ids and digits collapsed, and no cryptography at all. Stated in the response because the word is overloaded and a reader who takes it for a keyed signature believes the wrong thing. */
-                            signature_kind?: string;
-                            task_failures?: number;
-                            note?: string;
-                            /** @description What to do with a row: `POST /api/tasks/rerun-by-signature` re-dispatches the failed tasks that share one shape, and the row signature IS the request body. Carried in the answer so a client does not have to know the second endpoint exists. */
-                            rerun?: {
-                                method?: string;
-                                path?: string;
-                                body?: Record<string, never>;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                since?: string;
+                                /** @description The scope that was applied */
+                                engagement?: string;
+                                /** @description Which of this system's four "signatures" these rows are: a **failure shape** - normalised error text with paths, ids and digits collapsed, and no cryptography at all. Stated in the response because the word is overloaded and a reader who takes it for a keyed signature believes the wrong thing. */
+                                signature_kind?: string;
+                                task_failures?: number;
                                 note?: string;
+                                /** @description What to do with a row: `POST /api/tasks/rerun-by-signature` re-dispatches the failed tasks that share one shape, and the row signature IS the request body. Carried in the answer so a client does not have to know the second endpoint exists. */
+                                rerun?: {
+                                    method?: string;
+                                    path?: string;
+                                    body?: Record<string, never>;
+                                    note?: string;
+                                };
+                                task_signatures?: {
+                                    signature?: string;
+                                    count?: number;
+                                    /** @description Distinct hosts that produced this shape - eleven rows from one beacon is a flaky link, eleven from eleven beacons is a bad command, and the count alone cannot tell them apart. Matches the field failures.json reports, so the live view and the handover agree. */
+                                    agents_affected?: number;
+                                    /** @description The host that produced the most of this shape - "one host" only becomes actionable once it is named, and the next question is always which beacon is the flaky one. */
+                                    top_agent?: string;
+                                    /** @description The hostname for top_agent. An id is not actionable on its own - the console lists hosts by name, and the next step for an operator is to open that host. Resolved for the few rows returned, not per failure. */
+                                    top_agent_host?: string;
+                                    /** @description How many of this shape the top agent produced */
+                                    top_agent_failures?: number;
+                                    reasons?: string[];
+                                    sample?: string;
+                                }[];
+                                notification_signatures?: {
+                                    signature?: string;
+                                    /** @description Route ids that share this shape */
+                                    routes?: string[];
+                                }[];
                             };
-                            task_signatures?: {
-                                signature?: string;
-                                count?: number;
-                                /** @description Distinct hosts that produced this shape - eleven rows from one beacon is a flaky link, eleven from eleven beacons is a bad command, and the count alone cannot tell them apart. Matches the field failures.json reports, so the live view and the handover agree. */
-                                agents_affected?: number;
-                                /** @description The host that produced the most of this shape - "one host" only becomes actionable once it is named, and the next question is always which beacon is the flaky one. */
-                                top_agent?: string;
-                                /** @description The hostname for top_agent. An id is not actionable on its own - the console lists hosts by name, and the next step for an operator is to open that host. Resolved for the few rows returned, not per failure. */
-                                top_agent_host?: string;
-                                /** @description How many of this shape the top agent produced */
-                                top_agent_failures?: number;
-                                reasons?: string[];
-                                sample?: string;
-                            }[];
-                            notification_signatures?: {
-                                signature?: string;
-                                /** @description Route ids that share this shape */
-                                routes?: string[];
-                            }[];
                         };
                     };
                 };
@@ -29851,21 +29969,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            signature?: string;
-                            since?: string;
-                            matched?: number;
-                            queued?: number;
-                            task_ids?: number[];
-                            skipped?: {
-                                id?: number;
-                                type?: string;
-                                reason?: string;
-                            }[];
-                            /** @description Present when nothing matched */
-                            note?: string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                signature?: string;
+                                since?: string;
+                                matched?: number;
+                                queued?: number;
+                                task_ids?: number[];
+                                skipped?: {
+                                    id?: number;
+                                    type?: string;
+                                    reason?: string;
+                                }[];
+                                /** @description Present when nothing matched */
+                                note?: string;
+                            };
                         };
                     };
                 };
@@ -29902,30 +30022,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            since?: string;
-                            group_by?: string;
-                            failed?: number;
-                            /** @description Tasks in the window that ran more than once because an automatic retry re-issued a failed read-only enumeration. A window with many retries points at the LINK rather than the task - and it is invisible in a list of reasons, because every retried task ended up somewhere else in the report. */
-                            retried?: number;
-                            /** @description One sentence explaining the retry count */
-                            retry_note?: string;
-                            truncated?: boolean;
-                            note?: string;
-                            buckets?: {
-                                key?: string;
-                                count?: number;
-                                sample?: string;
-                                distinct_types?: number;
-                            }[];
-                            /** @description Present when `group_by=reason`: the errors nobody classified, grouped by their own normalised shape (paths, hex runs and digits collapsed). "other: 7" is a dead end; "3 of them say RPC server unavailable" is a lead. Capped at the top five shapes. */
-                            other_signatures?: {
-                                signature?: string;
-                                count?: number;
-                                sample?: string;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                since?: string;
+                                group_by?: string;
+                                failed?: number;
+                                /** @description Tasks in the window that ran more than once because an automatic retry re-issued a failed read-only enumeration. A window with many retries points at the LINK rather than the task - and it is invisible in a list of reasons, because every retried task ended up somewhere else in the report. */
+                                retried?: number;
+                                /** @description One sentence explaining the retry count */
+                                retry_note?: string;
+                                truncated?: boolean;
+                                note?: string;
+                                buckets?: {
+                                    key?: string;
+                                    count?: number;
+                                    sample?: string;
+                                    distinct_types?: number;
+                                }[];
+                                /** @description Present when `group_by=reason`: the errors nobody classified, grouped by their own normalised shape (paths, hex runs and digits collapsed). "other: 7" is a dead end; "3 of them say RPC server unavailable" is a lead. Capped at the top five shapes. */
+                                other_signatures?: {
+                                    signature?: string;
+                                    count?: number;
+                                    sample?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -29959,24 +30081,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            /** Format: date-time */
-                            since?: string;
-                            window_hours?: number;
-                            total_failed?: number;
-                            summary?: string;
-                            note?: string;
-                            causes?: {
-                                /** @description Same closed set as error_hint */
-                                code?: string;
-                                advice?: string;
-                                count?: number;
-                                platforms?: string[];
-                                /** @description One bounded failure text */
-                                example?: string;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                /** Format: date-time */
+                                since?: string;
+                                window_hours?: number;
+                                total_failed?: number;
+                                summary?: string;
+                                note?: string;
+                                causes?: {
+                                    /** @description Same closed set as error_hint */
+                                    code?: string;
+                                    advice?: string;
+                                    count?: number;
+                                    platforms?: string[];
+                                    /** @description One bounded failure text */
+                                    example?: string;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -30018,35 +30142,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            since?: string;
-                            group_by?: string;
-                            window_ms?: number;
-                            sampled?: number;
-                            truncated?: boolean;
-                            types?: {
-                                type?: string;
-                                count?: number;
-                                mean_ms?: number;
-                                p50_ms?: number;
-                                p95_ms?: number;
-                                max_ms?: number;
-                                completed?: number;
-                                failed?: number;
-                                success_rate?: number;
-                                hostname?: string;
-                            }[];
-                            buckets?: {
-                                start?: string;
-                                count?: number;
-                                p50_ms?: number;
-                                p95_ms?: number;
-                                max_ms?: number;
-                                failed?: number;
-                                success_rate?: number;
-                            }[];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                since?: string;
+                                group_by?: string;
+                                window_ms?: number;
+                                sampled?: number;
+                                truncated?: boolean;
+                                types?: {
+                                    type?: string;
+                                    count?: number;
+                                    mean_ms?: number;
+                                    p50_ms?: number;
+                                    p95_ms?: number;
+                                    max_ms?: number;
+                                    completed?: number;
+                                    failed?: number;
+                                    success_rate?: number;
+                                    hostname?: string;
+                                }[];
+                                buckets?: {
+                                    start?: string;
+                                    count?: number;
+                                    p50_ms?: number;
+                                    p95_ms?: number;
+                                    max_ms?: number;
+                                    failed?: number;
+                                    success_rate?: number;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -30136,18 +30262,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            queued?: number;
-                            task_ids?: number[];
-                            skipped?: {
-                                id?: number;
-                                type?: string;
-                                reason?: string;
-                            }[];
-                            excluded?: number;
-                            truncated?: boolean;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                queued?: number;
+                                task_ids?: number[];
+                                skipped?: {
+                                    id?: number;
+                                    type?: string;
+                                    reason?: string;
+                                }[];
+                                excluded?: number;
+                                truncated?: boolean;
+                            };
                         };
                     };
                 };
@@ -30180,10 +30308,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success?: boolean;
-                        data?: {
-                            options?: components["schemas"]["CredentialOption"][];
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            success?: boolean;
+                            data?: {
+                                options?: components["schemas"]["CredentialOption"][];
+                            };
                         };
                     };
                 };

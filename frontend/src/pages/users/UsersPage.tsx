@@ -110,8 +110,9 @@ export default function UsersPage() {
   });
   const users = data?.users ?? [];
   const customRoles = data?.customRoles ?? [];
-  const { can } = usePermissions();
-  const canManageUsers = can("users.write");
+  const { can, role } = usePermissions();
+  const canManageUsers = role === "admin" && can("users.write");
+  const canDeleteUsers = role === "admin" && can("users.delete");
   // Self-protection: demoting/disabling/deleting the logged-in admin's own
   // row is a one-way lockout — hide the destructive controls on it.
   const currentUsername = useAppStore((s) => s.currentUsername);
@@ -196,9 +197,11 @@ export default function UsersPage() {
                     <Button variant="ghost" size="icon-sm" onClick={() => handleKick(uid)} className="text-destructive-ink hover:bg-destructive/10" title={t("users.kick_user")} aria-label={t("users.kick_user")}>
                       <LogOut className="size-4" />
                     </Button>
+                    {canDeleteUsers && (
                     <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(uid, name)} disabled={actionLoading === uid + "_delete"} className="text-destructive-ink hover:bg-destructive/10" title={t("common.delete")} aria-label={t("common.delete")}>
                       <Trash2 className="size-4" />
                     </Button>
+                    )}
                   </>
                 )}
               </div>

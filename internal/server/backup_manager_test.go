@@ -189,8 +189,10 @@ func TestParseCronScheduleBackup(t *testing.T) {
 			t.Errorf("parseCronSchedule(%q) = %v, want %v", in, got, want)
 		}
 	}
-	if _, err := parseCronSchedule("whenever"); err == nil {
-		t.Error("an invalid schedule was accepted")
+	for _, invalid := range []string{"whenever", "0s", "-1s"} {
+		if _, err := parseCronSchedule(invalid); err == nil {
+			t.Errorf("invalid schedule %q was accepted", invalid)
+		}
 	}
 }
 

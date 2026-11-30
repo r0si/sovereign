@@ -1,8 +1,7 @@
 package server
 
 import (
-	"encoding/binary"
-	"io"
+	"fmt"
 	"log/slog"
 	"net"
 	"strconv"
@@ -18,6 +17,8 @@ import (
 // key; the assembler's cardinality/byte caps bound the whole table. It is
 // swept from runPeriodicCleanup so a stopped flood cannot pin entries forever.
 var udpFragments = protocol.NewDatagramAssembler()
+
+const maxUDPDatagramBytes = 65535
 
 // ── Periodic sweeps, port utils, raw TCP/UDP transports ───────────────────
 
@@ -228,30 +229,18 @@ func (s *Server) handleTCPConnection(conn net.Conn) {
 			slog.Error("TCP set write deadline error", "remote", conn.RemoteAddr().String(), "error", err)
 		}
 
-		// Read length prefix (big endian uint32)
-		var msgLen uint32
-		if err := binary.Read(conn, binary.BigEndian, &msgLen); err != nil {
-			return
-		}
-		if msgLen == 0 || msgLen > TCPMaxMessageSize {
+		frame, err := protocol.ReadFrame(conn, TCPMaxMessageSize)
+		if err != nil {
 			return
 		}
 
-		buf := make([]byte, msgLen)
-		if _, err := io.ReadFull(conn, buf); err != nil {
-			return
-		}
-
-		env, req, kind := s.decodeBeaconEnvelope(buf)
+		env, req, kind := s.decodeBeaconEnvelope(frame)
 		if kind == frameRejected {
 			// Length-prefixed resync instead of a bare close: the agent
 			// fast-forwards and re-handshakes on the same connection.
 			if body, ok := s.resyncResponseFor(env); ok {
 				syncBytes := s.applyMalleableWrapping(body)
-				if err := binary.Write(conn, binary.BigEndian, uint32(len(syncBytes))); err != nil {
-					return
-				}
-				if _, err := conn.Write(syncBytes); err != nil {
+				if err := protocol.WriteFrame(conn, syncBytes, TCPMaxMessageSize); err != nil {
 					return
 				}
 			}
@@ -284,10 +273,7 @@ func (s *Server) handleTCPConnection(conn net.Conn) {
 		// JSON envelope on the wire (I2). The agent strips these bytes on read.
 		respBytes = s.applyMalleableWrapping(respBytes)
 		s.jitterBeaconResponse()
-		if err := binary.Write(conn, binary.BigEndian, uint32(len(respBytes))); err != nil {
-			return
-		}
-		if _, err := conn.Write(respBytes); err != nil {
+		if err := protocol.WriteFrame(conn, respBytes, TCPMaxMessageSize); err != nil {
 			return
 		}
 	}
@@ -308,7 +294,7 @@ func (s *Server) startUDPListener() { // config-lock: boot listener start, no re
 	s.udpConn = pc
 	slog.Info("UDP transport layer listening", "addr", s.cfg.Server.UDPAddr)
 
-	buf := make([]byte, 16*1024*1024)
+	buf := make([]byte, maxUDPDatagramBytes)
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -339,14 +325,26 @@ func (s *Server) startUDPListener() { // config-lock: boot listener start, no re
 			}
 			// A reply that exceeds one datagram is fragmented with the same
 			// FC2I framing; the agent reassembles before parsing the envelope.
-			for _, frag := range protocol.DatagramFragSplit(resp) {
-				if _, err := pc.WriteTo(frag, addr); err != nil {
-					slog.Error("UDP write error", "remote", addr.String(), "err", err)
-					break
-				}
+			if err := writeDatagramResponse(pc, resp, addr); err != nil {
+				slog.Error("UDP response write failed", "remote", addr.String(), "error", err)
 			}
 		}
 	}()
+}
+
+// writeDatagramResponse fragments and writes one complete response. An
+// unassemblable body is an error, not a silent success with zero datagrams.
+func writeDatagramResponse(pc net.PacketConn, response []byte, addr net.Addr) error {
+	frags := protocol.DatagramFragSplit(response)
+	if len(frags) == 0 {
+		return fmt.Errorf("response of %d bytes exceeds datagram assembly limit", len(response))
+	}
+	for _, frag := range frags {
+		if _, err := pc.WriteTo(frag, addr); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // handleUDPBeacon processes one UDP beacon datagram and returns the response
@@ -402,7 +400,7 @@ func (s *Server) startExtraUDPListener(key string) error {
 	go func() {
 		defer s.wg.Done()
 		defer pc.Close()
-		buf := make([]byte, 16*1024*1024)
+		buf := make([]byte, maxUDPDatagramBytes)
 		for {
 			select {
 			case <-s.ctx.Done():
@@ -427,8 +425,8 @@ func (s *Server) startExtraUDPListener(key string) error {
 			if len(resp) == 0 {
 				continue
 			}
-			for _, frag := range protocol.DatagramFragSplit(resp) {
-				_, _ = pc.WriteTo(frag, raddr)
+			if err := writeDatagramResponse(pc, resp, raddr); err != nil {
+				slog.Error("Extra UDP listener response write failed", "remote", raddr.String(), "error", err)
 			}
 		}
 	}()

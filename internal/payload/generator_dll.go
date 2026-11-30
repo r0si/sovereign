@@ -87,7 +87,10 @@ func CheckDLLBuildPreconditions(architecture string, obfuscate bool) error {
 
 // GenerateWindowsDLL builds the Windows agent DLL (buildmode=c-shared)
 // for use with rundll32 / regsvr32 / LoadLibrary.
-func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
+func GenerateWindowsDLL(ctx context.Context, cfg ImplantConfig, outputDir string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	dataDir := filepath.Dir(outputDir)
 	profile := NormalizeImplantConfig(&cfg, dataDir)
 	if err := ValidateImplantBuild("windows", "dll", &cfg); err != nil {
@@ -118,7 +121,7 @@ func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
 		return "", err
 	}
 
-	if err := prepareAgentModule(goCmd, tmpDir, "windows", true, plan, cfg.Win7Compat); err != nil {
+	if err := prepareAgentModule(ctx, goCmd, tmpDir, "windows", true, plan, cfg.Win7Compat); err != nil {
 		return "", err
 	}
 
@@ -164,14 +167,14 @@ func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := buildAgentBinaryDLL(goCmd, tmpDir, ldflags, buildPath, cfg.Obfuscate, "windows", goarch, blob, sKey, cfg.SelfCheck, cfg.Win7Compat); err != nil {
+	if err := buildAgentBinaryDLL(ctx, goCmd, tmpDir, ldflags, buildPath, cfg.Obfuscate, "windows", goarch, blob, sKey, cfg.SelfCheck, cfg.Win7Compat); err != nil {
 		return "", err
 	}
 
 	// Run the same PE finalization pipeline as the EXE path so the DLL honors
 	// pe_timestamp / pe_sections / pe_imports instead of silently ignoring the
 	// operator's selections.
-	if err := finalizePE(buildPath, cfg, goarch); err != nil {
+	if err := finalizePE(ctx, buildPath, cfg, goarch); err != nil {
 		return "", err
 	}
 
@@ -180,6 +183,9 @@ func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
 	// whatever loaded the DLL) and os.Exit(1) would kill the host.
 
 	// Authenticode signing runs on the finalized bytes and before validation.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if err := signPEIfRequested(buildPath, cfg); err != nil {
 		return "", err
 	}
@@ -195,6 +201,9 @@ func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
 		return "", fmt.Errorf("generated dll failed PE validation: %w", err)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if err := commitBuildOutput(buildPath, outPath, 0755); err != nil {
 		return "", err
 	}
@@ -207,7 +216,10 @@ func GenerateWindowsDLL(cfg ImplantConfig, outputDir string) (string, error) {
 
 // buildAgentBinaryDLL runs `go build -buildmode=c-shared` with CGO_ENABLED=1.
 // It checks for cross-compiler availability on non-Windows hosts.
-func buildAgentBinaryDLL(goCmd, workDir, ldflags, outPath string, obfuscate bool, goos, goarch, configBlob, sConfigKey string, selfCheck, win7 bool) error {
+func buildAgentBinaryDLL(ctx context.Context, goCmd, workDir, ldflags, outPath string, obfuscate bool, goos, goarch, configBlob, sConfigKey string, selfCheck, win7 bool) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("DLL build: %w", err)
+	}
 	if err := writeConfigInjectFile(workDir, configBlob, sConfigKey, selfCheck); err != nil {
 		return fmt.Errorf("write config inject file: %w", err)
 	}
@@ -223,7 +235,7 @@ func buildAgentBinaryDLL(goCmd, workDir, ldflags, outPath string, obfuscate bool
 	if tags := wintunBuildTags(goos, goarch, workDir); len(tags) > 0 {
 		buildArgs = append(buildArgs, "-tags", strings.Join(tags, ","))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+	ctx, cancel := context.WithTimeout(ctx, buildCompileTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, goCmd, append(buildArgs,
 		"-ldflags", ldflags,
@@ -242,9 +254,15 @@ func buildAgentBinaryDLL(goCmd, workDir, ldflags, outPath string, obfuscate bool
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("go build (c-shared) timed out after %s: %w", buildTimeout, err)
+			return fmt.Errorf("go build (c-shared) timed out after %s: %w (%v)", buildCompileTimeout, ctx.Err(), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("go build (c-shared): %w", err)
 		}
 		return fmt.Errorf("go build (c-shared) failed: %w\n%s", err, stderr.String())
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("go build (c-shared): %w", err)
 	}
 	return nil
 }

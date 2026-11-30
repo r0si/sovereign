@@ -2,7 +2,6 @@ package server
 
 import (
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/r0si/sovereign/internal/crypto"
@@ -10,11 +9,10 @@ import (
 )
 
 // ── Vault re-encrypt job ────────────────────────────────────────────────
-// After a loot_key rotation, rows encrypted under the previous key stay
-// readable (DecryptLoot falls back) but should be normalized to the active
-// key promptly: only the active key is guaranteed to survive the NEXT
-// rotation (the previous slot holds just one generation). This job pages
-// loot-encrypted columns and re-encrypts previous-key values in place with a
+// After a loot_key rotation, rows encrypted under an older key stay readable
+// while retained keys are available, but must be normalized to the active key
+// promptly. The job also seals legacy plaintext so a fresh install converges
+// without waiting for a rotation. It pages every encrypted column and uses a
 // compare-and-swap update, so concurrent agent writes are never clobbered.
 // Undecryptable rows are counted (metric + error log), never touched.
 
@@ -27,6 +25,8 @@ type lootReencryptColumn struct {
 	// extraWhere narrows rows when only some types are encrypted (tasks).
 	extraWhere string
 	extraArgs  []interface{}
+	// stringID marks UUID/string primary keys used by AI run records.
+	stringID bool
 }
 
 func lootReencryptColumns() []lootReencryptColumn {
@@ -44,46 +44,81 @@ func lootReencryptColumns() []lootReencryptColumn {
 		{table: "tasks", column: "command", extraWhere: "type IN ?", extraArgs: []interface{}{sensitiveTypes}},
 		{table: "tasks", column: "data", extraWhere: "type IN ?", extraArgs: []interface{}{sensitiveTypes}},
 		{table: "tasks", column: "shell", extraWhere: "type IN ?", extraArgs: []interface{}{sensitiveShell}},
+		{table: "tasks", column: "credential_params"},
+		{table: "tasks", column: "resolved_command"},
+		{table: "tasks", column: "resolved_shell"},
 		{table: "credential_entries", column: "password"},
 		{table: "credential_entries", column: "hash"},
+		{table: "credential_entries", column: "notes"},
+		{table: "webhook_configs", column: "headers"},
 		{table: "cloud_creds", column: "key"},
 		{table: "cloud_creds", column: "value"},
 		{table: "cloud_creds", column: "extra"},
 		{table: "redirectors", column: "ssh_key"},
 		{table: "redirectors", column: "ssh_password"},
+		{table: "phishing_campaigns", column: "smtp_pass"},
+		{table: "phishing_events", column: "payload"},
+		{table: "chat_messages", column: "message"},
+		{table: "ai_chat_sessions", column: "draft"},
+		{table: "ai_chat_messages", column: "content"},
+		{table: "ai_provider_profiles", column: "api_key"},
+		{table: "ai_chat_runs", column: "input", stringID: true},
+		{table: "ai_chat_runs", column: "error_message", stringID: true},
+		{table: "ai_chat_run_events", column: "payload"},
+		{table: "ai_execution_intents", column: "arguments", stringID: true},
+		{table: "ai_execution_intents", column: "result", stringID: true},
+		{table: "ai_attachments", column: "content", stringID: true},
 		// extc2_channels.bot_token deliberately excluded: it is sealed with
 		// the independent extc2 key, which has no rotation tracking.
 	}
 }
 
-// runVaultReencryptOnce scans loot-encrypted columns and normalizes
-// previous-key ciphertext to the active key. Returns (scanned, reencrypted,
-// failed).
+// runVaultReencryptOnce scans every loot-encrypted column, normalizes
+// previous-key ciphertext to the active key and seals legacy plaintext.
+// Returns (scanned, reencrypted, failed).
 func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
-	if s.db == nil {
-		return 0, 0, 0
-	}
-	// Nothing to do when no previous key exists: every readable row already
-	// uses the active key (or is legacy plaintext, which is out of scope).
-	if crypto.PrevLootKeyID() == "" {
+	if s.db == nil || crypto.LootKeyID() == "" {
 		return 0, 0, 0
 	}
 	const pageSize = 500
 	for _, col := range lootReencryptColumns() {
-		var lastID uint
+		var lastID any
 		for {
 			type row struct {
-				ID    uint
+				ID    any
 				Value string
 			}
 			var rows []row
-			q := s.db.Table(col.table).Select("id, "+col.column+" AS value").
-				Where(col.column+" LIKE 'FC2ENC:%' AND id > ?", lastID)
+			q := s.db.Table(col.table).Select("id, " + col.column + " AS value").
+				Where(col.column + " <> ''")
+			if lastID != nil {
+				q = q.Where("id > ?", lastID)
+			}
 			if col.extraWhere != "" {
 				q = q.Where(col.extraWhere, col.extraArgs...)
 			}
-			if err := q.Order("id ASC").Limit(pageSize).Find(&rows).Error; err != nil {
-				slog.Error("Vault re-encrypt: page query failed", "table", col.table, "column", col.column, "err", err)
+			var pageErr error
+			if col.stringID {
+				var page []struct {
+					ID    string
+					Value string
+				}
+				pageErr = q.Order("id ASC").Limit(pageSize).Find(&page).Error
+				for _, r := range page {
+					rows = append(rows, row{ID: r.ID, Value: r.Value})
+				}
+			} else {
+				var page []struct {
+					ID    uint
+					Value string
+				}
+				pageErr = q.Order("id ASC").Limit(pageSize).Find(&page).Error
+				for _, r := range page {
+					rows = append(rows, row{ID: r.ID, Value: r.Value})
+				}
+			}
+			if pageErr != nil {
+				slog.Error("Vault re-encrypt: page query failed", "table", col.table, "column", col.column, "err", pageErr)
 				failed++
 				break
 			}
@@ -93,12 +128,10 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 			for _, r := range rows {
 				lastID = r.ID
 				scanned++
-				// Fast path: active-key values need no write. ReencryptLoot
-				// reports changed==true only for previous-key values.
-				if !strings.HasPrefix(r.Value, "FC2ENC:") {
-					continue
-				}
 				normalized, changed, err := crypto.ReencryptLoot(r.Value)
+				if err == nil && !changed {
+					normalized, changed, err = crypto.EncryptLootPlaintext(r.Value)
+				}
 				if err != nil {
 					failed++
 					slog.Error("Vault re-encrypt: value undecryptable, left untouched",
@@ -117,7 +150,7 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 					reencrypted++
 				}
 				// RowsAffected == 0: row changed concurrently; next cycle picks
-				// it up if still previous-key ciphertext.
+				// it up if it still needs normalization.
 			}
 			if len(rows) < pageSize {
 				break

@@ -3,7 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner";
 import { api, pollTask } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
-import WebcamMicSection from "./WebcamMicSection";
+import WebcamMicSection, {
+  MEDIA_MAX_ITEMS,
+  MEDIA_MAX_TOTAL_BYTES,
+  MEDIA_WEBCAM_MAX_BYTES,
+} from "./WebcamMicSection";
 
 vi.mock("@/lib/api", () => ({
   api: { postJson: vi.fn(), get: vi.fn(), post: vi.fn() },
@@ -14,7 +18,7 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/i18n", () => {
   // `t` must be referentially stable: the mutation's callbacks carry it.
   const t = (key: string) => key;
-  return { useI18n: () => ({ t }), getLocale: () => "en" };
+  return { useI18n: () => ({ t, locale: "en" }), getLocale: () => "en" };
 });
 
 vi.mock("sonner", () => ({
@@ -45,6 +49,12 @@ function micButton() {
   return screen.getByRole("button", { name: /agents\.media_mic/ });
 }
 
+
+async function captureWebcam() {
+  await act(async () => {
+    fireEvent.click(webcamButton());
+  });
+}
 beforeEach(() => {
   vi.clearAllMocks();
   mockedPostJson.mockResolvedValue({ task_id: 5 });
@@ -118,5 +128,42 @@ describe("WebcamMicSection", () => {
 
     // Captures are per-agent evidence; the previous agent's frame must go.
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("bounds the gallery by count and reports eviction of the oldest capture", async () => {
+    for (let i = 0; i <= MEDIA_MAX_ITEMS; i++) {
+      mockedGet.mockResolvedValueOnce({ result: btoa(`frame-${i}`) });
+    }
+    const { container } = render(<WebcamMicSection agentId="a1" online />);
+
+    for (let i = 0; i <= MEDIA_MAX_ITEMS; i++) await captureWebcam();
+
+    expect(container.querySelectorAll("img")).toHaveLength(MEDIA_MAX_ITEMS);
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(btoa(`frame-${MEDIA_MAX_ITEMS}`));
+    expect(screen.getByRole("status").textContent).toContain("oldest");
+  });
+
+  it("bounds retained base64 bytes and makes byte-budget eviction visible", async () => {
+    const frame = "A".repeat(MEDIA_WEBCAM_MAX_BYTES);
+    const retainedCount = Math.floor(MEDIA_MAX_TOTAL_BYTES / MEDIA_WEBCAM_MAX_BYTES);
+    mockedGet.mockResolvedValue({ result: frame });
+    const { container } = render(<WebcamMicSection agentId="a1" online />);
+
+    for (let i = 0; i < retainedCount + 1; i++) await captureWebcam();
+
+    expect(container.querySelectorAll("img")).toHaveLength(retainedCount);
+    expect(screen.getByText(`Retained ${retainedCount}/${MEDIA_MAX_ITEMS}`, { exact: false })).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("oldest");
+  });
+
+  it("rejects an oversized capture without storing it or reporting success", async () => {
+    mockedGet.mockResolvedValue({ result: "A".repeat(MEDIA_WEBCAM_MAX_BYTES + 4) });
+    const { container } = render(<WebcamMicSection agentId="a1" online />);
+
+    await captureWebcam();
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText(/per-capture limit/).textContent).toContain("per-capture limit");
+    expect(successToast).not.toHaveBeenCalled();
   });
 });

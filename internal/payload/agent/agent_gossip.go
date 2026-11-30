@@ -4,15 +4,17 @@
 package main
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/protocol"
 )
+
+const gossipMaxFrameSize = 64 * 1024
 
 type GossipData struct {
 	AgentID string  `json:"agent_id"`
@@ -120,24 +122,13 @@ func gossipProbePeer(addr string) {
 		Mode:    P2PMode,
 		Hops:    0,
 	}
-	body, _ := json.Marshal(gd)
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	body, err := json.Marshal(gd)
+	if err != nil || protocol.WriteFrame(conn, body, gossipMaxFrameSize) != nil {
 		return
 	}
-	if _, err := conn.Write(body); err != nil {
-		return
-	}
-
-	var rlen uint32
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return
-	}
-	if rlen == 0 || rlen > 64*1024 {
-		return
-	}
-	rbuf := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, rbuf); err != nil {
+	rbuf, err := protocol.ReadFrame(conn, gossipMaxFrameSize)
+	if err != nil {
 		return
 	}
 	latency := time.Since(start).Seconds() * 1000
@@ -225,15 +216,8 @@ func handleGossipConn(conn net.Conn) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return
-	}
-	if rlen == 0 || rlen > 64*1024 {
-		return
-	}
-	body := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, body); err != nil {
+	body, err := protocol.ReadFrame(conn, gossipMaxFrameSize)
+	if err != nil {
 		return
 	}
 
@@ -250,9 +234,12 @@ func handleGossipConn(conn net.Conn) {
 		Mode:    P2PMode,
 		Hops:    0,
 	}
-	respBody, _ := json.Marshal(resp)
+	respBody, err := json.Marshal(resp)
+	if err != nil {
+		return
+	}
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
-	// Peer may disconnect mid-reply; delivery is best-effort.
-	_ = binary.Write(conn, binary.BigEndian, uint32(len(respBody)))
-	_, _ = conn.Write(respBody)
+	if err := protocol.WriteFrame(conn, respBody, gossipMaxFrameSize); err != nil && Debug {
+		fmt.Printf("[!] gossip reply write failed: %v\n", err)
+	}
 }

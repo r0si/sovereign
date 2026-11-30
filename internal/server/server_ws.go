@@ -51,13 +51,15 @@ func (s *Server) handleWebSocket(c *gin.Context) {
 	canViewTasks := s.userCanViewTasks(username)
 	session := UserSession{Username: username, ConnectedAt: time.Now()}
 	client := &wsClientConn{
-		conn:          conn,
-		session:       session,
-		tenantID:      tenantID,
-		canViewScreen: s.userCanViewScreen(username),
-		canViewTasks:  canViewTasks,
-		ch:            make(chan []byte, wsWriteChanSize),
-		done:          make(chan struct{}),
+		conn:            conn,
+		session:         session,
+		tenantID:        tenantID,
+		canViewScreen:   s.userCanViewScreen(username),
+		canViewTasks:    canViewTasks,
+		canViewAgents:   s.userCanViewAgents(username),
+		canViewPresence: s.userCanViewPresence(username),
+		ch:              make(chan []byte, wsWriteChanSize),
+		done:            make(chan struct{}),
 	}
 
 	s.wsMutex.Lock()
@@ -71,7 +73,7 @@ func (s *Server) handleWebSocket(c *gin.Context) {
 	s.wsMutex.Unlock()
 
 	// Re-check force-logout/disable/revoke while the socket is live.
-	s.startWSAuthRecheck(tokenStr, claims, client.done, client.canViewTasks, func() {
+	s.startWSAuthRecheck(tokenStr, claims, client.done, client.canViewTasks, client.canViewPresence, client.canViewAgents, func() {
 		conn.Close()
 	})
 
@@ -125,7 +127,7 @@ func (s *Server) handleWebSocket(c *gin.Context) {
 		default:
 		}
 	}
-	s.broadcastUserEvent("user_online", username, session)
+	s.broadcastUserEvent("user_online", username, session, tenantID)
 
 	s.wg.Add(1)
 	go func() {
@@ -138,7 +140,7 @@ func (s *Server) handleWebSocket(c *gin.Context) {
 			delete(s.wsClients, conn)
 			s.wsMutex.Unlock()
 			close(client.ch)
-			s.broadcastUserEvent("user_offline", username, session)
+			s.broadcastUserEvent("user_offline", username, session, tenantID)
 			conn.Close()
 			slog.Info("WebSocket client disconnected", "user", username)
 		}()
@@ -191,39 +193,89 @@ type wsClientConn struct {
 	// canViewTasks mirrors the tasks.read gate on task HTTP APIs. Task
 	// updates and output frames must never reach a subscriber without it.
 	canViewTasks bool
-	ch           chan []byte
-	done         chan struct{}
+	// canViewAgents mirrors agents.read for agent metadata broadcasts.
+	canViewAgents bool
+	// canViewPresence mirrors users.read: operator identities and viewing
+	// locations are not broadcast to roles that cannot read users.
+	canViewPresence bool
+	ch              chan []byte
+	done            chan struct{}
 }
 
 const wsWriteChanSize = 64
 
-// getOnlineUsers returns the list of currently connected operator sessions.
+// getOnlineUsers returns all connected operator sessions across both endpoints.
 func (s *Server) getOnlineUsers() []UserSession {
-	s.wsMutex.RLock()
-	defer s.wsMutex.RUnlock()
-	users := make([]UserSession, 0, len(s.wsClients))
+	return s.getOnlineUsersForTenant(0)
+}
+
+// getOnlineUsersForTenant dedupes users across /ws and /ws/operator. Tenant 0
+// is the legacy global view; nonzero tenants see only their own operators.
+func (s *Server) getOnlineUsersForTenant(tenantID uint) []UserSession {
+	users := make([]UserSession, 0)
 	seen := make(map[string]bool)
+	add := func(session UserSession, sessionTenant uint) {
+		if tenantID != 0 && sessionTenant != tenantID {
+			return
+		}
+		if !seen[session.Username] {
+			seen[session.Username] = true
+			users = append(users, session)
+		}
+	}
+	s.wsMutex.RLock()
 	for _, client := range s.wsClients {
-		if !seen[client.session.Username] {
-			seen[client.session.Username] = true
-			users = append(users, client.session)
+		add(client.session, client.tenantID)
+	}
+	s.wsMutex.RUnlock()
+	if s.operatorSessions != nil {
+		for _, session := range s.operatorSessions.snapshot() {
+			add(UserSession{Username: session.Username, ConnectedAt: session.ConnectedAt}, session.TenantID)
 		}
 	}
 	return users
 }
 
-// broadcastUserEvent sends a user online/offline event to all WebSocket clients.
-func (s *Server) broadcastUserEvent(eventType, username string, session UserSession) {
-	msg, ok := marshalJSONSafe(map[string]interface{}{
-		"type":         eventType,
-		"username":     username,
-		"connected_at": session.ConnectedAt,
-		"online_users": s.getOnlineUsers(),
-	})
-	if !ok {
-		return
+// broadcastUserEvent sends a permission-gated, tenant-scoped presence event.
+func (s *Server) broadcastUserEvent(eventType, username string, session UserSession, tenantID uint) {
+	send := func(audience uint) {
+		msg, ok := marshalJSONSafe(map[string]interface{}{
+			"type":         eventType,
+			"username":     username,
+			"connected_at": session.ConnectedAt,
+			"online_users": s.getOnlineUsersForTenant(audience),
+		})
+		if ok {
+			s.broadcastPresenceToTenant(msg, audience)
+		}
 	}
-	s.broadcastToClients(msg)
+	send(0)
+	if tenantID != 0 {
+		send(tenantID)
+	}
+}
+
+// broadcastPresenceToTenant delivers only to users.read holders in the exact
+// audience tenant. Tenant 0 is the legacy global audience.
+func (s *Server) broadcastPresenceToTenant(message []byte, tenantID uint) {
+	s.wsMutex.RLock()
+	for _, client := range s.wsClients {
+		if client.tenantID != tenantID || !client.canViewPresence {
+			continue
+		}
+		select {
+		case client.ch <- message:
+		default:
+		}
+	}
+	s.wsMutex.RUnlock()
+	if s.operatorSessions != nil {
+		for _, session := range s.operatorSessions.snapshot() {
+			if session.TenantID == tenantID && session.CanViewPresence {
+				_, _ = session.enqueue(message, false)
+			}
+		}
+	}
 }
 
 // wsSubscriber is the visibility-relevant identity of one connected operator
@@ -238,14 +290,18 @@ type wsSubscriber struct {
 	CanViewScreen bool
 	// CanViewTasks mirrors the tasks.read gate on task HTTP APIs.
 	CanViewTasks bool
+	// CanViewAgents mirrors agents.read for agent metadata broadcasts.
+	CanViewAgents bool
+	// CanViewPresence mirrors users.read for operator identity/viewing events.
+	CanViewPresence bool
 }
 
 func (c *wsClientConn) subscriber() wsSubscriber {
-	return wsSubscriber{TenantID: c.tenantID, CanViewScreen: c.canViewScreen, CanViewTasks: c.canViewTasks}
+	return wsSubscriber{TenantID: c.tenantID, CanViewScreen: c.canViewScreen, CanViewTasks: c.canViewTasks, CanViewPresence: c.canViewPresence, CanViewAgents: c.canViewAgents}
 }
 
 func (s *WSOperatorSession) subscriber() wsSubscriber {
-	return wsSubscriber{TenantID: s.TenantID, CanViewScreen: s.CanViewScreen, CanViewTasks: s.CanViewTasks}
+	return wsSubscriber{TenantID: s.TenantID, CanViewScreen: s.CanViewScreen, CanViewTasks: s.CanViewTasks, CanViewPresence: s.CanViewPresence, CanViewAgents: s.CanViewAgents}
 }
 
 // broadcastToClients sends a message to all connected WebSocket clients.
@@ -292,6 +348,32 @@ func (s *Server) userCanViewTasks(username string) bool {
 		return false
 	}
 	allowed, err := middleware.UserHasPermission(s.db, username, db.PermTasksRead)
+	return err == nil && allowed
+}
+
+// userCanViewPresence mirrors users.read on both operator WebSocket endpoints.
+func (s *Server) userCanViewPresence(username string) bool {
+	var user db.User
+	if err := s.db.Select("role").Where("username = ?", username).First(&user).Error; err != nil {
+		return false
+	}
+	if !s.roleGrantsOperator(user.Role) {
+		return false
+	}
+	allowed, err := middleware.UserHasPermission(s.db, username, db.PermUsersRead)
+	return err == nil && allowed
+}
+
+// userCanViewAgents mirrors agents.read on both operator WebSocket endpoints.
+func (s *Server) userCanViewAgents(username string) bool {
+	var user db.User
+	if err := s.db.Select("role").Where("username = ?", username).First(&user).Error; err != nil {
+		return false
+	}
+	if !s.roleGrantsOperator(user.Role) {
+		return false
+	}
+	allowed, err := middleware.UserHasPermission(s.db, username, db.PermAgentsRead)
 	return err == nil && allowed
 }
 
@@ -442,7 +524,7 @@ func (s *Server) broadcastAgentOnline(agent db.Implant, isNew bool) {
 	}
 	// Reliable: a lost "agent online" leaves the fleet view showing the agent
 	// as offline until something else forces a refetch.
-	s.broadcastToTenantReliable(notification, agent.ID)
+	s.broadcastToTenantWhere(notification, agent.ID, true, func(sub wsSubscriber) bool { return sub.CanViewAgents })
 }
 
 // broadcastAgentOffline pushes agent offline events to all WebSocket clients.
@@ -468,7 +550,7 @@ func (s *Server) broadcastAgentOffline(agent db.Implant, status string) {
 	}
 	// Reliable: a lost "agent offline" leaves a ghost entry in the fleet view
 	// (green badge for a host that is gone) until something forces a refetch.
-	s.broadcastToTenantReliable(notification, agent.ID)
+	s.broadcastToTenantWhere(notification, agent.ID, true, func(sub wsSubscriber) bool { return sub.CanViewAgents })
 }
 
 // suppressAgentStatusEvent ensures at most one status event per agent every 60 seconds.
@@ -514,7 +596,7 @@ func (s *Server) broadcastAgentDataUpdate(agentID string, data map[string]interf
 		slog.Error("Failed to marshal agent data update", "err", err)
 		return
 	}
-	s.broadcastToTenant(notification, agentID)
+	s.broadcastToTenantWhere(notification, agentID, false, func(sub wsSubscriber) bool { return sub.CanViewAgents })
 }
 
 // broadcastShellOutput delivers unsolicited interactive-shell bytes. These

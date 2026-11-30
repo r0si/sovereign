@@ -316,7 +316,7 @@ func TestSmokeTokenStagerMTLSFetch(t *testing.T) {
 	// Fail-closed first: a server whose client CA does not know our certificate
 	// must refuse the handshake, the stager exits non-zero and nothing runs.
 	strict := mtlsStageServer(t, serverCertPEM, serverKeyPEM, otherCAPEM, token, sig, blob)
-	rejected, err := GenerateTokenStagerLinux(ImplantConfig{Filename: "stager-mtls-reject", Architecture: "amd64"}, t.TempDir(), StagerFetch{
+	rejected, err := GenerateTokenStagerLinux(context.Background(), ImplantConfig{Filename: "stager-mtls-reject", Architecture: "amd64"}, t.TempDir(), StagerFetch{
 		BaseURL:     strict.URL,
 		Token:       token,
 		Sig:         sig,
@@ -338,7 +338,7 @@ func TestSmokeTokenStagerMTLSFetch(t *testing.T) {
 	// The happy path: the certificate is presented and verified, the blob is
 	// fetched, decrypted and executed.
 	srv := mtlsStageServer(t, serverCertPEM, serverKeyPEM, caPEM, token, sig, blob)
-	stagerPath, err := GenerateTokenStagerLinux(ImplantConfig{Filename: "stager-mtls-test", Architecture: "amd64"}, t.TempDir(), StagerFetch{
+	stagerPath, err := GenerateTokenStagerLinux(context.Background(), ImplantConfig{Filename: "stager-mtls-test", Architecture: "amd64"}, t.TempDir(), StagerFetch{
 		BaseURL:     srv.URL,
 		Token:       token,
 		Sig:         sig,

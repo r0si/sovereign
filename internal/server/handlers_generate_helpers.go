@@ -24,6 +24,8 @@ var implantC2Schemes = map[string]struct{}{
 	"icmp": {}, "dns": {}, "ssh": {}, "smb": {},
 }
 
+const maxImplantC2Endpoints = 8
+
 // mergeC2URLList makes the listener-resolved primary authoritative while
 // preserving the operator's failover chain from the form. The Generate page
 // sends "primary,failover1,failover2" in c2_url; the server used to replace
@@ -43,6 +45,9 @@ func mergeC2URLList(primary, requested string) (string, error) {
 		key := strings.ToLower(normalized)
 		if _, ok := seen[key]; ok {
 			return nil
+		}
+		if len(merged) >= maxImplantC2Endpoints {
+			return fmt.Errorf("too many C2 endpoints (max %d)", maxImplantC2Endpoints)
 		}
 		seen[key] = struct{}{}
 		merged = append(merged, normalized)

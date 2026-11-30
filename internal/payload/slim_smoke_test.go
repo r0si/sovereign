@@ -1,6 +1,7 @@
 package payload
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,7 +28,7 @@ func TestSmokeSlimWindowsEXE(t *testing.T) {
 		PEImportMode:    "none",
 		Slim:            true,
 	}
-	out, err := GenerateWindowsEXE(cfg, outDir)
+	out, err := GenerateWindowsEXE(context.Background(), cfg, outDir)
 	if err != nil {
 		t.Fatalf("GenerateWindowsEXE slim: %v", err)
 	}
@@ -64,7 +65,7 @@ func TestSmokeWin7WindowsEXE(t *testing.T) {
 		PEImportMode:    "none",
 		Win7Compat:      true,
 	}
-	out, err := GenerateWindowsEXE(cfg, outDir)
+	out, err := GenerateWindowsEXE(context.Background(), cfg, outDir)
 	if err != nil {
 		t.Fatalf("GenerateWindowsEXE win7: %v", err)
 	}

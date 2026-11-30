@@ -107,6 +107,7 @@ func (s *Server) handleDashboard(c *gin.Context) {
 
 // --- Shared nav stats helper with caching (optimization #2) ---
 const navStatsCacheTTL = 30 * time.Second
+const navStatsCacheMaxEntries = 512
 
 // navStatsEntry is a single cached nav-stats snapshot for one tenant.
 type navStatsEntry struct {
@@ -159,7 +160,7 @@ func (s *Server) getNavStats(c *gin.Context) gin.H {
 		}
 	}
 
-	onlineUsers := int64(len(s.getOnlineUsers()))
+	onlineUsers := int64(len(s.getOnlineUsersForTenant(tid)))
 
 	newCache := gin.H{
 		"online_count":   online,
@@ -174,7 +175,24 @@ func (s *Server) getNavStats(c *gin.Context) gin.H {
 	if s.navStatsCache == nil {
 		s.navStatsCache = make(map[uint]navStatsEntry)
 	}
-	s.navStatsCache[tid] = navStatsEntry{at: time.Now(), stats: newCache}
+	now := time.Now()
+	for id, entry := range s.navStatsCache {
+		if now.Sub(entry.at) >= navStatsCacheTTL {
+			delete(s.navStatsCache, id)
+		}
+	}
+	for len(s.navStatsCache) >= navStatsCacheMaxEntries {
+		var oldestID uint
+		var oldestAt time.Time
+		first := true
+		for id, entry := range s.navStatsCache {
+			if first || entry.at.Before(oldestAt) {
+				oldestID, oldestAt, first = id, entry.at, false
+			}
+		}
+		delete(s.navStatsCache, oldestID)
+	}
+	s.navStatsCache[tid] = navStatsEntry{at: now, stats: newCache}
 	s.navStatsCacheMu.Unlock()
 	return newCache
 }
@@ -236,7 +254,11 @@ func (s *Server) addUserToData(c *gin.Context, data gin.H) {
 	// keep it. The old code unconditionally replaced it with an empty array, so
 	// every page reported "0 online" even when operators were connected.
 	if _, ok := data["online_users"]; !ok {
-		data["online_users"] = int64(len(s.getOnlineUsers()))
+		tenantID := uint(0)
+		if value, exists := c.Get(middleware.TenantIDContextKey); exists {
+			tenantID, _ = value.(uint)
+		}
+		data["online_users"] = int64(len(s.getOnlineUsersForTenant(tenantID)))
 	}
 	if _, ok := data["search_query"]; !ok {
 		data["search_query"] = ""

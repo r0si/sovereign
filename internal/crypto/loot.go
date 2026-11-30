@@ -20,12 +20,16 @@ var (
 	lootKeyMu sync.RWMutex
 	lootKey   []byte
 	// lootKeyID is the fingerprint (first 8 hex chars of SHA-256) of the
-	// active loot key. prevLootKey/prevLootKeyID retain the replaced key so
-	// a rotation does not orphan rows encrypted under it: reads fall back
-	// to it, and the re-encrypt job normalizes rows to the active key.
+	// active loot key. prevLootKey/prevLootKeyID retain the most recent key;
+	// older generations remain in lootKeyHistory until process exit so repeated
+	// rotations cannot orphan rows before the rebuild job normalizes them.
 	lootKeyID     string
 	prevLootKey   []byte
 	prevLootKeyID string
+	// lootKeyHistory retains older generations for the lifetime of the
+	// process. A second rotation before the rebuild job finishes must not
+	// orphan rows still sealed under the first key.
+	lootKeyHistory [][]byte
 
 	extc2KeyMu sync.RWMutex
 	extc2Key   []byte
@@ -87,10 +91,13 @@ func InitLootEncryption(lootKeyHex string) {
 		// readable (and re-encryptable) until the background job normalizes
 		// them. Same value re-init is a no-op for the previous slot.
 		if lootKey != nil && lootKeyID != lootFingerprint(b) {
+			if prevLootKey != nil && prevLootKeyID != lootFingerprint(b) && !lootHistoryContains(prevLootKeyID) {
+				lootKeyHistory = append(lootKeyHistory, prevLootKey)
+			}
 			prevLootKey = lootKey
 			prevLootKeyID = lootKeyID
-			slog.Info("Loot key rotated, previous key retained for fallback reads",
-				"active", lootFingerprint(b), "prev", prevLootKeyID)
+			slog.Info("Loot key rotated, previous keys retained for fallback reads",
+				"active", lootFingerprint(b), "prev", prevLootKeyID, "history", len(lootKeyHistory))
 		}
 		lootKey = b
 		lootKeyID = lootFingerprint(b)
@@ -102,6 +109,17 @@ func InitLootEncryption(lootKeyHex string) {
 		return
 	}
 	lootKey = nil
+}
+
+// lootHistoryContains reports whether a fingerprint is already retained.
+// Caller holds lootKeyMu.
+func lootHistoryContains(id string) bool {
+	for _, key := range lootKeyHistory {
+		if lootFingerprint(key) == id {
+			return true
+		}
+	}
+	return false
 }
 
 // InitExtC2Encryption initializes (or re-initializes) a separate encryption key
@@ -154,16 +172,16 @@ const (
 	LootPlaintextLegacy
 	// LootDecryptable: FC2ENC: ciphertext readable with the active key.
 	LootDecryptable
-	// LootDecryptablePrevKey: readable only with the retained previous key;
+	// LootDecryptablePrevKey: readable only with a retained previous key;
 	// the re-encrypt job should normalize it to the active key.
 	LootDecryptablePrevKey
-	// LootUndecryptable: FC2ENC: ciphertext readable with neither key
-	// (wrong key after rotation without fallback, or corruption).
+	// LootUndecryptable: FC2ENC: ciphertext readable with no retained key
+	// (wrong key after restart without fallback, or corruption).
 	LootUndecryptable
 )
 
 // DecryptLootState decrypts s and reports how: legacy plaintext passes
-// through, FC2ENC: is tried against the active key then the retained
+// through, FC2ENC: is tried against the active key then every retained
 // previous key. The returned error is non-nil only for LootUndecryptable
 // (and for uninitialized keys).
 func DecryptLootState(s string) (string, LootState) {
@@ -173,6 +191,7 @@ func DecryptLootState(s string) (string, LootState) {
 	lootKeyMu.RLock()
 	key := lootKey
 	prev := prevLootKey
+	history := append([][]byte(nil), lootKeyHistory...)
 	lootKeyMu.RUnlock()
 	if key == nil {
 		return "", LootUndecryptable
@@ -194,6 +213,11 @@ func DecryptLootState(s string) (string, LootState) {
 	}
 	if prev != nil {
 		if plain, err := decryptLootWith(s[len(marker):], prev); err == nil {
+			return plain, LootDecryptablePrevKey
+		}
+	}
+	for _, old := range history {
+		if plain, err := decryptLootWith(s[len(marker):], old); err == nil {
 			return plain, LootDecryptablePrevKey
 		}
 	}
@@ -226,7 +250,7 @@ func decryptLootWith(body string, key []byte) (string, error) {
 }
 
 // ReencryptLoot normalizes s to the active key: values already decryptable
-// with it pass through untouched; previous-key values are re-encrypted.
+// with it pass through untouched; retained-key values are re-encrypted.
 // Returns (normalized, changed, error). Undecryptable values error out.
 func ReencryptLoot(s string) (string, bool, error) {
 	plain, state := DecryptLootState(s)
@@ -240,7 +264,7 @@ func ReencryptLoot(s string) (string, bool, error) {
 		}
 		return enc, true, nil
 	default:
-		return "", false, errors.New("loot value undecryptable with active or previous key")
+		return "", false, errors.New("loot value undecryptable with active or retained keys")
 	}
 }
 

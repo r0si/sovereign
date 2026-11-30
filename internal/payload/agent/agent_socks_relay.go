@@ -10,8 +10,29 @@ import (
 	"time"
 )
 
-func socksProcessFrames(frames []socksFrame) {
+func socksProcessFrames(frames []socksFrame) []string {
+	var consumed []string
+	pruned := false
+
 	for _, f := range frames {
+		validID := f.ID != "" && len(f.ID) <= maxTunnelFrameIDBytes
+		if f.ID != "" {
+			consumed = append(consumed, f.ID)
+			if !validID {
+				continue
+			}
+			tunnelAppliedMu.Lock()
+			if !pruned {
+				pruneTunnelAppliedLocked(time.Now())
+				pruned = true
+			}
+			_, duplicate := tunnelApplied[f.ID]
+			tunnelAppliedMu.Unlock()
+			if duplicate {
+				continue
+			}
+		}
+
 		switch f.Action {
 		case "connect":
 			go socksHandleConnect(f.ConnID, string(f.Data))
@@ -44,8 +65,17 @@ func socksProcessFrames(frames []socksFrame) {
 		// Linux TUN framed over the same SOCKS beacon channel.
 		case "tun_data":
 			tunWritePacket(f.Data)
+		case "tun_down":
+			stopAgentTUN()
+		}
+
+		if validID {
+			tunnelAppliedMu.Lock()
+			recordTunnelAppliedLocked(f.ID, time.Now())
+			tunnelAppliedMu.Unlock()
 		}
 	}
+	return consumed
 }
 
 func socksHandleConnect(connID uint64, destAddr string) {
@@ -56,11 +86,7 @@ func socksHandleConnect(connID uint64, destAddr string) {
 		}
 		// Send close to orphan buffer ? server will close operator TCP on receipt.
 		// Always enqueue so operator connection doesn't hang.
-		socksRelayMu.Lock()
-		if len(socksOrphanOut) < socksOrphanMaxOut {
-			socksOrphanOut = append(socksOrphanOut, socksFrame{ConnID: connID, Action: "close"})
-		}
-		socksRelayMu.Unlock()
+		socksEnqueueOut(connID, "close", nil)
 		return
 	}
 
@@ -91,10 +117,8 @@ func socksHandleConnect(connID uint64, destAddr string) {
 	}
 
 	// Target disconnected. Mark closed but KEEP the entry: bytes enqueued
-	// since the last beacon must still be drained by the next
-	// socksCollectOutbound() pass — deleting here silently truncated every
-	// transfer that ended between beacons. The collector reaps entries once
-	// they are closed and fully drained.
+	// since the last beacon must still be drained and acknowledged before
+	// socksAcknowledgeOutbound reaps the connection.
 	socksRelayMu.Lock()
 	if rc2, ok := socksRelayConns[connID]; ok {
 		rc2.mu.Lock()
@@ -137,13 +161,18 @@ func socksHandleClose(connID uint64) {
 	conn, ok := socksRelayConns[connID]
 	if ok {
 		delete(socksRelayConns, connID)
-	}
-	socksRelayMu.Unlock()
-	if ok {
 		conn.mu.Lock()
 		conn.closed = true
-		conn.tcpConn.Close()
+		for i := range conn.outbound {
+			releaseTunnelBytes(tunnelFrameBytes(conn.outbound[i]))
+			conn.outbound[i] = socksFrame{}
+		}
+		conn.outbound = nil
 		conn.mu.Unlock()
+	}
+	socksRelayMu.Unlock()
+	if ok && conn.tcpConn != nil {
+		conn.tcpConn.Close()
 	}
 
 	// Also clean up UDP associations with the same ConnID
@@ -287,44 +316,35 @@ func decodeUDPFrameData(data []byte) (addr string, port int, payload []byte, err
 func socksEnqueueOut(connID uint64, action string, data []byte) {
 	frame := socksFrame{ConnID: connID, Action: action, Data: data}
 
-	// Check TCP connections first
+	// Keep the map lock through the queue lock so teardown cannot delete the
+	// connection between lookup and enqueue.
 	socksRelayMu.Lock()
 	conn, ok := socksRelayConns[connID]
-	socksRelayMu.Unlock()
 
 	if ok {
 		conn.mu.Lock()
-		// Bound the per-connection outbound queue so a faster local client cannot
-		// grow agent memory without limit while the C2 link is slow.
-		if len(conn.outbound) >= socksMaxConnOut {
-			conn.outbound = conn.outbound[1:]
-		}
-		conn.outbound = append(conn.outbound, frame)
+		conn.outbound, _ = appendRetainedTunnelFrame(conn.outbound, frame, socksMaxConnOut)
 		conn.mu.Unlock()
+		socksRelayMu.Unlock()
 		return
 	}
+	socksRelayMu.Unlock()
 
 	// Check UDP associations for udp_data frames
 	if action == "udp_data" {
 		udpRelayMu.Lock()
-		udpOrphanOut = append(udpOrphanOut, frame)
-		if len(udpOrphanOut) > socksOrphanMaxOut {
-			udpOrphanOut = udpOrphanOut[1:]
-		}
+		udpOrphanOut, _ = appendRetainedTunnelFrame(udpOrphanOut, frame, socksOrphanMaxOut)
 		udpRelayMu.Unlock()
 		return
 	}
 
-	// Connection not in map ? control frames (close/connected) go to orphan buffer
-	if action != "close" && action != "connected" {
-		return // drop data frames for unknown connections
+	// Connection not in map: only control frames can still be useful.
+	if action != "close" && action != "connected" && action != "tun_down" {
+		recordTunnelDrop(frame)
+		return
 	}
 	socksRelayMu.Lock()
-	if len(socksOrphanOut) >= socksOrphanMaxOut {
-		// Drop oldest to prevent unbounded growth
-		socksOrphanOut = socksOrphanOut[1:]
-	}
-	socksOrphanOut = append(socksOrphanOut, frame)
+	socksOrphanOut, _ = appendRetainedTunnelFrame(socksOrphanOut, frame, socksOrphanMaxOut)
 	socksRelayMu.Unlock()
 }
 
@@ -355,20 +375,63 @@ func socksCollectOutbound() []socksFrame {
 
 	// Collect from active connections (direct struct copy, no marshal/unmarshal)
 	socksRelayMu.Lock()
-	for connID, conn := range socksRelayConns {
+	for _, conn := range socksRelayConns {
 		conn.mu.Lock()
 		if len(conn.outbound) > 0 {
 			frames = append(frames, conn.outbound...)
 			conn.outbound = conn.outbound[:0]
 		}
-		// Reap closed legs only after full drain so residual tail data
-		// always reaches the server before the entry disappears.
+		// Reaping is deferred until an accepted beacon acknowledges the
+		// collected batch, so a failed send can restore the tail frames.
+		conn.mu.Unlock()
+	}
+	socksRelayMu.Unlock()
+
+	return frames
+}
+
+func socksRequeueOutbound(frames []socksFrame) {
+	socksRelayMu.Lock()
+	byConn := make(map[uint64][]socksFrame)
+	var orphan, udp []socksFrame
+	for _, frame := range frames {
+		if frame.Action == "udp_data" {
+			udp = append(udp, frame)
+			continue
+		}
+		if socksRelayConns[frame.ConnID] != nil {
+			byConn[frame.ConnID] = append(byConn[frame.ConnID], frame)
+		} else if frame.Action == "close" || frame.Action == "connected" || frame.Action == "tun_down" {
+			orphan = append(orphan, frame)
+		} else {
+			releaseTunnelBytes(tunnelFrameBytes(frame))
+			recordTunnelDrop(frame)
+		}
+	}
+	for connID, failed := range byConn {
+		conn := socksRelayConns[connID]
+		conn.mu.Lock()
+		conn.outbound = prependRetainedTunnelFrames(conn.outbound, failed, socksMaxConnOut)
+		conn.mu.Unlock()
+	}
+	socksOrphanOut = prependRetainedTunnelFrames(socksOrphanOut, orphan, socksOrphanMaxOut)
+	socksRelayMu.Unlock()
+
+	if len(udp) > 0 {
+		udpRelayMu.Lock()
+		udpOrphanOut = prependRetainedTunnelFrames(udpOrphanOut, udp, socksOrphanMaxOut)
+		udpRelayMu.Unlock()
+	}
+}
+
+func socksAcknowledgeOutbound() {
+	socksRelayMu.Lock()
+	for connID, conn := range socksRelayConns {
+		conn.mu.Lock()
 		if conn.closed && len(conn.outbound) == 0 {
 			delete(socksRelayConns, connID)
 		}
 		conn.mu.Unlock()
 	}
 	socksRelayMu.Unlock()
-
-	return frames
 }

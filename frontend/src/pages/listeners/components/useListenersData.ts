@@ -28,7 +28,6 @@ export function useListenersData() {
   const { data: listenersData, loading, error, setError, refresh: loadListeners } = useApiResource<Listener[]>({
     fetcher: async () => {
       const data = await api.get(paths.listeners.list);
-      void loadHealthRef.current();
       return normalizeListEnvelope(data, ["data", "listeners", "Listeners"]) as Listener[];
     },
     retainOnError: false,
@@ -50,8 +49,6 @@ export function useListenersData() {
     pollMs: POLL.listeners,
     errorMessage: t("listeners.health_load_failed"),
   });
-  const loadHealthRef = useRef(loadHealth);
-  loadHealthRef.current = loadHealth;
 
   const healthByTarget = useMemo(
     () => indexListenerHealth(healthData ?? []),

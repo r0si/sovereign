@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -115,6 +116,7 @@ export default function DnsPage() {
             label={running ? t("common.online") : t("common.offline")}
             pulse={running}
           />
+          <Permission perms="listeners.write">
           <Button
             size="sm"
             variant={running ? "destructive" : "default"}
@@ -130,6 +132,7 @@ export default function DnsPage() {
             )}
             {running ? t("dns.stop") : t("dns.start")}
           </Button>
+          </Permission>
         </div>
       }
     >

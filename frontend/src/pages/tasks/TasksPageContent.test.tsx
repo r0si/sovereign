@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import TasksPageContent from "./TasksPageContent";
+import { useAppStore } from "@/lib/store";
 
 // jsdom lacks window.matchMedia (the page's narrow-viewport hook) and the
 // virtual list can touch Element.prototype.scrollTo on mount.
@@ -114,6 +115,7 @@ describe("TasksPageContent error surfaces", () => {
     vi.clearAllMocks();
     wsMock.holder.listener = null;
     mockMountReads();
+    useAppStore.setState({ currentPermissions: ["agents.write"] });
   });
 
   it("refreshes immediately on the reconnect sync snapshot", async () => {
@@ -224,5 +226,66 @@ describe("TasksPageContent error surfaces", () => {
     await screen.findByRole("button", { name: "tasks.cancel" });
     const taskRequest = getMock.mock.calls.find(([path]) => String(path).includes("pageSize=50"))?.[0] as string;
     expect(taskRequest).toContain("credential_id=7");
+  });
+});
+
+describe("TasksPageContent sorting and mobile keyboard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    wsMock.holder.listener = null;
+    mockMountReads();
+    useAppStore.setState({ currentPermissions: ["agents.write"] });
+  });
+
+  it("sends sort controls to the server and resets the page", async () => {
+    await renderPage();
+    const initial = getMock.mock.calls.find(([path]) => String(path).includes("pageSize=50"))?.[0] as string;
+    expect(initial).toContain("sort=created_at");
+    expect(initial).toContain("dir=desc");
+    getMock.mockClear();
+
+    fireEvent.keyDown(screen.getByRole("columnheader", { name: /tasks\.col_type/ }), { key: "Enter" });
+    await waitFor(() => {
+      const request = getMock.mock.calls.find(([path]) => String(path).includes("pageSize=50"))?.[0] as string;
+      expect(request).toContain("sort=type");
+      expect(request).toContain("dir=asc");
+      expect(request).toContain("page=1");
+    });
+  });
+
+  it("does not open task details when activating a mobile card action", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+      matches: query.includes("639"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    render(
+      <MemoryRouter>
+        <TasksPageContent />
+      </MemoryRouter>,
+    );
+    const card = await screen.findByTestId("task-card");
+    const cancel = screen.getByRole("button", { name: "tasks.cancel" });
+    fireEvent.keyDown(cancel, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.keyDown(card, { key: "Enter" });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("hides task mutations from read-only operators", async () => {
+    useAppStore.setState({ currentPermissions: ["tasks.read"] });
+    render(
+      <MemoryRouter>
+        <TasksPageContent />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("whoami")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "tasks.cancel" })).toBeNull();
   });
 });

@@ -456,7 +456,269 @@ func (s *Server) ingestLateralHostResult(task db.Task, now time.Time) {
 	}
 }
 
-func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid string, now time.Time) {
+// commitTaskResult is the single finality claim for generic task results. The
+// complete encrypted result row moves from live to terminal in one conditional
+// UPDATE; callers may release counters and emit side effects only when it wins.
+func (s *Server) commitTaskResult(task *db.Task, storage db.Task, now time.Time) (bool, error) {
+	res := s.withBusyRetryDB("result", func() *gorm.DB {
+		return s.db.Model(&db.Task{}).
+			Where("id = ? AND status IN ?", task.ID, []string{"pending", "running", "sent"}).
+			Updates(map[string]interface{}{
+				"status":          storage.Status,
+				"result":          storage.Result,
+				"error":           storage.Error,
+				"progress":        storage.Progress,
+				"total_bytes":     storage.TotalBytes,
+				"transferred":     storage.Transferred,
+				"last_result_id":  storage.LastResultID,
+				"result_sha256":   storage.ResultSHA256,
+				"result_mod_time": storage.ResultModTime,
+				"acknowledged_at": storage.AcknowledgedAt,
+				"updated_at":      now,
+			})
+	})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+	task.Status = storage.Status
+	task.UpdatedAt = now
+	return true, nil
+}
+
+// applyCompletedTaskResultEffects runs only after the final task row commits.
+// Parsers, agent configuration and their events therefore cannot observe a
+// result whose storage failed or lost a first-final-wins race.
+func (s *Server) applyCompletedTaskResultEffects(agent db.Implant, task db.Task, r taskResult, now time.Time) {
+	if task.Status != "completed" {
+		return
+	}
+	uuid := task.AgentID
+	// When set_sleep succeeds, update agent's current interval/jitter
+	if r.Type == "set_sleep" && task.Status == "completed" {
+		parts := strings.Split(task.Command, ",")
+		sleepUpdates := map[string]interface{}{}
+		if len(parts) >= 1 {
+			if v, err := strconv.Atoi(strings.TrimSpace(parts[0])); err == nil && v >= 1 && v <= 86400 {
+				sleepUpdates["current_interval"] = v
+			}
+		}
+		if len(parts) >= 2 {
+			if v, err := strconv.Atoi(strings.TrimSpace(parts[1])); err == nil && v >= 0 && v <= 100 {
+				sleepUpdates["current_jitter"] = v
+			}
+		}
+		if len(sleepUpdates) > 0 {
+			if err := s.withBusyRetryDB("result", func() *gorm.DB {
+				return s.db.Model(&db.Implant{}).Where("id = ?", uuid).Updates(sleepUpdates)
+			}).Error; err != nil {
+				slog.Error("Failed to update sleep settings on agent", "agent_id", uuid, "error", err)
+			} else {
+				s.broadcastAgentDataUpdate(uuid, sleepUpdates)
+				// The operator-visible sleep values are part of the delivered
+				// network config; refresh on this agent's next beacon.
+				s.markNetworkConfigChanged()
+			}
+		}
+	}
+
+	// Auto-parse credential dump results into the vault
+	if r.Type == "creds" && task.Status == "completed" && task.Result != "" {
+		s.parseAndStoreCredentials(uuid, task.Result, task.ID)
+		s.eventManager.Emit(Event{
+			Type:      EventCredentialFound,
+			AgentID:   uuid,
+			AgentHost: agent.Hostname,
+			AgentIP:   agent.IP,
+			Timestamp: now,
+			Data:      map[string]interface{}{"source": "creds_dump"},
+		})
+	}
+
+	// Auto-parse mimikatz results into the credential vault
+	if r.Type == "mimikatz" && task.Status == "completed" && task.Result != "" {
+		s.parseAndStoreCredentials(uuid, task.Result, task.ID)
+		s.eventManager.Emit(Event{
+			Type:      EventCredentialFound,
+			AgentID:   uuid,
+			AgentHost: agent.Hostname,
+			AgentIP:   agent.IP,
+			Timestamp: now,
+			Data:      map[string]interface{}{"source": "mimikatz"},
+		})
+	}
+
+	// Auto-parse kerberoast TGS hashes into the credential vault
+	if r.Type == "kerberoast" && task.Status == "completed" && task.Result != "" {
+		s.parseAndStoreKerberoastResults(uuid, task.Result, task.ID)
+		s.eventManager.Emit(Event{
+			Type:      EventCredentialFound,
+			AgentID:   uuid,
+			AgentHost: agent.Hostname,
+			AgentIP:   agent.IP,
+			Timestamp: now,
+			Data:      map[string]interface{}{"source": "kerberoast"},
+		})
+	}
+
+	// Auto-parse asreproast hashes into the credential vault
+	if r.Type == "asreproast" && task.Status == "completed" && task.Result != "" {
+		s.parseAndStoreASREPRoastResults(uuid, task.Result, task.ID)
+		s.eventManager.Emit(Event{
+			Type:      EventCredentialFound,
+			AgentID:   uuid,
+			AgentHost: agent.Hostname,
+			AgentIP:   agent.IP,
+			Timestamp: now,
+			Data:      map[string]interface{}{"source": "asreproast"},
+		})
+	}
+
+	// Auto-ingest valid password spray hits into the credential vault
+	if r.Type == "password_spray" && task.Status == "completed" && task.Result != "" {
+		if stored := s.parseAndStorePasswordSprayResults(uuid, task, task.Result); stored > 0 {
+			s.eventManager.Emit(Event{
+				Type:      EventCredentialFound,
+				AgentID:   uuid,
+				AgentHost: agent.Hostname,
+				AgentIP:   agent.IP,
+				Timestamp: now,
+				Data:      map[string]interface{}{"source": "password_spray", "count": stored},
+			})
+		}
+	}
+
+	// Confirm matching vault entries on successful credential checks
+	if r.Type == "cred_check" && task.Status == "completed" && task.Result != "" {
+		s.parseAndStoreCredCheckResult(uuid, task, task.Result)
+	}
+
+	if r.Type == "cookie_export" && task.Status == "completed" && task.Result != "" {
+		s.ingestCookieExport(uuid, task.Result)
+	}
+	s.applyStructuredTaskResult(agent, task, r, now)
+}
+
+// afterTaskResultCommit contains the side effects shared by direct and relayed
+// task results. It is called only after commitTaskResult wins the finality
+// claim, so both transports release quota and notify consumers exactly once.
+func (s *Server) afterTaskResultCommit(agent db.Implant, task *db.Task, r taskResult, now time.Time, resetChain bool) {
+	uuid := task.AgentID
+	s.decrementPendingTasks(uuid)
+	if s.metrics != nil {
+		s.metrics.TaskExecuteDuration.WithLabelValues(task.Type).Observe(now.Sub(task.CreatedAt).Seconds())
+	}
+	if resetChain {
+		s.fileChains.reset(task.ID)
+	}
+	if task.CredentialID != nil {
+		if action, result := credentialUsageForResult(task.Type, r.Error, r.Output); action != "" {
+			_ = s.recordCredentialUsageOnce(*task, action, result, "")
+		}
+	}
+	s.applyCompletedTaskResultEffects(agent, *task, r, now)
+	if isLateralMovementTask(task.Type) {
+		s.auditLateralTaskResult(*task)
+	}
+
+	// A read-only enumeration that failed is worth one more ask; anything
+	// that changes state is not. The helper owns that distinction.
+	if task.Status == "failed" {
+		if retryID, created := s.maybeAutoRetryTask(task.ID, uuid, task.Type, task.Command, task.Shell,
+			task.CreatedBy, task.RetryCount, task.TenantID); created {
+			slog.Info("Automation: re-issued a failed read-only task",
+				"task_id", task.ID, "retry_id", retryID, "type", task.Type)
+		}
+	}
+
+	evtType := EventTaskComplete
+	if task.Status == "failed" {
+		evtType = EventTaskFail
+	}
+	if s.eventManager != nil {
+		s.eventManager.Emit(Event{
+			Type:      evtType,
+			AgentID:   uuid,
+			AgentHost: agent.Hostname,
+			AgentIP:   agent.IP,
+			TaskID:    task.ID,
+			Timestamp: now,
+			Data: map[string]interface{}{
+				"type":    r.Type,
+				"status":  task.Status,
+				"command": task.Command,
+			},
+		})
+	}
+
+	if task.CallbackURL != "" && !task.CallbackSent {
+		completed := *task
+		s.runTaskWorker("task_callback", func() {
+			s.executeTaskCallback(completed, uuid)
+		})
+	}
+	if s.pluginManager != nil {
+		completed := *task
+		s.runTaskWorker("plugin_hook", func() {
+			ctx, cancel := context.WithTimeout(s.ctx, PluginHookTimeout)
+			defer cancel()
+			if err := s.pluginManager.ExecuteHook(ctx, plugin.Event{
+				Type:      plugin.EventTaskCompleted,
+				Timestamp: now,
+				AgentID:   uuid,
+				Payload: map[string]interface{}{
+					"task_id":   completed.ID,
+					"task_type": completed.Type,
+					"status":    completed.Status,
+					"error":     completed.Error,
+				},
+			}); err != nil {
+				slog.Warn("Hook errors on task_completed event", "agent_id", uuid, "task_id", completed.ID, "err", err)
+			}
+		})
+	}
+	if r.Error == "" && task.Result != "" {
+		switch r.Type {
+		case "token_steal", "token_make", "token_revert", "rev2self":
+			completed := *task
+			s.runTaskWorker("token_result", func() {
+				s.processTokenResult(uuid, r.Type, completed.Result)
+			})
+		}
+	}
+}
+
+// persistPartialTaskResult appends a plaintext tail in memory, encrypts the
+// stored copy and conditionally updates only a live task. The caller keeps the
+// plaintext task for broadcasts after a successful commit.
+func (s *Server) persistPartialTaskResult(task *db.Task, r taskResult, now time.Time) (bool, error) {
+	appendTaskResultTail(task, decodeTaskResult(r.Type, r.Encoding, r.Output))
+	if r.ResultID != "" {
+		task.LastResultID = r.ResultID
+	}
+	task.UpdatedAt = now
+	storage := *task
+	if err := s.encryptTaskFieldsOrBlank(&storage); err != nil {
+		return false, err
+	}
+	res := s.withBusyRetryDB("result", func() *gorm.DB {
+		return s.db.Model(&db.Task{}).
+			Where("id = ? AND status IN ?", task.ID, []string{"pending", "running", "sent"}).
+			Updates(map[string]interface{}{
+				"result": storage.Result, "error": storage.Error,
+				"last_result_id":  storage.LastResultID,
+				"acknowledged_at": storage.AcknowledgedAt, "updated_at": now,
+			})
+	})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
+func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid string, now time.Time) error {
 	// Batch-load all referenced tasks
 	taskIDs := make([]uint, 0, len(results))
 	taskIDSet := make(map[uint]struct{})
@@ -471,7 +733,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 	var loadedTasks []db.Task
 	if len(taskIDs) > 0 {
 		if err := s.db.Where("id IN ? AND agent_id = ?", taskIDs, strings.ToLower(uuid)).Limit(len(taskIDs)).Find(&loadedTasks).Error; err != nil {
-			slog.Error("Failed to batch-load tasks", "agent_id", uuid, "error", err)
+			return fmt.Errorf("batch-load task results: %w", err)
 		}
 	}
 	taskMap := make(map[uint]*db.Task, len(loadedTasks))
@@ -483,7 +745,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 	defer func() { s.LogAuditRecords(nil, pendingAudit) }()
 
 	for _, r := range results {
-		if s.isDuplicateResult(uuid, r) {
+		if s.isResultDuplicate(uuid, r) {
 			slog.Debug("Duplicate task result dropped", "agent_id", uuid, "task_id", r.TaskID, "type", r.Type, "rid", r.ResultID)
 			continue
 		}
@@ -495,19 +757,20 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 				key = t.TaskKey
 			}
 			if err := decryptTaskResultKey(key, &r); err != nil {
-				slog.Warn("Per-task key decryption failed", "agent_id", uuid, "task_id", r.TaskID, "err", err)
+				return fmt.Errorf("decrypt task %d result: %w", r.TaskID, err)
 			}
 		}
 		if r.Type == "screen_frame" && r.Output != "" {
 			if s.IsScreenMonitoring(uuid) {
 				s.BroadcastScreenshot(uuid, r.Output)
 			}
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 		if r.Type == protocol.TaskTypeShellOutput {
 			shellID := strings.TrimSpace(r.Path)
 			if shellID == "" || r.Output == "" {
-				continue
+				return fmt.Errorf("invalid shell output result for task %d", r.TaskID)
 			}
 			s.broadcastShellOutput(uuid, shellID, r.Output, r.Encoding)
 			if s.eventManager != nil {
@@ -520,6 +783,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 					},
 				})
 			}
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 		if r.Type == "screen_stream_error" {
@@ -532,13 +796,15 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			}
 			slog.Warn("Screen stream stopped on agent", "agent_id", uuid, "error", errorMessage)
 			s.BroadcastScreenMonitorError(uuid, errorMessage)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 		if r.Type == "screen_trigger" && r.Output != "" {
 			if err := s.writeScreenshotFile(s.rawDataDir(), uuid, r.TaskID, r.Output); err != nil {
-				slog.Warn("Failed to persist screen-trigger capture", "agent_id", uuid, "task_id", r.TaskID, "error", err)
+				return fmt.Errorf("persist screen trigger %d: %w", r.TaskID, err)
 			}
 			s.BroadcastScreenshot(uuid, r.Output)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 
@@ -550,7 +816,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 
 		task, ok := taskMap[r.TaskID]
 		if !ok {
-			continue
+			return fmt.Errorf("task %d not found for agent %s", r.TaskID, uuid)
 		}
 		// Finality guard (P6): a cancelled task is terminal. The agent may have
 		// run the command before the abort reached it; its result must not
@@ -561,6 +827,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			// Keep the task cancelled, but preserve what the agent actually
 			// reported: the abort may have lost the race with the command.
 			s.captureLateResult(task, r, uuid, now)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 		// Durable idempotency (P8): the agent reseeds results with the same rid
@@ -569,6 +836,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		// unlike the in-memory dedup cache).
 		if r.ResultID != "" && task.LastResultID == r.ResultID && (task.Status == "completed" || task.Status == "failed") {
 			slog.Debug("Duplicate task result dropped (durable)", "agent_id", uuid, "task_id", r.TaskID, "rid", r.ResultID)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 		if task.AcknowledgedAt == nil {
@@ -588,28 +856,18 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			case "pending", "running", "sent":
 			default:
 				slog.Debug("Partial chunk dropped: task already finalised", "agent_id", uuid, "task_id", r.TaskID, "status", task.Status)
+				s.markResultCommitted(uuid, r)
 				continue
 			}
-			// Streaming deltas are base64 on the wire (shell output is text, so
-			// decode it); the final path below uses the same normaliser. Storing
-			// the encoded form made a long-running command's live tail read as
-			// base64 in the console, with multibyte UTF-8 mangled at the cap.
-			appendTaskResultTail(task, decodeTaskResult(r.Type, r.Encoding, r.Output))
-			task.UpdatedAt = now
-			partial := s.withBusyRetryDB("result", func() *gorm.DB {
-				return s.db.Model(&db.Task{}).
-					Where("id = ? AND status IN ?", task.ID, []string{"pending", "running", "sent"}).
-					Updates(map[string]interface{}{
-						"result": task.Result, "acknowledged_at": task.AcknowledgedAt, "updated_at": now,
-					})
-			})
-			if partial.Error != nil {
-				slog.Error("Failed to persist partial task output", "agent_id", uuid, "task_id", r.TaskID, "error", partial.Error)
+			committed, err := s.persistPartialTaskResult(task, r, now)
+			if err != nil {
+				return fmt.Errorf("persist partial task %d result: %w", r.TaskID, err)
+			}
+			if !committed {
+				s.markResultCommitted(uuid, r)
 				continue
 			}
-			if partial.RowsAffected == 0 {
-				continue
-			}
+			s.markResultCommitted(uuid, r)
 			s.broadcastTaskUpdate(uuid, *task)
 			continue
 		}
@@ -621,6 +879,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		case "pending", "running", "sent":
 		default:
 			slog.Debug("Result for non-live task dropped", "agent_id", uuid, "task_id", r.TaskID, "status", task.Status)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 
@@ -631,8 +890,12 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		if task.TransferID != nil && (task.Type == "upload" || task.Type == "download") {
 			handled, terr := s.commitTransferChunk(agent, r, task, now)
 			if handled {
-				if terr != nil && !errors.Is(terr, errTransferStale) {
-					slog.Warn("Transfer chunk rejected", "agent_id", uuid, "task_id", task.ID, "transfer_id", *task.TransferID, "error", terr)
+				if terr != nil {
+					if errors.Is(terr, errTransferStale) {
+						s.markResultCommitted(uuid, r)
+						continue
+					}
+					return fmt.Errorf("commit transfer chunk for task %d: %w", task.ID, terr)
 				}
 				if s.eventManager != nil {
 					evtType := EventTaskComplete
@@ -641,10 +904,11 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 					}
 					s.eventManager.Emit(Event{
 						Type: evtType, AgentID: uuid, AgentHost: agent.Hostname, AgentIP: agent.IP,
-						TaskID: task.ID, Timestamp: now,
+						TaskID: task.ID, Timestamp: now, TenantID: agent.TenantID,
 						Data: map[string]interface{}{"type": task.Type, "status": task.Status, "command": "file_transfer"},
 					})
 				}
+				s.markResultCommitted(uuid, r)
 				continue
 			}
 		}
@@ -654,12 +918,12 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		if r.Type == "screenshot_chunk" && (task.Type == "screenshot" || task.Type == "screenshot_window") {
 			data, derr := base64.StdEncoding.DecodeString(r.Output)
 			if derr != nil {
-				slog.Warn("Screenshot chunk is not valid base64", "agent_id", uuid, "task_id", task.ID, "error", derr)
-				continue
+				return fmt.Errorf("decode screenshot chunk for task %d: %w", task.ID, derr)
 			}
 			if serr := s.stageScreenshotChunk(uuid, task.ID, int(r.Offset), int(r.Size), data); serr != nil {
-				slog.Warn("Rejected screenshot chunk", "agent_id", uuid, "task_id", task.ID, "error", serr)
+				return fmt.Errorf("stage screenshot chunk for task %d: %w", task.ID, serr)
 			}
+			s.markResultCommitted(uuid, r)
 			continue
 		}
 
@@ -692,6 +956,9 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		case r.Type == "download" && r.Output != "" && (r.Offset > 0 || task.Offset > 0 || r.Size > 0):
 			fileChunkHandled = true
 			task.Result, fileChunkErr = s.persistFileChunk(uuid, task, r, "download", "Download chunk saved")
+		}
+		if fileChunkErr != nil {
+			return fmt.Errorf("persist file chunk for task %d: %w", task.ID, fileChunkErr)
 		}
 
 		// Compute the final state now, but do not claim it until the complete
@@ -730,12 +997,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			// does not turn a live stream into unbounded disk retention.
 			task.Result = r.Output
 			if err := s.saveScreenshot(s.rawDataDir(), uuid, task.ID, r.Output); err != nil {
-				// The capture exists only if it reached the disk; a failed write
-				// is a failed task, not a completed task with an empty gallery.
-				finalStatus = "failed"
-				task.Error = "screenshot could not be saved"
-				task.Result = ""
-				slog.Error("Failed to persist screenshot result", "agent_id", uuid, "task_id", task.ID, "error", err)
+				return fmt.Errorf("persist screenshot for task %d: %w", task.ID, err)
 			}
 		} else if r.Type == "file_thumb" && r.Output != "" {
 			// Thumbnail bytes are written to data/thumbs and replaced with an
@@ -762,7 +1024,6 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			task.Result = formatPrivescStructuredResult(task.Result)
 		}
 
-
 		// Result size cap is enforced before parsing (see above); screenshots
 		// are exempt from the cap.
 		// Encrypt Result/Error at rest (H3): build a DB copy so the in-memory
@@ -774,22 +1035,18 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		dbTask := *task
 		dbTask.Status = finalStatus
 		if err := s.encryptTaskFieldsOrBlank(&dbTask); err != nil {
-			// The agent executed fine but the vault is broken: fail loudly
-			// and persist the fail-closed marker, never plaintext output.
-			finalStatus = "failed"
-			dbTask.Status = finalStatus
-			task.Result = ""
-			task.Error = dbTask.Error
+			return fmt.Errorf("encrypt task %d result: %w", task.ID, err)
 		}
 		committed, err := s.commitTaskResult(task, dbTask, now)
 		if err != nil {
-			slog.Error("Failed to save task result", "task_id", task.ID, "agent_id", uuid, "type", r.Type, "error", err)
-			continue
+			return fmt.Errorf("save task %d result: %w", task.ID, err)
 		}
 		if !committed {
 			slog.Debug("Duplicate terminal result dropped (finality commit)", "agent_id", uuid, "task_id", r.TaskID, "rid", r.ResultID)
+			s.markResultCommitted(uuid, r)
 			continue
 		}
+		s.markResultCommitted(uuid, r)
 
 		s.afterTaskResultCommit(agent, task, r, now, fileChunkErr == nil)
 		if (r.Type == "screenshot" || r.Type == "screenshot_window") && r.Output != "" && s.IsScreenMonitoring(uuid) {
@@ -826,11 +1083,13 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			pendingAudit = append(pendingAudit, auditEntry{action: "command_result", resource: "agent", agentID: uuid, details: details, success: r.Error == ""})
 		}
 	}
+	return nil
 }
 
-func (s *Server) processTaskAcknowledgements(agentID string, taskIDs []uint, now time.Time) {
+func (s *Server) processTaskAcknowledgements(agentID string, taskIDs []uint, now time.Time) error {
 	if len(taskIDs) == 0 {
-		return
+		return nil
+
 	}
 	unique := make([]uint, 0, len(taskIDs))
 	seen := make(map[uint]struct{}, len(taskIDs))
@@ -845,7 +1104,7 @@ func (s *Server) processTaskAcknowledgements(agentID string, taskIDs []uint, now
 		unique = append(unique, taskID)
 	}
 	if len(unique) == 0 {
-		return
+		return nil
 	}
 	if err := s.withBusyRetryDB("ack", func() *gorm.DB {
 		return s.db.Model(&db.Task{}).
@@ -853,7 +1112,9 @@ func (s *Server) processTaskAcknowledgements(agentID string, taskIDs []uint, now
 			Update("acknowledged_at", now)
 	}).Error; err != nil {
 		slog.Error("Failed to acknowledge agent tasks", "agent_id", agentID, "count", len(unique), "error", err)
+		return err
 	}
+	return nil
 }
 
 // decrementPendingTasks releases one slot of the per-agent pending-task

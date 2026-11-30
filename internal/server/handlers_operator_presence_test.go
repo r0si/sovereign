@@ -3,15 +3,20 @@ package server
 import (
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/r0si/sovereign/internal/db"
 )
 
 // newPresenceSession builds a WSOperatorSession suitable for presence tests
 // (lastSeenNano is atomic, so it must be set after construction).
 func newPresenceSession(userID uint, username string, agentView string, lastSeen time.Time) *WSOperatorSession {
 	s := &WSOperatorSession{
-		UserID:    userID,
-		Username:  username,
-		AgentView: agentView,
+		UserID:          userID,
+		Username:        username,
+		AgentView:       agentView,
+		CanViewTasks:    true,
+		CanViewPresence: true,
 	}
 	s.lastSeenNano.Store(lastSeen.UnixNano())
 	return s
@@ -31,25 +36,25 @@ func TestActiveOperatorsForAgent(t *testing.T) {
 	tr.sessions[3] = newPresenceSession(3, "carol", "agent-2", now)
 
 	// Query for agent-1, excluding alice (user 1) — only active operators, excluding self
-	others := tr.ActiveOperatorsForAgent("agent-1", 1)
+	others := tr.ActiveOperatorsForAgent("agent-1", 1, 0)
 	if len(others) != 0 {
 		t.Fatalf("expected 0 active operators for agent-1 (excluding alice), got %v", others)
 	}
 
 	// Query for agent-1, excluding nobody — bob is stale, should not appear
-	others = tr.ActiveOperatorsForAgent("agent-1", 0)
+	others = tr.ActiveOperatorsForAgent("agent-1", 0, 0)
 	if len(others) != 1 || others[0] != "alice" {
 		t.Fatalf("expected [alice] for agent-1, got %v", others)
 	}
 
 	// Query for agent-2, excluding carol — should be empty
-	others = tr.ActiveOperatorsForAgent("agent-2", 3)
+	others = tr.ActiveOperatorsForAgent("agent-2", 3, 0)
 	if len(others) != 0 {
 		t.Fatalf("expected 0 for agent-2 (excluding carol), got %v", others)
 	}
 
 	// Query for unknown agent — empty
-	others = tr.ActiveOperatorsForAgent("agent-999", 0)
+	others = tr.ActiveOperatorsForAgent("agent-999", 0, 0)
 	if len(others) != 0 {
 		t.Fatalf("expected 0 for unknown agent, got %v", others)
 	}
@@ -119,6 +124,9 @@ func TestJoinUsernames(t *testing.T) {
 // is actively viewing the same agent.
 func TestSoftLockBlocksTask(t *testing.T) {
 	s := newTasksTestServer(t)
+	if err := s.db.Create(&db.Implant{ID: "agent-lock-test"}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	// Set up a fake operator session viewing agent-lock-test
 	s.operatorSessions = &operatorSessionTracker{sessions: make(map[uint]*WSOperatorSession)}
@@ -152,6 +160,9 @@ func TestSoftLockBlocksTask(t *testing.T) {
 // heartbeat timeout) does not trigger the soft-lock.
 func TestSoftLockSkippedForStaleOperator(t *testing.T) {
 	s := newTasksTestServer(t)
+	if err := s.db.Create(&db.Implant{ID: "agent-stale-test"}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	s.operatorSessions = &operatorSessionTracker{sessions: make(map[uint]*WSOperatorSession)}
 	s.operatorSessions.sessions[99] = newPresenceSession(99, "stale_operator", "agent-stale-test",
@@ -163,4 +174,61 @@ func TestSoftLockSkippedForStaleOperator(t *testing.T) {
 		t.Fatalf("stale operator should not block: %v", err)
 	}
 	_ = task
+}
+
+func TestOperatorPresenceSnapshotIsTenantScoped(t *testing.T) {
+	tr := &operatorSessionTracker{sessions: make(map[uint]*WSOperatorSession)}
+	now := time.Now()
+	tr.sessions[1] = newPresenceSession(1, "alice", "agent-1", now)
+	tr.sessions[1].TenantID = 1
+	tr.sessions[2] = newPresenceSession(2, "bob", "agent-2", now)
+	tr.sessions[2].TenantID = 2
+	tr.sessions[3] = newPresenceSession(3, "global", "", now)
+
+	one := tr.OperatorPresenceSnapshotForTenant(1)
+	if len(one) != 1 || one[0]["user"] != "alice" || one[0]["agent_id"] != "agent-1" {
+		t.Fatalf("tenant 1 presence leaked: %+v", one)
+	}
+	two := tr.OperatorPresenceSnapshotForTenant(2)
+	if len(two) != 1 || two[0]["user"] != "bob" {
+		t.Fatalf("tenant 2 presence leaked: %+v", two)
+	}
+	if all := tr.OperatorPresenceSnapshot(); len(all) != 3 {
+		t.Fatalf("global presence count = %d, want 3", len(all))
+	}
+}
+
+func TestActiveOperatorsForAgentHonorsTenantAndTaskPermission(t *testing.T) {
+	tr := &operatorSessionTracker{sessions: make(map[uint]*WSOperatorSession)}
+	now := time.Now()
+	alice := newPresenceSession(1, "alice", "agent-1", now)
+	alice.TenantID = 1
+	bob := newPresenceSession(2, "bob", "agent-1", now)
+	bob.TenantID = 2
+	reader := newPresenceSession(3, "reader", "agent-1", now)
+	reader.TenantID = 1
+	reader.CanViewTasks = false
+	tr.sessions[1], tr.sessions[2], tr.sessions[3] = alice, bob, reader
+
+	others := tr.ActiveOperatorsForAgent("agent-1", 0, 1)
+	if len(others) != 1 || others[0] != "alice" {
+		t.Fatalf("tenant/task scoped operators = %v", others)
+	}
+}
+
+func TestBroadcastPresenceToTenantRequiresPermission(t *testing.T) {
+	allowedConn, deniedConn, foreignConn := &websocket.Conn{}, &websocket.Conn{}, &websocket.Conn{}
+	allowed := &wsClientConn{tenantID: 1, canViewPresence: true, ch: make(chan []byte, 1)}
+	denied := &wsClientConn{tenantID: 1, canViewPresence: false, ch: make(chan []byte, 1)}
+	foreign := &wsClientConn{tenantID: 2, canViewPresence: true, ch: make(chan []byte, 1)}
+	s := &Server{wsClients: map[*websocket.Conn]*wsClientConn{
+		allowedConn: allowed, deniedConn: denied, foreignConn: foreign,
+	}}
+	s.broadcastPresenceToTenant([]byte("presence"), 1)
+	if len(allowed.ch) != 1 {
+		t.Fatal("authorized tenant client received no presence")
+	}
+	if len(denied.ch) != 0 || len(foreign.ch) != 0 {
+		t.Fatalf("presence leaked to denied/foreign clients: denied=%d foreign=%d", len(denied.ch), len(foreign.ch))
+	}
 }

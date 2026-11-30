@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { errorText } from "@/lib/errors";
@@ -38,6 +38,8 @@ const defaultMalleableForm = (): MalleableForm => ({
 
 export function useSettingsData() {
   const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [data, setData] = useState<SettingsData>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,13 +94,13 @@ export function useSettingsData() {
       } catch { /* silent */ }
     } catch (e) {
       if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) return;
-      const msg = errorText(t, e, () => t("settings.toast.load_failed"));
+      const msg = errorText(tRef.current, e, () => tRef.current("settings.toast.load_failed"));
       setError(msg);
       toast.error(msg);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

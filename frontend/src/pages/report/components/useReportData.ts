@@ -5,6 +5,7 @@ import { paths } from "@/lib/api-paths";
 import { normalizeListEnvelope, firstArray } from "@/lib/envelope";
 import { useI18n } from "@/lib/i18n";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 import { POLL } from "@/lib/polling";
 import {
   aggregateTaskStats,
@@ -21,6 +22,9 @@ import {
 
 export function useReportData() {
   const { t } = useI18n();
+  const { permissions } = usePermissions();
+  const canTasks = permissions?.includes("tasks.read") === true;
+  const canCreds = permissions?.includes("credentials.read") === true;
   const [generating, setGenerating] = useState(false);
   const [datePreset, setDatePreset] = useState("30d");
   const [customStart, setCustomStart] = useState("");
@@ -99,12 +103,13 @@ export function useReportData() {
       // allSettled, not all: one broken section must not blank the whole
       // preview. Failed sections come back empty and are reported so the
       // UI can say "incomplete" instead of implying "no data".
+      const denied = Promise.reject(new Error("forbidden"));
       const [agentsResp, tasksResp, credsResp, netResp, findResp] = await Promise.allSettled([
         api.get<{ agents?: AgentRow[] }>(paths.report.agents(q)),
-        api.get<{ stats?: TaskStatRow[] }>(paths.report.tasks(q)),
-        api.get<{ credentials?: CredRow[] }>(paths.report.credentials(q)),
+        canTasks ? api.get<{ stats?: TaskStatRow[] }>(paths.report.tasks(q)) : denied,
+        canCreds ? api.get<{ credentials?: CredRow[] }>(paths.report.credentials(q)) : denied,
         api.get<{ listeners?: ListenerRow[] }>(paths.report.network(q)),
-        api.get<{ findings?: FindingRow[] }>(paths.report.findings(q)),
+        canTasks && canCreds ? api.get<{ findings?: FindingRow[] }>(paths.report.findings(q)) : denied,
       ]);
       const value = <T,>(r: PromiseSettledResult<T>): T | undefined =>
         r.status === "fulfilled" ? r.value : undefined;

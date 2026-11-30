@@ -8,6 +8,7 @@ import { useTypedWS } from "@/lib/typed-ws";
 import { useWebSocket } from "@/lib/useWebSocket";
 
 const HISTORY_LIMIT = 50;
+const MAX_TRANSCRIPT_MESSAGES = 500;
 
 function bumpSeq(ref: { current: number }) {
   ref.current += 1;
@@ -97,15 +98,15 @@ function sortMessages(rows: ChatMessageView[]): ChatMessageView[] {
   );
 }
 
-function mergeMessages(
+export function mergeMessages(
   current: ChatMessageView[],
   incoming: ChatMessageView[],
   replace: boolean,
 ): ChatMessageView[] {
-  if (replace) return sortMessages(incoming);
-  const byId = new Map(current.map((row) => [row.id, row]));
-  for (const row of incoming) byId.set(row.id, row);
-  return sortMessages([...byId.values()]);
+  const merged = replace
+    ? sortMessages(incoming)
+    : sortMessages([...new Map([...current, ...incoming].map((row) => [row.id, row])).values()]);
+  return merged.length > MAX_TRANSCRIPT_MESSAGES ? merged.slice(-MAX_TRANSCRIPT_MESSAGES) : merged;
 }
 
 /**
@@ -141,6 +142,7 @@ export function useChatWorkspace() {
   const engagementSeq = useRef(0);
   const channelSeq = useRef(0);
   const historySeq = useRef(0);
+  const historyFlightRef = useRef(new Map<string, Promise<void>>());
   const engagementIdRef = useRef(engagementId);
   const channelIdRef = useRef(channelId);
   const messagesRef = useRef(messages);
@@ -150,6 +152,7 @@ export function useChatWorkspace() {
   const readWatermarkRef = useRef("");
   const optimisticIdRef = useRef(0);
   const pendingSendRef = useRef<{ optimisticId: number; engagementId: number; channelId: number; text: string; confirmed: boolean } | null>(null);
+  const sendingRef = useRef(false);
   const latestMessageRef = useRef(new Map<number, number>());
   const searchRef = useRef(search);
   engagementIdRef.current = engagementId;
@@ -220,33 +223,43 @@ export function useChatWorkspace() {
     return () => { bumpSeq(channelSeq); };
   }, [engagementId, loadChannels]);
 
-  const loadHistory = useCallback(async (beforeId?: number, merge = false) => {
+  const loadHistory = useCallback((beforeId?: number, merge = false) => {
     const targetEngagement = engagementIdRef.current;
     const targetChannel = channelIdRef.current;
-    if (targetEngagement == null || targetChannel == null) return;
-    const seq = ++historySeq.current;
-    setLoadingHistory(true);
-    setError(null);
-    try {
-      let url = paths.scopedChat.history(targetEngagement, targetChannel) + `&limit=${HISTORY_LIMIT}`;
-      if (beforeId != null) url += `&before_id=${beforeId}`;
-      if (search.trim()) url += `&q=${encodeURIComponent(search.trim())}`;
-      const data = await api.get(url);
-      if (seq !== historySeq.current) return;
-      const rows = firstArray(data, ["messages", "data"])
-        .map(parseMessage)
-        .filter((row): row is ChatMessageView => row != null);
-      for (const row of rows) {
-        latestMessageRef.current.set(targetChannel, Math.max(latestMessageRef.current.get(targetChannel) ?? 0, row.id));
+    if (targetEngagement == null || targetChannel == null) return Promise.resolve();
+    const key = `${targetEngagement}:${targetChannel}:${beforeId ?? ""}:${search}:${merge ? "merge" : "replace"}`;
+    const existing = historyFlightRef.current.get(key);
+    if (existing) return existing;
+    const flight = (async () => {
+      const seq = ++historySeq.current;
+      setLoadingHistory(true);
+      setError(null);
+      try {
+        let url = paths.scopedChat.history(targetEngagement, targetChannel) + `&limit=${HISTORY_LIMIT}`;
+        if (beforeId != null) url += `&before_id=${beforeId}`;
+        if (search.trim()) url += `&q=${encodeURIComponent(search.trim())}`;
+        const data = await api.get(url);
+        if (seq !== historySeq.current) return;
+        const rows = firstArray(data, ["messages", "data"])
+          .map(parseMessage)
+          .filter((row): row is ChatMessageView => row != null);
+        for (const row of rows) {
+          latestMessageRef.current.set(targetChannel, Math.max(latestMessageRef.current.get(targetChannel) ?? 0, row.id));
+        }
+        setMessages((prev) => mergeMessages(prev, rows, !merge));
+        setNextBeforeId(toId(asRecord(data)?.next_before_id));
+        historyLoadedRef.current = true;
+      } catch (err) {
+        if (seq === historySeq.current) fail(err, tRef.current("chat.error"));
+      } finally {
+        if (seq === historySeq.current) setLoadingHistory(false);
       }
-      setMessages((prev) => mergeMessages(prev, rows, !merge));
-      setNextBeforeId(toId(asRecord(data)?.next_before_id));
-      historyLoadedRef.current = true;
-    } catch (err) {
-      if (seq === historySeq.current) fail(err, tRef.current("chat.error"));
-    } finally {
-      if (seq === historySeq.current) setLoadingHistory(false);
-    }
+    })();
+    historyFlightRef.current.set(key, flight);
+    void flight.then(() => {
+      if (historyFlightRef.current.get(key) === flight) historyFlightRef.current.delete(key);
+    });
+    return flight;
   }, [fail, search]);
 
   useEffect(() => {
@@ -372,7 +385,9 @@ export function useChatWorkspace() {
     const text = draft.trim();
     const targetEngagement = engagementIdRef.current;
     const targetChannel = channelIdRef.current;
-    if (!text || targetEngagement == null || targetChannel == null || sending) return;
+    if (!text || targetEngagement == null || targetChannel == null || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
     const optimisticId = --optimisticIdRef.current;
     const optimistic: ChatMessageView = {
       id: optimisticId,
@@ -398,10 +413,12 @@ export function useChatWorkspace() {
         message: text,
       });
       const confirmedId = toId(asRecord(data)?.id) ?? optimisticId;
+      if (engagementIdRef.current !== targetEngagement || channelIdRef.current !== targetChannel) return;
       const confirmed: ChatMessageView = { ...optimistic, id: confirmedId, pending: false };
       setMessages((prev) => mergeMessages(prev.filter((row) => row.id !== optimisticId), [confirmed], false));
       await loadHistory(undefined, true);
     } catch (err) {
+      if (engagementIdRef.current !== targetEngagement || channelIdRef.current !== targetChannel) return;
       const confirmed = pendingSendRef.current?.confirmed === true;
       setMessages((prev) => prev.filter((row) => row.id !== optimisticId));
       if (!confirmed) {
@@ -410,9 +427,10 @@ export function useChatWorkspace() {
       }
     } finally {
       pendingSendRef.current = null;
+      sendingRef.current = false;
       setSending(false);
     }
-  }, [draft, fail, loadHistory, sending]);
+  }, [draft, fail, loadHistory]);
 
   const createChannel = useCallback(async () => {
     const targetEngagement = engagementIdRef.current;

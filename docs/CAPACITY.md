@@ -43,9 +43,9 @@ Two runs per benchmark (run-to-run spread was about ±7%):
 
 | Benchmark | ns/op | check-ins/s per core | allocs/op | B/op |
 |---|---|---|---|---|
-| `BenchmarkBeaconCheckin` | 535k – 551k | ≈ 1 840 | 1 257 | 158 KB |
-| `BenchmarkBeaconTaskDelivery` | 716k – 735k | ≈ 1 380 | 1 500 | 206 KB |
-| `BenchmarkBeaconCheckinWithResult` | 939k – 1 048k | ≈ 1 010 | 2 104 | 257 KB |
+| `BenchmarkBeaconCheckin` | 283k – 291k | ≈ 3 500 | 969–970 | 91 KB |
+| `BenchmarkBeaconTaskDelivery` | 448k – 460k | ≈ 2 200 | 1 272–1 274 | 152 KB |
+| `BenchmarkBeaconCheckinWithResult` | 658k – 778k | ≈ 1 400 | 1 811 | 201 KB |
 
 ### Registration-key recovery (memoized, 2026-11-19)
 
@@ -148,7 +148,27 @@ query plus the config read. The adaptive cap is never below `maxSeqJump`, so the
 normal path now short-circuits on the base cap and only a real jump reads the
 interval. `BenchmarkBeaconCheckin`: **97.0 KB → 92.4 KB**, **1 157 → 1 100
 allocations**, one fewer query per check-in. The replay/jump tests
-(`TestBeacon*`, `TestSeq*`) pin the accept/reject behaviour.
+
+### Beacon enrollment is one atomic UPDATE (2026-11-29)
+
+The returning-agent path wrapped its compare-and-swap `UPDATE` in a transaction
+and then re-read the full implant row on every check-in. The single statement is
+already atomic, and `Implant` has no update hook that can transform the values,
+so the normal path now mirrors the committed update map in memory. Only a lost
+compare-and-swap re-reads the concurrent winner's row.
+
+Two runs per benchmark, same host and 300 ms benchtime:
+
+| Benchmark | before ns/op | after ns/op | before allocs/B | after allocs/B |
+|---|---|---|---|---|
+| `BenchmarkBeaconCheckin` | 337 126–347 490 | 282 521–291 267 | 1 228–1 229 / 106 KB | 969–970 / 91 KB |
+| `BenchmarkBeaconTaskDelivery` | 539 023–542 789 | 448 001–459 864 | 1 530–1 531 / 167 KB | 1 272–1 274 / 152 KB |
+| `BenchmarkBeaconCheckinWithResult` | 872 453–1 036 449 | 657 878–778 288 | 2 061–2 066 / 215 KB | 1 811 / 201 KB |
+
+The deterministic change is one fewer `SELECT` plus no per-beacon transaction;
+the result-heavy latency range is noisy, so the allocation/query reduction is
+the claim. `TestBeaconEnrollmentFastPathReturnsUpdatedState` pins the returned
+in-memory state used by network config, kill-switch and result attribution.
 
 ### Page payloads are snake_case-only (2026-11-22)
 
@@ -239,23 +259,21 @@ run-to-run noise; the isolated query is the deterministic result.
 A fleet of *N* implants on a *T*-second base interval produces `N/T` check-ins
 per second. On the reference machine that costs, per core:
 
-- idle check-ins: `N/T ÷ 1840` cores
-- results on every check-in: `N/T ÷ 1010` cores
-
+- idle check-ins: `N/T ÷ 3500` cores
+- results on every check-in: `N/T ÷ 1400` cores
 Worked examples on one core at a 30 s interval:
-
 | Fleet | Idle | One result per check-in |
 |---|---|---|
-| 1 000 implants | 1.8% | 3.3% |
-| 10 000 implants | 18% | 33% |
-| 55 000 implants | ~100% | — |
-| 30 000 implants | — | ~100% |
-
-So a single modern core saturates somewhere around 55 000 idle implants on a
-30 s interval, or 30 000 if every check-in carries a shell result — before
+| 1 000 implants | 1.0% | 2.4% |
+| 10 000 implants | 9.5% | 23.8% |
+| 105 000 implants | ~100% | — |
+| 42 000 implants | — | ~100% |
+So a single modern core saturates somewhere around 105 000 idle implants on a
+30 s interval, or 42 000 if every check-in carries a shell result — before
 counting the database's own fsync cost, operator/UI polling, task fan-out and
 plugin hooks, all of which share that core. Budget for headroom: the disk is
 the usual bottleneck long before the CPU is.
+
 
 Scaling out is by sharding fleets across teamservers (listeners are already
 per-listener addressable) backed by PostgreSQL (the production driver since

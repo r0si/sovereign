@@ -53,9 +53,11 @@ func TestTaskResultWriteFailureRollsBackFinalization(t *testing.T) {
 	s.eventManager.On(EventTaskComplete, func(evt Event) { completed <- evt })
 	s.eventManager.On(EventTaskFail, func(evt Event) { failed <- evt })
 
-	s.processTaskResults(agent, []taskResult{{
+	if err := s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "shell", Output: "administrator", ResultID: "rid-atomic-fail",
-	}}, agentID, time.Now())
+	}}, agentID, time.Now()); err == nil {
+		t.Fatal("failed task write was reported as committed")
+	}
 
 	var stored db.Task
 	if err := database.First(&stored, task.ID).Error; err != nil {
@@ -79,6 +81,29 @@ func TestTaskResultWriteFailureRollsBackFinalization(t *testing.T) {
 		t.Fatalf("failed write emitted failure: %+v", evt)
 	case <-time.After(50 * time.Millisecond):
 	}
+	_ = database.Callback().Update().Remove("test:fail_task_result_write")
+	if err := s.processTaskResults(agent, []taskResult{{
+		TaskID: task.ID, Type: "shell", Output: "administrator", ResultID: "rid-atomic-fail",
+	}}, agentID, time.Now()); err != nil {
+		t.Fatalf("retry after failed write: %v", err)
+	}
+	if err := database.First(&stored, task.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != "completed" || stored.Result != "administrator" {
+		t.Fatalf("retry did not commit result: %+v", stored)
+	}
+	waitForEvent(t, completed, EventTaskComplete)
+	if err := s.processTaskResults(agent, []taskResult{{
+		TaskID: task.ID, Type: "shell", Output: "administrator", ResultID: "rid-atomic-fail",
+	}}, agentID, time.Now()); err != nil {
+		t.Fatalf("committed duplicate retry: %v", err)
+	}
+	select {
+	case evt := <-completed:
+		t.Fatalf("committed duplicate emitted another completion: %+v", evt)
+	case <-time.After(50 * time.Millisecond):
+	}
 }
 
 func TestPartialResultWriteFailureDoesNotBroadcast(t *testing.T) {
@@ -100,9 +125,11 @@ func TestPartialResultWriteFailureDoesNotBroadcast(t *testing.T) {
 	client := &wsClientConn{ch: make(chan []byte, 1), done: make(chan struct{}), canViewTasks: true}
 	s.wsClients[nil] = client
 
-	s.processTaskResults(agent, []taskResult{{
+	if err := s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "shell", Output: "partial", Partial: true,
-	}}, agentID, time.Now())
+	}}, agentID, time.Now()); err == nil {
+		t.Fatal("failed partial write was reported as committed")
+	}
 	var stored db.Task
 	if err := database.First(&stored, task.ID).Error; err != nil {
 		t.Fatal(err)
@@ -142,10 +169,12 @@ func TestRelayedTaskResultWriteFailureRollsBackFinalization(t *testing.T) {
 	completed := make(chan Event, 1)
 	s.eventManager.On(EventTaskComplete, func(evt Event) { completed <- evt })
 
-	s.processRelayedResults([]relayedData{{
+	if err := s.processRelayedResults([]relayedData{{
 		AgentID: childID,
 		Results: []taskResult{{TaskID: task.ID, Type: "shell", Output: "child-admin", ResultID: "rid-relay-fail"}},
-	}}, parentID, time.Now())
+	}}, parentID, time.Now()); err == nil {
+		t.Fatal("failed relayed write was reported as committed")
+	}
 
 	var stored db.Task
 	if err := database.First(&stored, task.ID).Error; err != nil {
@@ -189,10 +218,12 @@ func TestRelayedTaskResultUsesSharedLifecyclePipeline(t *testing.T) {
 	completed := make(chan Event, 1)
 	s.eventManager.On(EventTaskComplete, func(evt Event) { completed <- evt })
 
-	s.processRelayedResults([]relayedData{{
+	if err := s.processRelayedResults([]relayedData{{
 		AgentID: childID,
 		Results: []taskResult{{TaskID: task.ID, Type: "shell", Output: "child-admin", ResultID: "rid-relay-ok"}},
-	}}, parentID, time.Now())
+	}}, parentID, time.Now()); err != nil {
+		t.Fatalf("relayed result commit: %v", err)
+	}
 
 	evt := waitForEvent(t, completed, EventTaskComplete)
 	if evt.TaskID != task.ID || evt.AgentID != childID {
@@ -207,5 +238,33 @@ func TestRelayedTaskResultUsesSharedLifecyclePipeline(t *testing.T) {
 	}
 	if got := s.agentPendingTasks[childID]; got != 0 {
 		t.Fatalf("relayed completion did not release pending slot: %d", got)
+	}
+}
+
+func TestResultRejectionBuildsNoSuccessEnvelope(t *testing.T) {
+	s := &Server{}
+	if body, ok := s.buildBeaconResponse("agent-a", 1, beaconResponse{ResultsRejected: true}); ok || body != nil {
+		t.Fatalf("rejected result produced a success envelope: %q", body)
+	}
+}
+
+func TestDedupeMarkersAreSeparateFromChecks(t *testing.T) {
+	s := &Server{}
+	req := beaconRequest{UUID: "agent-a", Seq: 7}
+	if s.isBeaconDuplicate(req) {
+		t.Fatal("unprocessed beacon reported as duplicate")
+	}
+	s.markBeaconProcessed(req)
+	if !s.isBeaconDuplicate(req) {
+		t.Fatal("processed beacon was not marked")
+	}
+
+	result := taskResult{TaskID: 1, ResultID: "rid-check-only"}
+	if s.isResultDuplicate("agent-a", result) {
+		t.Fatal("uncommitted result reported as duplicate")
+	}
+	s.markResultCommitted("agent-a", result)
+	if !s.isResultDuplicate("agent-a", result) {
+		t.Fatal("committed result was not marked")
 	}
 }

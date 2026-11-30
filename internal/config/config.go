@@ -141,7 +141,7 @@ type Config struct {
 		Driver   string `yaml:"driver"`    // "postgres" (default)
 		DSN      string `yaml:"dsn"`       // application PostgreSQL connection string
 		AdminDSN string `yaml:"admin_dsn"` // optional CREATEDB/scratch maintenance connection string
-	}
+	} `yaml:"database"`
 
 	Implant struct {
 		DefaultInterval     int    `yaml:"default_interval"` // seconds
@@ -687,7 +687,7 @@ func applyDataDirEnv(cfg *Config) {
 			*path = filepath.Join(dir, suffix)
 		}
 	}
-	rebase(&cfg.Database.Path, filepath.Join("db", "sovereign.db")) // check:runtime-paths-ok a relative DEFAULT that is immediately rebased onto the config file's directory
+	rebase(&cfg.Database.Path, filepath.Join("db", "sovereign.db"))                            // check:runtime-paths-ok a relative DEFAULT that is immediately rebased onto the config file's directory
 	rebase(&cfg.Backup.RestoreCheckpoint, filepath.Join("backups", "restore-checkpoint.json")) // check:runtime-paths-ok rebase default, never read as a standalone relative path
 	rebase(&cfg.Server.CertFile, "server.crt")
 	rebase(&cfg.Server.KeyFile, "server.key")

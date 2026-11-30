@@ -61,10 +61,10 @@ floor; the toolchain carries the standard-library security patches). The fronten
 `make build-darwin` cross-compile explicitly. Full details are in
 [docs/DEPLOY.md](docs/DEPLOY.md).
 
-Before starting the image, prepare a writable `/data/config.yaml` based on
-[config.example.yaml](config.example.yaml), persist `/data` for the database and keys,
-and set `FORGEC2_DATA_DIR=/data`. Keep TLS enabled and restrict the console to localhost
-or a trusted management network. Pulling the image alone does not start the service.
+The default container stack includes PostgreSQL 18 and seeds a writable
+`/data/config.yaml` on first volume creation. Copy `.env.example` to `.env`, set
+`DB_PASSWORD`, then run `docker compose up -d --build`. Generated secrets persist
+in the `sovereign_data` volume. Bare binaries require an external PostgreSQL DSN.
 See [docs/DEPLOY.md](docs/DEPLOY.md) for configuration and TLS details.
 
 ---
@@ -73,7 +73,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md) for configuration and TLS details.
 
 | | |
 |---|---|
-| 🚀 **One binary, everything inside** | React console, REST API, beacon endpoints and SQLite served from one process on one port. No frontend server, no external database engine, no runtime to babysit. |
+| 🚀 **One binary, everything inside** | React console, REST API and beacon endpoints served from one process on one port. PostgreSQL is the only supported production database; the default Compose stack includes it. |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF / macOS implants, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. Custom icons and JPG double-extension disguise built in. |
 | 📡 **Nine transports + P2P / external C2** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP and SSH — plus SMB/TCP P2P chaining, Discord/Slack external C2, and experimental QUIC/UDP. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude or any OpenAI-compatible model. Drive the engagement from chat with tool calling and a budget-aware context. |
@@ -159,7 +159,7 @@ rates.*
                     │    │  (embedded)  │  │     + AI     │  │                   │  │
                     │    └──────────────┘  └──────────────┘  └───────────────────┘  │
                     │                                                               │
-                    │ SQLite · plugins · scripting · OPSEC rules                    │
+                    │ PostgreSQL · plugins · scripting · OPSEC rules             │
                     │ build queue ──▶ cross-compiled implants                       │
                     └───────────────────────────────┬───────────────────────────────┘
                                                     │

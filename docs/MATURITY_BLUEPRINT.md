@@ -490,14 +490,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
 ```bash
-# 首次
-cp config.example.yaml config.yaml   # 或 scripts/setup-dev.sh
-export FORGEC2_JWT_SECRET=$(openssl rand -hex 32)
+# 首次：复制环境模板并设置 DB_PASSWORD；JWT 可由环境显式注入。
+cp .env.example .env
+# 编辑 .env：DB_PASSWORD=$(openssl rand -hex 32)
 docker compose up -d --build
-# 验证
-curl -fsS http://127.0.0.1:8000/health
-# 可选 DB
-DB_PASSWORD=… docker compose --profile postgres up -d
+# 验证（默认 TLS）
+curl -kfsS https://127.0.0.1:8000/health
 ```
 
 ### 5.3 Listener 启用矩阵（示例）

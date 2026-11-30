@@ -2,11 +2,9 @@
 // apply-openapi-envelope.mjs — keep api/openapi.yaml's success schemas in the
 // envelope the server actually sends.
 //
-// Every JSON 200 from the server is {"success": true, "data": <payload>} (see
-// respond() in internal/server/helpers.go). The spec used to describe the bare
-// payload, so ~300 documented responses disagreed with the wire format and no
-// gate noticed: check:openapi-types only compares the spec to the generated
-// TypeScript types, not to what handlers emit.
+// Most JSON 200 responses use {"success": true, "data": <payload>} (see
+// respond() in internal/server/helpers.go). Public /health and /ready are
+// deliberate bare probes and keep their payload at the top level.
 //
 // This rewrites each JSON 200 schema to:
 //
@@ -19,9 +17,9 @@
 //           data:
 //             <the original payload schema>
 //
-// File downloads (application/octet-stream) and YAML bodies are left alone, and
-// schemas that already reference SuccessResponse are skipped, so the script is
-// idempotent.
+// File downloads (application/octet-stream) and YAML bodies are left alone.
+// Bare /health and /ready probes are explicit exceptions; schemas that already
+// reference SuccessResponse are skipped, so the script is idempotent.
 //
 // Usage:
 //   node scripts/apply-openapi-envelope.mjs          # rewrite in place
@@ -40,10 +38,14 @@ const isBlank = (s) => s.trim() === "";
 
 const out = [];
 let wrapped = 0;
+let currentPath = "";
+const bareProbePaths = new Set(["/health", "/ready"]);
 const unwrapped = [];
 
 for (let i = 0; i < lines.length; i++) {
   const line = lines[i];
+  const pathMatch = line.match(/^  (\/[^:]+):\s*$/);
+  if (pathMatch) currentPath = pathMatch[1];
   const statusMatch = line.match(/^(\s*)'200':\s*$/);
   if (!statusMatch) {
     out.push(line);
@@ -89,7 +91,7 @@ for (let i = 0; i < lines.length; i++) {
     const payload = lines.slice(schemaIdx + 1, end);
     const already = payload.some((l) => l.includes("#/components/schemas/SuccessResponse"));
     const rel = payload.filter((l) => !isBlank(l)).map((l) => l.slice(schemaIndent + 2));
-    if (already || rel.length === 0) {
+    if (already || rel.length === 0 || bareProbePaths.has(currentPath)) {
       // Copy the schema (and its payload) through untouched and resume after it.
       for (let k = schemaIdx; k < end; k++) out.push(lines[k]);
       j = end;

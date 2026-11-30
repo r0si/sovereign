@@ -4,9 +4,7 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/Microsoft/go-winio"
@@ -33,22 +31,11 @@ func sendP2PSMBBeacon(body []byte) []byte {
 		return nil
 	}
 
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
-		return nil
-	}
-
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return nil
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return nil
-	}
-	rbuf := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, rbuf); err != nil {
+	rbuf, err := readBeaconFrame(conn)
+	if err != nil {
 		return nil
 	}
 	// Strip any malleable cover the parent wrapped around the raw P2P frame.

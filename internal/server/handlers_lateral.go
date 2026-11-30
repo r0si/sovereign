@@ -15,6 +15,7 @@ import (
 	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 )
+
 var lateralMovementTaskTypes = []string{
 	protocol.TaskTypeLateral, protocol.TaskTypeLateralWMI, protocol.TaskTypeLateralWinRM,
 	protocol.TaskTypeLateralPsexec, protocol.TaskTypeLateralDCOM, protocol.TaskTypeLateralSCF,
@@ -178,6 +179,7 @@ func canonicalLateralMethodTarget(command string) (method, target string) {
 	}
 	return method, target
 }
+
 // auditLateralTaskResult records the movement edge without command, credential
 // material or raw output. Failed attempts are evidence too: an operator needs
 // to distinguish "never attempted" from "attempted and denied".

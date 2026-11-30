@@ -1,6 +1,11 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // TestApplyEnvOverridesCoversEveryVariable pins the supported surface one variable at
 // a time. It exists because this function is now shared by the loader and the
@@ -10,7 +15,8 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FORGEC2_DATA_DIR", dir)
 	t.Setenv("FORGEC2_JWT_SECRET", "jwt-from-env")
-	t.Setenv("FORGEC2_LOOT_KEY", "loot-from-env")
+	t.Setenv("FORGEC2_BEACON_KEY", "beacon-from-env")
+	t.Setenv("FORGEC2_EXTC2_API_TOKEN", "extc2-token-from-env")
 	t.Setenv("FORGEC2_EXTC2_KEY", "extc2-from-env")
 	t.Setenv("FORGEC2_BACKUP_KEY", "backup-from-env")
 	t.Setenv("FORGEC2_TOTP_KEY", "totp-from-env")
@@ -41,7 +47,8 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 	}{
 		{"data_dir", cfg.Server.DataDir, dir},
 		{"jwt_secret", cfg.Server.JWTSecret, "jwt-from-env"},
-		{"loot_key", cfg.Crypto.LootKey, "loot-from-env"},
+		{"beacon_key", cfg.Server.BeaconKey, "beacon-from-env"},
+		{"extc2_api_token", cfg.RateLimit.ExtC2.APIToken, "extc2-token-from-env"},
 		{"extc2_key", cfg.Crypto.ExtC2Key, "extc2-from-env"},
 		{"backup_key", cfg.Crypto.BackupKey, "backup-from-env"},
 		{"totp_key", cfg.Crypto.TotpKey, "totp-from-env"},
@@ -67,6 +74,33 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
+	}
+}
+
+func TestLoadUsesEnvSecretsWithoutRewritingConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	original := []byte("server:\n  jwt_secret: \"\"\n  beacon_key: \"\"\nrate_limit:\n  extc2:\n    api_token: \"\"\n")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secret := strings.Repeat("a", 64)
+	t.Setenv("FORGEC2_JWT_SECRET", secret)
+	t.Setenv("FORGEC2_BEACON_KEY", secret)
+	t.Setenv("FORGEC2_EXTC2_API_TOKEN", secret)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load with environment secrets: %v", err)
+	}
+	if cfg.Server.JWTSecret != secret || cfg.Server.BeaconKey != secret || cfg.RateLimit.ExtC2.APIToken != secret {
+		t.Fatal("environment secrets were not applied")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(original) {
+		t.Fatal("Load rewrote a config whose secrets came from the environment")
 	}
 }
 

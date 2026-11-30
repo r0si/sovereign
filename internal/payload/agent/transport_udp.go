@@ -36,12 +36,17 @@ const udpBeaconAttempts = 3
 // A variable so tests can exercise the retry path without waiting seconds.
 var udpAttemptTimeout = 4 * time.Second
 
+// A UDP payload cannot exceed 65507 bytes on IPv4 (65535 minus the UDP header).
+// The fragment assembler, not this read buffer, owns the 256 KiB message cap.
+const maxUDPDatagramBytes = 65535
+
 func sendUDPBeaconAt(hostPort string, body []byte) []byte {
 	addr, err := net.ResolveUDPAddr("udp", hostPort)
 	if err != nil {
 		if Debug {
 			fmt.Printf("[!] UDP beacon: resolve %s failed: %v\n", hostPort, err)
 		}
+		noteTransportError(fmt.Sprintf("udp resolve %s: %v", hostPort, err))
 		return nil
 	}
 
@@ -50,11 +55,13 @@ func sendUDPBeaconAt(hostPort string, body []byte) []byte {
 		if Debug {
 			fmt.Printf("[!] UDP beacon: dial %s failed: %v\n", addr, err)
 		}
+		noteTransportError(fmt.Sprintf("udp dial %s: %v", addr, err))
 		return nil
 	}
 	defer conn.Close()
 
 	if err := conn.SetDeadline(time.Now().Add(time.Duration(udpBeaconAttempts)*udpAttemptTimeout + 3*time.Second)); err != nil {
+		noteTransportError(fmt.Sprintf("udp deadline: %v", err))
 		return nil
 	}
 	frags := protocol.DatagramFragSplitWithSize(body, udpFragmentPayload(snapshotLink()))
@@ -62,19 +69,21 @@ func sendUDPBeaconAt(hostPort string, body []byte) []byte {
 		if Debug {
 			fmt.Println("[!] UDP beacon: body too large for the fragment framing")
 		}
+		noteTransportError(fmt.Sprintf("udp body of %d bytes exceeds fragment assembly limit", len(body)))
 		return nil
 	}
 
 	// One connection and a single assembler per exchange: late duplicates from
 	// an earlier attempt merge with the retransmitted parts.
 	asm := protocol.NewDatagramAssembler()
-	rbuf := make([]byte, 16*1024*1024)
+	rbuf := make([]byte, maxUDPDatagramBytes)
 	for attempt := 0; attempt < udpBeaconAttempts; attempt++ {
 		for _, frag := range frags {
 			if _, err := conn.Write(frag); err != nil {
 				if Debug {
 					fmt.Printf("[!] UDP beacon: write failed: %v\n", err)
 				}
+				noteTransportError(fmt.Sprintf("udp write %s: %v", hostPort, err))
 				return nil
 			}
 		}
@@ -85,12 +94,13 @@ func sendUDPBeaconAt(hostPort string, body []byte) []byte {
 			fmt.Printf("[!] UDP beacon: no response after fragment attempt %d/%d\n", attempt+1, udpBeaconAttempts)
 		}
 	}
+	noteTransportError(fmt.Sprintf("udp %s: no complete response after %d fragment attempts", hostPort, udpBeaconAttempts))
 	return nil
 }
 
 // readUDPResponse reads until one complete reply is assembled or the attempt
-// times out. A legacy un-fragmented reply is returned verbatim (malleable wrap
-// included — the beacon parser strips it, as on the TCP transport).
+// times out. Both plain and fragmented replies use the same malleable cover as
+// TCP; non-JSON datagrams are noise, not successful beacon responses.
 func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte, timeout time.Duration) []byte {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -106,7 +116,11 @@ func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte
 		}
 		data := rbuf[:n]
 		if protocol.DatagramMaybePlain(data) {
-			return data
+			data = stripMalleableWrapping(data)
+			if beaconResponseBodyIsJSON(data) {
+				return data
+			}
+			continue
 		}
 		msgID, total, index, payload, ok := protocol.DatagramFragParse(data)
 		if !ok {
@@ -116,6 +130,10 @@ func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte
 		if asmErr != nil || full == nil {
 			continue
 		}
-		return full
+		full = stripMalleableWrapping(full)
+		if beaconResponseBodyIsJSON(full) {
+			return full
+		}
+		continue
 	}
 }

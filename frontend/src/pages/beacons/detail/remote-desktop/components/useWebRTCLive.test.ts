@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEVICE_LIST_TTL_MS, LIVE_PRESETS, buildOperatorWsUrl, deviceListStale, getLivePreset, parseDisplayState, parseTileFrame, sourceAllowsInput } from "./useWebRTCLive";
+import { DEVICE_LIST_TTL_MS, LIVE_PRESETS, buildOperatorWsUrl, deviceListStale, getLivePreset, parseDisplayState, parseInputCapabilities, parseTileFrame, sourceAllowsInput } from "./useWebRTCLive";
 
 describe("WebRTC live helpers", () => {
   it("builds the authenticated operator signaling URL for both schemes", () => {
@@ -24,6 +24,21 @@ describe("WebRTC live helpers", () => {
   it("falls back to 720p for an unknown preset", () => {
     expect(getLivePreset("4k").value).toBe("720p");
     expect(getLivePreset("1080p").value).toBe("1080p");
+  });
+});
+
+describe("parseInputCapabilities", () => {
+  it("reads held-input support and platform pointer capability", () => {
+    expect(parseInputCapabilities({ state: "input_capabilities", platform: "linux", pointer: true, held_input: true }))
+      .toEqual({ platform: "linux", pointer: true, heldInput: true });
+    expect(parseInputCapabilities({ state: "input_capabilities", platform: "darwin", pointer: false, held_input: false }))
+      .toEqual({ platform: "darwin", pointer: false, heldInput: false });
+  });
+
+  it("keeps old agents on the legacy full-click path", () => {
+    expect(parseInputCapabilities({ state: "input_capabilities", platform: "windows" }))
+      .toEqual({ platform: "windows", pointer: true, heldInput: false });
+    expect(parseInputCapabilities({ state: "displays" })).toBeNull();
   });
 });
 

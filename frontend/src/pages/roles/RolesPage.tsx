@@ -13,6 +13,7 @@ import { DataError } from "@/components/ui/data-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { Permission } from "@/components/ui/permission";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { useApiResource } from "@/lib/hooks/useApiResource";
 import { POLL } from "@/lib/polling";
@@ -64,6 +65,8 @@ const PERM_GROUPS: Record<string, string[]> = {
 
 export default function RolesPage() {
   const { t } = useI18n();
+  const { can, role } = usePermissions();
+  const canManage = role === "admin" && can("roles.write");
   const [editRole, setEditRole] = useState<Role | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
@@ -82,6 +85,7 @@ export default function RolesPage() {
   const roles = data?.data ?? [];
 
   const handleCreate = async () => {
+    if (!canManage) return;
     if (!newName.trim()) return;
     await api.postJson(paths.roles.list, { name: newName, description: newDesc, permissions: newPerms });
     setNewName(""); setNewDesc(""); setNewPerms([]); setShowCreate(false);
@@ -90,6 +94,7 @@ export default function RolesPage() {
   };
 
   const handleUpdate = async (role: Role) => {
+    if (!canManage) return;
     await api.postJson(paths.roles.one(role.id), {
       name: role.name,
       description: role.description,
@@ -101,6 +106,7 @@ export default function RolesPage() {
   };
 
   const handleDelete = async (id: number) => {
+    if (!canManage) return;
     if (!(await confirm({ message: t("roles.delete_confirm") }))) return;
     try {
       await api.del(paths.roles.one(id));
@@ -132,12 +138,14 @@ export default function RolesPage() {
       </PageContainer>
     }>
       <PageContainer title={t("roles.title")} icon={<ShieldUser className="size-4" />} subtitle={t("roles.subtitle")} actions={<>
+          {canManage && (
           <Button onClick={() => setShowCreate(true)}>
             <Plus className="size-4" />{t("roles.new_role")}
           </Button>
+          )}
         </>}>
 
-        <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <Dialog open={showCreate && canManage} onOpenChange={setShowCreate}>
           <DialogContent size="md">
             <DialogHeader>
               <DialogTitle>{t("roles.create_title")}</DialogTitle>
@@ -185,6 +193,7 @@ export default function RolesPage() {
                       <h3 className="font-semibold text-lg">{role.name}</h3>
                       {role.description && <p className="text-sm text-muted-foreground">{role.description}</p>}
                     </div>
+                    {canManage && (
                     <div className="flex gap-2">
                       <Button variant="outline" size="sm" onClick={() => {
                         setEditRole({ ...role, permissions: [...role.permissions] });
@@ -195,6 +204,7 @@ export default function RolesPage() {
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
+                    )}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {role.permissions.map((p) => (

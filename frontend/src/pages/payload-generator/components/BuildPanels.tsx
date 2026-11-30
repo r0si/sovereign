@@ -1,6 +1,7 @@
 import React from "react";
 import type { ReactNode } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { Permission } from "@/components/ui/permission";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -128,9 +129,9 @@ export const BinaryPanel = React.memo(function BinaryPanel({ variant, form, setF
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t(cfg.btnKey)}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} signature={signature} hint={hint} />
         </>
       }
@@ -498,9 +499,9 @@ export const UnixPanel = React.memo(function UnixPanel({ variant, form, setForm,
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t(cfg.btnKey)}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} hint={hint} />
         </>
       }
@@ -600,9 +601,9 @@ export const StagerPanel = React.memo(function StagerPanel({ variant, form, setF
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t("generate.panel.generate_loader")}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} hint={hint} />
         </>
       }
@@ -642,9 +643,9 @@ export const ShellcodePanel = React.memo(function ShellcodePanel({
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t("generate.panel.generate_shellcode")}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} hint={hint} />
         </>
       }
@@ -685,9 +686,9 @@ export const DonutPanel = React.memo(function DonutPanel({
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t("generate.panel.generate_donut")}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} hint={hint} />
         </>
       }
@@ -754,9 +755,9 @@ export const PS1Panel = React.memo(function PS1Panel({
       badge={<BuildStatusBadge busy={busy} result={result} />}
       footer={
         <>
-          <Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
             {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Wand2 className="size-4" /> {t("generate.panel.generate_ps1")}</>}
-          </Button>
+          </Button></Permission>
           <BuildResult busy={busy} result={result} hint={hint} />
         </>
       }

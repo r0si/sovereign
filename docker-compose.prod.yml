@@ -1,6 +1,6 @@
 # Production overlay — hardens the base compose for real deployments.
 #
-# Usage (from repo root, after `cp config.example.yaml config.yaml`):
+# Usage (from repo root):
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 #
 # Secrets required (set in .env — see .env.example):
@@ -19,6 +19,8 @@ services:
       - /home/nonroot
     environment:
       - FORGEC2_JWT_SECRET=${FORGEC2_JWT_SECRET:?set FORGEC2_JWT_SECRET in .env (openssl rand -hex 32)}
+      - FORGEC2_BEACON_KEY=${FORGEC2_BEACON_KEY:-}
+      - FORGEC2_EXTC2_API_TOKEN=${FORGEC2_EXTC2_API_TOKEN:-}
       - FORGEC2_LOOT_KEY=${FORGEC2_LOOT_KEY:-}
       - FORGEC2_EXTC2_KEY=${FORGEC2_EXTC2_KEY:-}
       - FORGEC2_BACKUP_KEY=${FORGEC2_BACKUP_KEY:-}

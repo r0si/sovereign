@@ -21,6 +21,7 @@ import { useConfirm } from "@/lib/hooks/useConfirm";
 import { DataState } from "@/components/ui/data-state";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -213,9 +214,11 @@ export default function LootPage() {
             <span>{t("loot.export_json")}</span>
           </Button>
           {selectedItems.size > 0 && (
+            <Permission perms="agents.write">
             <Button variant="destructive" onClick={deleteSelected} className="gap-1">
               <Trash2 aria-hidden="true" className="size-4" /> {t("loot.delete_selected", { count: selectedItems.size })}
             </Button>
+            </Permission>
           )}
         </>
       }

@@ -28,21 +28,27 @@ import (
 //	click         x,y [count] [mods]        left button
 //	click_right   x,y [count] [mods]
 //	click_middle  x,y [count] [mods]
+//	mouse_down    x,y [button] [mods]
+//	mouse_up      x,y [button] [mods]
 //	wheel         x,y delta                 delta in notches, +away from user
 //	key           key [mods]
+//	key_down      key [mods]
+//	key_up        key [mods]
+//	input_release
 //
 // Right/middle clicks and the wheel are SEPARATE types on purpose. An older
 // agent build rejects an unknown type (the operator sees a failed task), while
 // it would silently ignore a `button` field and left-click instead - a wrong
 // action on the target is worse than a refusal.
 type remoteInputRequest struct {
-	Type  string   `json:"type"`
-	X     int      `json:"x"`
-	Y     int      `json:"y"`
-	Key   string   `json:"key,omitempty"`
-	Count int      `json:"count,omitempty"`
-	Delta int      `json:"delta,omitempty"`
-	Mods  []string `json:"mods,omitempty"`
+	Type   string   `json:"type"`
+	X      int      `json:"x"`
+	Y      int      `json:"y"`
+	Key    string   `json:"key,omitempty"`
+	Count  int      `json:"count,omitempty"`
+	Delta  int      `json:"delta,omitempty"`
+	Mods   []string `json:"mods,omitempty"`
+	Button string   `json:"button,omitempty"`
 }
 
 // coordsInRange reports whether x/y are inside the accepted coordinate range.
@@ -92,7 +98,24 @@ func (r *remoteInputRequest) normalize() error {
 		if !r.coordsInRange() {
 			return fmt.Errorf("x/y must be between -%d and %d", MaxRemoteInputCoord, MaxRemoteInputCoord)
 		}
-		r.Key, r.Count, r.Delta, r.Mods = "", 0, 0, nil
+		r.Key, r.Count, r.Delta, r.Mods, r.Button = "", 0, 0, nil, ""
+	case "mouse_down", "mouse_up":
+		if !r.coordsInRange() {
+			return fmt.Errorf("x/y must be between -%d and %d", MaxRemoteInputCoord, MaxRemoteInputCoord)
+		}
+		r.Button = strings.ToLower(strings.TrimSpace(r.Button))
+		if r.Button == "" {
+			r.Button = "left"
+		}
+		switch r.Button {
+		case "left", "right", "middle":
+		default:
+			return errors.New("button must be left, right or middle")
+		}
+		if err := r.normalizeMods(); err != nil {
+			return err
+		}
+		r.Key, r.Count, r.Delta = "", 0, 0
 	case "click", "click_right", "click_middle":
 		if !r.coordsInRange() {
 			return fmt.Errorf("x/y must be between -%d and %d", MaxRemoteInputCoord, MaxRemoteInputCoord)
@@ -106,7 +129,7 @@ func (r *remoteInputRequest) normalize() error {
 		if err := r.normalizeMods(); err != nil {
 			return err
 		}
-		r.Key, r.Delta = "", 0
+		r.Key, r.Delta, r.Button = "", 0, ""
 	case "wheel":
 		if !r.coordsInRange() {
 			return fmt.Errorf("x/y must be between -%d and %d", MaxRemoteInputCoord, MaxRemoteInputCoord)
@@ -114,8 +137,8 @@ func (r *remoteInputRequest) normalize() error {
 		if r.Delta == 0 || r.Delta < -MaxRemoteInputWheelDelta || r.Delta > MaxRemoteInputWheelDelta {
 			return fmt.Errorf("delta must be -%d..%d and not zero", MaxRemoteInputWheelDelta, MaxRemoteInputWheelDelta)
 		}
-		r.Key, r.Count, r.Mods = "", 0, nil
-	case "key":
+		r.Key, r.Count, r.Mods, r.Button = "", 0, nil, ""
+	case "key", "key_down", "key_up":
 		r.Key = strings.ToLower(strings.TrimSpace(r.Key))
 		if r.Key == "" || len(r.Key) > MaxRemoteInputKeyLen {
 			return fmt.Errorf("key must be 1-%d characters", MaxRemoteInputKeyLen)
@@ -123,9 +146,11 @@ func (r *remoteInputRequest) normalize() error {
 		if err := r.normalizeMods(); err != nil {
 			return err
 		}
-		r.X, r.Y, r.Count, r.Delta = 0, 0, 0, 0
+		r.X, r.Y, r.Count, r.Delta, r.Button = 0, 0, 0, 0, ""
+	case "input_release":
+		r.X, r.Y, r.Key, r.Count, r.Delta, r.Mods, r.Button = 0, 0, "", 0, 0, nil, ""
 	default:
-		return errors.New("type must be move, click, click_right, click_middle, wheel, or key")
+		return errors.New("type must be move, click, click_right, click_middle, mouse_down, mouse_up, wheel, key, key_down, key_up, or input_release")
 	}
 	return nil
 }
@@ -170,6 +195,13 @@ func remoteInputRequestFromMap(evType string, data map[string]interface{}) (remo
 	}
 	if v, ok := data["key"].(string); ok {
 		req.Key = v
+	}
+	if raw, ok := data["button"]; ok && raw != nil {
+		button, ok := raw.(string)
+		if !ok {
+			return req, errors.New("button must be a string")
+		}
+		req.Button = button
 	}
 	if raw, ok := data["mods"]; ok && raw != nil {
 		list, ok := raw.([]interface{})
@@ -383,27 +415,48 @@ func (h *RDHub) HasOperator(agentID, operatorID string) bool {
 }
 
 // SendInput sends an input event to the agent via the beacon WebSocket.
-func (h *RDHub) SendInput(s *Server, agentID string, inputType string, data map[string]interface{}) {
-	if beacon := s.wsHub.Get(agentID); beacon != nil {
-		payload := map[string]interface{}{
-			"type":       "remote_input",
-			"input_type": inputType,
-			"data":       data,
+func (h *RDHub) SendInput(s *Server, agentID string, inputType string, data map[string]interface{}) bool {
+	beacon := s.wsHub.Get(agentID)
+	if beacon == nil {
+		return false
+	}
+	payload := map[string]interface{}{
+		"type":       "remote_input",
+		"input_type": inputType,
+		"data":       data,
+	}
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		return false
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Warn("Remote desktop send to closed channel", "agent_id", agentID)
 		}
-		if payloadJSON, err := json.Marshal(payload); err == nil {
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Warn("Remote desktop send to closed channel", "agent_id", agentID)
-					}
-				}()
-				select {
-				case beacon.Send <- payloadJSON:
-				default:
-				}
-			}()
+	}()
+	select {
+	case beacon.Send <- payloadJSON:
+		return true
+	default:
+		return false
+	}
+}
+
+// sendRDInput applies the same exclusive-control lease as the HTTP and WebRTC
+// input paths before forwarding a legacy remote-desktop event.
+func (s *Server) sendRDInput(agentID string, operatorID uint, username string, req remoteInputRequest) (bool, string) {
+	if req.Type != "input_release" {
+		if holder, granted := s.claimControl(agentID, operatorID, username, false); !granted {
+			return false, controlConflictMessage(holder)
 		}
 	}
+	if !rdHub.SendInput(s, agentID, req.Type, map[string]interface{}{
+		"x": req.X, "y": req.Y, "key": req.Key,
+		"count": req.Count, "delta": req.Delta, "mods": req.Mods, "button": req.Button,
+	}) {
+		return false, "agent is not connected or its input queue is full"
+	}
+	return true, ""
 }
 
 // handleRDWebSocket handles operator WebSocket connections for remote desktop.
@@ -606,9 +659,14 @@ func (s *Server) handleRDWebSocket(c *gin.Context) {
 			continue
 		}
 		winCount++
-		rdHub.SendInput(s, agentID, req.Type, map[string]interface{}{
-			"x": req.X, "y": req.Y, "key": req.Key,
-		})
+		if accepted, reason := s.sendRDInput(agentID, uid, c.GetString("user"), req); !accepted {
+			if payload, marshalErr := json.Marshal(gin.H{"type": "input_rejected", "error": reason}); marshalErr == nil {
+				op.writeMu.Lock()
+				_ = conn.SetWriteDeadline(time.Now().Add(RemoteDesktopWriteDeadline))
+				_ = conn.WriteMessage(websocket.TextMessage, payload)
+				op.writeMu.Unlock()
+			}
+		}
 	}
 }
 

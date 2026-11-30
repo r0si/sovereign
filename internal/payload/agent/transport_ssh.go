@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/r0si/sovereign/pkg/protocol"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -90,17 +91,7 @@ func subtleEqualSSHKeys(a, b ssh.PublicKey) bool {
 // for a truncated frame. The server rejected it and the agent saw a "beacon
 // failure" with no hint that delivery was the problem.
 func writeSSHBody(w io.Writer, body []byte) error {
-	for len(body) > 0 {
-		n, err := w.Write(body)
-		if err != nil {
-			return err
-		}
-		if n <= 0 {
-			return io.ErrShortWrite
-		}
-		body = body[n:]
-	}
-	return nil
+	return protocol.WriteAll(w, body)
 }
 
 func sendSSHBeacon(body []byte) []byte {
@@ -201,7 +192,7 @@ func sendSSHBeacon(body []byte) []byte {
 		}
 		sshReadDone := make(chan sshReadResult, 1)
 		go func() {
-			data, e := io.ReadAll(io.LimitReader(stdout, 16*1024*1024))
+			data, e := readBoundedBeaconResponse(stdout)
 			sshReadDone <- sshReadResult{data, e}
 		}()
 		var response []byte

@@ -28,12 +28,13 @@ func tenantFanoutServer(t *testing.T) (*Server, map[string]chan []byte) {
 		chans[name] = ch
 		conn := &websocket.Conn{}
 		s.wsClients[conn] = &wsClientConn{
-			conn:         conn,
-			session:      UserSession{Username: name},
-			tenantID:     tid,
-			canViewTasks: true,
-			ch:           ch,
-			done:         make(chan struct{}),
+			conn:          conn,
+			session:       UserSession{Username: name},
+			tenantID:      tid,
+			canViewTasks:  true,
+			canViewAgents: true,
+			ch:            ch,
+			done:          make(chan struct{}),
 		}
 	}
 	add("legacy", 0)
@@ -105,5 +106,22 @@ func TestBroadcastToTenantUnknownAgentLimitsToLegacy(t *testing.T) {
 	}
 	if n := drain(chans["t2"]); n != 0 {
 		t.Fatalf("tenant-2 client got %d frames, want 0", n)
+	}
+}
+
+func TestAgentMetadataBroadcastRequiresAgentsRead(t *testing.T) {
+	s, chans := tenantFanoutServer(t)
+	denied := make(chan []byte, 1)
+	conn := &websocket.Conn{}
+	s.wsClients[conn] = &wsClientConn{
+		conn: conn, session: UserSession{Username: "denied"}, tenantID: 1,
+		ch: denied, done: make(chan struct{}),
+	}
+	s.broadcastAgentOnline(db.Implant{ID: "ws-a1", Hostname: "HOST"}, true)
+	if len(denied) != 0 {
+		t.Fatal("client without agents.read received agent metadata")
+	}
+	if len(chans["t1"]) != 1 {
+		t.Fatal("authorized tenant client did not receive agent metadata")
 	}
 }

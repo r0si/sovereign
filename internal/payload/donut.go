@@ -25,11 +25,14 @@ type DonutConfig struct {
 // GenerateDonutShellcode calls the donut CLI to convert a .NET assembly
 // into position-independent shellcode. Falls back to PowerShell-based
 // shellcode if donut is not available.
-func GenerateDonutShellcode(cfg DonutConfig) ([]byte, error) {
+func GenerateDonutShellcode(ctx context.Context, cfg DonutConfig) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	// First try: use donut CLI
 	donutPath := findDonutCLI()
 	if donutPath != "" {
-		return generateWithDonutCLI(donutPath, cfg)
+		return generateWithDonutCLI(ctx, donutPath, cfg)
 	}
 	// Fallback: PowerShell download + execute shellcode. This behaves very
 	// differently (network download indicator, no PE entropy), so it is
@@ -47,7 +50,12 @@ func findDonutCLI() string {
 		}
 	}
 	// Also check common locations
-	dirs := []string{".", "tools", "bin", filepath.Join("internal", "payload", "tools")}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	baseDir := filepath.Dir(exe)
+	dirs := []string{filepath.Join(baseDir, "tools"), filepath.Join(baseDir, "bin"), filepath.Join(baseDir, "internal", "payload", "tools")}
 	for _, dir := range dirs {
 		for _, name := range candidates {
 			p := filepath.Join(dir, name)
@@ -82,7 +90,10 @@ func validateDonutArgs(cfg DonutConfig) error {
 	return nil
 }
 
-func generateWithDonutCLI(donutPath string, cfg DonutConfig) ([]byte, error) {
+func generateWithDonutCLI(ctx context.Context, donutPath string, cfg DonutConfig) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := validateDonutArgs(cfg); err != nil {
 		return nil, err
 	}
@@ -128,18 +139,23 @@ func generateWithDonutCLI(donutPath string, cfg DonutConfig) ([]byte, error) {
 	outPath := filepath.Join(tmpDir, "loader.bin")
 	args = append(args, "-o", outPath)
 
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, donutPath, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("donut CLI timed out after %s: %w", buildTimeout, err)
+			return nil, fmt.Errorf("donut CLI timed out after %s: %w (%v)", buildTimeout, ctx.Err(), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("donut CLI canceled: %w", err)
 		}
 		return nil, fmt.Errorf("donut CLI failed: %w\n%s", err, stderr.String())
 	}
-
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(outPath)
 	if err != nil {
 		return nil, fmt.Errorf("read donut output: %w", err)

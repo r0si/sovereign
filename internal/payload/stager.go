@@ -1,6 +1,7 @@
 package payload
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -37,11 +38,18 @@ type StagerConfig struct {
 	MTLSCAPEM   string
 }
 
+func defaultStagerKeyPath() string {
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "data", "stager.key")
+	}
+	return filepath.Join(os.TempDir(), "sovereign", "stager.key")
+}
+
 var (
 	stagerKey         []byte
 	stagerKeyExplicit bool
 	stagerKeyOnce     sync.Once
-	stagerKeyPath     = filepath.Join("data", "stager.key")
+	stagerKeyPath     = defaultStagerKeyPath()
 )
 
 // SetStagerKeyFile overrides the on-disk location of the persisted stager key.
@@ -185,7 +193,10 @@ func stagerImplantConfig(cfg StagerConfig, proto string, withDNS bool) ImplantCo
 	return implantCfg
 }
 
-func GenerateStagerStage2(cfg StagerConfig, outputDir string) (string, error) {
+func GenerateStagerStage2(ctx context.Context, cfg StagerConfig, outputDir string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	proto := cfg.Protocol
 	if proto == "" {
 		proto = "http"
@@ -201,15 +212,18 @@ func GenerateStagerStage2(cfg StagerConfig, outputDir string) (string, error) {
 
 	switch strings.ToLower(cfg.Format) {
 	case "dll":
-		return GenerateWindowsDLL(implantCfg, outputDir)
+		return GenerateWindowsDLL(ctx, implantCfg, outputDir)
 	case "shellcode", "raw":
 		return "", fmt.Errorf("raw shellcode stager format is not implemented; use exe or dll")
 	default:
-		return GenerateWindowsEXE(implantCfg, outputDir)
+		return GenerateWindowsEXE(ctx, implantCfg, outputDir)
 	}
 }
 
-func GenerateStagerStage2Linux(cfg StagerConfig, outputDir string) (string, error) {
+func GenerateStagerStage2Linux(ctx context.Context, cfg StagerConfig, outputDir string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	proto := cfg.Protocol
 	if proto == "" {
 		proto = "http"
@@ -223,5 +237,5 @@ func GenerateStagerStage2Linux(cfg StagerConfig, outputDir string) (string, erro
 		}
 	}
 
-	return GenerateLinuxELF(implantCfg, outputDir)
+	return GenerateLinuxELF(ctx, implantCfg, outputDir)
 }

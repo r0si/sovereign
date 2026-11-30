@@ -54,6 +54,24 @@ func remoteInputDispatch(payload string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("remote_input: move to (%d,%d)", ev.X, ev.Y), nil
+	case "mouse_down", "mouse_up":
+		if err := moveCursor(ev.X, ev.Y); err != nil {
+			return "", err
+		}
+		down, up := mouseButtonFlags(ev.Button)
+		mods := normalizeRemoteInputMods(ev.Mods)
+		if err := pressModifiers(mods, true); err != nil {
+			return "", err
+		}
+		if ev.Type == "mouse_down" {
+			mouseEvent(down, 0)
+		} else {
+			mouseEvent(up, 0)
+		}
+		if err := pressModifiers(mods, false); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: %s %s at (%d,%d) injected (mods=%v)", ev.Type, ev.Button, ev.X, ev.Y, mods), nil
 	case "click", "click_right", "click_middle":
 		if err := moveCursor(ev.X, ev.Y); err != nil {
 			return "", err
@@ -97,6 +115,17 @@ func remoteInputDispatch(payload string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("remote_input: key %s (vk=%d, mods=%v) injected", ev.Key, vk, mods), nil
+	case "key_down", "key_up":
+		vk, _, ok := keyToVK(ev.Key)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
+		}
+		if ev.Type == "key_down" {
+			keybdEvent(vk, 0)
+		} else {
+			keybdEvent(vk, keyEventKeyUp)
+		}
+		return fmt.Sprintf("remote_input: %s %s (vk=%d) injected", ev.Type, ev.Key, vk), nil
 	default:
 		return "", fmt.Errorf("remote_input: unknown type: %s", ev.Type)
 	}
@@ -122,9 +151,9 @@ func keybdEvent(vk uint16, flags uintptr) {
 
 func mouseButtonFlags(inputType string) (down, up uintptr) {
 	switch inputType {
-	case "click_right":
+	case "click_right", "right":
 		return mouseEventRightDown, mouseEventRightUp
-	case "click_middle":
+	case "click_middle", "middle":
 		return mouseEventMiddleDown, mouseEventMiddleUp
 	default:
 		return mouseEventLeftDown, mouseEventLeftUp
@@ -201,16 +230,18 @@ func keyToVK(key string) (uint16, []string, bool) {
 		"enter": 0x0D, "return": 0x0D, "tab": 0x09, "space": 0x20,
 		"backspace": 0x08, "escape": 0x1B, "esc": 0x1B,
 		"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
-		"delete": 0x2E, "insert": 0x2D, "home": 0x24, "end": 0x23,
+		"ctrl": 0x11, "control": 0x11,
+		"alt": 0x12, "shift": 0x10, "meta": 0x5B,
 		"pageup": 0x21, "pagedown": 0x22,
+		"insert": 0x2D, "delete": 0x2E, "home": 0x24, "end": 0x23,
 		"capslock": 0x14, "numlock": 0x90, "scrolllock": 0x91,
 		"printscreen": 0x2C, "pause": 0x13,
 		"minus": 0xBD, "equal": 0xBB, "plus": 0xBB,
 		"comma": 0xBC, "period": 0xBE, "dot": 0xBE, "slash": 0xBF,
 		"semicolon": 0xBA, "quote": 0xDE, "backtick": 0xC0,
 		"leftbracket": 0xDB, "rightbracket": 0xDD, "backslash": 0xDC,
-		"win": 0x5B, "meta": 0x5B,
-		"f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
+		"win": 0x5B,
+		"f1":  0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
 		"f5": 0x74, "f6": 0x75, "f7": 0x76, "f8": 0x77,
 		"f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
 	}

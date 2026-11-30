@@ -61,12 +61,17 @@ func enqueueTask(task Task) {
 		return
 	}
 	markTaskSeenLocked(task.ID)
+	activeTaskIDs[task.ID] = struct{}{}
 	pendingMu.Unlock()
 	if !insertTask(task) {
 		// Extremely rare: the queue stayed full through the eviction attempts.
 		// Ack the delivery so the server never re-fetches it, and surface a
 		// terminal error so the task is not left "running" forever.
 		pendingMu.Lock()
+		delete(activeTaskIDs, task.ID)
+		abortMu.Lock()
+		delete(abortedTasks, task.ID)
+		abortMu.Unlock()
 		pendingTaskAcks = append(pendingTaskAcks, task.ID)
 		pendingMu.Unlock()
 		enqueueResult(TaskResult{
@@ -105,6 +110,10 @@ func insertTask(task Task) bool {
 // running forever.
 func evictQueuedTask(task Task) {
 	pendingMu.Lock()
+	delete(activeTaskIDs, task.ID)
+	abortMu.Lock()
+	delete(abortedTasks, task.ID)
+	abortMu.Unlock()
 	pendingTaskAcks = append(pendingTaskAcks, task.ID)
 	pendingMu.Unlock()
 	enqueueResult(TaskResult{
@@ -114,25 +123,39 @@ func evictQueuedTask(task Task) {
 	})
 }
 
-// enqueueResult appends a task result to the pending queue, bounding it so a
-// high-volume producer cannot exhaust memory. When the queue is full the oldest
-// result is dropped; a single result larger than maxPendingResultBytes is
-// dropped outright (it would otherwise build a beacon the server rejects).
+// enqueueResult appends a task result to the pending queue, bounding both the
+// result count and aggregate output bytes. Oversized task output is replaced
+// by a small terminal failure so the server can finalize the task instead of
+// leaving it running until the stale-task sweep.
 func enqueueResult(r TaskResult) {
 	// Assign the idempotency id at enqueue time, not at transmit time: a
 	// result restored from the disk spool after a restart must keep the same id
 	// so the server can dedupe a replay whose reply was lost.
 	ensureResultID(&r)
-	pendingMu.Lock()
 	if len(r.Output) > maxPendingResultBytes {
-		pendingMu.Unlock()
-		if Debug {
-			fmt.Printf("[!] dropping oversized task result (type=%s size=%d)\n", r.Type, len(r.Output))
-		}
 		droppedResults.Add(1)
-		return
+		if r.TaskID == 0 {
+			if Debug {
+				fmt.Printf("[!] dropping oversized task result (type=%s size=%d)\n", r.Type, len(r.Output))
+			}
+			return
+		}
+		r.Output = ""
+		r.Encoding = ""
+		r.Partial = false
+		r.Final = true
+		r.Error = fmt.Sprintf("result dropped before delivery: output exceeds %d-byte limit", maxPendingResultBytes)
 	}
-	if len(pendingResults) >= maxPendingResults {
+	pendingMu.Lock()
+	totalBytes := len(r.Output)
+	for _, pending := range pendingResults {
+		totalBytes += len(pending.Output)
+	}
+	for len(pendingResults) >= maxPendingResults || totalBytes > maxPendingResultBytes {
+		if len(pendingResults) == 0 {
+			break
+		}
+		totalBytes -= len(pendingResults[0].Output)
 		pendingResults = pendingResults[1:]
 		droppedResults.Add(1)
 	}

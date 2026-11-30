@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -60,8 +61,8 @@ func (s *Server) handleGenerateDonut(c *gin.Context) {
 		Entropy:    3,
 	}
 
-	sc, err := s.withBuildSlot(func() (string, error) {
-		out, err := payload.GenerateDonutShellcode(cfg)
+	sc, err := s.withBuildSlot(c.Request.Context(), func(ctx context.Context) (string, error) {
+		out, err := payload.GenerateDonutShellcode(ctx, cfg)
 		if err != nil {
 			return "", err
 		}

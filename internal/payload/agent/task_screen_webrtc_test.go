@@ -232,6 +232,51 @@ func TestMapWebRTCInputKeepsExtendedFields(t *testing.T) {
 	}
 }
 
+func TestMapWebRTCInputKeepsHeldTransitions(t *testing.T) {
+	raw := []byte(`{"type":"mouse_down","x":640,"y":360,"button":"right","mods":["ctrl"]}`)
+	got := mapWebRTCInput(raw, 0, 0, 1920, 1080, 1280, 720, true)
+	var ev webRTCInputEvent
+	if err := json.Unmarshal(got, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Type != "mouse_down" || ev.Button != "right" || ev.X != 960 || ev.Y != 540 || len(ev.Mods) != 1 || ev.Mods[0] != "ctrl" {
+		t.Fatalf("mouse down mapping = %+v", ev)
+	}
+	raw = []byte(`{"type":"mouse_up","x":640,"y":360,"button":"right"}`)
+	got = mapWebRTCInput(raw, 0, 0, 1920, 1080, 1280, 720, true)
+	if err := json.Unmarshal(got, &ev); err != nil || ev.Type != "mouse_up" || ev.Button != "right" || ev.X != 960 || ev.Y != 540 {
+		t.Fatalf("mouse up mapping = %+v err=%v", ev, err)
+	}
+	for _, keyEvent := range []string{
+		`{"type":"key_down","key":"c","mods":["ctrl"]}`,
+		`{"type":"key_up","key":"c"}`,
+	} {
+		if mapped := mapWebRTCInput([]byte(keyEvent), 0, 0, 1920, 1080, 1280, 720, true); string(mapped) != keyEvent {
+			t.Fatalf("key transition changed: %s", mapped)
+		}
+	}
+}
+
+func TestNormalizeWebRTCQuality(t *testing.T) {
+	for _, tc := range []struct {
+		bitrate int
+		fps     int
+		valid   bool
+	}{
+		{500, 15, true}, {8000, 30, true}, {1200, 24, true},
+		{499, 15, false}, {8001, 30, false}, {1200, 14, false}, {1200, 31, false},
+	} {
+		bitrate, fps, err := normalizeWebRTCQuality(tc.bitrate, tc.fps)
+		if tc.valid {
+			if err != nil || bitrate != tc.bitrate || fps != tc.fps {
+				t.Fatalf("normalize(%d,%d) = %d,%d,%v", tc.bitrate, tc.fps, bitrate, fps, err)
+			}
+		} else if err == nil {
+			t.Fatalf("normalize(%d,%d) accepted invalid quality", tc.bitrate, tc.fps)
+		}
+	}
+}
+
 func TestCappedBuffer(t *testing.T) {
 	buf := &cappedBuffer{max: 5}
 	if n, err := buf.Write([]byte("abcdefgh")); n != 8 || err != nil {

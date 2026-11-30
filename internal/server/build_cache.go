@@ -4,14 +4,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"log/slog"
 
 	"github.com/r0si/sovereign/internal/payload"
 )
@@ -36,15 +39,19 @@ type BuildCacheEntry struct {
 // It uses a hash of the build configuration as the key, so that
 // repeated builds with the same configuration can reuse the cached artifact.
 type BuildCache struct {
-	mu          sync.RWMutex
-	entries     map[string]*BuildCacheEntry
-	cacheDir    string
-	maxSize     int64         // maximum total cache size in bytes
-	maxEntries  int           // maximum number of entries
-	currentSize int64         // current total size in bytes
-	ttl         time.Duration // time-to-live for cache entries
-	hitCount    atomic.Int64
-	missCount   atomic.Int64
+	mu               sync.RWMutex
+	entries          map[string]*BuildCacheEntry
+	cacheDir         string
+	maxSize          int64
+	maxEntries       int
+	currentSize      int64
+	reservedBytes    int64
+	pendingPuts      map[string]int64
+	pendingPutDeltas map[string]int64
+	beforeCopy       func()
+	ttl              time.Duration
+	hitCount         atomic.Int64
+	missCount        atomic.Int64
 }
 
 // BuildCacheConfig holds configuration for the build cache.
@@ -85,252 +92,463 @@ func NewBuildCache(config BuildCacheConfig) (*BuildCache, error) {
 	}
 
 	cache := &BuildCache{
-		entries:    make(map[string]*BuildCacheEntry),
-		cacheDir:   config.CacheDir,
-		maxSize:    config.MaxSize,
-		maxEntries: config.MaxEntries,
-		ttl:        config.TTL,
+		entries:          make(map[string]*BuildCacheEntry),
+		cacheDir:         config.CacheDir,
+		maxSize:          config.MaxSize,
+		maxEntries:       config.MaxEntries,
+		ttl:              config.TTL,
+		pendingPuts:      make(map[string]int64),
+		pendingPutDeltas: make(map[string]int64),
 	}
-
-	// Load existing cache entries from disk
 	if err := cache.loadFromDisk(); err != nil {
-		// Log error but continue with empty cache
 		slog.Warn("Failed to load build cache from disk", "error", err)
 	}
 
-	// Start cleanup ticker
 	go cache.cleanupLoop()
 
 	return cache, nil
 }
 
-// GenerateCacheKey generates a cache key from the build configuration.
-// The key is a hash of the build configuration that uniquely identifies
-// the build output.
-func GenerateCacheKey(cfg *payload.ImplantConfig, platform, format, goVersion, garbleVersion string) string {
-	h := sha256.New()
-	// Include all relevant configuration fields that affect the build output.
-	// NOTE: runtime.GOOS/GOARCH are deliberately excluded — they are the SERVER's
-	// OS/arch, not the target's. The target platform comes from `platform` and the
-	// target arch from cfg.Architecture. Including server-specific fields would make
-	// a Windows server and a Linux server produce different cache keys for the same
-	// target build, defeating cross-platform cache sharing.
-	fmt.Fprintf(h, "platform=%s\n", platform)
-	fmt.Fprintf(h, "format=%s\n", format)
-	fmt.Fprintf(h, "go_version=%s\n", goVersion)
-	fmt.Fprintf(h, "garble_version=%s\n", garbleVersion)
+var errBuildCachePutInProgress = errors.New("build cache put already in progress")
 
-	// Include relevant config fields that affect the build output
-	if cfg != nil {
-		fmt.Fprintf(h, "arch=%s\n", cfg.Architecture)
-		fmt.Fprintf(h, "c2_url=%s\n", cfg.C2URL)
-		fmt.Fprintf(h, "protocol=%s\n", cfg.Protocol)
-		fmt.Fprintf(h, "interval=%d\n", cfg.Interval)
-		fmt.Fprintf(h, "jitter=%d\n", cfg.Jitter)
-		fmt.Fprintf(h, "user_agent=%s\n", cfg.UserAgent)
-		fmt.Fprintf(h, "tls_fingerprint=%s\n", cfg.TLSFingerprint)
-		fmt.Fprintf(h, "persist=%v\n", cfg.Persist)
-		fmt.Fprintf(h, "skip_tls_verify=%v\n", cfg.SkipTLSVerify)
-		fmt.Fprintf(h, "filename=%s\n", cfg.Filename)
-		fmt.Fprintf(h, "profile=%s\n", cfg.Profile)
-		fmt.Fprintf(h, "listener_id=%d\n", cfg.ListenerID)
-		fmt.Fprintf(h, "p2p_mode=%s\n", cfg.P2PMode)
-		fmt.Fprintf(h, "p2p_parent=%s\n", cfg.P2PParent)
-		fmt.Fprintf(h, "p2p_listen_addr=%s\n", cfg.P2PListenAddr)
-		fmt.Fprintf(h, "dns_domain=%s\n", cfg.DNSDomain)
-		fmt.Fprintf(h, "dns_server=%s\n", cfg.DNSServer)
-		fmt.Fprintf(h, "proxy=%s\n", cfg.Proxy)
-		fmt.Fprintf(h, "crypto_key=%s\n", cfg.CryptoKey)
-		fmt.Fprintf(h, "beacon_key=%s\n", cfg.BeaconKey)
-		fmt.Fprintf(h, "reg_secret_id=%s\n", cfg.RegSecretID)
-		fmt.Fprintf(h, "reg_secret=%s\n", cfg.RegSecret)
-		fmt.Fprintf(h, "expiry_date=%s\n", cfg.ExpiryDate)
-		fmt.Fprintf(h, "self_check=%v\n", cfg.SelfCheck)
-		fmt.Fprintf(h, "malleable_prepend=%s\n", cfg.MalleablePrepend)
-		fmt.Fprintf(h, "malleable_append=%s\n", cfg.MalleableAppend)
-		fmt.Fprintf(h, "malleable_request_prepend=%s\n", cfg.MalleableRequestPrepend)
-		fmt.Fprintf(h, "malleable_request_append=%s\n", cfg.MalleableRequestAppend)
-		fmt.Fprintf(h, "obfuscate=%v\n", cfg.Obfuscate)
-		fmt.Fprintf(h, "slim=%v\n", cfg.Slim)
-		fmt.Fprintf(h, "upx=%v\n", cfg.UPX)
-		fmt.Fprintf(h, "win7_compat=%v\n", cfg.Win7Compat)
-		fmt.Fprintf(h, "sign_mode=%s\n", cfg.SignMode)
-		fmt.Fprintf(h, "sign_org=%s\n", cfg.SignOrg)
-		fmt.Fprintf(h, "sign_pfx=%v\n", len(cfg.SignPFX) > 0)
-		fmt.Fprintf(h, "sign_pfx_password=%s\n", cfg.SignPFXPassword)
-		fmt.Fprintf(h, "sign_cert_pem=%v\n", len(cfg.SignCertPEM) > 0)
-		fmt.Fprintf(h, "sign_key_pem=%v\n", len(cfg.SignKeyPEM) > 0)
-		fmt.Fprintf(h, "modules=%v\n", cfg.Modules)
+var (
+	generatorFingerprintOnce  sync.Once
+	generatorFingerprintValue string
+)
+
+func generatorFingerprint() string {
+	generatorFingerprintOnce.Do(func() {
+		path, err := os.Executable()
+		if err != nil {
+			generatorFingerprintValue = "unavailable"
+			return
+		}
+		generatorFingerprintValue = fingerprintFile(path)
+	})
+	return generatorFingerprintValue
+}
+
+func fingerprintFile(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return "unavailable"
 	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "unavailable"
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
 
-	sum := h.Sum(nil)
-	return hex.EncodeToString(sum)[:32] // Use first 32 chars of hash
+func GenerateCacheKey(cfg *payload.ImplantConfig, platform, format, goVersion, garbleVersion, upxVersion string) string {
+	return generateCacheKeyWithFingerprints(cfg, platform, format, goVersion, garbleVersion, upxVersion,
+		payload.SourceFingerprint(), payload.ModuleGraphFingerprint(), generatorFingerprint())
+}
+
+func generateCacheKeyWithFingerprints(cfg *payload.ImplantConfig, platform, format, goVersion, garbleVersion, upxVersion, source, moduleGraph, generator string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "platform=%s\nformat=%s\ngo_version=%s\ngarble_version=%s\nupx_version=%s\n", platform, format, goVersion, garbleVersion, upxVersion)
+	fmt.Fprintf(h, "source=%s\nmodule_graph=%s\ngenerator=%s\n", source, moduleGraph, generator)
+	if cfg == nil {
+		fmt.Fprint(h, "config=<nil>\n")
+	} else {
+		fmt.Fprintf(h, "%#v\n", *cfg)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Get retrieves a cached build artifact if it exists and is valid.
 func (c *BuildCache) Get(key string) (string, bool) {
-	c.mu.RLock()
+	if !validCacheKey(key) {
+		c.missCount.Add(1)
+		return "", false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
-	c.mu.RUnlock()
-
 	if !ok {
 		c.missCount.Add(1)
 		return "", false
 	}
-
-	// Check if entry has expired
-	if time.Since(entry.CreatedAt) > c.ttl {
-		c.mu.Lock()
-		delete(c.entries, key)
-		c.mu.Unlock()
-		// Clean up file
-		os.Remove(entry.OutputPath)
+	resolvedDir, dirErr := filepath.EvalSymlinks(c.cacheDir)
+	if dirErr != nil {
+		dirErr = fmt.Errorf("resolve cache directory: %w", dirErr)
+	}
+	valid := dirErr == nil && time.Since(entry.CreatedAt) <= c.ttl && c.validEntryFile(key, entry, resolvedDir)
+	if !valid {
+		c.removeInvalidEntryFile(entry.OutputPath)
+		c.removeEntryLocked(key, entry)
+		if err := c.saveToDiskLocked(); err != nil {
+			slog.Warn("Failed to save build cache index", "error", err)
+		}
 		c.missCount.Add(1)
 		return "", false
 	}
-
-	// Check if file still exists
-	if _, err := os.Stat(entry.OutputPath); os.IsNotExist(err) {
-		c.mu.Lock()
-		delete(c.entries, key)
-		c.currentSize -= entry.Size
-		c.mu.Unlock()
-		c.missCount.Add(1)
-		return "", false
-	}
-
-	// Update access time and count
-	c.mu.Lock()
 	entry.LastAccessed = time.Now()
 	entry.AccessCount++
-	c.mu.Unlock()
-
 	c.hitCount.Add(1)
 	return entry.OutputPath, true
 }
 
-// Put stores a build artifact in the cache.
+// Put stores an independent copy of a build artifact in the cache.
 func (c *BuildCache) Put(key, sourcePath string) error {
-	// Check if source file exists
+	if !validCacheKey(key) {
+		return fmt.Errorf("invalid build cache key: %q", key)
+	}
 	info, err := os.Stat(sourcePath)
 	if err != nil {
 		return fmt.Errorf("source file does not exist: %w", err)
 	}
-
-	// Check if we need to evict entries to make space
-	if err := c.ensureSpace(info.Size()); err != nil {
-		return err
-	}
-
-	// Copy file to cache directory
-	destPath := filepath.Join(c.cacheDir, key+filepath.Ext(sourcePath))
-	if err := copyFile(sourcePath, destPath); err != nil {
-		return fmt.Errorf("failed to copy file to cache: %w", err)
-	}
-
-	entry := &BuildCacheEntry{
-		Key:          key,
-		OutputPath:   destPath,
-		CreatedAt:    time.Now(),
-		LastAccessed: time.Now(),
-		AccessCount:  0,
-		Size:         info.Size(),
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("source is not a regular file: %s", sourcePath)
 	}
 
 	c.mu.Lock()
-	c.entries[key] = entry
-	c.currentSize += info.Size()
+	if _, ok := c.pendingPuts[key]; ok {
+		c.mu.Unlock()
+		return errBuildCachePutInProgress
+	}
+	if err := c.ensureSpaceLocked(info.Size(), key); err != nil {
+		c.mu.Unlock()
+		return err
+	}
+	oldSize := int64(0)
+	if old := c.entries[key]; old != nil {
+		oldSize = old.Size
+	}
+	if c.pendingPuts == nil {
+		c.pendingPuts = make(map[string]int64)
+	}
+	if c.pendingPutDeltas == nil {
+		c.pendingPutDeltas = make(map[string]int64)
+	}
+	delta := info.Size() - oldSize
+	c.pendingPuts[key] = info.Size()
+	c.pendingPutDeltas[key] = delta
+	c.reservedBytes += delta
 	c.mu.Unlock()
 
-	// Persist to disk asynchronously. The failure is logged, not dropped: a
-	// cache that silently never persists looks like a memory leak in every
-	// later "why did my artifact vanish" report.
-	go func() {
-		if err := c.saveToDisk(); err != nil {
-			slog.Warn("Failed to save build cache index", "err", err)
-		}
-	}()
+	temp, err := os.CreateTemp(c.cacheDir, ".tmp-"+key+"-*"+filepath.Ext(sourcePath))
+	if err != nil {
+		c.rollbackPutLocked(key)
+		return fmt.Errorf("create cache temporary file: %w", err)
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if err := temp.Close(); err != nil {
+		c.rollbackPutLocked(key)
+		return fmt.Errorf("close cache temporary file: %w", err)
+	}
+	if c.beforeCopy != nil {
+		c.beforeCopy()
+	}
+	if err := copyFile(sourcePath, tempPath); err != nil {
+		c.rollbackPutLocked(key)
+		return fmt.Errorf("failed to copy file to cache: %w", err)
+	}
+	if err := os.Chmod(tempPath, info.Mode().Perm()); err != nil {
+		c.rollbackPutLocked(key)
+		return fmt.Errorf("set cache file mode: %w", err)
+	}
 
+	destPath := filepath.Join(c.cacheDir, key+filepath.Ext(sourcePath))
+	c.mu.Lock()
+	old := c.entries[key]
+	backupPath := ""
+	if runtime.GOOS == "windows" && old != nil {
+		backup, backupErr := os.CreateTemp(c.cacheDir, ".old-"+key+"-*")
+		if backupErr != nil {
+			c.mu.Unlock()
+			c.rollbackPutLocked(key)
+			return fmt.Errorf("create cache backup: %w", backupErr)
+		}
+		backupPath = backup.Name()
+		if err := backup.Close(); err != nil {
+			os.Remove(backupPath)
+			c.mu.Unlock()
+			c.rollbackPutLocked(key)
+			return fmt.Errorf("close cache backup: %w", err)
+		}
+		os.Remove(backupPath)
+		if err := os.Rename(old.OutputPath, backupPath); err != nil {
+			os.Remove(backupPath)
+			c.mu.Unlock()
+			c.rollbackPutLocked(key)
+			return fmt.Errorf("backup old cache file: %w", err)
+		}
+	}
+	if err := replaceFile(tempPath, destPath); err != nil {
+		if backupPath != "" {
+			_ = os.Rename(backupPath, old.OutputPath)
+			os.Remove(backupPath)
+		}
+		c.mu.Unlock()
+		c.rollbackPutLocked(key)
+		return fmt.Errorf("publish cache file: %w", err)
+	}
+	if backupPath != "" {
+		_ = os.Remove(backupPath)
+	}
+	now := time.Now()
+	entry := &BuildCacheEntry{Key: key, OutputPath: destPath, CreatedAt: now, LastAccessed: now, Size: info.Size()}
+	c.entries[key] = entry
+	if old != nil {
+		c.currentSize -= old.Size
+	}
+	c.currentSize += info.Size()
+	delete(c.pendingPuts, key)
+	c.reservedBytes -= c.pendingPutDeltas[key]
+	delete(c.pendingPutDeltas, key)
+	if err := c.saveToDiskLocked(); err != nil {
+		slog.Warn("Failed to save build cache index", "error", err)
+	}
+	c.mu.Unlock()
 	return nil
 }
 
-// ensureSpace ensures there's enough space in the cache for a new entry.
-// It evicts old entries if necessary.
-func (c *BuildCache) ensureSpace(requiredSize int64) error {
+func (c *BuildCache) rollbackPutLocked(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, ok := c.pendingPuts[key]; ok {
+		c.reservedBytes -= c.pendingPutDeltas[key]
+		delete(c.pendingPuts, key)
+		delete(c.pendingPutDeltas, key)
+	}
+}
 
-	// Check if we need to evict entries
-	for c.currentSize+requiredSize > c.maxSize || len(c.entries) >= c.maxEntries {
-		if len(c.entries) == 0 {
-			return fmt.Errorf("cache is full and cannot evict any entries")
+// removeEntryLocked removes accounting for an entry while c.mu is held. If a
+// replacement is pending, its reservation must grow by the removed old size so
+// the pending new file remains fully reserved.
+func (c *BuildCache) removeEntryLocked(key string, entry *BuildCacheEntry) {
+	c.currentSize -= entry.Size
+	if delta, ok := c.pendingPutDeltas[key]; ok {
+		delta += entry.Size
+		c.pendingPutDeltas[key] = delta
+		c.reservedBytes += entry.Size
+	}
+	delete(c.entries, key)
+}
+
+// ensureSpaceLocked reserves capacity while c.mu is held.
+func (c *BuildCache) ensureSpaceLocked(requiredSize int64, replacingKey string) error {
+	oldSize := int64(0)
+	if old := c.entries[replacingKey]; old != nil {
+		oldSize = old.Size
+	}
+	projectedEntries := len(c.entries)
+	for key := range c.pendingPuts {
+		if _, exists := c.entries[key]; !exists {
+			projectedEntries++
 		}
-
-		// Find the least recently used entry
+	}
+	if _, replacing := c.entries[replacingKey]; !replacing {
+		if _, pending := c.pendingPuts[replacingKey]; !pending {
+			projectedEntries++
+		}
+	}
+	for c.currentSize+c.reservedBytes+requiredSize-oldSize > c.maxSize || projectedEntries > c.maxEntries {
 		var oldestKey string
 		var oldestTime time.Time
 		for key, entry := range c.entries {
+			if key == replacingKey {
+				continue
+			}
+			if _, pending := c.pendingPuts[key]; pending {
+				continue
+			}
 			if oldestTime.IsZero() || entry.LastAccessed.Before(oldestTime) {
-				oldestTime = entry.LastAccessed
-				oldestKey = key
+				oldestTime, oldestKey = entry.LastAccessed, key
 			}
 		}
-
-		if oldestKey != "" {
-			entry := c.entries[oldestKey]
-			os.Remove(entry.OutputPath)
-			c.currentSize -= entry.Size
-			delete(c.entries, oldestKey)
+		if oldestKey == "" {
+			return fmt.Errorf("cache is full and cannot evict any entries")
+		}
+		entry := c.entries[oldestKey]
+		if err := os.Remove(entry.OutputPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("evict cache entry: %w", err)
+		}
+		c.removeEntryLocked(oldestKey, entry)
+		projectedEntries--
+		if err := c.saveToDiskLocked(); err != nil {
+			slog.Warn("Failed to save build cache index", "error", err)
 		}
 	}
-
 	return nil
 }
 
-// copyFile is defined in handlers_backup.go
+func validCacheKey(key string) bool {
+	if len(key) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(key)
+	return err == nil
+}
 
-// saveToDisk saves the cache index to disk.
-func (c *BuildCache) saveToDisk() error {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+// replaceFile publishes temp without exposing a partially written target.
+func replaceFile(tempPath, targetPath string) error {
+	if runtime.GOOS != "windows" {
+		return os.Rename(tempPath, targetPath)
+	}
+	backupPath := ""
+	if _, err := os.Lstat(targetPath); err == nil {
+		backup, err := os.CreateTemp(filepath.Dir(targetPath), ".old-*")
+		if err != nil {
+			return err
+		}
+		backupPath = backup.Name()
+		if err := backup.Close(); err != nil {
+			os.Remove(backupPath)
+			return err
+		}
+		os.Remove(backupPath)
+		if err := os.Rename(targetPath, backupPath); err != nil {
+			os.Remove(backupPath)
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Rename(tempPath, targetPath); err != nil {
+		if backupPath != "" {
+			_ = os.Rename(backupPath, targetPath)
+			os.Remove(backupPath)
+		}
+		return err
+	}
+	if backupPath != "" {
+		_ = os.Remove(backupPath)
+	}
+	return nil
+}
 
-	indexPath := filepath.Join(c.cacheDir, "index.json")
+// saveToDiskLocked atomically saves the cache index. The caller holds c.mu.
+func (c *BuildCache) saveToDiskLocked() error {
 	data, err := json.MarshalIndent(c.entries, "", "  ")
 	if err != nil {
 		return err
 	}
-
-	return os.WriteFile(indexPath, data, 0600)
+	temp, err := os.CreateTemp(c.cacheDir, ".index-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	return replaceFile(tempPath, filepath.Join(c.cacheDir, "index.json"))
 }
 
-// loadFromDisk loads the cache index from disk.
+// loadFromDisk loads only entries whose files remain regular files inside the
+// resolved cache directory.
 func (c *BuildCache) loadFromDisk() error {
-	indexPath := filepath.Join(c.cacheDir, "index.json")
-	data, err := os.ReadFile(indexPath)
+	data, err := os.ReadFile(filepath.Join(c.cacheDir, "index.json"))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil // No existing cache, start fresh
+			return nil
 		}
 		return err
 	}
-
 	var entries map[string]*BuildCacheEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return err
 	}
-
+	resolvedDir, err := filepath.EvalSymlinks(c.cacheDir)
+	if err != nil {
+		return err
+	}
+	resolvedDir, err = filepath.Abs(resolvedDir)
+	if err != nil {
+		return err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
 	for key, entry := range entries {
-		// Verify file still exists
-		if _, err := os.Stat(entry.OutputPath); err == nil {
-			c.entries[key] = entry
-			c.currentSize += entry.Size
+		if entry == nil || !validCacheKey(key) || entry.Size < 0 || !c.validEntryFile(key, entry, resolvedDir) {
+			continue
+		}
+		c.entries[key] = entry
+		c.currentSize += entry.Size
+	}
+	return nil
+}
+
+func (c *BuildCache) validEntryFile(key string, entry *BuildCacheEntry, resolvedDir string) bool {
+	if entry.Key != key || entry.OutputPath == "" {
+		return false
+	}
+	path := entry.OutputPath
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(c.cacheDir, path)
+	}
+	rel, err := filepath.Rel(c.cacheDir, filepath.Clean(path))
+	if err != nil || pathEscapes(rel) {
+		return false
+	}
+	// Reject links in every path component below cacheDir, not only the file.
+	current := c.cacheDir
+	for _, component := range strings.Split(rel, string(filepath.Separator)) {
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return false
 		}
 	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return false
+	}
+	rel, err = filepath.Rel(resolvedDir, resolved)
+	if err != nil || pathEscapes(rel) {
+		return false
+	}
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && info.Size() == entry.Size
+}
 
-	return nil
+func pathEscapes(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel)
+}
+
+// removeInvalidEntryFile unlinks only paths lexically contained in cacheDir
+// whose parent components are not links. Invalid index data must never make a
+// cache lookup delete an operator file outside the cache.
+func (c *BuildCache) removeInvalidEntryFile(path string) {
+	if path == "" {
+		return
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(c.cacheDir, path)
+	}
+	rel, err := filepath.Rel(c.cacheDir, filepath.Clean(path))
+	if err != nil || rel == "." || pathEscapes(rel) {
+		return
+	}
+	components := strings.Split(rel, string(filepath.Separator))
+	current := c.cacheDir
+	for _, component := range components[:len(components)-1] {
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return
+		}
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		slog.Warn("Failed to remove invalid build cache entry", "path", path, "error", err)
+	}
 }
 
 // cleanupLoop periodically cleans up expired entries.
@@ -347,22 +565,22 @@ func (c *BuildCache) cleanupLoop() {
 func (c *BuildCache) cleanupExpired() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
 	now := time.Now()
+	changed := false
 	for key, entry := range c.entries {
 		if now.Sub(entry.CreatedAt) > c.ttl {
-			os.Remove(entry.OutputPath)
-			c.currentSize -= entry.Size
-			delete(c.entries, key)
+			if err := os.Remove(entry.OutputPath); err != nil && !os.IsNotExist(err) {
+				slog.Warn("Failed to remove expired build cache entry", "key", key, "error", err)
+			}
+			c.removeEntryLocked(key, entry)
+			changed = true
 		}
 	}
-
-	// Save updated index (async; the error is logged, see the Store call site).
-	go func() {
-		if err := c.saveToDisk(); err != nil {
-			slog.Warn("Failed to save build cache index", "err", err)
+	if changed {
+		if err := c.saveToDiskLocked(); err != nil {
+			slog.Warn("Failed to save build cache index", "error", err)
 		}
-	}()
+	}
 }
 
 // Stats returns cache statistics.
@@ -407,26 +625,28 @@ func (c *BuildCache) Stats() BuildCacheStats {
 func (c *BuildCache) Clear() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
-	for _, entry := range c.entries {
-		os.Remove(entry.OutputPath)
+	for key, entry := range c.entries {
+		if err := os.Remove(entry.OutputPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		c.removeEntryLocked(key, entry)
 	}
 	c.entries = make(map[string]*BuildCacheEntry)
 	c.currentSize = 0
-	return nil
+	return c.saveToDiskLocked()
 }
 
 // ClearEntry removes a single cache entry by key.
 func (c *BuildCache) ClearEntry(key string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
 	entry, ok := c.entries[key]
 	if !ok {
 		return fmt.Errorf("cache entry not found: %s", key)
 	}
-	os.Remove(entry.OutputPath)
-	c.currentSize -= entry.Size
-	delete(c.entries, key)
-	return nil
+	if err := os.Remove(entry.OutputPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	c.removeEntryLocked(key, entry)
+	return c.saveToDiskLocked()
 }

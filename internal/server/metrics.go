@@ -2,6 +2,8 @@ package server
 
 import (
 	"log/slog"
+	"math"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -32,9 +34,19 @@ type MetricsCollector struct {
 	AgentResultGapsTotal prometheus.Counter
 	DBBusyRetriesTotal   *prometheus.CounterVec
 	MalleableEventsTotal *prometheus.CounterVec
-	BackupAgeSeconds     prometheus.Gauge
-	BackupFailuresTotal  prometheus.Counter
-	BackupSuccessTotal   prometheus.Counter
+
+	BackupAgeSeconds           prometheus.Gauge
+	BackupFailuresTotal        prometheus.Counter
+	BackupSuccessTotal         prometheus.Counter
+	BackupLastSuccessTimestamp prometheus.Gauge
+	BackupNeverSucceeded       prometheus.Gauge
+	BackupManagerUp            prometheus.Gauge
+	BackupReadyStatus          prometheus.Gauge
+	BackupReadyWarnings        prometheus.Gauge
+	BackupProbeTimestamp       prometheus.Gauge
+	BackupManagerFailuresTotal prometheus.Counter
+	backupMu                   sync.Mutex
+
 	// StatsCache* make the statistics cache observable: a hit rate near zero means the TTL is too
 	// short for how the console polls, and a climbing eviction count means the key space is bigger
 	// than the 256-entry cap.
@@ -60,7 +72,7 @@ type MetricsCollector struct {
 }
 
 func NewMetricsCollector(s *Server) *MetricsCollector {
-	return &MetricsCollector{
+	mc := &MetricsCollector{
 		AgentsTotal: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "sovereign_agents_total",
 			Help: "Total number of agents ever registered.",
@@ -152,11 +164,39 @@ func NewMetricsCollector(s *Server) *MetricsCollector {
 		}, []string{"outcome", "profile"}),
 		BackupAgeSeconds: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "sovereign_backup_age_seconds",
-			Help: "Seconds since the last successful encrypted database backup (0 when backups are disabled or none has succeeded yet).",
+			Help: "Seconds since the last successful encrypted database backup; +Inf when no backup has succeeded or backups are unavailable.",
 		}),
 		BackupFailuresTotal: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "sovereign_backup_failures_total",
-			Help: "Total failed backup attempts (scheduled or manual).",
+			Help: "Total failed encrypted backup attempts (scheduled or manual), counted once per attempt.",
+		}),
+		BackupLastSuccessTimestamp: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_last_success_timestamp_seconds",
+			Help: "Unix timestamp of the last successful encrypted database backup; zero when none has succeeded.",
+		}),
+		BackupNeverSucceeded: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_never_succeeded",
+			Help: "One when no encrypted database backup has succeeded in this process, otherwise zero.",
+		}),
+		BackupManagerUp: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_manager_up",
+			Help: "One when the backup manager initialized and its schedule is running, otherwise zero.",
+		}),
+		BackupReadyStatus: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_ready_status",
+			Help: "One when backup freshness and required restore verification are healthy, otherwise zero.",
+		}),
+		BackupReadyWarnings: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_ready_warnings",
+			Help: "Number of current backup readiness warnings.",
+		}),
+		BackupProbeTimestamp: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "sovereign_backup_probe_timestamp_seconds",
+			Help: "Unix timestamp of the last backup health probe exported to metrics.",
+		}),
+		BackupManagerFailuresTotal: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "sovereign_backup_manager_failures_total",
+			Help: "Total backup manager initialization or schedule startup failures.",
 		}),
 		StatsCacheHitsTotal: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "sovereign_stats_cache_hits_total",
@@ -191,6 +231,12 @@ func NewMetricsCollector(s *Server) *MetricsCollector {
 			Help: "Total beacons served on a protocol version inside the compatibility window (the agents still need a rebuild).",
 		}),
 	}
+	// Fail closed from the first scrape: no backup has succeeded yet, so a
+	// zero age must never be mistaken for fresh, proven backup coverage.
+	mc.BackupAgeSeconds.Set(math.Inf(1))
+	mc.BackupNeverSucceeded.Set(1)
+	mc.BackupReadyWarnings.Set(1)
+	return mc
 }
 
 func (mc *MetricsCollector) Register(reg prometheus.Registerer) {
@@ -219,6 +265,13 @@ func (mc *MetricsCollector) Register(reg prometheus.Registerer) {
 		mc.BackupAgeSeconds,
 		mc.BackupFailuresTotal,
 		mc.BackupSuccessTotal,
+		mc.BackupLastSuccessTimestamp,
+		mc.BackupNeverSucceeded,
+		mc.BackupManagerUp,
+		mc.BackupReadyStatus,
+		mc.BackupReadyWarnings,
+		mc.BackupProbeTimestamp,
+		mc.BackupManagerFailuresTotal,
 		mc.StatsCacheHitsTotal,
 		mc.StatsCacheMissesTotal,
 		mc.StatsCacheEvictionsTotal,
@@ -302,22 +355,91 @@ func (s *Server) updateMetricsFromDB() {
 		}
 	}
 
-	// Backup freshness: a backup job that silently stopped working is the
-	// failure mode operators discover far too late.
-	if s.metrics.BackupAgeSeconds != nil {
-		age := 0.0
-		if s.backupManager != nil {
-			age = s.backupManager.Health().AgeSeconds
-		}
-		s.metrics.BackupAgeSeconds.Set(age)
+	// Backup freshness: a job that silently stopped working must be visible,
+	// and an unproven backup is never represented as zero-age freshness.
+	s.updateBackupMetrics(time.Now())
+}
+
+func (mc *MetricsCollector) observeBackupResult(err error) {
+	if err != nil {
+		mc.BackupFailuresTotal.Inc()
+		return
 	}
+	mc.BackupSuccessTotal.Inc()
+}
+
+func (s *Server) observeBackupResult(err error) {
+	if s.metrics == nil {
+		return
+	}
+	s.metrics.observeBackupResult(err)
+	s.updateBackupMetrics(time.Now())
+}
+
+func (mc *MetricsCollector) noteBackupManagerFailure() {
+	mc.backupMu.Lock()
+	defer mc.backupMu.Unlock()
+	mc.BackupManagerFailuresTotal.Inc()
+	mc.BackupManagerUp.Set(0)
+	mc.BackupReadyStatus.Set(0)
+}
+
+func (s *Server) noteBackupManagerFailure() {
+	if s.metrics == nil {
+		return
+	}
+	s.metrics.noteBackupManagerFailure()
+	s.updateBackupMetrics(time.Now())
+}
+
+func (s *Server) updateBackupMetrics(now time.Time) {
+	if s.metrics == nil {
+		return
+	}
+	mc := s.metrics
+	mc.backupMu.Lock()
+	defer mc.backupMu.Unlock()
+
+	health := BackupHealth{
+		NeverSucceeded: true,
+		Warnings:       []string{"backup manager is not initialized"},
+		ProbedAt:       now,
+	}
+	if s.backupManager != nil {
+		health = s.backupManager.Health()
+	}
+	age := math.Inf(1)
+	if !health.NeverSucceeded {
+		age = health.AgeSeconds
+	}
+	ready := 0.0
+	if health.Ready {
+		ready = 1
+	}
+	managerUp := 0.0
+	if health.ManagerUp {
+		managerUp = 1
+	}
+	neverSucceeded := 0.0
+	if health.NeverSucceeded {
+		neverSucceeded = 1
+	}
+	lastSuccess := 0.0
+	if !health.LastSuccess.IsZero() {
+		lastSuccess = float64(health.LastSuccess.Unix())
+	}
+	mc.BackupAgeSeconds.Set(age)
+	mc.BackupLastSuccessTimestamp.Set(lastSuccess)
+	mc.BackupNeverSucceeded.Set(neverSucceeded)
+	mc.BackupManagerUp.Set(managerUp)
+	mc.BackupReadyStatus.Set(ready)
+	mc.BackupReadyWarnings.Set(float64(len(health.Warnings)))
+	mc.BackupProbeTimestamp.Set(float64(now.Unix()))
 }
 
 // updateSlowMetricsFromDB refreshes the unfiltered COUNT(*) gauges (total
-// agents, total credentials). Both are full-table walks on the single-writer
-// SQLite pool — O(rows) against credential_entries, which grows with every
-// harvest — so they run on a much longer cadence (server_lifecycle.go's
-// slow ticker) instead of every 5-second tick.
+// agents, total credentials). Both are full-table walks on PostgreSQL, so
+// they run on a much longer cadence instead of every 5-second tick.
 func (s *Server) updateSlowMetricsFromDB() {
 	var total int64
 	if err := s.db.Model(&db.Implant{}).Count(&total).Error; err != nil {

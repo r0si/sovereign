@@ -410,7 +410,7 @@ func (s *Server) handlePackerArtifact(c *gin.Context) {
 		}
 	}
 
-	artifact, filename, err := payload.BuildArtifact(req, dataDir)
+	artifact, filename, err := payload.BuildArtifact(c.Request.Context(), req, dataDir)
 	if err != nil {
 		slog.Error("Packer artifact build failed", "err", err)
 		var verr *payload.ArtifactValidationError

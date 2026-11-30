@@ -1,6 +1,7 @@
 package server
 
 import (
+	"container/heap"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -9,12 +10,14 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 )
 
@@ -24,6 +27,7 @@ import (
 
 type socksFrame struct {
 	ConnID uint64 `json:"conn_id"`
+	ID     string `json:"id,omitempty"`
 	Action string `json:"action"` // connect, connected, data, close
 	Data   []byte `json:"data,omitempty"`
 }
@@ -54,6 +58,20 @@ type socksRelayEngine struct {
 	lportfwdBytes  map[string]int
 	lportfwdMu     sync.Mutex
 
+	// Reliable outbound operations and session teardown are serialized per
+	// agent. Stripes avoid one global lock on the beacon hot path; stopAll
+	// takes every stripe in index order so no new agent can slip through.
+	tunnelAgentLocks [64]sync.Mutex
+	tunnelAgentMu    sync.Mutex
+	// Generations are short-lived teardown epochs, not a registry of
+	// beaconing agents. They are cleared when teardown completes.
+	tunnelGeneration map[string]uint64
+
+	tunnelFrameMu   sync.Mutex
+	tunnelFrames    map[string]tunnelFrameClaim
+	tunnelFrameDone tunnelFrameDoneHeap
+	tunnelOutbound  [64]map[string][]socksFrame
+
 	// dropCounter, when set, counts silently-dropped frames by reason
 	// (outbound_overflow, control_overflow). Wired by the server after
 	// metrics init; nil in unit tests.
@@ -71,15 +89,121 @@ func (e *socksRelayEngine) noteDrop(reason string) {
 	}
 }
 
+const (
+	tunnelFrameIDTTL                = 10 * time.Minute
+	tunnelFrameIDCap                = 65536
+	tunnelFrameIDMaxLen             = 128
+	tunnelOutboundMaxBytesPerAgent  = 4 << 20
+	tunnelOutboundMaxFramesPerAgent = 1024
+)
+
+type tunnelFrameClaim struct {
+	processing bool
+	seenAt     time.Time
+	version    uint64
+}
+
+type tunnelFrameDoneEntry struct {
+	key     string
+	seenAt  time.Time
+	version uint64
+}
+
+type tunnelFrameDoneHeap []tunnelFrameDoneEntry
+
+func (h tunnelFrameDoneHeap) Len() int { return len(h) }
+func (h tunnelFrameDoneHeap) Less(i, j int) bool {
+	if h[i].seenAt.Equal(h[j].seenAt) {
+		return h[i].key < h[j].key
+	}
+	return h[i].seenAt.Before(h[j].seenAt)
+}
+func (h tunnelFrameDoneHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *tunnelFrameDoneHeap) Push(x any)   { *h = append(*h, x.(tunnelFrameDoneEntry)) }
+func (h *tunnelFrameDoneHeap) Pop() any {
+	old := *h
+	n := len(old)
+	entry := old[n-1]
+	old[n-1] = tunnelFrameDoneEntry{}
+	*h = old[:n-1]
+	return entry
+}
+
+type tunnelAgentGuard struct {
+	engine     *socksRelayEngine
+	agentID    string
+	generation uint64
+}
+
+func (e *socksRelayEngine) lockTunnelAgent(agentID string) tunnelAgentGuard {
+	stripe := e.tunnelAgentStripe(agentID)
+	e.tunnelAgentLocks[stripe].Lock()
+	e.tunnelAgentMu.Lock()
+	generation := e.tunnelGeneration[agentID]
+	e.tunnelAgentMu.Unlock()
+	return tunnelAgentGuard{engine: e, agentID: agentID, generation: generation}
+}
+
+func (g tunnelAgentGuard) unlock() {
+	g.engine.tunnelAgentLocks[g.engine.tunnelAgentStripe(g.agentID)].Unlock()
+}
+
+func (e *socksRelayEngine) tunnelAgentStripe(agentID string) int {
+	hash := uint32(2166136261)
+	for i := range len(agentID) {
+		hash ^= uint32(agentID[i])
+		hash *= 16777619
+	}
+	return int(hash % uint32(len(e.tunnelAgentLocks)))
+}
+
+func (e *socksRelayEngine) tunnelGenerationLocked(agentID string) uint64 {
+	e.tunnelAgentMu.Lock()
+	generation := e.tunnelGeneration[agentID]
+	e.tunnelAgentMu.Unlock()
+	return generation
+}
+
+func (e *socksRelayEngine) bumpTunnelGenerationLocked(agentID string) {
+	e.tunnelAgentMu.Lock()
+	if e.tunnelGeneration == nil {
+		e.tunnelGeneration = make(map[string]uint64)
+	}
+	e.tunnelGeneration[agentID]++
+	e.tunnelAgentMu.Unlock()
+	delete(e.tunnelOutboundShardLocked(agentID), agentID)
+}
+
+func (e *socksRelayEngine) tunnelOutboundShardLocked(agentID string) map[string][]socksFrame {
+	stripe := e.tunnelAgentStripe(agentID)
+	if e.tunnelOutbound[stripe] == nil {
+		e.tunnelOutbound[stripe] = make(map[string][]socksFrame)
+	}
+	return e.tunnelOutbound[stripe]
+}
+
+func (e *socksRelayEngine) lockAllTunnelAgents() {
+	for i := range e.tunnelAgentLocks {
+		e.tunnelAgentLocks[i].Lock()
+	}
+}
+
+func (e *socksRelayEngine) unlockAllTunnelAgents() {
+	for i := len(e.tunnelAgentLocks) - 1; i >= 0; i-- {
+		e.tunnelAgentLocks[i].Unlock()
+	}
+}
+
 type socksRelaySession struct {
-	agentID   string
-	port      int
-	listener  net.Listener
-	ctx       context.Context
-	cancel    context.CancelFunc
-	dbID      uint
-	connCount int
-	mu        sync.Mutex
+	agentID    string
+	port       int
+	listener   net.Listener
+	ctx        context.Context
+	cancel     context.CancelFunc
+	dbID       uint
+	generation uint64
+	connCount  int
+	mu         sync.Mutex
 }
 
 type socksRelayConn struct {
@@ -131,12 +255,18 @@ func newSocksRelayEngine() *socksRelayEngine {
 		rportfwdBytes:  make(map[string]int),
 		lportfwdFrames: make(map[string][]socksFrame),
 		lportfwdBytes:  make(map[string]int),
+		tunnelFrames:   make(map[string]tunnelFrameClaim),
+
+		tunnelGeneration: make(map[string]uint64),
 	}
 }
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 func (e *socksRelayEngine) startSession(s *Server, agentID string, port int) (int, error) {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -157,11 +287,12 @@ func (e *socksRelayEngine) startSession(s *Server, agentID string, port int) (in
 
 	ctx, cancel := context.WithCancel(context.Background())
 	sess := &socksRelaySession{
-		agentID:  agentID,
-		port:     actualPort,
-		listener: ln,
-		ctx:      ctx,
-		cancel:   cancel,
+		agentID:    agentID,
+		port:       actualPort,
+		listener:   ln,
+		ctx:        ctx,
+		cancel:     cancel,
+		generation: guard.generation,
 	}
 
 	// Persist
@@ -184,6 +315,9 @@ func (e *socksRelayEngine) startSession(s *Server, agentID string, port int) (in
 }
 
 func (e *socksRelayEngine) stopSession(s *Server, agentID string) error {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+
 	e.mu.Lock()
 	sess, ok := e.sessions[agentID]
 	if !ok {
@@ -193,6 +327,7 @@ func (e *socksRelayEngine) stopSession(s *Server, agentID string) error {
 	delete(e.sessions, agentID)
 	e.mu.Unlock()
 
+	e.bumpTunnelGenerationLocked(agentID)
 	sess.cancel()
 	sess.listener.Close()
 
@@ -216,8 +351,17 @@ func (e *socksRelayEngine) stopSession(s *Server, agentID string) error {
 	delete(e.rportfwdFrames, agentID)
 	delete(e.rportfwdBytes, agentID)
 	e.rportfwdMu.Unlock()
+	e.lportfwdMu.Lock()
+	delete(e.lportfwdFrames, agentID)
+	delete(e.lportfwdBytes, agentID)
+	e.lportfwdMu.Unlock()
+
+	e.tunnelAgentMu.Lock()
+	delete(e.tunnelGeneration, agentID)
+	e.tunnelAgentMu.Unlock()
 
 	if err := s.db.Model(&db.SocksSession{}).Where("id = ?", sess.dbID).Updates(map[string]interface{}{
+
 		"status":     "stopped",
 		"updated_at": time.Now(),
 	}).Error; err != nil {
@@ -234,10 +378,68 @@ func (e *socksRelayEngine) getSession(agentID string) *socksRelaySession {
 	return e.sessions[agentID]
 }
 
+// sessionCurrentLocked verifies both the captured session identity and its
+// teardown epoch. The caller must hold the agent's tunnel stripe so teardown
+// cannot interleave between this check and connection registration or enqueue.
+func (e *socksRelayEngine) sessionCurrentLocked(sess *socksRelaySession, generation uint64) bool {
+	if sess == nil || generation != sess.generation || generation != e.tunnelGenerationLocked(sess.agentID) {
+		return false
+	}
+	e.mu.Lock()
+	current := e.sessions[sess.agentID]
+	e.mu.Unlock()
+	return current == sess
+}
+
+// enqueueSessionFrame validates a captured session under its stripe before
+// every session-originated enqueue, including UDP data (which shares the
+// control queue). Plain TCP data uses connection identity instead.
+func (e *socksRelayEngine) enqueueSessionFrame(sess *socksRelaySession, f socksFrame) bool {
+	guard := e.lockTunnelAgent(sess.agentID)
+	defer guard.unlock()
+	if !e.sessionCurrentLocked(sess, sess.generation) {
+		return false
+	}
+	e.enqueueFrame(sess.agentID, f)
+	return true
+}
+
+// dropSessionConn removes and closes a captured session's connection, then
+// notifies the agent only if this call actually removed the live connection.
+func (e *socksRelayEngine) dropSessionConn(sess *socksRelaySession, rc *socksRelayConn) {
+	guard := e.lockTunnelAgent(sess.agentID)
+	defer guard.unlock()
+	if !e.sessionCurrentLocked(sess, sess.generation) {
+		return
+	}
+	e.mu.Lock()
+	current, ok := e.connections[rc.connID]
+	if ok && current == rc {
+		delete(e.connections, rc.connID)
+	} else {
+		ok = false
+	}
+	e.mu.Unlock()
+	if !ok {
+		return
+	}
+	rc.close()
+	e.enqueueFrame(sess.agentID, socksFrame{ConnID: rc.connID, Action: "close"})
+}
+
 // stopAll cancels every session listener and closes every relay connection.
 // Shutdown path: unlike stopSession it performs no DB writes (the store may
 // already be draining) — it only releases FDs and stops accept loops.
 func (e *socksRelayEngine) stopAll() {
+	e.lockAllTunnelAgents()
+	defer e.unlockAllTunnelAgents()
+
+	e.tunnelAgentMu.Lock()
+	// Shutdown ends every captured generation. Clearing the epochs also keeps
+	// the map bounded to sessions torn down since startup, not every beacon.
+	e.tunnelGeneration = make(map[string]uint64)
+	e.tunnelAgentMu.Unlock()
+
 	e.mu.Lock()
 	sessions := make([]*socksRelaySession, 0, len(e.sessions))
 	for _, sess := range e.sessions {
@@ -250,6 +452,26 @@ func (e *socksRelayEngine) stopAll() {
 	e.sessions = make(map[string]*socksRelaySession)
 	e.connections = make(map[uint64]*socksRelayConn)
 	e.mu.Unlock()
+
+	e.controlFramesMu.Lock()
+	e.controlFrames = make(map[string][]socksFrame)
+	e.controlFramesMu.Unlock()
+	e.rportfwdMu.Lock()
+	e.rportfwdFrames = make(map[string][]socksFrame)
+	e.rportfwdBytes = make(map[string]int)
+	e.rportfwdMu.Unlock()
+	e.lportfwdMu.Lock()
+	e.lportfwdFrames = make(map[string][]socksFrame)
+	e.lportfwdBytes = make(map[string]int)
+	e.lportfwdMu.Unlock()
+	for i := range e.tunnelOutbound {
+		e.tunnelOutbound[i] = make(map[string][]socksFrame)
+	}
+	e.tunnelFrameMu.Lock()
+	e.tunnelFrames = make(map[string]tunnelFrameClaim)
+	e.tunnelFrameDone = nil
+	e.tunnelFrameMu.Unlock()
+
 	for _, sess := range sessions {
 		if sess.cancel != nil {
 			sess.cancel()
@@ -364,7 +586,17 @@ func (e *socksRelayEngine) handleOperatorConn(s *Server, sess *socksRelaySession
 		return
 	}
 
-	// Check connection limit per session
+	// Validate the captured session and register atomically with respect to
+	// teardown. A connection accepted by an old listener must never appear in
+	// a replacement session's connection table.
+	generation := sess.generation
+	guard := e.lockTunnelAgent(sess.agentID)
+	if !e.sessionCurrentLocked(sess, generation) {
+		guard.unlock()
+		return
+	}
+
+	// Check connection limit per session and allocate a globally unique ID.
 	var activeConns int
 	e.mu.Lock()
 	for _, c := range e.connections {
@@ -374,12 +606,11 @@ func (e *socksRelayEngine) handleOperatorConn(s *Server, sess *socksRelaySession
 	}
 	if activeConns >= SocksMaxConns {
 		e.mu.Unlock()
+		guard.unlock()
 		_, _ = conn.Write([]byte{0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		slog.Warn("SOCKS relay: max connections reached", "agent_id", sess.agentID, "limit", SocksMaxConns)
 		return
 	}
-
-	// Allocate connection ID
 	e.nextConnID++
 	connID := e.nextConnID
 	rc := &socksRelayConn{
@@ -392,6 +623,7 @@ func (e *socksRelayEngine) handleOperatorConn(s *Server, sess *socksRelaySession
 	}
 	e.connections[connID] = rc
 	e.mu.Unlock()
+	guard.unlock()
 
 	sess.mu.Lock()
 	sess.connCount++
@@ -411,12 +643,14 @@ func (e *socksRelayEngine) handleOperatorConn(s *Server, sess *socksRelaySession
 		return
 	}
 
-	// Send connect frame to agent
-	e.enqueueFrame(sess.agentID, socksFrame{
+	// Send connect frame only if the captured session is still current.
+	if !e.enqueueSessionFrame(sess, socksFrame{
 		ConnID: connID,
 		Action: "connect",
 		Data:   []byte(destAddr),
-	})
+	}) {
+		return
+	}
 
 	// SOCKS5 success reply (bound address 0.0.0.0:0)
 	_, _ = conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
@@ -464,11 +698,9 @@ func (e *socksRelayEngine) handleOperatorConn(s *Server, sess *socksRelaySession
 			UpdateColumn("bytes_in", gorm.Expr("bytes_in + ?", bytesAccum))
 	}
 
-	// Connection closed
-	e.mu.Lock()
-	delete(e.connections, connID)
-	e.mu.Unlock()
-	e.enqueueFrame(sess.agentID, socksFrame{ConnID: connID, Action: "close"})
+	// Connection closed. Teardown or an agent close may already have removed
+	// it; in that case no second close notification belongs on the wire.
+	e.dropSessionConn(sess, rc)
 	slog.Info("SOCKS relay: operator disconnected", "conn_id", connID)
 }
 
@@ -557,28 +789,33 @@ func (e *socksRelayEngine) enqueueRPortFwdFrame(agentID string, f socksFrame) bo
 // losslessly at the head for the next beacon — this is what lets datagram
 // transports (udp/icmp/dns) carry the tunnel without MTU blowups.
 func (e *socksRelayEngine) collectRPortFwdFrames(agentID string, budget int) []socksFrame {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	frames, _ := e.collectRPortFwdFramesLocked(agentID, budget, 0, false)
+	return frames
+}
+
+func (e *socksRelayEngine) collectRPortFwdFramesLocked(agentID string, budget, frameSize int, enforceFrameSize bool) ([]socksFrame, []socksFrame) {
 	e.rportfwdMu.Lock()
 	defer e.rportfwdMu.Unlock()
 	queued := e.rportfwdFrames[agentID]
 	if len(queued) == 0 {
-		return nil
+		return nil, nil
 	}
-	if budget <= 0 {
-		out := make([]socksFrame, len(queued))
-		copy(out, queued)
-		e.rportfwdFrames[agentID] = nil
-		e.rportfwdBytes[agentID] = 0
-		return out
-	}
-	var out []socksFrame
+	var out, oversize []socksFrame
 	used := 0
 	i := 0
 	for ; i < len(queued); i++ {
-		if used+len(queued[i].Data) > budget {
+		f := queued[i]
+		if enforceFrameSize && len(f.Data) > frameSize {
+			oversize = append(oversize, f)
+			continue
+		}
+		if budget > 0 && used+len(f.Data) > budget {
 			break
 		}
-		out = append(out, queued[i])
-		used += len(queued[i].Data)
+		out = append(out, f)
+		used += len(f.Data)
 	}
 	rest := queued[i:]
 	e.rportfwdFrames[agentID] = rest
@@ -587,7 +824,7 @@ func (e *socksRelayEngine) collectRPortFwdFrames(agentID string, budget int) []s
 		bytes += len(f.Data)
 	}
 	e.rportfwdBytes[agentID] = bytes
-	return out
+	return out, oversize
 }
 
 // enqueueLPortFwdFrame queues a server→agent lportfwd frame on the dedicated
@@ -623,28 +860,33 @@ func (e *socksRelayEngine) enqueueLPortFwdFrame(agentID string, f socksFrame) bo
 // collectLPortFwdFrames drains the dedicated lportfwd FIFO for an agent.
 // Same budget/requeue contract as collectRPortFwdFrames.
 func (e *socksRelayEngine) collectLPortFwdFrames(agentID string, budget int) []socksFrame {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	frames, _ := e.collectLPortFwdFramesLocked(agentID, budget, 0, false)
+	return frames
+}
+
+func (e *socksRelayEngine) collectLPortFwdFramesLocked(agentID string, budget, frameSize int, enforceFrameSize bool) ([]socksFrame, []socksFrame) {
 	e.lportfwdMu.Lock()
 	defer e.lportfwdMu.Unlock()
 	queued := e.lportfwdFrames[agentID]
 	if len(queued) == 0 {
-		return nil
+		return nil, nil
 	}
-	if budget <= 0 {
-		out := make([]socksFrame, len(queued))
-		copy(out, queued)
-		e.lportfwdFrames[agentID] = nil
-		e.lportfwdBytes[agentID] = 0
-		return out
-	}
-	var out []socksFrame
+	var out, oversize []socksFrame
 	used := 0
 	i := 0
 	for ; i < len(queued); i++ {
-		if used+len(queued[i].Data) > budget {
+		f := queued[i]
+		if enforceFrameSize && len(f.Data) > frameSize {
+			oversize = append(oversize, f)
+			continue
+		}
+		if budget > 0 && used+len(f.Data) > budget {
 			break
 		}
-		out = append(out, queued[i])
-		used += len(queued[i].Data)
+		out = append(out, f)
+		used += len(f.Data)
 	}
 	rest := queued[i:]
 	e.lportfwdFrames[agentID] = rest
@@ -653,13 +895,20 @@ func (e *socksRelayEngine) collectLPortFwdFrames(agentID string, budget int) []s
 		bytes += len(f.Data)
 	}
 	e.lportfwdBytes[agentID] = bytes
-	return out
+	return out, oversize
 }
 
 // dropConn removes a connection, closes its sockets, and tells the agent to
-// tear down its side. Lock order: e.mu first (briefly), then conn internals
-// via close() — never the reverse.
+// tear down its side. Lock order: agent stripe, then e.mu briefly, then conn
+// internals via close() — never the reverse.
 func (e *socksRelayEngine) dropConn(agentID string, connID uint64) {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	e.dropConnLocked(agentID, connID)
+}
+
+// dropConnLocked is dropConn for callers already holding the agent stripe.
+func (e *socksRelayEngine) dropConnLocked(agentID string, connID uint64) {
 	e.mu.Lock()
 	conn, ok := e.connections[connID]
 	if ok {
@@ -686,23 +935,64 @@ func (e *socksRelayEngine) dropConn(agentID string, connID uint64) {
 // On datagram transports pass the low-MTU pair so one beacon's tunnel
 // payload fits the link; leftovers requeue losslessly, in order.
 func (e *socksRelayEngine) collectPendingFrames(agentID string, frameSize, budget int) []socksFrame {
+	return e.collectPendingFramesLimited(agentID, frameSize, budget, 0)
+}
+
+func (e *socksRelayEngine) collectPendingFramesLimited(agentID string, frameSize, budget, maxFrames int) []socksFrame {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	frames, _ := e.collectPendingFramesLimitedLocked(agentID, frameSize, budget, maxFrames, false)
+	return frames
+}
+
+func (e *socksRelayEngine) collectPendingFramesLimitedLocked(agentID string, frameSize, budget, maxFrames int, enforceFrameSize bool) ([]socksFrame, []socksFrame) {
 	if frameSize <= 0 {
 		frameSize = SocksMaxFrameSize
 	}
-	var frames []socksFrame
+	var frames, oversize []socksFrame
+	used := 0
 
 	// 1. Control frames first (connect/close must arrive before data).
-	// Always fully drained: they are tiny setup/teardown signals, and
-	// holding a close for MTU reasons would stall teardown.
+	// Legacy peers keep the historical full drain. Reliable collection
+	// budgets control payloads too and never lets data overtake a blocked
+	// connect/close frame.
 	e.controlFramesMu.Lock()
+	controlBlocked := false
 	if cf, ok := e.controlFrames[agentID]; ok && len(cf) > 0 {
-		frames = append(frames, cf...)
-		e.controlFrames[agentID] = nil
+		if maxFrames > 0 {
+			take := 0
+			for take < len(cf) && len(frames) < maxFrames {
+				f := cf[take]
+				if enforceFrameSize && len(f.Data) > frameSize {
+					oversize = append(oversize, f)
+					take++
+					continue
+				}
+				if budget > 0 && used+len(f.Data) > budget {
+					break
+				}
+				frames = append(frames, f)
+				used += len(f.Data)
+				take++
+			}
+			if take < len(cf) {
+				e.controlFrames[agentID] = append([]socksFrame(nil), cf[take:]...)
+				controlBlocked = true
+			} else {
+				e.controlFrames[agentID] = nil
+			}
+		} else {
+			frames = append(frames, cf...)
+			e.controlFrames[agentID] = nil
+			used = 0 // preserve legacy accounting (control payload was unbudgeted)
+		}
 	}
 	e.controlFramesMu.Unlock()
+	if controlBlocked {
+		return frames, oversize
+	}
 
 	// Track data bytes against the budget across the three data FIFOs.
-	used := 0
 	remaining := func() int {
 		if budget <= 0 {
 			return -1
@@ -713,15 +1003,23 @@ func (e *socksRelayEngine) collectPendingFrames(agentID string, frameSize, budge
 
 	// 2. Rportfwd frames on their dedicated FIFO (isolated from the 200-slot
 	// control queue so bulk tunnel data can't evict closes).
-	for _, f := range e.collectRPortFwdFrames(agentID, remaining()) {
-		frames = append(frames, f)
-		account(len(f.Data))
+	if maxFrames == 0 || (len(frames) < maxFrames && (budget <= 0 || used < budget)) {
+		out, rejected := e.collectRPortFwdFramesLocked(agentID, remaining(), frameSize, enforceFrameSize)
+		for _, f := range out {
+			frames = append(frames, f)
+			account(len(f.Data))
+		}
+		oversize = append(oversize, rejected...)
 	}
 
 	// 3. Lportfwd frames on their own dedicated FIFO (same rationale).
-	for _, f := range e.collectLPortFwdFrames(agentID, remaining()) {
-		frames = append(frames, f)
-		account(len(f.Data))
+	if maxFrames == 0 || (len(frames) < maxFrames && (budget <= 0 || used < budget)) {
+		out, rejected := e.collectLPortFwdFramesLocked(agentID, remaining(), frameSize, enforceFrameSize)
+		for _, f := range out {
+			frames = append(frames, f)
+			account(len(f.Data))
+		}
+		oversize = append(oversize, rejected...)
 	}
 
 	// 4. Data frames from connections — minimize lock hold time
@@ -801,7 +1099,88 @@ func (e *socksRelayEngine) collectPendingFrames(agentID string, frameSize, budge
 		}
 	}
 
-	return frames
+	if maxFrames > 0 && len(frames) > maxFrames {
+		e.requeuePendingFramesLocked(agentID, frames[maxFrames:])
+		frames = frames[:maxFrames]
+	}
+	return frames, oversize
+}
+
+func (e *socksRelayEngine) requeuePendingFrames(agentID string, frames []socksFrame) {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	e.requeuePendingFramesLocked(agentID, frames)
+}
+
+func (e *socksRelayEngine) requeuePendingFramesLocked(agentID string, frames []socksFrame) {
+	var control, rportfwd, lportfwd []socksFrame
+	var connOrder []uint64
+	connFrames := make(map[uint64][]socksFrame)
+	for _, f := range frames {
+		switch {
+		case strings.HasPrefix(f.Action, "rportfwd_"):
+			rportfwd = append(rportfwd, f)
+		case strings.HasPrefix(f.Action, "lportfwd_"):
+			lportfwd = append(lportfwd, f)
+		case f.Action == "data" || f.Action == "udp_data":
+			if _, exists := connFrames[f.ConnID]; !exists {
+				connOrder = append(connOrder, f.ConnID)
+			}
+			connFrames[f.ConnID] = append(connFrames[f.ConnID], f)
+		default:
+			control = append(control, f)
+		}
+	}
+	if len(control) > 0 {
+		e.controlFramesMu.Lock()
+		queued := make([]socksFrame, 0, len(control)+len(e.controlFrames[agentID]))
+		queued = append(queued, control...)
+		queued = append(queued, e.controlFrames[agentID]...)
+		e.controlFrames[agentID] = queued
+		e.controlFramesMu.Unlock()
+	}
+	if len(rportfwd) > 0 {
+		e.rportfwdMu.Lock()
+		queued := make([]socksFrame, 0, len(rportfwd)+len(e.rportfwdFrames[agentID]))
+		queued = append(queued, rportfwd...)
+		queued = append(queued, e.rportfwdFrames[agentID]...)
+		e.rportfwdFrames[agentID] = queued
+		for _, f := range rportfwd {
+			e.rportfwdBytes[agentID] += len(f.Data)
+		}
+		e.rportfwdMu.Unlock()
+	}
+	if len(lportfwd) > 0 {
+		e.lportfwdMu.Lock()
+		queued := make([]socksFrame, 0, len(lportfwd)+len(e.lportfwdFrames[agentID]))
+		queued = append(queued, lportfwd...)
+		queued = append(queued, e.lportfwdFrames[agentID]...)
+		e.lportfwdFrames[agentID] = queued
+		for _, f := range lportfwd {
+			e.lportfwdBytes[agentID] += len(f.Data)
+		}
+		e.lportfwdMu.Unlock()
+	}
+	if len(connOrder) == 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, connID := range connOrder {
+		conn, ok := e.connections[connID]
+		if !ok || conn.agentID != agentID {
+			e.noteDrop("mtu_requeue_orphan")
+			continue
+		}
+		conn.mu.Lock()
+		var chunks [][]byte
+		for _, f := range connFrames[connID] {
+			chunks = append(chunks, f.Data)
+			conn.outboundBytes += len(f.Data)
+		}
+		conn.outbound = append(chunks, conn.outbound...)
+		conn.mu.Unlock()
+	}
 }
 
 // ─── Process Agent Data (from beacon request) ───────────────────────────────
@@ -847,7 +1226,7 @@ func (e *socksRelayEngine) processAgentData(s *Server, agentID string, frames []
 					// keeps sending into the void.
 					slog.Warn("SOCKS relay: write to operator failed, dropping conn",
 						"conn", f.ConnID, "error", werr)
-					e.dropConn(agentID, f.ConnID)
+					e.dropConnLocked(agentID, f.ConnID)
 					continue
 				}
 				// Update stats
@@ -894,6 +1273,206 @@ func (e *socksRelayEngine) processAgentData(s *Server, agentID string, frames []
 	}
 }
 
+func (e *socksRelayEngine) validTunnelFrameDoneLocked(entry tunnelFrameDoneEntry) bool {
+	claim, ok := e.tunnelFrames[entry.key]
+	return ok && !claim.processing && claim.version == entry.version && claim.seenAt.Equal(entry.seenAt)
+}
+
+func (e *socksRelayEngine) pruneTunnelFramesLocked(now time.Time) {
+	cutoff := now.Add(-tunnelFrameIDTTL)
+	for len(e.tunnelFrameDone) > 0 {
+		entry := e.tunnelFrameDone[0]
+		if !e.validTunnelFrameDoneLocked(entry) {
+			heap.Pop(&e.tunnelFrameDone)
+			continue
+		}
+		if !entry.seenAt.Before(cutoff) {
+			return
+		}
+		heap.Pop(&e.tunnelFrameDone)
+		delete(e.tunnelFrames, entry.key)
+	}
+}
+
+func (e *socksRelayEngine) claimTunnelFrame(agentID, id string, now time.Time) (string, bool) {
+	if id == "" {
+		return "", true
+	}
+	if len(id) > tunnelFrameIDMaxLen {
+		e.noteDrop("tunnel_frame_invalid")
+		return "", false
+	}
+	key := agentID + "\x00" + id
+	e.tunnelFrameMu.Lock()
+	defer e.tunnelFrameMu.Unlock()
+	if e.tunnelFrames == nil {
+		e.tunnelFrames = make(map[string]tunnelFrameClaim)
+	}
+	e.pruneTunnelFramesLocked(now)
+	if _, exists := e.tunnelFrames[key]; exists {
+		return key, false
+	}
+	if len(e.tunnelFrames) >= tunnelFrameIDCap {
+		evicted := false
+		for len(e.tunnelFrameDone) > 0 {
+			entry := e.tunnelFrameDone[0]
+			if !e.validTunnelFrameDoneLocked(entry) {
+				heap.Pop(&e.tunnelFrameDone)
+				continue
+			}
+			heap.Pop(&e.tunnelFrameDone)
+			delete(e.tunnelFrames, entry.key)
+			evicted = true
+			break
+		}
+		if !evicted {
+			e.noteDrop("tunnel_dedupe_full")
+			return "", false
+		}
+		e.noteDrop("tunnel_dedupe_evict")
+	}
+	e.tunnelFrames[key] = tunnelFrameClaim{processing: true, seenAt: now, version: 1}
+	return key, true
+}
+
+func (e *socksRelayEngine) finishTunnelFrame(claim string, success bool) {
+	if claim == "" {
+		return
+	}
+	e.tunnelFrameMu.Lock()
+	defer e.tunnelFrameMu.Unlock()
+	current, ok := e.tunnelFrames[claim]
+	if !ok {
+		return
+	}
+	if !success {
+		delete(e.tunnelFrames, claim)
+		return
+	}
+	if !current.processing {
+		return
+	}
+	current.processing = false
+	current.seenAt = time.Now()
+	current.version++
+	e.tunnelFrames[claim] = current
+	heap.Push(&e.tunnelFrameDone, tunnelFrameDoneEntry{key: claim, seenAt: current.seenAt, version: current.version})
+}
+
+func (s *Server) processTunnelFrame(agentID string, f socksFrame) {
+	claim, ok := s.socksEngine.claimTunnelFrame(agentID, f.ID, time.Now())
+	if !ok {
+		return
+	}
+	success := false
+	defer func() { s.socksEngine.finishTunnelFrame(claim, success) }()
+	s.processAgentSocksData(agentID, []socksFrame{f})
+	if strings.HasPrefix(f.Action, "rportfwd_") {
+		s.processRPortFwdData(agentID, f)
+	}
+	if strings.HasPrefix(f.Action, "lportfwd_") {
+		s.processLPortFwdData(agentID, f)
+	}
+	success = true
+}
+
+func (e *socksRelayEngine) trackTunnelOutbound(agentID string, frames []socksFrame) {
+	if len(frames) == 0 {
+		return
+	}
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	e.trackTunnelOutboundLocked(agentID, guard.generation, frames)
+}
+
+func (e *socksRelayEngine) trackTunnelOutboundLocked(agentID string, generation uint64, frames []socksFrame) {
+	if len(frames) == 0 || generation != e.tunnelGenerationLocked(agentID) {
+		return
+	}
+	outbound := e.tunnelOutboundShardLocked(agentID)
+	queued := outbound[agentID]
+	used := 0
+	for _, f := range queued {
+		used += len(f.Data)
+	}
+	for i := range frames {
+		if len(queued) >= tunnelOutboundMaxFramesPerAgent || used+len(frames[i].Data) > tunnelOutboundMaxBytesPerAgent {
+			e.noteDrop("tunnel_outbound_overflow")
+			break
+		}
+		if frames[i].ID == "" {
+			frames[i].ID = protocol.UUIDv7()
+		}
+		queued = append(queued, frames[i])
+		used += len(frames[i].Data)
+	}
+	if len(queued) == 0 {
+		delete(outbound, agentID)
+	} else {
+		outbound[agentID] = queued
+	}
+}
+
+func (e *socksRelayEngine) ackTunnelOutbound(agentID string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	e.ackTunnelOutboundLocked(agentID, guard.generation, ids)
+}
+
+func (e *socksRelayEngine) ackTunnelOutboundLocked(agentID string, generation uint64, ids []string) {
+	if len(ids) == 0 || generation != e.tunnelGenerationLocked(agentID) {
+		return
+	}
+	acked := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		acked[id] = struct{}{}
+	}
+	outbound := e.tunnelOutboundShardLocked(agentID)
+	queued := outbound[agentID]
+	kept := queued[:0]
+	for _, f := range queued {
+		if _, ok := acked[f.ID]; !ok {
+			kept = append(kept, f)
+		}
+	}
+	if len(kept) == 0 {
+		delete(outbound, agentID)
+	} else {
+		outbound[agentID] = kept
+	}
+}
+
+func (e *socksRelayEngine) tunnelOutboundSnapshot(agentID string) []socksFrame {
+	guard := e.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	return e.tunnelOutboundSnapshotLocked(agentID, guard.generation)
+}
+
+func (e *socksRelayEngine) tunnelOutboundSnapshotLocked(agentID string, generation uint64) []socksFrame {
+	if generation != e.tunnelGenerationLocked(agentID) {
+		return nil
+	}
+	return append([]socksFrame(nil), e.tunnelOutboundShardLocked(agentID)[agentID]...)
+}
+
+func (e *socksRelayEngine) downgradeTunnelOutboundLocked(agentID string) {
+	outbound := e.tunnelOutboundShardLocked(agentID)
+	queued := outbound[agentID]
+	if len(queued) == 0 {
+		return
+	}
+	bytes := 0
+	for _, f := range queued {
+		bytes += len(f.Data)
+	}
+	delete(outbound, agentID)
+	e.noteDrop("tunnel_reliability_downgrade")
+	slog.Warn("Tunnel reliability downgraded; discarded retained outbound", "agent_id", agentID, "frames", len(queued), "bytes", bytes)
+}
+
 // cleanup removes stale connections.
 // Collects stale conns under lock, then releases lock before closing TCP to avoid contention.
 func (e *socksRelayEngine) cleanup() {
@@ -911,6 +1490,10 @@ func (e *socksRelayEngine) cleanup() {
 		conn.mu.Unlock()
 	}
 	e.mu.Unlock()
+
+	e.tunnelFrameMu.Lock()
+	e.pruneTunnelFramesLocked(time.Now())
+	e.tunnelFrameMu.Unlock()
 
 	// Close TCP outside the engine lock to avoid contention with handleOperatorConn
 	for _, conn := range stale {
@@ -931,18 +1514,36 @@ func (c *socksRelayConn) close() {
 }
 
 func (e *socksRelayEngine) startUDPAssociate(s *Server, sess *socksRelaySession, rc *socksRelayConn, ctrl net.Conn) {
+	guard := e.lockTunnelAgent(sess.agentID)
+	if !e.sessionCurrentLocked(sess, sess.generation) {
+		guard.unlock()
+		return
+	}
 	udpConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4zero, Port: 0})
 	if err != nil {
+		guard.unlock()
 		_, _ = ctrl.Write([]byte{0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	port := udpConn.LocalAddr().(*net.UDPAddr).Port
+	e.mu.Lock()
 	rc.mu.Lock()
-	rc.udpConn = udpConn
+	registered := e.connections[rc.connID] == rc && !rc.closed
+	if registered {
+		rc.udpConn = udpConn
+	}
 	rc.mu.Unlock()
+	e.mu.Unlock()
+	if !registered {
+		guard.unlock()
+		_ = udpConn.Close()
+		return
+	}
 
+	// The stripe is still held, so the validated session cannot be torn down
+	// between attaching the socket and queueing its control frame.
 	e.enqueueFrame(sess.agentID, socksFrame{ConnID: rc.connID, Action: "udp_associate"})
-
+	guard.unlock()
 	// Bind IPv4 0.0.0.0:port
 	reply := []byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, byte(port >> 8), byte(port)}
 	_, _ = ctrl.Write(reply)
@@ -983,11 +1584,13 @@ func (e *socksRelayEngine) startUDPAssociate(s *Server, sess *socksRelaySession,
 			}
 			host, portStr, _ := net.SplitHostPort(dst)
 			p, _ := strconv.Atoi(portStr)
-			e.enqueueFrame(sess.agentID, socksFrame{
+			if !e.enqueueSessionFrame(sess, socksFrame{
 				ConnID: rc.connID,
 				Action: "udp_data",
 				Data:   encodeSocksUDPFrame(host, p, payload),
-			})
+			}) {
+				return
+			}
 		}
 	}()
 
@@ -995,9 +1598,9 @@ func (e *socksRelayEngine) startUDPAssociate(s *Server, sess *socksRelaySession,
 	tmp := make([]byte, 1)
 	_, _ = ctrl.Read(tmp)
 	// Control gone: remove the entry now instead of leaving a dead UDP
-	// socket listed until the 5-minute sweep (dropConn also tells the agent
-	// to tear down its side).
-	e.dropConn(sess.agentID, rc.connID)
+	// socket listed until the 5-minute sweep. dropSessionConn tells the agent
+	// only when it actually removed a connection from the current session.
+	e.dropSessionConn(sess, rc)
 }
 
 func encodeSocksUDPFrame(addr string, port int, payload []byte) []byte {
@@ -1208,25 +1811,280 @@ func (s *Server) processAgentSocksData(agentID string, frames []socksFrame) {
 }
 
 // collectSocksFrames gathers pending frames for an agent (called from processBeacon).
-// frameSize/budget<=0 drains everything (stream transports); datagram
-// transports pass the low-MTU pair so one beacon fits the link.
-func (s *Server) collectSocksFrames(agentID string, frameSize, budget int) []socksFrame {
-	frames := s.socksEngine.collectPendingFrames(agentID, frameSize, budget)
+// Legacy peers drain immediately. Reliable peers retain unacknowledged frames
+// and receive a prefix bounded by the transport budget and per-agent caps.
+func (s *Server) collectSocksFrames(agentID string, frameSize, budget int, reliable bool) []socksFrame {
+	guard := s.socksEngine.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	return s.collectSocksFramesLocked(agentID, frameSize, budget, reliable, guard.generation)
+}
+
+type tunnelConnKind uint8
+
+const (
+	tunnelConnSOCKS tunnelConnKind = iota
+	tunnelConnRPortFwd
+	tunnelConnLPortFwd
+	tunnelConnTUN
+)
+
+type tunnelConnKey struct {
+	kind   tunnelConnKind
+	connID uint64
+}
+
+func tunnelTerminationForFrame(f socksFrame) tunnelConnKey {
+	switch {
+	case strings.HasPrefix(f.Action, "rportfwd_"):
+		return tunnelConnKey{kind: tunnelConnRPortFwd, connID: f.ConnID}
+	case strings.HasPrefix(f.Action, "lportfwd_"):
+		return tunnelConnKey{kind: tunnelConnLPortFwd, connID: f.ConnID}
+	case strings.HasPrefix(f.Action, "tun_"):
+		return tunnelConnKey{kind: tunnelConnTUN}
+	default:
+		return tunnelConnKey{kind: tunnelConnSOCKS, connID: f.ConnID}
+	}
+}
+
+func tunnelFrameMatchesConn(f socksFrame, key tunnelConnKey) bool {
+	switch key.kind {
+	case tunnelConnRPortFwd:
+		return strings.HasPrefix(f.Action, "rportfwd_") && f.ConnID == key.connID
+	case tunnelConnLPortFwd:
+		return strings.HasPrefix(f.Action, "lportfwd_") && f.ConnID == key.connID
+	case tunnelConnTUN:
+		return strings.HasPrefix(f.Action, "tun_")
+	default:
+		return f.ConnID == key.connID && !strings.HasPrefix(f.Action, "rportfwd_") && !strings.HasPrefix(f.Action, "lportfwd_") && !strings.HasPrefix(f.Action, "tun_")
+	}
+}
+
+func (s *Server) addTunnelOversize(agentID string, terminations map[tunnelConnKey]struct{}, f socksFrame) {
+	terminations[tunnelTerminationForFrame(f)] = struct{}{}
+	slog.Warn("Tunnel frame exceeds transport frame size; terminating connection", "agent_id", agentID, "conn", f.ConnID, "action", f.Action, "bytes", len(f.Data))
+}
+
+func filterTunnelFrames(frames []socksFrame, terminations map[tunnelConnKey]struct{}) ([]socksFrame, int) {
+	if len(terminations) == 0 {
+		return frames, 0
+	}
+	kept := frames[:0]
+	dropped := 0
+	for _, f := range frames {
+		drop := false
+		for key := range terminations {
+			if tunnelFrameMatchesConn(f, key) {
+				drop = true
+				break
+			}
+		}
+		if drop {
+			dropped++
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return kept, dropped
+}
+
+func (e *socksRelayEngine) purgeTunnelConnFramesLocked(agentID string, key tunnelConnKey) {
+	if key.kind == tunnelConnSOCKS {
+		e.controlFramesMu.Lock()
+		queued := e.controlFrames[agentID]
+		kept := queued[:0]
+		for _, f := range queued {
+			if !tunnelFrameMatchesConn(f, key) {
+				kept = append(kept, f)
+			}
+		}
+		e.controlFrames[agentID] = kept
+		e.controlFramesMu.Unlock()
+	}
+	if key.kind == tunnelConnRPortFwd {
+		e.rportfwdMu.Lock()
+		queued := e.rportfwdFrames[agentID]
+		kept := queued[:0]
+		bytes := 0
+		for _, f := range queued {
+			if !tunnelFrameMatchesConn(f, key) {
+				kept = append(kept, f)
+				bytes += len(f.Data)
+			}
+		}
+		e.rportfwdFrames[agentID] = kept
+		e.rportfwdBytes[agentID] = bytes
+		e.rportfwdMu.Unlock()
+	}
+	if key.kind == tunnelConnLPortFwd {
+		e.lportfwdMu.Lock()
+		queued := e.lportfwdFrames[agentID]
+		kept := queued[:0]
+		bytes := 0
+		for _, f := range queued {
+			if !tunnelFrameMatchesConn(f, key) {
+				kept = append(kept, f)
+				bytes += len(f.Data)
+			}
+		}
+		e.lportfwdFrames[agentID] = kept
+		e.lportfwdBytes[agentID] = bytes
+		e.lportfwdMu.Unlock()
+	}
+}
+
+func (s *Server) terminateTunnelConn(agentID string, key tunnelConnKey) {
+	s.socksEngine.purgeTunnelConnFramesLocked(agentID, key)
+	switch key.kind {
+	case tunnelConnSOCKS:
+		s.socksEngine.dropConnLocked(agentID, key.connID)
+	case tunnelConnRPortFwd:
+		s.closeRPortFwdConn(agentID, key.connID)
+	case tunnelConnLPortFwd:
+		s.lportfwdClose(agentID, key.connID)
+	case tunnelConnTUN:
+		s.gateTunnelTUN(agentID)
+	}
+}
+
+func (s *Server) gateTunnelTUN(agentID string) {
 	if s.tunEngine != nil {
-		// Skip the TUN backlog once the datagram budget is spent; its
-		// remainder stays queued for the next beacon.
-		if budget <= 0 {
-			frames = append(frames, s.tunEngine.drain(agentID, 0)...)
-		} else {
+		if sess := s.tunEngine.get(agentID); sess != nil {
+			sess.mu.Lock()
+			sess.pending = nil
+			sess.pendingBytes = 0
+			sess.status = "down"
+			sess.mu.Unlock()
+		}
+		_ = s.tunEngine.stop(agentID)
+	}
+	s.socksEngine.enqueueFrame(agentID, socksFrame{Action: "tun_down"})
+}
+
+func (s *Server) collectSocksFramesLocked(agentID string, frameSize, budget int, reliable bool, generation uint64) []socksFrame {
+	engine := s.socksEngine
+	if generation != engine.tunnelGenerationLocked(agentID) {
+		return nil
+	}
+	if !reliable {
+		engine.downgradeTunnelOutboundLocked(agentID)
+		frames, _ := engine.collectPendingFramesLimitedLocked(agentID, frameSize, budget, 0, false)
+		if s.tunEngine != nil {
 			used := 0
 			for _, f := range frames {
 				used += len(f.Data)
 			}
-			if remaining := budget - used; remaining > 0 {
-				frames = append(frames, s.tunEngine.drain(agentID, remaining)...)
+			if budget <= 0 {
+				frames = append(frames, s.drainTunnelFramesLocked(agentID, 0, 0)...)
+			} else if remaining := budget - used; remaining > 0 {
+				frames = append(frames, s.drainTunnelFramesLocked(agentID, remaining, 0)...)
+			}
+		}
+		return frames
+	}
+
+	if frameSize <= 0 {
+		frameSize = SocksMaxFrameSize
+	}
+	retained := engine.tunnelOutboundSnapshotLocked(agentID, generation)
+	terminations := make(map[tunnelConnKey]struct{})
+	for _, f := range retained {
+		if len(f.Data) > frameSize {
+			s.addTunnelOversize(agentID, terminations, f)
+		}
+	}
+	retained, droppedRetained := filterTunnelFrames(retained, terminations)
+	used := 0
+	for _, f := range retained {
+		used += len(f.Data)
+	}
+	byteLimit := budget
+	if byteLimit <= 0 || byteLimit > tunnelOutboundMaxBytesPerAgent {
+		byteLimit = tunnelOutboundMaxBytesPerAgent
+	}
+	remaining := byteLimit - used
+	var fresh, rejected []socksFrame
+	if len(retained) < tunnelOutboundMaxFramesPerAgent && remaining > 0 {
+		available := tunnelOutboundMaxFramesPerAgent - len(retained)
+		var sourceOversize []socksFrame
+		fresh, sourceOversize = engine.collectPendingFramesLimitedLocked(agentID, frameSize, remaining, available, true)
+		rejected = append(rejected, sourceOversize...)
+		for _, f := range fresh {
+			remaining -= len(f.Data)
+		}
+		if s.tunEngine != nil && remaining > 0 && len(fresh) < available {
+			for _, f := range s.drainTunnelFramesLocked(agentID, remaining, available-len(fresh)) {
+				if len(f.Data) > frameSize {
+					rejected = append(rejected, f)
+				} else {
+					fresh = append(fresh, f)
+				}
 			}
 		}
 	}
+	for _, f := range rejected {
+		s.addTunnelOversize(agentID, terminations, f)
+	}
+	retained, dropped := filterTunnelFrames(retained, terminations)
+	droppedRetained += dropped
+	fresh, droppedFresh := filterTunnelFrames(fresh, terminations)
+	for range droppedRetained + droppedFresh + len(rejected) {
+		engine.noteDrop("tunnel_frame_oversize")
+	}
+	for key := range terminations {
+		s.terminateTunnelConn(agentID, key)
+	}
+	if len(retained) == 0 {
+		delete(engine.tunnelOutboundShardLocked(agentID), agentID)
+	} else {
+		engine.tunnelOutboundShardLocked(agentID)[agentID] = retained
+	}
+	engine.trackTunnelOutboundLocked(agentID, generation, fresh)
+
+	all := make([]socksFrame, 0, len(retained)+len(fresh))
+	all = append(all, retained...)
+	all = append(all, fresh...)
+	out := make([]socksFrame, 0, len(all))
+	used = 0
+	for _, f := range all {
+		if len(out) >= tunnelOutboundMaxFramesPerAgent || used+len(f.Data) > byteLimit {
+			break
+		}
+		out = append(out, f)
+		used += len(f.Data)
+	}
+	return out
+}
+
+func (s *Server) drainTunnelFrames(agentID string, budget, maxFrames int) []socksFrame {
+	guard := s.socksEngine.lockTunnelAgent(agentID)
+	defer guard.unlock()
+	return s.drainTunnelFramesLocked(agentID, budget, maxFrames)
+}
+
+func (s *Server) drainTunnelFramesLocked(agentID string, budget, maxFrames int) []socksFrame {
+	if s.tunEngine == nil {
+		return nil
+	}
+	frames := s.tunEngine.drain(agentID, budget)
+	if maxFrames <= 0 || len(frames) <= maxFrames {
+		return frames
+	}
+	rest := frames[maxFrames:]
+	frames = frames[:maxFrames]
+	s.tunEngine.mu.Lock()
+	sess := s.tunEngine.sessions[agentID]
+	s.tunEngine.mu.Unlock()
+	if sess == nil {
+		return frames
+	}
+	sess.mu.Lock()
+	packets := make([][]byte, len(rest))
+	for i, f := range rest {
+		packets[i] = f.Data
+		sess.pendingBytes += len(f.Data)
+	}
+	sess.pending = append(packets, sess.pending...)
+	sess.mu.Unlock()
 	return frames
 }
 

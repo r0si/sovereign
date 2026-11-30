@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/r0si/sovereign/internal/config"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/testutil"
@@ -48,11 +49,13 @@ func TestHandleDBBackup_ProducesValidSnapshot(t *testing.T) {
 	cfg.Server.DataDir = tmp
 
 	s := &Server{db: d, cfg: cfg}
+	s.metrics = NewMetricsCollector(s)
 	bm, err := NewBackupManager(d, dbPath, filepath.Join(tmp, "backups"), keyHex)
 	if err != nil {
 		t.Fatalf("NewBackupManager: %v", err)
 	}
 	s.backupManager = bm
+	bm.setResultObserver(s.observeBackupResult)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -63,6 +66,12 @@ func TestHandleDBBackup_ProducesValidSnapshot(t *testing.T) {
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
+	}
+	if got := promtestutil.ToFloat64(s.metrics.BackupSuccessTotal); got != 1 {
+		t.Fatalf("manual backup success counter = %v, want 1", got)
+	}
+	if got := promtestutil.ToFloat64(s.metrics.BackupFailuresTotal); got != 0 {
+		t.Fatalf("manual backup failure counter = %v, want 0", got)
 	}
 
 	backupDir := filepath.Join(tmp, "backups")

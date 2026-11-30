@@ -14,6 +14,7 @@ import (
 // rportfwd_data frames, and clean teardown. This is the logic that previously
 // was Windows-only; it now backs pivoting on Linux and macOS too.
 func TestRportFwdPivot(t *testing.T) {
+	isolateTunnelTestState(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +39,6 @@ func TestRportFwdPivot(t *testing.T) {
 			}
 		}
 	}()
-
 	const connID = uint64(0xDEADBEEF)
 	rportfwdDial(connID, ln.Addr().String())
 
@@ -78,20 +78,24 @@ func TestRportFwdPivot(t *testing.T) {
 	rportfwdClose(connID)
 
 	// Close marks the leg closed but defers reaping until the residual
-	// outbound frames have been drained by a collect pass (previously the
-	// entry was deleted immediately, dropping the final window of data).
+	// outbound frames have been drained and the beacon is accepted.
 	for _, f := range rportfwdCollectOutbound() {
 		if f.ConnID == connID && f.Action == "rportfwd_data" && string(f.Data) != "ping" {
 			t.Fatalf("unexpected post-close frame: %+v", f)
 		}
 	}
 
-	// After the draining collect pass the connection must be gone from the
-	// registry (drain-then-reap).
 	rportfwdMu.Lock()
 	_, still := rportfwdConns[connID]
 	rportfwdMu.Unlock()
+	if !still {
+		t.Fatal("rportfwd connection reaped before acknowledgement")
+	}
+	rportfwdAcknowledgeOutbound()
+	rportfwdMu.Lock()
+	_, still = rportfwdConns[connID]
+	rportfwdMu.Unlock()
 	if still {
-		t.Fatal("rportfwd connection not cleaned up after close+collect")
+		t.Fatal("rportfwd connection not cleaned up after acknowledgement")
 	}
 }

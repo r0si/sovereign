@@ -590,11 +590,10 @@ func (s *Server) Run() error {
 	}
 
 	s.httpServer = s.newHTTPServer(addr)
-	// Bind explicitly so a failed bind is reported here, and so the boot
-	// marker below is written only once the port is actually ours. ServeTLS
-	// (not a hand-built tls.Listener) is required: it installs the HTTP/2
-	// handler the TLS profile advertises through ALPN, and a listener that
-	// advertises h2 but speaks HTTP/1.1 fails every browser and curl request.
+	// Bind explicitly so a failed bind is reported here. ServeTLS (not a
+	// hand-built tls.Listener) installs the HTTP/2 handler the TLS profile
+	// advertises through ALPN; a listener that advertises h2 but speaks HTTP/1.1
+	// fails every browser and curl request.
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", addr, err)
@@ -605,10 +604,6 @@ func (s *Server) Run() error {
 			return err
 		}
 	}
-	// The port is bound and the routes are up: a hot update that installed
-	// this build is serving now. Tell the restarter, otherwise it would
-	// roll back a perfectly healthy boot.
-	s.markUpdateBootOK()
 	return s.serve(s.httpServer, ln)
 }
 

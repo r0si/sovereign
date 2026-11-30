@@ -35,7 +35,7 @@ func TestDeployGuideDocumentsReadyWarnings(t *testing.T) {
 	// Both halves of the contract: the checks that only warn, and the two that answer not-ready. A guide that documents one
 	// half teaches a monitor to restart a working server, or to ignore a broken one.
 	for _, check := range []string{"notification_delivery", "automation_actions", "auto_retries", "plugins", "audit_chain",
-		"`database`", "`listeners`", "`bundle_signing`"} {
+		"`database`", "`listeners`", "`listener_failures`", "`backup_restore`", "`bundle_signing`"} {
 		if !strings.Contains(section, check) {
 			t.Fatalf("the monitoring section does not name the %s check", check)
 		}
@@ -77,6 +77,15 @@ func TestDeployGuideDocumentsReadyWarnings(t *testing.T) {
 	// 4. And the guidance an operator needs: alert on warnings, not only on the status code.
 	if !strings.Contains(section, "warnings") {
 		t.Fatal("the guide does not tell an operator to alert on warnings")
+	}
+
+	// PostgreSQL restore evidence has three operator-visible states. The guide
+	// must name all of them so an unproven or stale checkpoint is not mistaken
+	// for a successful restore.
+	for _, needle := range []string{"unproven", "stale", "verified"} {
+		if !strings.Contains(section, needle) {
+			t.Fatalf("the monitoring section does not explain the PostgreSQL restore state %q", needle)
+		}
 	}
 }
 

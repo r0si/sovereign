@@ -2,6 +2,7 @@ package payload
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -73,7 +74,10 @@ func writePayloadGen(blob, key []byte, method ShellcodeEncode, entry string) []b
 // buildLoaderEXE compiles the loader module in workDir into a Windows amd64
 // GUI executable and returns its bytes. The output is validated as a real PE
 // so a broken build fails loudly instead of delivering a corrupt artifact.
-func buildLoaderEXE(workDir string, blob, key []byte, method ShellcodeEncode, entry string) ([]byte, error) {
+func buildLoaderEXE(ctx context.Context, workDir string, blob, key []byte, method ShellcodeEncode, entry string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := writeLoaderModule(workDir, blob, key, method, entry); err != nil {
 		return nil, err
 	}
@@ -82,7 +86,7 @@ func buildLoaderEXE(workDir string, blob, key []byte, method ShellcodeEncode, en
 		return nil, fmt.Errorf("go executable not found in PATH. Install Go from https://go.dev/dl/ or set the GO_BINARY environment variable")
 	}
 	outPath := filepath.Join(workDir, "loader.exe")
-	if err := buildAgentBinary(goCmd, workDir, "-s -w -H=windowsgui", outPath, false, "windows", "amd64", "", "", false, false); err != nil {
+	if err := buildAgentBinary(ctx, goCmd, workDir, "-s -w -H=windowsgui", outPath, false, "windows", "amd64", "", "", false, false); err != nil {
 		return nil, fmt.Errorf("loader build failed: %w", err)
 	}
 	if err := validatePE(outPath, windowsMachine("amd64")); err != nil {

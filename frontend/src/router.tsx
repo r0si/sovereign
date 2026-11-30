@@ -19,7 +19,7 @@ import NotFound from "@/pages/NotFound";
 import Forbidden from "@/pages/forbidden/ForbiddenPage";
 import { ROUTE_PAGE_IMPORTS } from "@/lib/route-imports";
 import { useAppStore } from "@/lib/store";
-import { canAny } from "@/lib/permissions";
+import { canAny, canAll } from "@/lib/permissions";
 import { NAV_ITEMS, ROUTE_PERMISSION_OVERRIDES } from "@/lib/navigation";
 import type { PermissionKey } from "@/lib/permission-keys";
 
@@ -174,11 +174,16 @@ function LegacyPrefixRedirect({ to }: { to: string }) {
 
 function MainLayout() {
   useCurrentUserBootstrap();
+  const authStatus = useAppStore((state) => state.authStatus);
+  if (authStatus === "error") {
+    return <I18nProvider><RouterErrorView /></I18nProvider>;
+  }
+  if (authStatus !== "ready") {
+    return <I18nProvider><PageSpinner /></I18nProvider>;
+  }
   return (
     <I18nProvider>
-      {/* The socket belongs to the authenticated shell: mounting it at the root
-          made the public login page open /ws (404 behind the demo gateway) and
-          keep retrying + health-polling while the visitor typed credentials. */}
+      {/* The socket belongs to the authenticated, authorization-ready shell. */}
       <WebSocketProvider>
         <AppLayout>
           <Outlet />
@@ -204,6 +209,10 @@ export function requiredPerms(pathname: string): PermissionKey[] | undefined {
   return best ? ROUTE_PERMS[best] : undefined;
 }
 
+export function requiredPermMode(pathname: string): "any" | "all" {
+  return ROUTE_PERMISSION_OVERRIDES.find(({ pattern }) => pattern.test(pathname))?.mode ?? "any";
+}
+
 /** Route-level permission gate. Fail-open while permissions are still
  *  loading — the backend remains authoritative for enforcement. */
 function PermissionRoute({ children }: { children: React.ReactNode }) {
@@ -211,7 +220,9 @@ function PermissionRoute({ children }: { children: React.ReactNode }) {
   const permissions = useAppStore((s) => s.currentPermissions);
   const perms = requiredPerms(pathname);
   if (!perms || permissions == null) return <>{children}</>;
-  if (!canAny(permissions, perms)) return <Navigate to="/forbidden" replace />;
+  if (requiredPermMode(pathname) === "all" ? !canAll(permissions, perms) : !canAny(permissions, perms)) {
+    return <Navigate to="/forbidden" replace />;
+  }
   return <>{children}</>;
 }
 

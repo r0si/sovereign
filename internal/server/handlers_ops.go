@@ -54,16 +54,37 @@ func (s *Server) handleReadyCheck(c *gin.Context) {
 		checks["database"] = "connected"
 	}
 
-	// Check listener count
 	var listenerCount int64
+	// Keep checks.listeners as the historical count, but readiness is based on
+	// both persisted error state and the listeners this process actually owns.
+	checks["listener_failures"] = []listenerReadinessFailure{}
 	if s == nil || s.db == nil {
 		checks["listeners"] = "unavailable: database is not initialized"
+		checks["listener_failures"] = []listenerReadinessFailure{{
+			Reason: "database is unavailable; configured listener state cannot be checked",
+		}}
 		ready = false
 	} else if err := s.db.Model(&db.Listener{}).Count(&listenerCount).Error; err != nil {
 		checks["listeners"] = "error: " + sanitizeError(err, "Server operation")
+		checks["listener_failures"] = []listenerReadinessFailure{{
+			Reason: "database error prevents checking configured listeners: " + sanitizeError(err, "Server operation"),
+		}}
 		ready = false
 	} else {
 		checks["listeners"] = listenerCount
+		var enabledListeners []db.Listener
+		if err := s.db.Where("enabled = ?", true).Order("id").Find(&enabledListeners).Error; err != nil {
+			checks["listener_failures"] = []listenerReadinessFailure{{
+				Reason: "database error prevents loading enabled listeners: " + sanitizeError(err, "Server operation"),
+			}}
+			ready = false
+		} else {
+			failures := s.listenerReadinessFailures(enabledListeners)
+			checks["listener_failures"] = failures
+			if len(failures) > 0 {
+				ready = false
+			}
+		}
 	}
 
 	// Audit chain integrity. Deliberately does NOT make the server unready: a
@@ -198,6 +219,38 @@ func (s *Server) handleReadyCheck(c *gin.Context) {
 				checks["build_toolchain"] = fmt.Sprintf("%d problem(s): %s (see /api/generate/toolchain)", len(problems), problems[0])
 			}
 		}
+	}
+
+	// PostgreSQL recovery is only considered deployable after a real custom
+	// dump has been restored and verified in a disposable database. SQLite
+	// readiness retains its historical behaviour.
+	if s != nil && databaseDriver(s.db) == "postgres" {
+		health := BackupHealth{}
+		if s.backupManager != nil {
+			health = s.backupManager.Health()
+		}
+		ok, reason, age := false, "backup manager is not initialized", float64(0)
+		if s.backupManager != nil {
+			ok, reason, age = s.backupManager.postgresRestoreReadiness(time.Now())
+		}
+		checks["backup_restore"] = gin.H{
+			"status":             reason,
+			"age_seconds":        age,
+			"last_restore":       health.LastRestore,
+			"last_failure":       health.LastRestoreFailure,
+			"last_error":         health.LastRestoreError,
+			"checkpoint_ready":   health.CheckpointReady,
+			"restore_checkpoint": health.RestoreCheckpoint,
+		}
+		if !ok {
+			ready = false
+		}
+	}
+
+	// A bound port is not a successful update. Only a fully ready process may
+	// tell the restarter to discard the previous binary.
+	if ready {
+		s.markUpdateBootOK()
 	}
 
 	status := "ok"

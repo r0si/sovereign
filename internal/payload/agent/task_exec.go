@@ -56,7 +56,21 @@ var (
 	// execCancels maps a running task id to its cancel func (present only while
 	// the corresponding worker is inside executeTask).
 	execCancels = map[uint]context.CancelFunc{}
+	// activeTaskIDs is guarded by pendingMu and distinguishes queued/running
+	// tasks from completed ids, preventing abort markers from accumulating.
+	activeTaskIDs = make(map[uint]struct{})
 )
+
+// completeTask releases the active id and any abort marker. Lock order is
+// pendingMu then abortMu, matching cancelTaskExecution.
+func completeTask(id uint) {
+	pendingMu.Lock()
+	delete(activeTaskIDs, id)
+	abortMu.Lock()
+	delete(abortedTasks, id)
+	abortMu.Unlock()
+	pendingMu.Unlock()
+}
 
 // workerLoop consumes tasks until the channel closes. Each iteration runs at
 // most one task and always produces a result so the server can finalize it.
@@ -72,6 +86,7 @@ func workerLoop() {
 			}
 		}
 		ensureResultID(&result)
+		completeTask(task.ID)
 		enqueueResult(result)
 		inFastMode.Store(true)
 		select {
@@ -222,11 +237,17 @@ func isTaskAborted(id uint) bool {
 // running tasks get their context cancelled so blocking commands are killed.
 // Returns true if there was an active execution to cancel.
 func cancelTaskExecution(id uint) bool {
+	pendingMu.Lock()
+	if _, active := activeTaskIDs[id]; !active {
+		pendingMu.Unlock()
+		return false
+	}
 	abortMu.Lock()
 	hadCancel := execCancels[id] != nil
 	abortedTasks[id] = true
 	cancel := execCancels[id]
 	abortMu.Unlock()
+	pendingMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}

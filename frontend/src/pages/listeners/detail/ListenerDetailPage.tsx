@@ -22,6 +22,7 @@ import { DataError } from "@/components/ui/data-state";
 import { POLL } from "@/lib/polling";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { firstArray } from "@/lib/envelope";
+import { Permission } from "@/components/ui/permission";
 import { isTLSScheme } from "../components/types";
 import {
   appendHealthSamples,
@@ -251,6 +252,7 @@ export default function ListenerDetailPage() {
       </div>
 
       <div className="mt-8">
+        <Permission perms="agents.read">
         <SectionCard
           title={t("listener.agents_using")}
           icon={Radio}
@@ -308,6 +310,7 @@ export default function ListenerDetailPage() {
           </Table>
           </div>
         </SectionCard>
+        </Permission>
       </div>
     </PageContainer>
   );

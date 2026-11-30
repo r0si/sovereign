@@ -297,22 +297,21 @@ func (s *Server) processAgentRegistration(req beaconRequest, publicIP string, no
 			}
 		}
 
-		// Atomic update: only update if last_seen hasn't been changed by a concurrent beacon.
-		// Unscoped so the update still applies if the row was just restored from a
-		// soft-delete tombstone (deleted_at not yet cleared in this transaction's view).
-		// Busy-retried: this runs on every beacon against the single writer.
+		// The compare-and-swap UPDATE is already atomic. A surrounding transaction
+		// only added BEGIN/COMMIT to every check-in. On success the known updates are
+		// mirrored below; only a losing concurrent beacon re-reads the winner's row.
 		updateErr := s.withBusyRetry("enroll", func() error {
-			return s.db.Transaction(func(tx *gorm.DB) error {
-				txResult := tx.Unscoped().Model(&db.Implant{}).Where("id = ? AND last_seen <= ?", agent.ID, agent.LastSeen).Updates(updates)
-				if txResult.Error != nil {
-					return txResult.Error
-				}
-				if txResult.RowsAffected == 0 {
-					slog.Warn("Concurrent beacon update conflict, retrying", "agent_id", agent.ID)
-				}
-				// Re-read to get consistent state
-				return tx.Where("id = ?", agent.ID).First(&agent).Error
-			})
+			txResult := s.db.Unscoped().Model(&db.Implant{}).
+				Where("id = ? AND last_seen <= ?", agent.ID, agent.LastSeen).Updates(updates)
+			if txResult.Error != nil {
+				return txResult.Error
+			}
+			if txResult.RowsAffected == 1 {
+				applyBeaconImplantUpdates(&agent, updates)
+				return nil
+			}
+			slog.Warn("Concurrent beacon update conflict, using newer state", "agent_id", agent.ID)
+			return s.db.Unscoped().Where("id = ?", agent.ID).First(&agent).Error
 		})
 		if updateErr != nil {
 			slog.Error("Failed to update agent", "agent_id", agent.ID, "error", updateErr)
@@ -344,4 +343,65 @@ func (s *Server) processAgentRegistration(req beaconRequest, publicIP string, no
 	}
 
 	return agent, isNewAgent
+}
+
+// applyBeaconImplantUpdates mirrors a successful enrollment UPDATE in memory.
+// Implant has no update hook that can transform these values, so the common
+// path does not need a second full-row SELECT. A lost compare-and-swap still
+// re-reads the winner's state.
+func applyBeaconImplantUpdates(agent *db.Implant, updates map[string]interface{}) {
+	for column, value := range updates {
+		switch column {
+		case "last_seen":
+			agent.LastSeen = value.(time.Time)
+		case "status":
+			agent.Status = value.(string)
+		case "public_ip":
+			agent.PublicIP = value.(string)
+		case "version":
+			agent.Version = value.(string)
+		case "task_types":
+			agent.TaskTypes = value.(string)
+		case "process_name":
+			agent.ProcessName = value.(string)
+		case "integrity":
+			agent.Integrity = value.(string)
+		case "domain":
+			agent.Domain = value.(string)
+		case "elevated":
+			agent.Elevated = value.(bool)
+		case "pid":
+			agent.PID = value.(int)
+		case "current_interval":
+			agent.CurrentInterval = value.(int)
+		case "current_jitter":
+			agent.CurrentJitter = value.(int)
+		case "active_window":
+			agent.ActiveWindow = value.(string)
+		case "tls_profile":
+			agent.TLSProfile = value.(string)
+		case "hostname":
+			agent.Hostname = value.(string)
+		case "username":
+			agent.Username = value.(string)
+		case "os":
+			agent.OS = value.(string)
+		case "arch":
+			agent.Arch = value.(string)
+		case "ip":
+			agent.IP = value.(string)
+		case "listener_id":
+			agent.ListenerID = value.(uint)
+		case "env_threat_score":
+			agent.EnvThreatScore = value.(int)
+		case "env_honeypot":
+			agent.EnvHoneypot = value.(bool)
+		case "env_class":
+			agent.EnvClass = value.(string)
+		case "protocol_version":
+			agent.ProtocolVersion = value.(uint)
+		case "tenant_id":
+			agent.TenantID = value.(uint)
+		}
+	}
 }

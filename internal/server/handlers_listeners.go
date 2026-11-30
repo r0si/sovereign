@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
 // broadcastListenerUpdate notifies operators that the listener registry
@@ -74,30 +75,30 @@ func (s *Server) handleListenerDetail(c *gin.Context) {
 		return
 	}
 
-	// Tenant gate: listeners are global, but the attached agents (hostnames,
-	// IPs, users) are tenant assets — only expose caller-visible ones.
+	// Listeners are global; attached agent metadata still requires agents.read.
+	canViewAgents := middleware.HasPermission(c, db.PermAgentsRead)
 	agents := make([]db.Implant, 0)
-	if err := s.tenantScope(s.db, c).Where("listener_id = ?", listener.ID).Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
-		slog.Error("Failed to query listener agents", "err", err)
-	}
-
 	var activeCount int64
-	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ? AND last_seen > ?", listener.ID, time.Now().Add(-ListenerActiveThreshold)).Count(&activeCount).Error; err != nil {
-		// Do not fall through with 0: the detail page renders this as a large
-		// "active" figure, and a failed count would read as a reassuring zero.
-		slog.Error("Failed to count active agents", "err", err)
-		respondError(c, http.StatusInternalServerError, "failed to count active agents")
-		return
+	if canViewAgents {
+		if err := s.tenantScope(s.db, c).Where("listener_id = ?", listener.ID).Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
+			slog.Error("Failed to query listener agents", "err", err)
+		}
+		if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ? AND last_seen > ?", listener.ID, time.Now().Add(-ListenerActiveThreshold)).Count(&activeCount).Error; err != nil {
+			slog.Error("Failed to count active agents", "err", err)
+			respondError(c, http.StatusInternalServerError, "failed to count active agents")
+			return
+		}
 	}
 
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":        fmt.Sprintf("Sovereign - Listener %s", listener.Name),
-		"ActiveNav":    "listeners",
-		"Listener":     listener,
-		"Agents":       agents,
-		"TotalAgents":  len(agents),
-		"ActiveAgents": activeCount,
+		"Title":         fmt.Sprintf("Sovereign - Listener %s", listener.Name),
+		"ActiveNav":     "listeners",
+		"Listener":      listener,
+		"Agents":        agents,
+		"TotalAgents":   len(agents),
+		"ActiveAgents":  activeCount,
+		"AgentsVisible": canViewAgents,
 	}
 	for k, v := range stats {
 		data[k] = v
@@ -116,28 +117,30 @@ func (s *Server) handleAPIGetListener(c *gin.Context) {
 		return
 	}
 
-	// Tenant gate: see handleListenerDetail — listeners are global, agents are not.
+	// Tenant gate plus the agents.read domain gate: listener access alone must
+	// not disclose attached hostnames, usernames or IP addresses.
+	canViewAgents := middleware.HasPermission(c, db.PermAgentsRead)
 	agents := make([]db.Implant, 0)
-	if err := s.tenantScope(s.db, c).Where("listener_id = ?", listener.ID).Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
-		slog.Error("Failed to query listener agents", "err", err)
-		respondError(c, http.StatusInternalServerError, "failed to query listener agents")
-		return
-	}
-
 	var activeCount int64
-	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ? AND last_seen > ?", listener.ID, time.Now().Add(-ListenerActiveThreshold)).Count(&activeCount).Error; err != nil {
-		// Do not fall through with 0: the detail page renders this as a large
-		// "active" figure, and a failed count would read as a reassuring zero.
-		slog.Error("Failed to count active agents", "err", err)
-		respondError(c, http.StatusInternalServerError, "failed to count active agents")
-		return
+	if canViewAgents {
+		if err := s.tenantScope(s.db, c).Where("listener_id = ?", listener.ID).Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
+			slog.Error("Failed to query listener agents", "err", err)
+			respondError(c, http.StatusInternalServerError, "failed to query listener agents")
+			return
+		}
+		if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ? AND last_seen > ?", listener.ID, time.Now().Add(-ListenerActiveThreshold)).Count(&activeCount).Error; err != nil {
+			slog.Error("Failed to count active agents", "err", err)
+			respondError(c, http.StatusInternalServerError, "failed to count active agents")
+			return
+		}
 	}
 
 	respond(c, gin.H{
-		"listener": listener,
-		"agents":   agents,
-		"total":    len(agents),
-		"active":   activeCount,
+		"listener":       listener,
+		"agents":         agents,
+		"total":          len(agents),
+		"active":         activeCount,
+		"agents_visible": canViewAgents,
 	})
 }
 

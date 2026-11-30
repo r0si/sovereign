@@ -357,6 +357,7 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 		"id":          user.ID,
 		"username":    user.Username,
 		"role":        user.Role,
+		"tenant_id":   user.TenantID,
 		"permissions": s.permissionsForRole(user.Role),
 	}
 	// Expose session expiry (ms epoch) for client-side timeout warnings.

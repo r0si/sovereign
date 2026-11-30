@@ -21,9 +21,13 @@ export interface AppStore {
   setCurrentUsername: (name: string) => void;
   currentUserRole: string;
   setCurrentUserRole: (role: string) => void;
-  /** null = not yet loaded from /api/me; UI gates fail open until known. */
+  /** null = not yet loaded; MainLayout blocks protected UI until ready. */
   currentPermissions: PermissionKey[] | null;
   setCurrentPermissions: (perms: PermissionKey[]) => void;
+  currentTenantID: number;
+  setCurrentTenantID: (tenantID: number) => void;
+  authStatus: "loading" | "ready" | "error";
+  setAuthStatus: (status: "loading" | "ready" | "error") => void;
 
   // UI preferences (ui slice)
   sidebarCollapsed: boolean;

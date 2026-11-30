@@ -103,6 +103,16 @@ func TestRemoteInputNormalize(t *testing.T) {
 		{"move", remoteInputRequest{Type: "MOVE", X: 10, Y: -20}, remoteInputRequest{Type: "move", X: 10, Y: -20}},
 		{"click", remoteInputRequest{Type: "click", X: 0, Y: 0}, remoteInputRequest{Type: "click", Count: 1}},
 		{"key", remoteInputRequest{Type: " Key ", Key: "ENTER"}, remoteInputRequest{Type: "key", Key: "enter"}},
+		{"mouse down defaults left", remoteInputRequest{Type: " Mouse_Down ", X: 4, Y: 5, Key: "x", Count: 2, Delta: 3},
+			remoteInputRequest{Type: "mouse_down", X: 4, Y: 5, Button: "left"}},
+		{"mouse up right with mods", remoteInputRequest{Type: "mouse_up", X: 4, Y: 5, Button: " RIGHT ", Mods: []string{"CTRL", "ctrl"}},
+			remoteInputRequest{Type: "mouse_up", X: 4, Y: 5, Button: "right", Mods: []string{"ctrl"}}},
+		{"key down", remoteInputRequest{Type: "key_down", Key: "C", X: 4, Y: 5, Button: "left"},
+			remoteInputRequest{Type: "key_down", Key: "c"}},
+		{"key up", remoteInputRequest{Type: "key_up", Key: "ENTER", Count: 2, Delta: 3},
+			remoteInputRequest{Type: "key_up", Key: "enter"}},
+		{"input release", remoteInputRequest{Type: " Input_Release ", X: 4, Y: 5, Key: "c", Count: 2, Delta: 3, Mods: []string{"ctrl"}, Button: "left"},
+			remoteInputRequest{Type: "input_release"}},
 		// Right/middle clicks and the wheel are separate types: the agent
 		// switches on the type, so an old build refuses instead of guessing.
 		{"right click", remoteInputRequest{Type: "click_right", X: 4, Y: 5}, remoteInputRequest{Type: "click_right", X: 4, Y: 5, Count: 1}},
@@ -117,9 +127,9 @@ func TestRemoteInputNormalize(t *testing.T) {
 		{"shift click", remoteInputRequest{Type: "click", X: 1, Y: 2, Mods: []string{"shift"}},
 			remoteInputRequest{Type: "click", X: 1, Y: 2, Count: 1, Mods: []string{"shift"}}},
 		// Fields that do not belong to the type are cleared, not forwarded.
-		{"move drops key", remoteInputRequest{Type: "move", Key: "a", Count: 3, Delta: 2, Mods: []string{"ctrl"}},
+		{"move drops key", remoteInputRequest{Type: "move", Key: "a", Count: 3, Delta: 2, Mods: []string{"ctrl"}, Button: "left"},
 			remoteInputRequest{Type: "move"}},
-		{"wheel drops mods", remoteInputRequest{Type: "wheel", Delta: 1, Mods: []string{"ctrl"}, Key: "a"},
+		{"wheel drops mods", remoteInputRequest{Type: "wheel", Delta: 1, Mods: []string{"ctrl"}, Key: "a", Button: "left"},
 			remoteInputRequest{Type: "wheel", Delta: 1}},
 	}
 	for _, tc := range valid {
@@ -141,7 +151,12 @@ func TestRemoteInputNormalize(t *testing.T) {
 		{"move x", remoteInputRequest{Type: "move", X: MaxRemoteInputCoord + 1}},
 		{"move y", remoteInputRequest{Type: "move", Y: -(MaxRemoteInputCoord + 1)}},
 		{"click x", remoteInputRequest{Type: "click_right", X: MaxRemoteInputCoord + 1}},
+		{"mouse down x", remoteInputRequest{Type: "mouse_down", X: MaxRemoteInputCoord + 1}},
+		{"mouse up y", remoteInputRequest{Type: "mouse_up", Y: -(MaxRemoteInputCoord + 1)}},
+		{"mouse button", remoteInputRequest{Type: "mouse_down", Button: "back"}},
 		{"key empty", remoteInputRequest{Type: "key", Key: ""}},
+		{"key down empty", remoteInputRequest{Type: "key_down", Key: ""}},
+		{"key up long", remoteInputRequest{Type: "key_up", Key: strings.Repeat("k", MaxRemoteInputKeyLen+1)}},
 		{"key long", remoteInputRequest{Type: "key", Key: strings.Repeat("k", MaxRemoteInputKeyLen+1)}},
 		{"click count high", remoteInputRequest{Type: "click", Count: MaxRemoteInputClickCount + 1}},
 		{"click count negative", remoteInputRequest{Type: "click", Count: -1}},
@@ -204,6 +219,16 @@ func TestRemoteInputRequestFromMap(t *testing.T) {
 	}
 	if _, err := remoteInputRequestFromMap("key", map[string]interface{}{"mods": []interface{}{float64(1)}}); err == nil {
 		t.Fatal("non-string modifier accepted")
+	}
+	if _, err := remoteInputRequestFromMap("mouse_down", map[string]interface{}{"button": float64(1)}); err == nil {
+		t.Fatal("non-string button accepted")
+	}
+	req, err = remoteInputRequestFromMap("mouse_up", map[string]interface{}{"button": "RIGHT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := req.normalize(); err != nil || req.Button != "right" {
+		t.Fatalf("button normalize: req=%+v err=%v", req, err)
 	}
 }
 

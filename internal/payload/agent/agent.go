@@ -22,8 +22,9 @@ const (
 	// producer (keylogger, screen capture, relayed frames) cannot grow memory
 	// without bound; when full the oldest result is dropped.
 	maxPendingResults = 1024
-	// maxPendingResultBytes drops a single oversized result (e.g. a multi-MB
-	// screenshot) outright so it cannot produce a beacon the server rejects.
+	// maxPendingResultBytes bounds both one result and the aggregate pending
+	// output. Oversized task output becomes a small terminal failure; ephemeral
+	// output without a task id is dropped and counted.
 	maxPendingResultBytes = 16 * 1024 * 1024
 	// maxP2PChildFrames / maxP2PChildFrameBytes bound the per-child relay queue.
 	maxP2PChildFrames     = 256

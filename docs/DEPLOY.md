@@ -56,8 +56,8 @@ The archives carry the embedded-console binary (renamed to `sovereign-server` /
 `sovereign-server.exe`), `config.example.yaml`, `LICENSE`, `QUICKSTART.txt` and
 the launcher. The launcher creates `config.yaml` on first run, prints the
 console URL, and the server prints the generated `admin` password in the same
-window. Nothing else has to be installed: no Node.js, no Go, no database
-server.
+window. No Node.js or Go toolchain is needed; PostgreSQL 18 must already be
+reachable through `database.dsn` or `FORGEC2_DB_DSN`.
 
 Both the raw binaries and the archives ship a `.sha256` plus a detached
 Ed25519 `.sig` over that checksum:
@@ -78,7 +78,7 @@ unverifiable update fail closed):
 2583e905edf1b67be9caaf0f7fe4efc402b8456c68fd458a4fb21a9083318d52
 ```
 
-## Option A — Linux, Docker (recommended, SQLite, zero-config)
+## Option A — Linux, Docker (recommended, PostgreSQL included)
 
 The published image is a **multi-arch manifest** for `linux/amd64` and `linux/arm64`,
 so the same `docker pull` works on an Intel/AMD host and on Graviton, Ampere or a
@@ -97,26 +97,26 @@ docker pull ghcr.io/r0si/sovereign@sha256:<digest>
 ```
 
 ```bash
-cp config.example.yaml config.yaml
+cp .env.example .env
+# Edit .env and set DB_PASSWORD (openssl rand -hex 32).
 docker compose up -d --build
 curl -k https://127.0.0.1:8000/health   # {"status":"ok",...}
 ```
 
-Secrets (JWT, beacon key, TLS cert) auto-generate on first run. Missing storage
-keys (`crypto.loot_key` / `extc2_key` / `backup_key` / `credential_key` / `csrf_key`)
-are generated at startup and written back to `config.yaml`, so the example
-config is a working first start; set them explicitly (or via `FORGEC2_*` env)
-when the config file is mounted read-only. Data persists in the
-`sovereign_data` volume (`FORGEC2_DATA_DIR=/data`, which also anchors logs and
-backups). No `.env` needed unless you want overrides (see `.env.example`).
-Postgres is opt-in:
-`docker compose --profile postgres up -d --build` (set `DB_PASSWORD`,
-`FORGEC2_DB_DRIVER=postgres`, `FORGEC2_DB_DSN`).
+PostgreSQL 18 is part of the default Compose stack; no profile is required. The
+application waits for `service_healthy`. To use an external database, set
+`FORGEC2_DB_DSN` and remove/override the bundled `postgres` service as appropriate.
 
-> **Postgres backup caveat:** the built-in database backup/restore/VACUUM
-> endpoints are SQLite-only (they use `VACUUM INTO` plus file replacement).
-> On a Postgres deployment they return `501` with this explanation instead of
-> pretending to work — schedule `pg_dump`/`pgBackRest` yourself.
+The image seeds `/data/config.yaml` into the persistent `sovereign_data` volume
+on first creation. JWT, beacon and storage secrets auto-generate and are written
+there, so later starts keep them. Production overlays may inject `FORGEC2_*`
+values; a custom read-only config mount must provide every secret explicitly.
+Database rows persist in `postgres_data`; uploads, keys, backups and logs persist
+in `sovereign_data`.
+
+> **PostgreSQL backups:** the product creates encrypted `.fbk` snapshots and
+> verifies a scratch restore. Keep the storage keys safe: losing them makes the
+> backup unreadable even when PostgreSQL itself is intact.
 
 ### Backups
 
@@ -132,10 +132,15 @@ Env equivalents: `FORGEC2_BACKUP_RETAIN`, `FORGEC2_BACKUP_SCHEDULE`.
 
 Freshness is observable, so a stalled job is not discovered at restore time:
 
-- `GET /api/v1/health` → `backup: { retain, age_seconds, last_success, last_failure, last_error }`
-- Prometheus: `sovereign_backup_age_seconds`, `sovereign_backup_success_total`, `sovereign_backup_failures_total`
-
-Alert on `sovereign_backup_age_seconds` exceeding ~2× your schedule interval.
+- `GET /api/v1/health` → `backup` includes `never_succeeded`, `manager_up`,
+  `ready`, `warnings`, `probed_at`, `last_success`, `last_failure`,
+  `last_restore`, `last_restore_failure`, `last_error` and `restore_checkpoint`.
+- Prometheus exports success/failure totals, manager state, last-success time,
+  readiness/warnings and probe time. Before the first success,
+  `sovereign_backup_age_seconds` is `+Inf`, never a healthy-looking zero.
+- Ready-made rules live in [`deploy/prometheus-alerts.yml`](../deploy/prometheus-alerts.yml).
+  Alert on `sovereign_backup_ready_status == 0`, manager-down, failures and a
+  stale probe; do not rely on backup age alone.
 
 ### Production overlay
 
@@ -145,33 +150,35 @@ Alert on `sovereign_backup_age_seconds` exceeding ~2× your schedule interval.
 `0.0.0.0` by default.
 
 ```bash
-cp config.example.yaml config.yaml
-cp .env.example .env            # then set FORGEC2_JWT_SECRET=$(openssl rand -hex 32)
+cp .env.example .env            # set DB_PASSWORD and FORGEC2_JWT_SECRET
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-curl -fsS https://127.0.0.1:8000/health
+curl -kfsS https://127.0.0.1:8000/health
 ```
 
-## Option B — Linux, bare binary
+## Option B — Linux, bare binary (external PostgreSQL required)
 
 ```bash
 # from the GitHub Release page for your version:
 curl -LO https://github.com/r0si/sovereign/releases/download/vX.Y.Z/sovereign-server-linux-amd64
 chmod +x sovereign-server-linux-amd64
 cp config.example.yaml config.yaml
+# Edit database.dsn, then start:
 ./sovereign-server-linux-amd64 -config config.yaml
 ```
 
-## Option C — Windows, bare binary
+## Option C — Windows, bare binary (external PostgreSQL required)
 
 ```powershell
 # download sovereign-server-windows-amd64.exe from the GitHub Release page,
 # rename it, then from that folder:
 Copy-Item config.example.yaml config.yaml
+# Edit database.dsn, then start:
 .\sovereign-server.exe -config config.yaml
 ```
 
 Open `https://<host>:8000` (self-signed cert on first run; TLS on by default).
-Data (SQLite + uploads) lives under `data/` (or the `sovereign_data` volume).
+PostgreSQL holds durable rows. `data/` (or the `sovereign_data` volume) holds
+uploads, keys, backups and logs; back up both the database and that directory.
 
 The console binds **every interface** by default (`server.host: 0.0.0.0`), so
 it can be operated from another host or container network. Two consequences:
@@ -192,8 +199,8 @@ client-certificate path for implants.
 
 ## Hot update (from the console)
 
-The console can replace the running server with a newer release. It is opt-in
-because it phones home to `api.github.com`:
+The console can check for newer releases because the check is opt-in and phones
+home to `api.github.com`:
 
 ```yaml
 # config.yaml
@@ -202,22 +209,17 @@ server:
   update_check_repo: r0si/sovereign   # defaults to the repository the binary was built from
 ```
 
-With the check enabled, Settings → *Check for updates* (or the banner) offers
-the new release, and an administrator can install it from the dialog. The
-update:
+PostgreSQL is the only production driver. A release may run schema migrations,
+and swapping the binary back cannot undo those rows. Until the restarter can
+restore a verified product snapshot, **console installation is refused before
+the swap**. Take a verified encrypted backup, stop the service, replace the
+binary and start it with the existing deployment script; that path keeps the
+previous binary and rolls back when `/health`, `/ready` or `/login` fails.
 
-1. picks the asset that matches the running platform
-   (`sovereign-server-<os>-<arch>[.exe]`) — a release that carries no binary for
-   this platform, or an ambiguous one, is refused;
-2. downloads it into `<install dir>/.update/`, verifies the SHA-256 published
-   next to it (and the detached Ed25519 signature when
-   `crypto.update_signing_key` is set), and snapshots the SQLite database;
-3. hands over to a generated restarter that waits for the old process to
-   exit, installs the new binary and starts it **with the original command
-   line and working directory**;
-4. rolls back: if the new build does not report a healthy boot within 60
-   seconds, the previous binary (and the database snapshot) is restored and
-   the old build is started again.
+The legacy restarter protocol remains defensive: the new process writes its
+success marker only after `/ready` passes, and the restarter independently
+probes the configured HTTP(S) `/ready` URL before discarding the previous
+binary. A bound port alone is never success.
 
 The outcome is audited (`hot_update_result`) and readable at
 `GET /api/update-progress` under `last_result`
@@ -329,8 +331,8 @@ rate_limit:
 
 ## Monitoring what the server says about itself
 
-`GET /health` is liveness and `GET /ready` is readiness, but `/ready` also carries warnings a monitor should act on. Two of
-them are about things that keep working while being useless, which is why they are listed explicitly:
+`GET /health` is liveness and `GET /ready` is readiness, but `/ready` also carries warnings a monitor should act on.
+Several describe features that keep running while being useless, which is why they are listed explicitly:
 
 | Check | Warning when | What to do |
 |---|---|---|
@@ -343,33 +345,31 @@ them are about things that keep working while being useless, which is why they a
 | `build_toolchain` | the server process cannot build a payload (`go` missing from its PATH, or an unwritable `GOCACHE`) | `GET /api/generate/toolchain` names the missing piece; a shell where `go` works proves nothing about the service account |
 | `build_history` | the last 24 h of builds **all failed** (at least three of them) | `GET /api/stats/builds/failures` names the cause; one failed build is a typo, a run of them is a broken toolchain |
 | `ws_slow_clients` | a console socket could not keep up with a **reliable** frame and was closed so it would resync | nothing is lost (the browser reconnects and refetches), but a rising count means browsers are falling behind: check client CPU/network before believing a page is stuck |
+| `bundle_signing` | never warns; reports whether handover bundles carry an Ed25519 signature | an unsigned bundle is a legitimate choice; set `FORGEC2_BUNDLE_SIGNING_KEY` when signatures are required |
 
 Both delivery checks use "never delivered", not "anything failed": one failure after a hundred successes is a blip, and a
 probe that warns on blips gets muted. Neither makes the server **unready** - the process is fine, the notification path is
 not - so `status` stays `ok` and the condition travels in `warnings`.
 
-Alerting on `warnings` being non-empty is the intended integration; alerting on the status code alone will miss all three.
+Alerting on `warnings` being non-empty is the intended integration; alerting on the status code alone will miss warning-only regressions.
 
 `GET /ready?download=1` files the snapshot instead of polling it: the same payload with
 `Content-Disposition: attachment; filename="ready_<instant>.json"`, `X-Export-Scope: probe at <RFC3339>` and a `probed_at`
 field. Use it when a probe result is going into a ticket — the instant appears in three places because a snapshot without one is
 not evidence — and leave the plain `/ready` for the monitor, which is the cheaper request.
 
-Two checks are the opposite: they answer **not ready** (503), because the process cannot do its job without them.
+The checks below answer **not ready** (503), because the process cannot do its job without them:
 
 | Check | Not ready when | What to do |
 |---|---|---|
 | `database` | the handle is missing, or a probe query fails | the message distinguishes *unavailable* (never initialised) from *error* (the probe failed) |
-| `listeners` | the listener registry cannot be read | usually the same cause as `database`; a listener count of `0` is **ready**, because a console with no C2 listener running still works |
+| `listeners` | an enabled listener has `status=error`, is absent from the live registry, or its runtime reports stopped | the count includes enabled and disabled profiles; fix or restart the named listener. A count of `0` is **ready** for a console-only deployment, and disabled/stopped profiles are ignored |
+| `listener_failures` | at least one enabled listener cannot be confirmed running | an additive array names each `listener_id`, `name`, `scheme`, `address` and actionable `reason`; `listeners` itself remains the legacy numeric count |
+| `backup_restore` | PostgreSQL has no verified restore checkpoint, or the latest one is stale | run the PostgreSQL backup/restore drill and investigate `last_error`; this check is mandatory for the only supported production driver |
 
-One check is neither: `bundle_signing` reports whether handover bundles will be signed (`FORGEC2_BUNDLE_SIGNING_KEY`
-configured) and **never** warns, because an unsigned bundle is a legitimate choice and a probe that warns about one is a
-probe that gets muted. It exists so an operator can see which artefact this deployment produces without reading the startup
-log.
+For PostgreSQL, `backup_restore` has three evidence states: **verified** (`status` is `ok`, with a successful scratch-restore checkpoint no more than 8 days old), **unproven** (the backup manager is not initialised or there is no successful checkpoint), and **stale** (the latest successful checkpoint is older than 8 days). `age_seconds`, `checkpoint_ready` and `restore_checkpoint` describe the evidence; `last_restore`, `last_failure` and `last_error` identify the most recent restore attempt and failure. Only **verified** is ready.
 
-The distinction is the point of this section: `database` and `listeners` are **liveness of function**, while the warnings
-above are **health of features**. A monitor that restarts on a warning restarts a working server; one that ignores the first
-two reports a broken one as healthy.
+The distinction is the point of this section: `database`, `listeners`/`listener_failures` and PostgreSQL `backup_restore` are **liveness of function**, while the warnings above are **health of features**. A monitor that restarts on a warning restarts a working server; one that ignores the not-ready checks reports a broken one as healthy.
 
 Each warning is **also written to the audit log once per episode** - `observability_warning` when it starts (or its count
 rises) and `observability_recovered` when it returns to zero - so the trail records *when* a route started looking broken
@@ -384,11 +384,11 @@ and `POST /api/automation/action-stats/reset` (both audited), discoverable at ru
 | Symptom | Cause / fix |
 |---|---|
 | `port 0.0.0.0:8000 is already in use` | Another instance is running: `taskkill /f /im sovereign-server.exe` (Windows) or `docker compose down` / `pkill sovereign-server` (Linux). Or change `server.port` in `config.yaml`. |
-| `unable to open database file` (Docker) | `/data` not writable — fixed in-image (nonroot-owned seed); `docker compose down -v` on a stale root-owned volume, then `up` again. Bare binary: run from a writable directory. |
+| PostgreSQL connection failure (Docker) | Confirm `DB_PASSWORD` is set and `postgres` is healthy: `docker compose ps` and `docker compose logs postgres sovereign`. The app waits for `service_healthy`; external DSNs must be reachable from the container. |
 | `unhealthy` container right after `up` | Normal for ~30s (Go build + first-run migrations). `docker compose ps`; `start_period` covers it. If still unhealthy: `docker compose logs sovereign`. |
 | Browser cert warning | Expected: self-signed cert generated at `data/server.crt`. Accept once, or put `cert_file`/`key_file` with a real cert in `config.yaml`. |
 | Windows SmartScreen / Defender flag | Unsigned exe — click “More info → Run anyway”; consider adding a Defender exclusion for the folder on lab machines. |
 | Windows Firewall prompt on first start | Allow private networks so agents can reach port 8000. |
 | `AI not configured` | Set `ai.api_key` in `config.yaml` or `FORGEC2_AI_API_KEY` env. |
-| Agents can't check in (Docker) | `FORGEC2_HOST` defaults to `127.0.0.1` — set it to the server's LAN IP (or `0.0.0.0` listen + agent URL pointing at you) and open the port. |
-| `DB_PASSWORD ... required` | Only when using `--profile postgres`. Plain `docker compose up` (SQLite) doesn't need `.env` at all. |
+| Agents can't check in (Docker) | Publish the beacon port and point agents at the host address. `FORGEC2_HOST=0.0.0.0` makes the console reachable; set `server.allowed_origins` only for a console hosted on a different origin. |
+| `DB_PASSWORD ... required` | Copy `.env.example` to `.env` and set `DB_PASSWORD`; the default Compose stack always starts PostgreSQL. |

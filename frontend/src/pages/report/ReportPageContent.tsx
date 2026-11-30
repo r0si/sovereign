@@ -16,6 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatCard } from "@/components/ui/animated-stat-card";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -30,8 +31,10 @@ import { Accordion, AccordionItem, AccordionHeader, AccordionTrigger, AccordionP
 import { severityColor } from "./components/types";
 import { useReportData } from "./components/useReportData";
 import IOCTab from "./components/IOCTab";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 
 export default function ReportPage() {
+  const { can } = usePermissions();
   const [activeSection, setActiveSection] = useState("overview");
   const [viewingReport, setViewingReport] = useState<{ name: string; content: string } | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
@@ -95,6 +98,7 @@ export default function ReportPage() {
   ];
 
   const handleGenerate = async () => {
+    if (!can("agents.write")) return;
     let sections: string[];
     if (template === "technical") {
       sections = ["agents", "tasks", "credentials", "network", "recommendations"];
@@ -128,6 +132,7 @@ export default function ReportPage() {
   };
 
   const handleDeleteReport = async (id: string) => {
+    if (!can("agents.write")) return;
     const ok = await confirm({ title: t("report.delete_title"), message: t("report.delete_confirm"), danger: true });
     if (!ok) return;
     await deleteReport(id);
@@ -172,10 +177,12 @@ export default function ReportPage() {
           <Button onClick={() => void handleExportPDF()} disabled={downloading !== null} variant="destructive" className="gap-x-2">
             {downloading === "html" ? <Spinner size="xs" /> : <FileText className="size-4" />}{t("report.export_html")}
           </Button>
-          <Button onClick={handleGenerate} disabled={generating} className="gap-x-2">
-            {generating ? <Spinner size="xs" /> : <Wand2 className="size-4" />}
-            {generating ? t("report.generating") : t("report.generate")}
-          </Button>
+          <Permission perms="agents.write">
+            <Button onClick={handleGenerate} disabled={generating} className="gap-x-2">
+              {generating ? <Spinner size="xs" /> : <Wand2 className="size-4" />}
+              {generating ? t("report.generating") : t("report.generate")}
+            </Button>
+          </Permission>
         </>
       }
     >
@@ -303,9 +310,11 @@ export default function ReportPage() {
                               >
                                 {downloading === `history-${id}` ? <Spinner size="xs" /> : <Download className="size-4" />}
                               </Button>
-                              <Button variant="ghost" size="icon" onClick={() => handleDeleteReport(id)} className="text-destructive-ink hover:bg-destructive/10" aria-label={t("report.a11y_delete")}>
-                                <Trash2 className="size-4" />
-                              </Button>
+                              <Permission perms="agents.write">
+                                <Button variant="ghost" size="icon" onClick={() => handleDeleteReport(id)} className="text-destructive-ink hover:bg-destructive/10" aria-label={t("report.a11y_delete")}>
+                                  <Trash2 className="size-4" />
+                                </Button>
+                              </Permission>
                             </div>
                           </div>
                         );

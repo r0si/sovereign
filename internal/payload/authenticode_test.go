@@ -2,6 +2,7 @@ package payload
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -243,7 +244,7 @@ func TestSpcContentDigestCoversSequenceBody(t *testing.T) {
 // the certificate request. Uses the raw output path so no Go toolchain runs.
 func TestBuildArtifactSelfSignedRequiresPE(t *testing.T) {
 	shellcode := base64.StdEncoding.EncodeToString([]byte{0xC3})
-	_, _, err := BuildArtifact(BuildArtifactRequest{
+	_, _, err := BuildArtifact(context.Background(), BuildArtifactRequest{
 		ShellcodeB64: shellcode,
 		OutputType:   "raw",
 		CertOption:   string(CertSelfSigned),
@@ -260,7 +261,7 @@ func TestBuildArtifact_SelfSignedEXE(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires a Go toolchain build")
 	}
-	artifact, _, err := BuildArtifact(BuildArtifactRequest{
+	artifact, _, err := BuildArtifact(context.Background(), BuildArtifactRequest{
 		ShellcodeB64: base64.StdEncoding.EncodeToString(tinyShellcode),
 		OutputType:   "exe",
 		CertOption:   string(CertSelfSigned),
@@ -291,7 +292,7 @@ func TestBuildArtifact_SelfSignedEXE(t *testing.T) {
 // producing an unmodified raw artifact with no security directory surprises.
 func TestBuildArtifactUnsignedPathUnchanged(t *testing.T) {
 	raw := []byte{0xC3}
-	out, filename, err := BuildArtifact(BuildArtifactRequest{
+	out, filename, err := BuildArtifact(context.Background(), BuildArtifactRequest{
 		ShellcodeB64:   base64.StdEncoding.EncodeToString(raw),
 		OutputType:     "raw",
 		CertOption:     string(CertNone),

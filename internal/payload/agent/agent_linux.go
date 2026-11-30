@@ -1177,22 +1177,11 @@ func sendP2PSMBBeacon(body []byte) []byte {
 		return nil
 	}
 
-	if err := binary.Write(conn, binary.BigEndian, uint32(len(body))); err != nil {
+	if err := writeBeaconFrame(conn, body); err != nil {
 		return nil
 	}
-	if _, err := conn.Write(body); err != nil {
-		return nil
-	}
-
-	var rlen uint32
-	if err := binary.Read(conn, binary.BigEndian, &rlen); err != nil {
-		return nil
-	}
-	if rlen == 0 || rlen > 16*1024*1024 {
-		return nil
-	}
-	rbuf := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, rbuf); err != nil {
+	rbuf, err := readBeaconFrame(conn)
+	if err != nil {
 		return nil
 	}
 	// Strip any malleable cover the parent wrapped around the raw P2P frame.
@@ -1523,6 +1512,27 @@ func remoteInputDispatch(payload string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("remote_input: %s x%d at (%d,%d) injected", ev.Type, count, ev.X, ev.Y), nil
+	case "mouse_down", "mouse_up":
+		if err := runXdotool("mousemove", strconv.Itoa(ev.X), strconv.Itoa(ev.Y)); err != nil {
+			return "", err
+		}
+		button, ok := xdotoolMouseButton(ev.Button)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown mouse button: %s", ev.Button)
+		}
+		operation := "mousedown"
+		if ev.Type == "mouse_up" {
+			operation = "mouseup"
+		}
+		args := []string{operation}
+		if len(mods) > 0 {
+			args = append(args, "--clearmodifiers")
+		}
+		args = append(args, button)
+		if err := runXdotool(args...); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: %s %s at (%d,%d) injected", operation, ev.Button, ev.X, ev.Y), nil
 	case "wheel":
 		if err := runXdotool("mousemove", strconv.Itoa(ev.X), strconv.Itoa(ev.Y)); err != nil {
 			return "", err
@@ -1556,6 +1566,19 @@ func remoteInputDispatch(payload string) (string, error) {
 			return "", err
 		}
 		return fmt.Sprintf("remote_input: key %s injected (mods=%v)", ev.Key, mods), nil
+	case "key_down", "key_up":
+		name, ok := xdotoolKeyName(ev.Key)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
+		}
+		operation := "keydown"
+		if ev.Type == "key_up" {
+			operation = "keyup"
+		}
+		if err := runXdotool(operation, name); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: %s %s injected", operation, ev.Key), nil
 	default:
 		return "", fmt.Errorf("remote_input: unknown type: %s", ev.Type)
 	}
@@ -1566,6 +1589,19 @@ func runXdotool(args ...string) error {
 		return fmt.Errorf("remote_input: xdotool %s failed: %v (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func xdotoolMouseButton(button string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(button)) {
+	case "", "left":
+		return "1", true
+	case "right":
+		return "3", true
+	case "middle":
+		return "2", true
+	default:
+		return "", false
+	}
 }
 
 // xdotoolKeyName maps the server's key names onto xdotool keysyms. Printable
@@ -1584,6 +1620,7 @@ func xdotoolKeyName(key string) (string, bool) {
 		"comma": "comma", "period": "period", "dot": "period", "slash": "slash",
 		"semicolon": "semicolon", "quote": "apostrophe", "backtick": "grave",
 		"leftbracket": "bracketleft", "rightbracket": "bracketright", "backslash": "backslash",
+		"ctrl": "Control_L", "control": "Control_L", "alt": "Alt_L", "shift": "Shift_L",
 		"win": "Super_L", "meta": "Super_L",
 		"f1": "F1", "f2": "F2", "f3": "F3", "f4": "F4", "f5": "F5", "f6": "F6",
 		"f7": "F7", "f8": "F8", "f9": "F9", "f10": "F10", "f11": "F11", "f12": "F12",

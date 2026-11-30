@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/util"
 )
 
@@ -56,19 +57,30 @@ var upgrader = websocket.Upgrader{
 type WebSocketBeacon struct {
 	Conn    *websocket.Conn
 	AgentID string
+	Send    chan []byte
 	// lastSeenNano is atomic: written from the read pump's pong handler,
 	// read by duplicate-connection checks on other goroutines (P3-10).
-	lastSeenNano atomic.Int64
-	Send         chan []byte
-	BatchQueue   [][]byte
-	BatchMutex   sync.Mutex
-	BatchTimer   *time.Timer
-	flush        chan struct{}
-	closeOnce    sync.Once
-	compress     bool
+	lastSeenNano  atomic.Int64
+	hubAgentID    atomic.Value // authenticated agent id; empty before first valid frame
+	authenticated atomic.Bool
+	BatchQueue    [][]byte
+	BatchMutex    sync.Mutex
+	BatchTimer    *time.Timer
+	flush         chan struct{}
+	closeOnce     sync.Once
+	compress      bool
 }
 
-func (b *WebSocketBeacon) touchLastSeen() { b.lastSeenNano.Store(time.Now().UnixNano()) }
+func (b *WebSocketBeacon) touchLastSeen()          { b.lastSeenNano.Store(time.Now().UnixNano()) }
+func (b *WebSocketBeacon) setHubAgentID(id string) { b.hubAgentID.Store(id) }
+func (b *WebSocketBeacon) hubID() string {
+	if value := b.hubAgentID.Load(); value != nil {
+		if id, ok := value.(string); ok {
+			return id
+		}
+	}
+	return ""
+}
 func (b *WebSocketBeacon) lastSeenAt() time.Time {
 	return time.Unix(0, b.lastSeenNano.Load())
 }
@@ -166,7 +178,7 @@ func (s *Server) handleWebSocketBeacon(c *gin.Context) {
 		return
 	}
 
-	slog.Info("WebSocket beacon connected", "agent_id", agentID, "remote_addr", conn.RemoteAddr())
+	slog.Info("WebSocket beacon upgraded", "agent_id", agentID, "remote_addr", conn.RemoteAddr())
 
 	beacon := &WebSocketBeacon{
 		Conn:       conn,
@@ -183,14 +195,9 @@ func (s *Server) handleWebSocketBeacon(c *gin.Context) {
 			s.wsHub = NewWebSocketHub()
 		}
 	})
-	if conflict := s.wsHub.RegisterExclusive(agentID, beacon, 30*time.Second); conflict != nil {
-		slog.Warn("WebSocket hub: rejecting duplicate connection (recently active)", "agent_id", agentID)
-		conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent already connected"))
-		conn.Close()
-		return
-	}
 
-	// Start read and write pumps
+	// Start read and write pumps. The connection remains provisional until a
+	// valid authenticated envelope selects its real hub identity.
 	s.wg.Add(2)
 	go s.wsWritePump(beacon)
 	go s.wsReadPump(beacon)
@@ -205,7 +212,9 @@ func (s *Server) wsWritePump(beacon *WebSocketBeacon) {
 		}
 		beacon.BatchMutex.Unlock()
 		beacon.Conn.Close()
-		s.wsHub.Unregister(beacon.AgentID, beacon)
+		if hubID := beacon.hubID(); hubID != "" {
+			s.wsHub.Unregister(hubID, beacon)
+		}
 	}()
 
 	ticker := time.NewTicker(BeaconPingInterval)
@@ -309,14 +318,17 @@ func (s *Server) flushBatchQueue(beacon *WebSocketBeacon) {
 		} else {
 			if serr := s.sendCompressedMessage(beacon, data); serr != nil {
 				s.requeueBatch(beacon, raw)
+				beacon.Conn.Close()
 			}
 			return
 		}
 	}
 	if serr := s.sendTextMessage(beacon, data); serr != nil {
-		// A transient write failure must not silently drop the batch: the
-		// agent would wait forever on results that were never delivered.
+		// A failed writer cannot be retried by this pump: the flush signal was
+		// already consumed. Close the socket so the agent reconnects and
+		// retransmits instead of waiting forever for an unscheduled flush.
 		s.requeueBatch(beacon, raw)
+		beacon.Conn.Close()
 	}
 }
 
@@ -399,9 +411,13 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 		}
 	}()
 	defer func() {
-		s.wsHub.Unregister(beacon.AgentID, beacon)
 		beacon.Conn.Close()
-		s.handleWSBeaconDisconnect(beacon.AgentID)
+		if hubID := beacon.hubID(); hubID != "" {
+			s.wsHub.Unregister(hubID, beacon)
+			if beacon.authenticated.Load() {
+				s.handleWSBeaconDisconnect(hubID)
+			}
+		}
 	}()
 
 	beacon.Conn.SetReadLimit(WSMaxMessageSize)
@@ -443,11 +459,29 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 			continue
 		}
 
-		// Re-register under the agent's real UUID if it differs from connection UUID
-		if req.UUID != beacon.AgentID && isValidAgentID(req.UUID) {
-			s.wsHub.Remove(beacon.AgentID, beacon)
-			beacon.AgentID = req.UUID
-			s.wsHub.Register(beacon.AgentID, beacon)
+		// The upgrade is provisional. Only a valid authenticated envelope may
+		// claim a hub identity, and the check+insert is one atomic operation so
+		// an unauthenticated client cannot park or evict a real agent id.
+		targetID := req.UUID
+		if targetID == "" {
+			targetID = env.UUID
+		}
+		if !isValidAgentID(targetID) {
+			_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseProtocolError, "invalid agent_id"))
+			return
+		}
+		if hubID := beacon.hubID(); hubID == "" {
+			beacon.setHubAgentID(targetID)
+			if conflict := s.wsHub.RegisterExclusive(targetID, beacon, 30*time.Second); conflict != nil {
+				slog.Warn("WebSocket hub: rejecting duplicate authenticated connection", "agent_id", targetID)
+				_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent already connected"))
+				return
+			}
+			beacon.authenticated.Store(true)
+			slog.Info("WebSocket beacon authenticated", "agent_id", targetID, "remote_addr", beacon.Conn.RemoteAddr())
+		} else if targetID != hubID {
+			_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent identity changed"))
+			return
 		}
 
 		var respJSON []byte
@@ -492,10 +526,11 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 
 // WSOperatorSession tracks an operator's WebSocket session.
 type WSOperatorSession struct {
-	Conn     *websocket.Conn
-	UserID   uint
-	Username string
-	Page     string
+	Conn        *websocket.Conn
+	UserID      uint
+	Username    string
+	ConnectedAt time.Time
+	Page        string
 	// TenantID scopes agent-bound events exactly like wsClientConn.tenantID:
 	// 0 is the legacy operator and receives every tenant.
 	TenantID uint
@@ -505,11 +540,15 @@ type WSOperatorSession struct {
 	// CanViewTasks mirrors wsClientConn.canViewTasks so task frames obey the
 	// same tasks.read gate on both operator endpoints.
 	CanViewTasks bool
-	AgentView    string
+	// CanViewPresence mirrors users.read for identity/viewing broadcasts.
+	CanViewPresence bool
+	CanViewAgents   bool
+	AgentView       string
 	// lastSeenNano is atomic: the read pump writes it on every frame while
 	// presence scans read it concurrently (P3-10 data race fix).
 	lastSeenNano atomic.Int64
-	writeMu      sync.Mutex // guards Conn.WriteMessage (gorilla requires single-writer)
+	stateMu      sync.RWMutex // guards AgentView
+	writeMu      sync.Mutex   // guards Conn.WriteMessage (gorilla requires single-writer)
 	// Outbound queue + dedicated writer goroutine: broadcasts must never do a
 	// synchronous socket write per session, or one wedged browser stalls every
 	// event-producing path (head-of-line blocking for ALL operators).
@@ -521,6 +560,29 @@ type WSOperatorSession struct {
 func (s *WSOperatorSession) touchLastSeen() { s.lastSeenNano.Store(time.Now().UnixNano()) }
 func (s *WSOperatorSession) lastSeenAt() time.Time {
 	return time.Unix(0, s.lastSeenNano.Load())
+}
+func (s *WSOperatorSession) setAgentView(agentID string) {
+	s.stateMu.Lock()
+	s.AgentView = agentID
+	s.stateMu.Unlock()
+}
+
+func (s *WSOperatorSession) agentView() string {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	return s.AgentView
+}
+
+func (s *Server) operatorCanViewAgent(session *WSOperatorSession, agentID string) bool {
+	if !session.CanViewTasks {
+		return false
+	}
+	q := s.db.Model(&db.Implant{}).Where("id = ?", agentID)
+	if session.TenantID != 0 {
+		q = q.Where("tenant_id = ?", session.TenantID)
+	}
+	var count int64
+	return q.Count(&count).Error == nil && count == 1
 }
 
 // enqueue delivers msg to the session's writer without blocking. It reports
@@ -582,8 +644,26 @@ func (s *WSOperatorSession) writePump() {
 type operatorSessionTracker struct {
 	mu       sync.Mutex
 	sessions map[uint]*WSOperatorSession
+	reserved int // upgrades in progress, counted against MaxOperatorWSConns
 }
 
+func (t *operatorSessionTracker) reserve() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.sessions)+t.reserved >= MaxOperatorWSConns {
+		return false
+	}
+	t.reserved++
+	return true
+}
+
+func (t *operatorSessionTracker) release() {
+	t.mu.Lock()
+	if t.reserved > 0 {
+		t.reserved--
+	}
+	t.mu.Unlock()
+}
 func (t *operatorSessionTracker) add(s *WSOperatorSession) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -617,19 +697,21 @@ func (t *operatorSessionTracker) snapshot() []*WSOperatorSession {
 // is considered inactive for soft-lock purposes.
 const operatorHeartbeatTimeout = 60 * time.Second
 
-// ActiveOperatorsForAgent returns the usernames of operators who are currently
-// viewing the given agent and have pinged within operatorHeartbeatTimeout.
-// The caller (identified by excludeUserID) is excluded from the list.
-func (t *operatorSessionTracker) ActiveOperatorsForAgent(agentID string, excludeUserID uint) []string {
+// ActiveOperatorsForAgent returns task-authorized operators in the agent's
+// tenant who are viewing it within the heartbeat window.
+func (t *operatorSessionTracker) ActiveOperatorsForAgent(agentID string, excludeUserID uint, tenantID uint) []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	cutoff := time.Now().Add(-operatorHeartbeatTimeout)
 	var names []string
 	for uid, s := range t.sessions {
-		if uid == excludeUserID {
+		if uid == excludeUserID || !s.CanViewTasks {
 			continue
 		}
-		if s.AgentView == agentID && !s.lastSeenAt().Before(cutoff) {
+		if tenantID != 0 && s.TenantID != 0 && s.TenantID != tenantID {
+			continue
+		}
+		if s.agentView() == agentID && !s.lastSeenAt().Before(cutoff) {
 			names = append(names, s.Username)
 		}
 	}
@@ -641,17 +723,24 @@ func (t *operatorSessionTracker) ActiveOperatorsForAgent(agentID string, exclude
 func (t *operatorSessionTracker) TotalCount() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return len(t.sessions)
+	return len(t.sessions) + t.reserved
 }
 
 // ActiveOperatorCount returns the number of operators connected and seen
 // within operatorHeartbeatTimeout.
 func (t *operatorSessionTracker) ActiveOperatorCount() int {
+	return t.ActiveOperatorCountForTenant(0)
+}
+
+func (t *operatorSessionTracker) ActiveOperatorCountForTenant(tenantID uint) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	cutoff := time.Now().Add(-operatorHeartbeatTimeout)
 	count := 0
 	for _, s := range t.sessions {
+		if tenantID != 0 && s.TenantID != tenantID {
+			continue
+		}
 		if !s.lastSeenAt().Before(cutoff) {
 			count++
 		}
@@ -659,20 +748,28 @@ func (t *operatorSessionTracker) ActiveOperatorCount() int {
 	return count
 }
 
-// OperatorPresenceSnapshot returns a snapshot of all active operators and the
-// agent they are viewing (if any). Used for broadcasting presence events.
+// OperatorPresenceSnapshot returns the global legacy-operator snapshot.
 func (t *operatorSessionTracker) OperatorPresenceSnapshot() []map[string]interface{} {
+	return t.OperatorPresenceSnapshotForTenant(0)
+}
+
+// OperatorPresenceSnapshotForTenant scopes usernames and agent views to the
+// requesting tenant. Tenant 0 is the legacy global operator and sees all.
+func (t *operatorSessionTracker) OperatorPresenceSnapshotForTenant(tenantID uint) []map[string]interface{} {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	cutoff := time.Now().Add(-operatorHeartbeatTimeout)
 	var ops []map[string]interface{}
 	for _, s := range t.sessions {
+		if tenantID != 0 && s.TenantID != tenantID {
+			continue
+		}
 		if !s.lastSeenAt().Before(cutoff) {
 			entry := map[string]interface{}{
 				"user": s.Username,
 			}
-			if s.AgentView != "" {
-				entry["agent_id"] = s.AgentView
+			if view := s.agentView(); view != "" {
+				entry["agent_id"] = view
 			}
 			ops = append(ops, entry)
 		}
@@ -703,11 +800,25 @@ func (s *Server) broadcastOperatorPresence() {
 	if s.operatorSessions == nil {
 		return
 	}
-	ops := s.operatorSessions.OperatorPresenceSnapshot()
-	s.broadcastOperatorEvent(map[string]interface{}{
-		"type":      "operator_presence",
-		"operators": ops,
-	})
+	tenants := map[uint]struct{}{0: {}}
+	for _, session := range s.operatorSessions.snapshot() {
+		tenants[session.TenantID] = struct{}{}
+	}
+	s.wsMutex.RLock()
+	for _, client := range s.wsClients {
+		tenants[client.tenantID] = struct{}{}
+	}
+	s.wsMutex.RUnlock()
+	for tenantID := range tenants {
+		ops := s.operatorSessions.OperatorPresenceSnapshotForTenant(tenantID)
+		msg, ok := marshalJSONSafe(map[string]interface{}{
+			"type":      "operator_presence",
+			"operators": ops,
+		})
+		if ok {
+			s.broadcastPresenceToTenant(msg, tenantID)
+		}
+	}
 }
 
 // sendOperatorSyncSnapshot pushes the current state snapshot (active build
@@ -740,7 +851,7 @@ func (s *Server) handleOperatorWS(c *gin.Context) {
 
 	// Cap concurrent operator sockets: a runaway reconnect loop (or scripted
 	// flood of valid sessions) must not exhaust FDs / writer goroutines.
-	if s.operatorSessions.TotalCount() >= MaxOperatorWSConns {
+	if !s.operatorSessions.reserve() {
 		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "error": "operator_ws_limit"})
 		return
 	}
@@ -748,8 +859,10 @@ func (s *Server) handleOperatorWS(c *gin.Context) {
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		slog.Error("Operator WS upgrade failed", "error", err)
+		s.operatorSessions.release()
 		return
 	}
+	defer s.operatorSessions.release()
 
 	session := &WSOperatorSession{
 		Conn:     conn,
@@ -759,11 +872,14 @@ func (s *Server) handleOperatorWS(c *gin.Context) {
 		// every tenant, and the screen gate mirrors agents.write. Without
 		// these, /ws/operator would either leak other tenants' agent events
 		// or miss the ones it is entitled to.
-		TenantID:      tenantID,
-		CanViewScreen: s.userCanViewScreen(claims.Username),
-		CanViewTasks:  s.userCanViewTasks(claims.Username),
-		send:          make(chan []byte, 256),
-		done:          make(chan struct{}),
+		TenantID:        tenantID,
+		CanViewScreen:   s.userCanViewScreen(claims.Username),
+		CanViewTasks:    s.userCanViewTasks(claims.Username),
+		CanViewPresence: s.userCanViewPresence(claims.Username),
+		CanViewAgents:   s.userCanViewAgents(claims.Username),
+		ConnectedAt:     time.Now(),
+		send:            make(chan []byte, 256),
+		done:            make(chan struct{}),
 	}
 	session.touchLastSeen()
 
@@ -794,7 +910,7 @@ func (s *Server) handleOperatorWS(c *gin.Context) {
 
 	// Re-check force-logout/disable/revoke while the socket is live so an
 	// admin action during the session actually disconnects the operator.
-	s.startWSAuthRecheck(tokenStr, claims, session.done, session.CanViewTasks, func() {
+	s.startWSAuthRecheck(tokenStr, claims, session.done, session.CanViewTasks, session.CanViewPresence, session.CanViewAgents, func() {
 		session.closeOnce.Do(func() { close(session.done) })
 		conn.Close()
 	})
@@ -863,7 +979,10 @@ func (s *Server) handleOperatorWS(c *gin.Context) {
 			}
 		case "agent_view":
 			if agentID, ok := msg["agent_id"].(string); ok {
-				session.AgentView = agentID
+				if agentID != "" && !s.operatorCanViewAgent(session, agentID) {
+					agentID = ""
+				}
+				session.setAgentView(agentID)
 				session.touchLastSeen()
 				s.broadcastOperatorPresence()
 			}

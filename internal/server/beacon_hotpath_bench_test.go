@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/testutil"
 	"gorm.io/gorm"
@@ -35,6 +36,7 @@ import (
 func beaconBenchServer(b *testing.B) (*Server, *gin.Engine, *tcpTestAgent, *gorm.DB) {
 	b.Helper()
 	gin.SetMode(gin.TestMode)
+	crypto.InitLootEncryption(testStorageKeyHex)
 	database := testutil.SetupTestDB(b)
 	s, r := initBeaconTestServer(b, database)
 	agent := v3TestAgent(b, s, "11111111-2222-4333-8444-555555555555")

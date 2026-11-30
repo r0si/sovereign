@@ -23,6 +23,20 @@ func ensureResultID(res *TaskResult) {
 	res.ResultID = protocol.UUIDv7()
 }
 
+// newQuickBeaconRequest builds the common encrypted quick-result envelope.
+// Frame IDs are advertised only after an authenticated peer negotiation.
+func newQuickBeaconRequest(results []TaskResult) BeaconRequest {
+	req := BeaconRequest{
+		UUID:            agentUUID,
+		ProtocolVersion: CurrentProtocolVersion,
+		Results:         results,
+	}
+	if tunnelReliability.Load() {
+		req.TunnelReliability = protocol.TunnelReliabilityFrameIDV1
+	}
+	return req
+}
+
 func sendTaskResult(res TaskResult) {
 	// Results keep a unique id for server-side idempotency: a result that is
 	// re-queued after a dropped frame is resent with a new envelope seq, so
@@ -44,11 +58,7 @@ func sendTaskResult(res TaskResult) {
 		return
 	}
 
-	req := BeaconRequest{
-		UUID:            agentUUID,
-		ProtocolVersion: CurrentProtocolVersion,
-		Results:         []TaskResult{res},
-	}
+	req := newQuickBeaconRequest([]TaskResult{res})
 	body, _ := json.Marshal(req)
 	// Encrypt with the session key so quick results never leak plaintext over
 	// any transport (including DNS). If encryption fails, re-queue the result
@@ -77,7 +87,7 @@ func sendTaskResult(res TaskResult) {
 		resp = sendMTLSBeacon(sendBody)
 	case curBT == "h2c" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "h2c://"):
 		resp = sendH2CBeacon(sendBody)
-	case curBT == "grpc" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "grpc://") || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "grpcs://"):
+	case curBT == "grpc" || curBT == "grpcs" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "grpc://") || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "grpcs://"):
 		resp = sendGRPCBeacon(sendBody)
 	case curProto == "quic" || curBT == "quic" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "quic://"):
 		resp = sendQUICBeacon(sendBody)

@@ -168,6 +168,7 @@ export default function AnalyticsView({
   const { t } = useI18n();
   const { can } = usePermissions();
   const canViewTasks = can("tasks.read");
+  const canViewCreds = can("credentials.read");
 
   return (
     <div>
@@ -178,7 +179,7 @@ export default function AnalyticsView({
           {canViewTasks && <ChartCard title={t("dashboard.heatmap")} icon={Calendar} iconColor="emerald" exportFilename="activity-heatmap.png"><LazyHeatmapGrid range={range} /></ChartCard>}
           <ChartCard title={t("dashboard.os_dist")} icon={Cpu} iconColor="info" exportFilename="os-distribution.png"><LazyOSDistChart /></ChartCard>
           {canViewTasks && <ChartCard title={t("dashboard.task_status")} icon={PieChart} iconColor="warning" exportFilename="task-status.png"><LazyTaskStatusChart /></ChartCard>}
-          <ChartCard title={t("dashboard.cred_types")} icon={Key} iconColor="violet" exportFilename="credential-types.png"><LazyCredentialTypes /></ChartCard>
+          {canViewCreds && <ChartCard title={t("dashboard.cred_types")} icon={Key} iconColor="violet" exportFilename="credential-types.png"><LazyCredentialTypes /></ChartCard>}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-7">

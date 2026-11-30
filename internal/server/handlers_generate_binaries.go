@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -9,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -28,6 +28,33 @@ func profileAuditHash(cfg payload.ImplantConfig) string {
 		cfg.MalleableServerOutput, cfg.MalleableClientMetadata, cfg.MalleableClientID)
 	sum := h.Sum(nil)
 	return hex.EncodeToString(sum)[:12]
+}
+
+// implantCacheKey returns an empty key when a required fingerprint is
+// unavailable. An empty key deliberately disables cache reads and writes.
+func implantCacheKey(cfg *payload.ImplantConfig, platform, format string) string {
+	goVersion := payload.GoToolchainFingerprint()
+	source := payload.SourceFingerprint()
+	modules := payload.ModuleGraphFingerprint()
+	generator := generatorFingerprint()
+	if goVersion == "unavailable" || source == "unavailable" || modules == "unavailable" || generator == "unavailable" {
+		return ""
+	}
+	garbleVersion := ""
+	if cfg != nil && cfg.Obfuscate {
+		garbleVersion = payload.GarbleFingerprint()
+		if garbleVersion == "unavailable" {
+			return ""
+		}
+	}
+	upxVersion := ""
+	if cfg != nil && cfg.UPX && (format == "exe" || format == "elf") {
+		upxVersion = payload.UPXFingerprint()
+		if upxVersion == "unavailable" {
+			return ""
+		}
+	}
+	return GenerateCacheKey(cfg, platform, format, goVersion, garbleVersion, upxVersion)
 }
 
 type binaryGenForm struct {
@@ -633,11 +660,11 @@ func (s *Server) handleGenerateEXE(c *gin.Context) {
 		return
 	}
 	agentsDir := s.extractAgentsDir()
-	configHash := GenerateCacheKey(&cfg, "windows", "exe", runtime.Version(), "")
+	configHash := implantCacheKey(&cfg, "windows", "exe")
 	job := s.startBuildJobWithProfile("windows", "exe", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), configHash, s.currentTenantID(c))
 
-	if !s.submitBuild(job, func() (string, error) {
-		return payload.GenerateWindowsEXE(cfg, agentsDir)
+	if !s.submitBuild(job, func(ctx context.Context) (string, error) {
+		return payload.GenerateWindowsEXE(ctx, cfg, agentsDir)
 	}, "windows", "exe", form.C2URL, form.ListenerID, form.Filename) {
 		s.abandonBuildJob(job)
 		c.JSON(http.StatusTooManyRequests, gin.H{"success": false, "error": "build queue is full, retry shortly"})
@@ -676,10 +703,10 @@ func (s *Server) handleGenerateDLL(c *gin.Context) {
 		respondError(c, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	job := s.startBuildJobWithProfile("windows", "dll", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), GenerateCacheKey(&cfg, "windows", "dll", runtime.Version(), ""), s.currentTenantID(c))
+	job := s.startBuildJobWithProfile("windows", "dll", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), implantCacheKey(&cfg, "windows", "dll"), s.currentTenantID(c))
 
-	if !s.submitBuild(job, func() (string, error) {
-		return payload.GenerateWindowsDLL(cfg, agentsDir)
+	if !s.submitBuild(job, func(ctx context.Context) (string, error) {
+		return payload.GenerateWindowsDLL(ctx, cfg, agentsDir)
 	}, "windows", "dll", form.C2URL, form.ListenerID, form.Filename) {
 		s.abandonBuildJob(job)
 		c.JSON(http.StatusTooManyRequests, gin.H{"success": false, "error": "build queue is full, retry shortly"})
@@ -710,10 +737,10 @@ func (s *Server) handleGenerateLinux(c *gin.Context) {
 		return
 	}
 	agentsDir := s.extractAgentsDir()
-	job := s.startBuildJobWithProfile("linux", "elf", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), GenerateCacheKey(&cfg, "linux", "elf", runtime.Version(), ""), s.currentTenantID(c))
+	job := s.startBuildJobWithProfile("linux", "elf", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), implantCacheKey(&cfg, "linux", "elf"), s.currentTenantID(c))
 
-	if !s.submitBuild(job, func() (string, error) {
-		return payload.GenerateLinuxELF(cfg, agentsDir)
+	if !s.submitBuild(job, func(ctx context.Context) (string, error) {
+		return payload.GenerateLinuxELF(ctx, cfg, agentsDir)
 	}, "linux", "elf", form.C2URL, form.ListenerID, form.Filename) {
 		s.abandonBuildJob(job)
 		c.JSON(http.StatusTooManyRequests, gin.H{"success": false, "error": "build queue is full, retry shortly"})
@@ -744,10 +771,10 @@ func (s *Server) handleGenerateMacOS(c *gin.Context) {
 		return
 	}
 	agentsDir := s.extractAgentsDir()
-	job := s.startBuildJobWithProfile("macos", "binary", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), GenerateCacheKey(&cfg, "macos", "binary", runtime.Version(), ""), s.currentTenantID(c))
+	job := s.startBuildJobWithProfile("macos", "binary", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), implantCacheKey(&cfg, "macos", "binary"), s.currentTenantID(c))
 
-	if !s.submitBuild(job, func() (string, error) {
-		return payload.GenerateMacOS(cfg, agentsDir)
+	if !s.submitBuild(job, func(ctx context.Context) (string, error) {
+		return payload.GenerateMacOS(ctx, cfg, agentsDir)
 	}, "macos", "binary", form.C2URL, form.ListenerID, form.Filename) {
 		s.abandonBuildJob(job)
 		c.JSON(http.StatusTooManyRequests, gin.H{"success": false, "error": "build queue is full, retry shortly"})

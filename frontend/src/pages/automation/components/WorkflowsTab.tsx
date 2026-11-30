@@ -8,6 +8,7 @@ import { DataState } from "@/components/ui/data-state";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Badge } from "@/components/ui/badge";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -129,7 +130,7 @@ export function WorkflowsTab() {
             <p className="text-xs text-muted-foreground">{t("workflows.subtitle")}</p>
           </div>
         </div>
-        <Button onClick={openCreate} size="sm"><Plus className="size-4" /> {t("workflows.new")}</Button>
+        <Permission perms="automation.write"><Button onClick={openCreate} size="sm"><Plus className="size-4" /> {t("workflows.new")}</Button></Permission>
       </div>
 
       <DataState
@@ -140,7 +141,7 @@ export function WorkflowsTab() {
         emptyIcon={Workflow}
         emptyTitle={t("workflows.empty")}
         emptyMessage={t("workflows.empty_desc")}
-        emptyAction={<Button size="sm" onClick={openCreate}>{t("workflows.new")}</Button>}
+        emptyAction={<Permission perms="automation.write"><Button size="sm" onClick={openCreate}>{t("workflows.new")}</Button></Permission>}
         loadingSkeleton={
           <div className="flex flex-col gap-3">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -165,6 +166,7 @@ export function WorkflowsTab() {
                     </TooltipTrigger>
                     <TooltipContent>{t("workflows.exec_history")}</TooltipContent>
                   </Tooltip>
+                  <Permission perms="automation.write">
                   <Tooltip>
                     <TooltipTrigger render={<Button variant="outline" size="xs" disabled={execBusy === w.id} onClick={() => handleExecute(w)} aria-label={t("workflows.execute_now")} className="border-success text-success-ink hover:bg-success/15" />}>
                       <Play className="size-4" />
@@ -174,6 +176,7 @@ export function WorkflowsTab() {
                   <Button variant="outline" size="xs" onClick={() => openEdit(w)}>{t("workflows.edit")}</Button>
                   <Button variant="outline" size="xs" disabled={toggleBusy === w.id} onClick={() => handleToggle(w)}>{w.enabled ? t("workflows.disable") : t("workflows.enable")}</Button>
                   <Button variant="destructive" size="xs" onClick={() => setDeleteId(w.id)}>{t("workflows.delete")}</Button>
+                  </Permission>
                 </div>
               </div>
               {w.description && <p className="text-xs text-muted-foreground mt-2 mb-0">{w.description}</p>}
@@ -192,9 +195,10 @@ export function WorkflowsTab() {
         </div>
       </DataState>
 
+      <Permission perms="automation.write">
       <WorkflowEditorDialog open={showEditor} onOpenChange={setShowEditor} editWf={editWf} onSave={handleSave} />
-
       <ConfirmModal open={deleteId !== null} title={t("workflows.delete_title")} message={t("workflows.delete_msg")} danger onConfirm={handleDelete} onCancel={() => setDeleteId(null)} />
+      </Permission>
 
       <ExecutionHistoryDialog workflowId={historyWfId} onClose={() => setHistoryWfId(null)} />
     </div>

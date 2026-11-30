@@ -79,8 +79,7 @@ func TestWebSocketBeaconRejectsInvalidAgentID(t *testing.T) {
 }
 
 // TestWebSocketBeaconRejectsGarbageFrame proves an unauthenticated frame is
-// dropped without tearing the socket down: the envelope decoder rejects it and
-// the pump keeps looping.
+// dropped without claiming a hub identity or tearing the provisional socket down.
 func TestWebSocketBeaconRejectsGarbageFrame(t *testing.T) {
 	s, srv := wsTestServer(t)
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL(srv, testAgentUUID), nil)
@@ -92,35 +91,42 @@ func TestWebSocketBeaconRejectsGarbageFrame(t *testing.T) {
 	if err := conn.WriteMessage(websocket.TextMessage, []byte("this is not a beacon envelope")); err != nil {
 		t.Fatalf("write garbage: %v", err)
 	}
-	// Give the read pump a moment to reject it.
 	time.Sleep(100 * time.Millisecond)
-	if hub := s.wsHub; hub != nil {
-		if beacon := hub.Get(testAgentUUID); beacon == nil {
-			t.Fatal("connection was unregistered after a rejected frame")
-		}
+	if beacon := s.wsHub.Get(testAgentUUID); beacon != nil {
+		t.Fatal("unauthenticated connection claimed a hub identity")
 	}
-	// The socket must still be usable: closing from the client drives the
-	// cleanup path (unregister + disconnect handling) without a panic.
 	_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "bye"))
 	if err := conn.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 }
 
-// TestWebSocketBeaconRejectsDuplicateConnection pins the exclusivity guard.
+// TestWebSocketBeaconRejectsDuplicateConnection pins exclusivity after the
+// first authenticated frame, including a connection that started under a
+// different provisional query id.
 func TestWebSocketBeaconRejectsDuplicateConnection(t *testing.T) {
-	_, srv := wsTestServer(t)
+	s, srv := wsTestServer(t)
+	agent := v3TestAgent(t, s, testAgentUUID)
 	first, _, err := websocket.DefaultDialer.Dial(wsURL(srv, testAgentUUID), nil)
 	if err != nil {
 		t.Fatalf("first dial: %v", err)
 	}
 	defer first.Close()
+	if err := first.WriteMessage(websocket.BinaryMessage, []byte(agent.registerFrame())); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := first.ReadMessage(); err != nil {
+		t.Fatalf("first registration response: %v", err)
+	}
 
-	second, _, err := websocket.DefaultDialer.Dial(wsURL(srv, testAgentUUID), nil)
+	second, _, err := websocket.DefaultDialer.Dial(wsURL(srv, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"), nil)
 	if err != nil {
 		t.Fatalf("second dial: %v", err)
 	}
 	defer second.Close()
+	if err := second.WriteMessage(websocket.BinaryMessage, []byte(agent.registerFrame())); err != nil {
+		t.Fatal(err)
+	}
 	_ = second.SetReadDeadline(time.Now().Add(5 * time.Second))
 	_, _, readErr := second.ReadMessage()
 	var closeErr *websocket.CloseError
@@ -129,6 +135,36 @@ func TestWebSocketBeaconRejectsDuplicateConnection(t *testing.T) {
 	}
 	if closeErr.Code != websocket.ClosePolicyViolation {
 		t.Fatalf("close code = %d, want %d", closeErr.Code, websocket.ClosePolicyViolation)
+	}
+}
+
+func TestWebSocketBeaconUnauthenticatedConnectionCannotOccupyAgentID(t *testing.T) {
+	s, srv := wsTestServer(t)
+	agent := v3TestAgent(t, s, testAgentUUID)
+	first, _, err := websocket.DefaultDialer.Dial(wsURL(srv, testAgentUUID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if err := first.WriteMessage(websocket.BinaryMessage, []byte(agent.registerFrame())); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := first.ReadMessage(); err != nil {
+		t.Fatal(err)
+	}
+	registered := s.wsHub.Get(testAgentUUID)
+	if registered == nil {
+		t.Fatal("authenticated connection was not registered")
+	}
+
+	provisional, _, err := websocket.DefaultDialer.Dial(wsURL(srv, testAgentUUID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provisional.Close()
+	time.Sleep(50 * time.Millisecond)
+	if got := s.wsHub.Get(testAgentUUID); got != registered {
+		t.Fatal("unauthenticated connection replaced or occupied the agent id")
 	}
 }
 

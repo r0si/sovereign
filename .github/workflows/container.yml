@@ -14,13 +14,15 @@ on:
         default: linux/amd64
         type: string
       publish_latest:
-        description: 'Also publish this build as :latest'
+        description: 'Also publish a stable SemVer build as :latest (never a prerelease)'
         required: false
         default: false
         type: boolean
-  # The release workflow calls this one, so a tagged release publishes the same
-  # image shape (multi-arch, versioned, :latest) without a second copy of the
-  # build steps.
+      promote:
+        description: 'Promote final tags after smoke (disable while release assets are still being verified)'
+        required: false
+        default: true
+        type: boolean
   workflow_call:
     inputs:
       tag:
@@ -33,36 +35,59 @@ on:
         default: linux/amd64
         type: string
       publish_latest:
-        description: 'Also publish this build as :latest'
+        description: 'Also publish the newest stable SemVer build as :latest'
         required: false
         default: false
         type: boolean
+      promote:
+        description: 'Promote final tags after smoke'
+        required: false
+        default: true
+        type: boolean
+
+    outputs:
+      image:
+        description: 'Lowercase GHCR image repository'
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        description: 'Verified multi-architecture manifest digest'
+        value: ${{ jobs.build.outputs.digest }}
+      immutable_tag:
+        description: 'Per-run immutable tag for the verified digest'
+        value: ${{ jobs.build.outputs.immutable_tag }}
 
 permissions:
   contents: read
+  packages: write
+  id-token: write
+  attestations: write
 
 concurrency:
-  group: container-publish
+  group: container-publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
+    name: Build immutable image
     runs-on: ubuntu-latest
-    # No QEMU here on purpose: the Dockerfile's builder stages run on
-    # $BUILDPLATFORM and cross-compile the Go binary, so the arm64 leg is a
-    # native build (minutes, not the ~34 minutes an emulated npm + go build
-    # took).
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image: ${{ steps.prepare.outputs.image }}
+      digest: ${{ steps.publish.outputs.digest }}
+      immutable_tag: ${{ steps.prepare.outputs.immutable_tag }}
+      platforms_json: ${{ steps.prepare.outputs.platforms_json }}
     env:
       IMAGE_TAG: ${{ inputs.tag }}
       PLATFORMS: ${{ inputs.platforms }}
-      PUBLISH_LATEST: ${{ inputs.publish_latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Validate tag and prepare image name
+      - name: Validate tag and prepare immutable reference
+        id: prepare
         shell: bash
         run: |
           set -euo pipefail
@@ -70,28 +95,46 @@ jobs:
             echo 'Invalid container tag' >&2
             exit 1
           fi
+          if [[ "$IMAGE_TAG" == v* ]]; then
+            node --input-type=module - "$IMAGE_TAG" <<'NODE'
+          import { parseReleaseVersion } from "./scripts/release-preflight.mjs";
+          parseReleaseVersion(process.argv[2]);
+          NODE
+          fi
           if [[ -z "${PLATFORMS// /}" ]]; then
             echo 'No platforms requested' >&2
             exit 1
           fi
           IFS=',' read -ra WANTED <<< "$PLATFORMS"
+          normalized=()
           for p in "${WANTED[@]}"; do
             p="${p// /}"
             case "$p" in
-              linux/amd64|linux/arm64) ;;
-              *)
-                echo "Unsupported platform: $p (linux/amd64 and linux/arm64 are published)" >&2
-                exit 1
-                ;;
+              linux/amd64|linux/arm64) normalized+=("$p") ;;
+              *) echo "Unsupported platform: $p" >&2; exit 1 ;;
             esac
           done
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          immutable="sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          platforms_json=$(printf '%s\n' "${normalized[@]}" | jq -R . | jq -sc .)
+          normalized_platforms=$(IFS=,; echo "${normalized[*]}")
+          {
+            echo "IMAGE=$image"
+            echo "PLATFORMS=$normalized_platforms"
+            echo "IMMUTABLE_TAG=$immutable"
+            echo "PLATFORMS_JSON=$platforms_json"
+          } >> "$GITHUB_ENV"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "immutable_tag=$immutable" >> "$GITHUB_OUTPUT"
+          echo "platforms_json=$platforms_json" >> "$GITHUB_OUTPUT"
       - name: Check build context safety
         run: |
           node --test scripts/docker-secret-exclusions.test.mjs
           node scripts/check-docker-context.mjs
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
       - name: Log in to GitHub Container Registry
         shell: bash
         env:
@@ -99,64 +142,191 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Prepare the tag list
-        id: tags
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            # A multi-line output value needs a heredoc: writing bare lines to
-            # GITHUB_OUTPUT makes the runner parse them as key=value pairs.
-            echo 'tags<<TAGS_EOF'
-            echo "$IMAGE:$IMAGE_TAG"
-            # A release tag publishes both spellings: v2.7.2 and 2.7.2. The
-            # bare one is what `docker pull sovereign:2.7.2` reads naturally.
-            if [[ "$IMAGE_TAG" =~ ^v[0-9] ]]; then
-              echo "$IMAGE:${IMAGE_TAG#v}"
-            fi
-            echo "$IMAGE:sha-$GITHUB_SHA"
-            if [ "$PUBLISH_LATEST" = "true" ]; then
-              echo "$IMAGE:latest"
-            fi
-            echo 'TAGS_EOF'
-          } >> "$GITHUB_OUTPUT"
-      - name: Build and publish the image
+      - name: Build and push only the immutable image
+        id: publish
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
           pull: true
+          tags: ${{ env.IMAGE }}:${{ env.IMMUTABLE_TAG }}
           build-args: |
             VERSION=${{ env.IMAGE_TAG }}
             SOURCE_REPO=${{ github.repository }}
-          tags: ${{ steps.tags.outputs.tags }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.IMAGE_TAG }}
-      - name: Verify the published image before anyone uses it
+          provenance: mode=max
+          sbom: true
+      - name: Validate immutable digest
+        shell: bash
+        env:
+          BUILD_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "builder did not return an immutable digest: $BUILD_DIGEST" >&2
+            exit 1
+          }
+          docker buildx imagetools inspect "$IMAGE@$BUILD_DIGEST" > /dev/null
+          echo "digest=$BUILD_DIGEST" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Verified build input'
+            echo "- Image: \`$IMAGE@$BUILD_DIGEST\`"
+            echo "- Temporary tag: \`$IMAGE:$IMMUTABLE_TAG\`"
+            echo "- Platforms: $PLATFORMS"
+            echo '- SBOM and provenance: attached by BuildKit'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: Real server smoke (${{ matrix.platform }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.build.outputs.platforms_json) }}
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+      IMAGE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Smoke server with PostgreSQL
         shell: bash
         run: |
           set -euo pipefail
-          # The published reference is a manifest LIST now, so the checks pull the
-          # amd64 leg explicitly and read the list for the platform list.
-          docker pull --platform linux/amd64 "$IMAGE:$IMAGE_TAG"
-          test "$(docker run --rm --network none "$IMAGE:$IMAGE_TAG" -version)" = "$IMAGE_TAG"
-          test "$(docker inspect --format '{{.Config.User}}' "$IMAGE:$IMAGE_TAG")" = 'nonroot:nonroot'
-          manifest="$(docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG")"
-          IFS=',' read -ra WANTED <<< "$PLATFORMS"
-          for p in "${WANTED[@]}"; do
-            p="${p// /}"
-            if ! grep -Eq "Platform:[[:space:]]+$p" <<<"$manifest"; then
-              echo "published manifest does not list $p" >&2
-              echo "$manifest" >&2
-              exit 1
+          platform='${{ matrix.platform }}'
+          arch=${platform#linux/}
+          suffix="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$arch"
+          network="release-smoke-$suffix"
+          db="release-db-$suffix"
+          app="release-app-$suffix"
+          work="$RUNNER_TEMP/release-smoke-$arch"
+
+          password='ReleaseSmoke-Only-2026!'
+          mkdir -p "$work/data"
+          sed "s|  default_password: \"\"|  default_password: \"$password\"|" \
+            config.example.yaml > "$work/config.yaml"
+          grep -Fq "default_password: \"$password\"" "$work/config.yaml"
+          chmod 777 "$work/data"
+          chmod 666 "$work/config.yaml"
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              docker logs "$app" 2>/dev/null || true
+              docker logs "$db" 2>/dev/null || true
             fi
+            docker rm -f "$app" "$db" 2>/dev/null || true
+            rm -rf "$work"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          docker network create "$network" > /dev/null
+          docker run -d --name "$db" --platform "$platform" --network "$network" \
+            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=smoke-only \
+            -e POSTGRES_DB=sovereign \
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 > /dev/null
+          for _ in $(seq 1 60); do
+            if docker exec "$db" pg_isready -U sovereign -d sovereign > /dev/null 2>&1; then break; fi
+            sleep 1
           done
-          {
-            echo '### Published container'
-            echo "- Image: \`$IMAGE:$IMAGE_TAG\`"
-            echo "- Commit: \`$IMAGE:sha-$GITHUB_SHA\`"
-            echo "- Platforms: $PLATFORMS"
-          } >> "$GITHUB_STEP_SUMMARY"
+          docker exec "$db" pg_isready -U sovereign -d sovereign > /dev/null
+
+          docker pull --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
+          test "$(docker run --rm --platform "$platform" "$IMAGE@$DIGEST" -version)" = "$IMAGE_TAG"
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE@$DIGEST")" = 'nonroot:nonroot'
+          docker create --name "$app" --platform "$platform" --network "$network" \
+            -v "$work/data:/data" -p 127.0.0.1::8000 \
+            -e FORGEC2_DATA_DIR=/data \
+            -e FORGEC2_HOST=0.0.0.0 -e FORGEC2_PORT=8000 \
+            -e FORGEC2_DB_DRIVER=postgres \
+            -e 'FORGEC2_DB_DSN=host=db user=sovereign password=smoke-only dbname=sovereign port=5432 sslmode=disable' \
+            -e FORGEC2_JWT_SECRET=1111111111111111111111111111111111111111111111111111111111111111 \
+            -e FORGEC2_BEACON_KEY=2222222222222222222222222222222222222222222222222222222222222222 \
+            -e FORGEC2_BACKUP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+            -e FORGEC2_LOOT_KEY=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+            -e FORGEC2_EXTC2_KEY=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc \
+            -e FORGEC2_TOTP_KEY=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \
+            -e FORGEC2_CSRF_KEY=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+            -e FORGEC2_EXTC2_API_TOKEN=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff \
+            "$IMAGE@$DIGEST" > /dev/null
+          docker cp "$work/config.yaml" "$app:/data/config.yaml"
+          docker start "$app" > /dev/null
+          mapping=$(docker port "$app" 8000/tcp)
+          port=${mapping##*:}
+          base="https://127.0.0.1:$port"
+          healthy=false
+          for _ in $(seq 1 90); do
+            body=$(curl -skf --max-time 3 "$base/health" 2>/dev/null || true)
+            if jq -e '.status == "ok"' > /dev/null 2>&1 <<<"$body"; then
+              healthy=true
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" = true || { echo "$platform /health did not become ready" >&2; exit 1; }
+
+          code=$(curl -sk --max-time 15 -c "$work/cookies" -D "$work/login.headers" \
+            -o /dev/null -w '%{http_code}' \
+            --data-urlencode 'username=admin' --data-urlencode "password=$password" \
+            "$base/login")
+          test "$code" = 302 || { echo "$platform /login returned $code" >&2; exit 1; }
+          grep -Eiq '^set-cookie: sovereign_session=' "$work/login.headers"
+          csrf=$(awk '$6 == "sovereign_csrf" { print $7 }' "$work/cookies")
+          test -n "$csrf"
+
+          # A fresh PostgreSQL deployment is intentionally /ready=503 until an
+          # encrypted backup has been restored into a scratch database.
+          code=$(curl -sk --max-time 180 -b "$work/cookies" -c "$work/cookies" \
+            -H "X-CSRF-Token: $csrf" -o "$work/backup.json" -w '%{http_code}' \
+            -X POST "$base/api/settings/db/backup")
+          test "$code" = 200 || { echo "$platform backup returned $code" >&2; cat "$work/backup.json" >&2; exit 1; }
+          jq -e '.success == true and (.data.name | endswith(".fbk"))' "$work/backup.json" > /dev/null
+          ready=false
+          for _ in $(seq 1 60); do
+            body=$(curl -skf --max-time 5 "$base/ready" 2>/dev/null || true)
+            if jq -e '.status == "ok" and .checks.database == "connected"' > /dev/null 2>&1 <<<"$body"; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true || { echo "$platform /ready did not become ready" >&2; exit 1; }
+          echo "verified $platform: /health, /login, PostgreSQL backup restore, /ready"
+
+  promote:
+    name: Promote verified tags
+    needs: [build, smoke]
+    if: inputs.promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Serialize the latest-tag compare/create across refs. The per-ref workflow
+    # concurrency above alone would allow two older releases to race each other.
+    concurrency:
+      group: container-latest-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ needs.build.outputs.image }}
+      digest: ${{ needs.build.outputs.digest }}
+      immutable_tag: ${{ needs.build.outputs.immutable_tag }}
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+      IMAGE_TAG: ${{ inputs.tag }}
+      PUBLISH_LATEST: ${{ inputs.publish_latest }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Promote version tags and newest stable latest
+        shell: bash
+        run: bash scripts/promote-container.sh

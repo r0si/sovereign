@@ -55,6 +55,7 @@ export const paths = {
     screenStop: (id: string) => `/agents/${id}/screen/stop`,
     webrtcStart: (id: string) => `/agents/${id}/webrtc/start`,
     webrtcStop: (id: string) => `/agents/${id}/webrtc/stop`,
+    control: (id: string) => `/agents/${id}/control`,
     /** Queue a one-shot transport migration for the next encrypted beacon. */
     transport: (id: string) => `/agents/${id}/transport`,
     remoteInput: (id: string) => `/api/agents/${id}/input`,

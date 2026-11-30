@@ -14,6 +14,8 @@ import { DataState } from "@/components/ui/data-state";
 import { Card } from "@/components/ui/card";
 import { PageToolbar } from "@/components/ui/page-toolbar";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
+import { usePermissions } from "@/lib/hooks/usePermissions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BellOff, Check, CheckCheck, Trash2 } from "lucide-react";
@@ -35,6 +37,8 @@ const NOTIF_TYPES = ["agent_online", "agent_offline", "task_completed", "task_fa
 
 export default function NotificationsPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useI18n();
+  const { can, role } = usePermissions();
+  const canClearAll = role === "admin" && can("notifications.write");
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
@@ -130,27 +134,38 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
   }, []);
 
   return (
+    <Permission perms="notifications.read" fallback={<PageContainer embedded={embedded} title={t("notifications.title")}><p className="text-sm text-muted-foreground">{t("common.denied_desc")}</p></PageContainer>}>
     <PageContainer embedded={embedded} title={!embedded ? t("notifications.title") : undefined} subtitle={!embedded ? `${total} ${t("notifications.total")}` : undefined} actions={<>
+        <Permission perms="notifications.write">
         <Button onClick={handleMarkAllRead} className="gap-2">
           <CheckCheck className="size-4" /> {t("notifications.mark_all_read")}
         </Button>
+        </Permission>
         {selectedIds.size > 0 && (
+          <Permission perms="notifications.write">
           <Button onClick={handleBulkMarkRead} className="gap-2">
             <Check className="size-4" /> {t("notifications.mark_n_read", { count: selectedIds.size })}
           </Button>
+          </Permission>
         )}
+        {canClearAll && (
         <Button variant="destructive" onClick={() => setConfirmClearAll(true)} className="gap-2">
           <Trash2 className="size-4" /> {t("notifications.clear_all")}
         </Button>
+        )}
       </>}>
       {embedded && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <Permission perms="notifications.write">
           <Button onClick={handleMarkAllRead} size="sm" className="gap-2">
             <CheckCheck className="size-4" /> {t("notifications.mark_all_read")}
           </Button>
+          </Permission>
+          {canClearAll && (
           <Button variant="destructive" size="sm" onClick={() => setConfirmClearAll(true)} className="gap-2">
             <Trash2 className="size-4" /> {t("notifications.clear_all")}
           </Button>
+          )}
         </div>
       )}
 
@@ -245,5 +260,6 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
         onCancel={() => setConfirmClearAll(false)}
       />
     </PageContainer>
+    </Permission>
   );
 }

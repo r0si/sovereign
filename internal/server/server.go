@@ -28,6 +28,7 @@ import (
 	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/internal/server/middleware"
 	"github.com/r0si/sovereign/internal/server/opsec"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -133,9 +134,10 @@ type Server struct {
 	// Build artifact cache for reusing compiled binaries across builds
 	buildCache *BuildCache
 
-	trafficLog   *trafficRing
-	trafficBytes *trafficByteAccumulator
-	updateState  updateCheckState
+	trafficLog     *trafficRing
+	trafficBytes   *trafficByteAccumulator
+	updateState    updateCheckState
+	updateBootOnce sync.Once
 
 	// Server-side traffic auto-adapt loop: last set_sleep trigger per agent.
 	// RWMutex because the per-beacon hot path only reads the timestamp.
@@ -359,6 +361,18 @@ type Server struct {
 	// synchronous stager/one-liner/shellcode builds) so a flood of generate
 	// requests cannot exhaust CPU/RAM. Lazily initialized on first submit.
 	buildSem chan struct{}
+
+	// buildGroup coalesces identical cache-miss builds while each job retains
+	// ownership of its own materialized artifact.
+	buildGroup singleflight.Group
+
+	// buildFlights identifies the current singleflight leader so cancellation
+	// can wait for cache publication without delaying canceled waiters.
+	buildFlights sync.Map
+
+	// buildArtifactMaterializer is an optional deterministic test seam; normal
+	// server operation always uses materializeBuildArtifact.
+	buildArtifactMaterializer func(cachePath, finalPath string) (string, error)
 
 	// transientArtifacts tracks generated files (stager/one-liner builds) that
 	// are served once and never tracked as BuildJobs, so they must be reaped
@@ -940,12 +954,22 @@ func (s *Server) InitOptimizations(configPath string) {
 	s.backupManager, err = NewBackupManager(s.db, s.cfg.Database.Path, backupDir, s.backupKeyHex())
 	if err != nil {
 		slog.Warn("Failed to initialize backup manager", "error", err)
+		s.noteBackupManagerFailure()
 		return
+	}
+
+	if s.metrics != nil {
+		s.backupManager.setResultObserver(s.observeBackupResult)
 	}
 	if databaseDriver(s.db) == "postgres" {
 		if err := s.backupManager.SetPostgresDSN(s.cfg.Database.DSN); err != nil {
 			slog.Warn("Failed to configure PostgreSQL backups", "error", err)
-		} else if err := s.backupManager.loadRestoreCheckpoint(); err != nil {
+			s.backupManager.noteManagerFailure(err)
+			s.noteBackupManagerFailure()
+			return
+		}
+
+		if err := s.backupManager.loadRestoreCheckpoint(); err != nil {
 			slog.Warn("Failed to load PostgreSQL restore checkpoint", "error", err)
 		}
 	}
@@ -974,7 +998,9 @@ func (s *Server) InitOptimizations(configPath string) {
 	}
 	if err := s.backupManager.Start(schedule); err != nil {
 		slog.Warn("Failed to start backup manager", "error", err)
+		s.noteBackupManagerFailure()
 	}
+	s.updateBackupMetrics(time.Now())
 }
 
 func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serves

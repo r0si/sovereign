@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/sovereign/internal/server/middleware"
 	"gorm.io/gorm"
 )
 
@@ -23,6 +24,45 @@ func (s *Server) reportAgentIDs(c *gin.Context) *gorm.DB {
 }
 
 // reportUsernames scopes audit rows (owned by operator username) to the
+
+// reportSectionsAllowed checks the domain permissions for every protected
+// section a report would expose. Summary/overview includes task, credential and
+// audit aggregates, so it requires all three.
+func reportSectionsAllowed(c *gin.Context, sections []string) bool {
+	needTasks, needCreds, needAudit := false, false, false
+	for _, section := range sections {
+		switch section {
+		case "tasks", "findings", "summary", "overview":
+			needTasks = true
+		case "credentials":
+			needCreds = true
+		case "audit":
+			needAudit = true
+		}
+		if section == "summary" || section == "overview" {
+			needCreds, needAudit = true, true
+		}
+	}
+	if needTasks && !middleware.HasPermission(c, db.PermTasksRead) {
+		return false
+	}
+	if needCreds && !middleware.HasPermission(c, db.PermCredsRead) {
+		return false
+	}
+	return !needAudit || middleware.HasPermission(c, db.PermAuditRead)
+}
+
+func generatedReportAllowed(c *gin.Context, report db.GeneratedReport) bool {
+	var sections []string
+	if report.Sections != "" {
+		_ = json.Unmarshal([]byte(report.Sections), &sections)
+	}
+	if len(sections) == 0 {
+		sections = []string{"summary", "agents", "tasks", "credentials", "audit"}
+	}
+	return reportSectionsAllowed(c, sections)
+}
+
 // caller's tenant, mirroring the dashboard aggregate pattern.
 func (s *Server) reportUsernames(c *gin.Context) *gorm.DB {
 	return s.tenantScope(s.db.Model(&db.User{}).Select("username"), c)
@@ -150,6 +190,11 @@ func (s *Server) handleGenerateReport(c *gin.Context) {
 	// Cap date range to 365 days
 	if endDate.Sub(startDate) > MaxReportDateRange {
 		respondError(c, http.StatusBadRequest, "date range cannot exceed 365 days")
+		return
+	}
+
+	if !reportSectionsAllowed(c, []string{"summary"}) {
+		respondError(c, http.StatusForbidden, "report requires tasks.read, credentials.read and audit.read")
 		return
 	}
 
@@ -757,6 +802,10 @@ func (s *Server) handleAPIExportReportHTML(c *gin.Context) {
 		req.Sections = []string{"summary", "agents", "tasks", "credentials", "network"}
 	}
 
+	if !reportSectionsAllowed(c, req.Sections) {
+		respondError(c, http.StatusForbidden, "report sections require additional permissions")
+		return
+	}
 	report := s.buildReportData(c, req.StartDate, req.EndDate, req.Sections)
 	html := generateHTMLReport(report)
 	s.LogAuditRecord(c, "report_export", "report", "", "report exported as HTML ("+template+")", true, nil)
@@ -775,6 +824,10 @@ func (s *Server) handleAPIGetGeneratedReport(c *gin.Context) {
 	var r db.GeneratedReport
 	if err := s.tenantScope(s.db, c).First(&r, id).Error; err != nil {
 		respondError(c, http.StatusNotFound, "report not found")
+		return
+	}
+	if !generatedReportAllowed(c, r) {
+		respondError(c, http.StatusForbidden, "report content requires additional permissions")
 		return
 	}
 	respond(c, gin.H{"report": gin.H{
@@ -807,6 +860,11 @@ func (s *Server) handleAPIExportGeneratedReport(c *gin.Context) {
 	var r db.GeneratedReport
 	if err := s.tenantScope(s.db, c).First(&r, id).Error; err != nil {
 		respondError(c, http.StatusNotFound, "report not found")
+		return
+	}
+
+	if !generatedReportAllowed(c, r) {
+		respondError(c, http.StatusForbidden, "report content requires additional permissions")
 		return
 	}
 

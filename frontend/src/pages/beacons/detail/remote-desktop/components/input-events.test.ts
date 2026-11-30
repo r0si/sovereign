@@ -3,7 +3,11 @@ import {
   MAX_WHEEL_NOTCHES,
   clickCount,
   keyFromEvent,
+  modifierFromEvent,
   modsFromEvent,
+  mouseButtonFromEvent,
+  type RemoteKeyEvent,
+  type RemotePointerEvent,
   wheelNotches,
 } from "./input-events";
 
@@ -19,6 +23,57 @@ describe("modsFromEvent", () => {
 
   it("returns an empty list when nothing is held", () => {
     expect(modsFromEvent({ ctrlKey: false, altKey: false, shiftKey: false, metaKey: false })).toEqual([]);
+  });
+});
+
+describe("mouseButtonFromEvent", () => {
+  it("maps browser buttons to the agent's canonical names", () => {
+    expect(mouseButtonFromEvent(0)).toBe("left");
+    expect(mouseButtonFromEvent(1)).toBe("middle");
+    expect(mouseButtonFromEvent(2)).toBe("right");
+  });
+
+  it("rejects unsupported buttons", () => {
+    for (const button of [-1, 3, 4, 7]) {
+      expect(mouseButtonFromEvent(button), String(button)).toBeNull();
+    }
+  });
+});
+
+describe("modifierFromEvent", () => {
+  it("maps modifier key names to the agent's canonical names", () => {
+    expect(modifierFromEvent({ key: "Control" })).toBe("ctrl");
+    expect(modifierFromEvent({ key: "Alt" })).toBe("alt");
+    expect(modifierFromEvent({ key: "Shift" })).toBe("shift");
+    expect(modifierFromEvent({ key: "Meta" })).toBe("meta");
+  });
+
+  it("returns null for non-modifier keys", () => {
+    for (const key of ["a", "Escape", "CapsLock", "AltGraph", "Unidentified"]) {
+      expect(modifierFromEvent({ key }), key).toBeNull();
+    }
+  });
+});
+
+describe("held input events", () => {
+  it("combines button and held modifier mappings for mouse down and up", () => {
+    const button = mouseButtonFromEvent(2)!;
+    const mods = modsFromEvent({ ctrlKey: true, altKey: false, shiftKey: true, metaKey: false });
+
+    for (const type of ["mouse_down", "mouse_up"] as const) {
+      const event = { type, x: 120, y: 80, button, mods } satisfies RemotePointerEvent;
+      expect(event).toEqual({ type, x: 120, y: 80, button: "right", mods: ["ctrl", "shift"] });
+    }
+  });
+
+  it("combines key and held modifier mappings for key down and up", () => {
+    const key = keyFromEvent({ key: "c" })!;
+    const mods = modsFromEvent({ ctrlKey: true, altKey: true, shiftKey: false, metaKey: true });
+
+    for (const type of ["key_down", "key_up"] as const) {
+      const event = { type, key, mods } satisfies RemoteKeyEvent;
+      expect(event).toEqual({ type, key: "c", mods: ["ctrl", "alt", "meta"] });
+    }
   });
 });
 

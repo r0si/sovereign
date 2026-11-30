@@ -2,6 +2,7 @@ package payload
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,7 +44,7 @@ func TestSmokeSignedWindowsArtifacts(t *testing.T) {
 	self.SignMode = "self"
 	self.SignOrg = "Acme Software"
 	self.OriginalFilename = "invoice.pdf.exe"
-	exePath, err := GenerateWindowsEXE(self, outDir)
+	exePath, err := GenerateWindowsEXE(context.Background(), self, outDir)
 	if err != nil {
 		t.Fatalf("self-signed EXE build: %v", err)
 	}
@@ -56,7 +57,7 @@ func TestSmokeSignedWindowsArtifacts(t *testing.T) {
 	dll.SignPFX = pfx
 	dll.SignPFXPassword = "smoke-pw"
 	dll.OriginalFilename = "module.dll"
-	dllPath, err := GenerateWindowsDLL(dll, outDir)
+	dllPath, err := GenerateWindowsDLL(context.Background(), dll, outDir)
 	if err != nil {
 		t.Fatalf("PFX-signed DLL build: %v", err)
 	}

@@ -265,7 +265,7 @@ func (s *Server) validateTaskCreationWithAgentShell(c *gin.Context, agentID, tas
 	// Creation-only soft-lock: approval and claim must not inherit a stale
 	// operator browsing session from the time the task was originally created.
 	if callerUserID != 0 && s.operatorSessions != nil {
-		if others := s.operatorSessions.ActiveOperatorsForAgent(agentID, callerUserID); len(others) > 0 {
+		if others := s.operatorSessions.ActiveOperatorsForAgent(agentID, callerUserID, agent.TenantID); len(others) > 0 {
 			return fmt.Errorf("agent conflict: %s is being actively operated by %s", agentID, joinUsernames(others))
 		}
 	}

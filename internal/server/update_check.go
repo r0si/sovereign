@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,14 +29,13 @@ const defaultReleaseRepoURLFmt = "https://api.github.com/repos/%s"
 
 // Hot-update stages for progress reporting.
 const (
-	updateStageIdle         = "idle"
-	updateStageChecking     = "checking"
-	updateStageDownloading  = "downloading"
-	updateStageVerifying    = "verifying"
-	updateStageSnapshotting = "snapshotting"
-	updateStageRestarting   = "restarting"
-	updateStageFailed       = "failed"
-	updateStageDone         = "done"
+	updateStageIdle        = "idle"
+	updateStageChecking    = "checking"
+	updateStageDownloading = "downloading"
+	updateStageVerifying   = "verifying"
+	updateStageRestarting  = "restarting"
+	updateStageFailed      = "failed"
+	updateStageDone        = "done"
 )
 
 // updateCheckState holds the latest version check result plus the
@@ -606,10 +606,12 @@ func (s *Server) performHotUpdate(latest string) error {
 	}
 	slog.Info("Hot update: checksum verified", "asset", binaryAsset.Name)
 
-	// Snapshot the database so a rollback can also undo a schema migration.
-	dbPath, dbBackup := s.snapshotDatabaseForUpdate(updateDir)
-	if dbBackup != "" {
-		s.setUpdateProgress(updateStageSnapshotting, 100, 0, 0, latest, "")
+	// PostgreSQL migrations cannot be rolled back by swapping the binary. Until
+	// the restarter can restore a verified product snapshot, refuse the update
+	// instead of reporting a binary-only rollback as a full recovery.
+	if err := s.requireHotUpdateSnapshot(); err != nil {
+		os.Remove(newPath)
+		return fail(err)
 	}
 
 	workDir, err := os.Getwd()
@@ -639,9 +641,8 @@ func (s *Server) performHotUpdate(latest string) error {
 		Prev:      prevPath,
 		WorkDir:   workDir,
 		Args:      os.Args[1:],
-		DBPath:    dbPath,
-		DBBackup:  dbBackup,
 		Script:    scriptPath,
+		ReadyURL:  s.updateReadyURL(),
 	}
 	if err := writeUpdatePending(pendingPath, pending); err != nil {
 		os.Remove(newPath)
@@ -661,8 +662,7 @@ func (s *Server) performHotUpdate(latest string) error {
 		OldPID:   os.Getpid(),
 		Target:   latest,
 		Script:   scriptPath,
-		DBPath:   dbPath,
-		DBBackup: dbBackup,
+		ReadyURL: s.updateReadyURL(),
 	}
 	script, err := renderRestartScript(runtime.GOOS, plan)
 	if err != nil {
@@ -753,29 +753,42 @@ func acquireUpdateLock(dir string) (func(), error) {
 	return nil, fmt.Errorf("could not acquire the update lock: %s", lockPath)
 }
 
-// snapshotDatabaseForUpdate used to copy the SQLite database next to the update
-// markers so a rollback could also undo a schema migration, via VACUUM INTO.
-// SQLite was removed in v2.8, and a hot-update rollback for PostgreSQL must rely
-// on a real external snapshot (pg_dump/pgBackRest) taken before the update — not
-// a file this process writes and then hands to the update script, which the
-// script would try to restore even though it is not a consistent PostgreSQL
-// dump. So this function now always reports "no inline snapshot": it returns
-// empty strings for every driver and never touches the live connection. The
-// update script's DB restore step is skipped whenever the snapshot path is
-// empty, which is now the normal PostgreSQL case.
-func (s *Server) snapshotDatabaseForUpdate(dir string) (string, string) {
-	if s.cfg == nil {
-		return "", ""
+// requireHotUpdateSnapshot fails closed when the restarter cannot restore the
+// database after a failed migration. PostgreSQL is the only shipped driver and
+// has no inline snapshot format, so console hot updates require a manual
+// deployment with an operator-verified backup until restore automation exists.
+func (s *Server) requireHotUpdateSnapshot() error {
+	if s == nil || s.cfg == nil {
+		return fmt.Errorf("hot update refused: database rollback snapshot is unavailable; deploy manually with a verified PostgreSQL backup")
 	}
 	s.configMu.RLock()
 	driver := strings.ToLower(strings.TrimSpace(s.cfg.Database.Driver))
 	s.configMu.RUnlock()
-	if driver != "" && driver != "postgres" {
-		slog.Warn("Hot update: unsupported database driver, no rollback snapshot available", "driver", driver)
-	} else {
-		slog.Info("Hot update: PostgreSQL rollback relies on an external pg_dump/pgBackRest snapshot; no inline snapshot taken")
+	if driver != "postgres" {
+		return fmt.Errorf("hot update refused: unsupported database driver %q; deploy manually with a verified PostgreSQL backup", driver)
 	}
-	return "", ""
+	return fmt.Errorf("hot update refused for PostgreSQL: automatic database rollback is unavailable; take a verified product backup and deploy manually")
+}
+
+// updateReadyURL is the loopback probe the restarter uses independently of the
+// server-written marker. Wildcard binds must be probed through loopback.
+func (s *Server) updateReadyURL() string {
+	if s == nil || s.cfg == nil {
+		return ""
+	}
+	s.configMu.RLock()
+	host := strings.TrimSpace(s.cfg.Server.Host)
+	port := s.cfg.Server.Port
+	tlsEnabled := s.cfg.Server.TLSEnabled
+	s.configMu.RUnlock()
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	scheme := "http"
+	if tlsEnabled {
+		scheme = "https"
+	}
+	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/ready"
 }
 
 // quoteCmd wraps a path in double quotes with cmd.exe escaping (`"` -> `""`).

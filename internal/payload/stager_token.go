@@ -295,13 +295,13 @@ func main() {
 // GenerateTokenStager builds a minimal Windows stager EXE that fetches
 // /stage/<token>?s=<sig>, decrypts the AES-256-GCM blob with the embedded key,
 // writes the stage-2 to a temp file and executes it on disk.
-func GenerateTokenStager(cfg ImplantConfig, outputDir string, fetch StagerFetch) (string, error) {
-	return buildTokenStager(cfg, outputDir, fetch, "windows")
+func GenerateTokenStager(ctx context.Context, cfg ImplantConfig, outputDir string, fetch StagerFetch) (string, error) {
+	return buildTokenStager(ctx, cfg, outputDir, fetch, "windows")
 }
 
 // GenerateTokenStagerLinux builds a minimal Linux ELF token stager.
-func GenerateTokenStagerLinux(cfg ImplantConfig, outputDir string, fetch StagerFetch) (string, error) {
-	return buildTokenStager(cfg, outputDir, fetch, "linux")
+func GenerateTokenStagerLinux(ctx context.Context, cfg ImplantConfig, outputDir string, fetch StagerFetch) (string, error) {
+	return buildTokenStager(ctx, cfg, outputDir, fetch, "linux")
 }
 
 // tokenStagerMainSrc returns the stager program source for a target OS. It is
@@ -354,7 +354,10 @@ func tokenStagerLdflags(fetch StagerFetch) string {
 	)
 }
 
-func buildTokenStager(cfg ImplantConfig, outputDir string, fetch StagerFetch, goos string) (string, error) {
+func buildTokenStager(ctx context.Context, cfg ImplantConfig, outputDir string, fetch StagerFetch, goos string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	tmpDir, err := os.MkdirTemp("", "sovereign-token-stager-*")
 	if err != nil {
 		return "", err
@@ -411,7 +414,7 @@ func buildTokenStager(cfg ImplantConfig, outputDir string, fetch StagerFetch, go
 		return "", fmt.Errorf("go executable not found in PATH")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
 
 	// The token stager imports only the standard library, so there is nothing
@@ -441,9 +444,15 @@ func buildTokenStager(cfg ImplantConfig, outputDir string, fetch StagerFetch, go
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("stager build timed out after %s: %w", buildTimeout, err)
+			return "", fmt.Errorf("stager build timed out after %s: %w (%v)", buildTimeout, ctx.Err(), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return "", fmt.Errorf("stager build canceled: %w", err)
 		}
 		return "", fmt.Errorf("stager build failed: %w\n%s", err, scrubBuildLog(stderr.String(), ldflags))
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	if goos == "windows" {
 		if err := validatePE(buildPath, windowsMachine(goarch)); err != nil {
@@ -453,6 +462,9 @@ func buildTokenStager(cfg ImplantConfig, outputDir string, fetch StagerFetch, go
 		if err := validateELF(buildPath, goarch); err != nil {
 			return "", fmt.Errorf("generated stager failed ELF validation: %w", err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	if err := commitBuildOutput(buildPath, outPath, 0755); err != nil {
 		return "", err

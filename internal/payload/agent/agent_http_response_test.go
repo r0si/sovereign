@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,6 +67,34 @@ func TestBeaconResponseBodyIsJSON(t *testing.T) {
 		if beaconResponseBodyIsJSON(body) {
 			t.Errorf("invalid body %q accepted", body)
 		}
+	}
+}
+
+type beaconErrorReader struct{ err error }
+
+func (r beaconErrorReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestReadBoundedBeaconResponse(t *testing.T) {
+	payload := `{"c":"cmVzcG9uc2U="}`
+	got, err := readBoundedBeaconResponseLimit(strings.NewReader(payload), len(payload))
+	if err != nil || string(got) != payload {
+		t.Fatalf("exact-limit response = %q, %v", got, err)
+	}
+	if _, err := readBoundedBeaconResponseLimit(strings.NewReader(""), 1024); err == nil {
+		t.Fatal("empty response accepted")
+	}
+	if _, err := readBoundedBeaconResponseLimit(strings.NewReader(strings.Repeat("x", 1025)), 1024); err == nil {
+		t.Fatal("oversized response accepted")
+	}
+	wantErr := errors.New("read failed")
+	if _, err := readBoundedBeaconResponseLimit(beaconErrorReader{wantErr}, 1024); !errors.Is(err, wantErr) {
+		t.Fatalf("read error = %v, want %v", err, wantErr)
+	}
+	if _, err := readBoundedBeaconResponseLimit(strings.NewReader(payload), 0); err == nil {
+		t.Fatal("zero response limit accepted")
+	}
+	if _, err := readBoundedBeaconResponse(strings.NewReader(payload)); err != nil {
+		t.Fatalf("shared response limit rejected valid payload: %v", err)
 	}
 }
 

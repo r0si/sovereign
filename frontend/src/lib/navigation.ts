@@ -96,7 +96,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/attack", labelKey: "nav.attack", icon: Shield, perms: ["campaigns.read"] },
       { href: "/campaign", labelKey: "nav.campaign", icon: Crosshair, perms: ["campaigns.read"] },
       { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
-      { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["settings.read", "ai.use", "agents.read"] },
+      { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
     ],
   },
   {
@@ -160,8 +160,12 @@ export const NAV_ITEMS: NavItemDef[] = NAV_SECTIONS.flatMap((s) => s.items);
 export const ROUTE_PERMISSION_OVERRIDES: ReadonlyArray<{
   pattern: RegExp;
   perms: readonly PermissionKey[];
+  mode?: "any" | "all";
 }> = [
   { pattern: /^\/beacons\/[^/]+\/files(?:\/|$)/, perms: ["files.read"] },
+  { pattern: /^\/beacons\/[^/]+\/shell(?:\/|$)/, perms: ["agents.read", "agents.write", "tasks.read"], mode: "all" },
+  { pattern: /^\/beacons\/[^/]+\/screen(?:\/|$)/, perms: ["agents.read", "agents.write"], mode: "all" },
+  { pattern: /^\/beacons\/[^/]+\/remote-desktop(?:\/|$)/, perms: ["agents.read", "agents.write"], mode: "all" },
 ];
 
 /** href -> labelKey for every top-level page. */

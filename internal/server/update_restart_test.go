@@ -176,6 +176,18 @@ func TestRestartScriptKeepsTheOriginalCommandLine(t *testing.T) {
 	}
 }
 
+func TestRestartScriptIndependentlyProbesReadiness(t *testing.T) {
+	plan := restartPlan{ReadyURL: "https://127.0.0.1:8000/ready"}
+	unix := renderUnixRestartScript(plan)
+	if !strings.Contains(unix, "READYURL='https://127.0.0.1:8000/ready'") || !strings.Contains(unix, `curl -kfsS --max-time 2 "$READYURL"`) {
+		t.Fatalf("unix restarter does not independently probe readiness:\n%s", unix)
+	}
+	win := renderWindowsRestartScript(plan)
+	if !strings.Contains(win, "$ReadyUrl = 'https://127.0.0.1:8000/ready'") || !strings.Contains(win, "Invoke-WebRequest -Uri $ReadyUrl") {
+		t.Fatalf("windows restarter does not independently probe readiness:\n%s", win)
+	}
+}
+
 // TestRestartScriptWaitsForTheOldProcess proves the restarter waits for the
 // server it replaces to be gone before it touches the binary.
 func TestRestartScriptWaitsForTheOldProcess(t *testing.T) {

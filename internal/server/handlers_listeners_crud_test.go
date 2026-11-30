@@ -251,6 +251,7 @@ func TestHandleAPIGetListener(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request, _ = http.NewRequest(http.MethodGet, "/api/listeners/detail", nil)
 		c.Params = gin.Params{{Key: "id", Value: itoa(int(listener.ID))}}
+		c.Set("user_role", db.RoleAdmin)
 		s.handleAPIGetListener(c)
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
@@ -269,6 +270,23 @@ func TestHandleAPIGetListener(t *testing.T) {
 		}
 		if resp.Agents[0].Hostname != "win-host" {
 			t.Errorf("expected hostname win-host, got %q", resp.Agents[0].Hostname)
+		}
+	})
+
+	t.Run("hides agents without agents.read", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request, _ = http.NewRequest(http.MethodGet, "/api/listeners/detail", nil)
+		c.Params = gin.Params{{Key: "id", Value: itoa(int(listener.ID))}}
+		c.Set("user_role", "viewer")
+		s.handleAPIGetListener(c)
+		var resp struct {
+			Agents        []db.Implant `json:"agents"`
+			AgentsVisible bool         `json:"agents_visible"`
+		}
+		unmarshalData(t, w.Body.Bytes(), &resp)
+		if resp.AgentsVisible || len(resp.Agents) != 0 {
+			t.Fatalf("listener detail leaked agents without agents.read: %+v", resp)
 		}
 	})
 

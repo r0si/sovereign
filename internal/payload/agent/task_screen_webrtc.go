@@ -42,7 +42,11 @@ const (
 	webRTCSignalPingPeriod = 30 * time.Second
 	// MaxDisplayIndex bounds the monitor selector on both ends: 0 means the
 	// whole virtual desktop, 1..MaxDisplayIndex picks a monitor.
-	MaxDisplayIndex = 8
+	MaxDisplayIndex      = 8
+	webRTCMinBitrateKbps = 500
+	webRTCMaxBitrateKbps = 8000
+	webRTCMinFPS         = 15
+	webRTCMaxFPS         = 30
 )
 
 type webRTCIceServer struct {
@@ -118,6 +122,9 @@ type webRTCSignal struct {
 	Device *int   `json:"device,omitempty"`
 	// Quality is the audio tier: voice|standard|high.
 	Quality string `json:"quality,omitempty"`
+	// BitrateKbps/FPS adjust the live video encoder.
+	BitrateKbps int `json:"bitrate_kbps,omitempty"`
+	FPS         int `json:"fps,omitempty"`
 	// Keyword watch config: operator configures terms / interval / sources.
 	Keywords      []string `json:"keywords,omitempty"`
 	MinIntervalMs int      `json:"min_interval_ms,omitempty"`
@@ -126,13 +133,14 @@ type webRTCSignal struct {
 }
 
 type webRTCInputEvent struct {
-	Type  string   `json:"type"`
-	X     int      `json:"x"`
-	Y     int      `json:"y"`
-	Key   string   `json:"key"`
-	Count int      `json:"count"`
-	Delta int      `json:"delta"`
-	Mods  []string `json:"mods"`
+	Type   string   `json:"type"`
+	X      int      `json:"x"`
+	Y      int      `json:"y"`
+	Key    string   `json:"key"`
+	Count  int      `json:"count"`
+	Delta  int      `json:"delta"`
+	Mods   []string `json:"mods"`
+	Button string   `json:"button"`
 }
 
 type agentWebRTCSession struct {
@@ -168,6 +176,10 @@ type agentWebRTCSession struct {
 	// is the only writer.
 	inputErrAt time.Time
 
+	heldInputs heldInputState
+	pointerMu  sync.Mutex
+	pointerX   int
+	pointerY   int
 	// Live clipboard: the watcher goroutine sends the target clipboard when it
 	// changes, and an operator paste updates it without echoing back.
 	clipMu       sync.Mutex
@@ -505,6 +517,17 @@ func (s *agentWebRTCSession) connect(data webRTCAgentStartData) error {
 			"selected": s.settingsSnapshot().Display,
 		})
 	}
+	pointer, heldInput := true, true
+	if runtime.GOOS == "darwin" {
+		pointer, heldInput = false, false
+	} else if runtime.GOOS == "linux" {
+		_, err := exec.LookPath("xdotool")
+		pointer, heldInput = err == nil, err == nil
+	}
+	_ = s.sendJSON(map[string]any{
+		"type": "state", "state": "input_capabilities", "platform": runtime.GOOS,
+		"pointer": pointer, "held_input": heldInput,
+	})
 	return nil
 }
 
@@ -710,6 +733,62 @@ func (s *agentWebRTCSession) setDifferential(enabled bool) {
 	}
 }
 
+func normalizeWebRTCQuality(bitrateKbps, fps int) (int, int, error) {
+	if bitrateKbps < webRTCMinBitrateKbps || bitrateKbps > webRTCMaxBitrateKbps {
+		return 0, 0, fmt.Errorf("bitrate_kbps must be 500-8000")
+	}
+	if fps < webRTCMinFPS || fps > webRTCMaxFPS {
+		return 0, 0, fmt.Errorf("fps must be 15-30")
+	}
+	return bitrateKbps, fps, nil
+}
+
+func (s *agentWebRTCSession) setQuality(bitrateKbps, fps int) {
+	bitrateKbps, fps, err := normalizeWebRTCQuality(bitrateKbps, fps)
+	if err != nil {
+		_ = s.sendJSON(map[string]any{"type": "quality_error", "reason": err.Error()})
+		return
+	}
+	previous := s.settingsSnapshot()
+	settings := previous
+	settings.BitrateKbps, settings.FPS = bitrateKbps, fps
+	if settings.BitrateKbps == previous.BitrateKbps && settings.FPS == previous.FPS {
+		s.ackQuality(settings)
+		return
+	}
+	s.settingsMu.Lock()
+	s.settings.BitrateKbps, s.settings.FPS = bitrateKbps, fps
+	s.settingsMu.Unlock()
+	if s.regionActive() {
+		s.ackQuality(settings)
+		return
+	}
+	s.cmdMu.Lock()
+	running := s.cmd != nil
+	s.cmdMu.Unlock()
+	if !running {
+		s.ackQuality(settings)
+		return
+	}
+	s.stopCapture()
+	if err := s.startRTPPipeline(); err != nil {
+		s.settingsMu.Lock()
+		s.settings.BitrateKbps, s.settings.FPS = previous.BitrateKbps, previous.FPS
+		s.settingsMu.Unlock()
+		_ = s.sendJSON(map[string]any{"type": "error", "reason": "quality switch: " + err.Error()})
+		s.stop("quality switch failed")
+		return
+	}
+	s.ackQuality(settings)
+}
+
+func (s *agentWebRTCSession) ackQuality(settings webRTCSettings) {
+	effective := videoBitrateForLink(settings.BitrateKbps, snapshotLink())
+	_ = s.sendJSON(map[string]any{
+		"type": "quality", "bitrate_kbps": effective, "fps": settings.FPS,
+	})
+}
+
 // scaleInput maps browser coordinates from the encoded video back to native
 // screen pixels. ffmpeg pads and scales the CAPTURED REGION to
 // settings.Width/Height, so forwarding the video coordinates unchanged would
@@ -724,7 +803,7 @@ func (s *agentWebRTCSession) scaleInput(raw []byte) []byte {
 // mapWebRTCInput is the testable half of scaleInput. It only rewrites pointer
 // events; keyboard events and malformed input pass through unchanged. The
 // event struct carries EVERY field the operator can set, because re-marshalling
-// a struct that omits count/delta/mods silently drops them before injection.
+// a struct that omits count/delta/mods/button silently drops them before injection.
 func mapWebRTCInput(raw []byte, screenX, screenY, screenW, screenH, streamW, streamH int, haveScreen bool) []byte {
 	if !haveScreen || screenW <= 0 || screenH <= 0 || streamW <= 0 || streamH <= 0 {
 		return raw
@@ -734,7 +813,7 @@ func mapWebRTCInput(raw []byte, screenX, screenY, screenW, screenH, streamW, str
 		return raw
 	}
 	switch strings.ToLower(ev.Type) {
-	case "move", "click", "click_right", "click_middle", "wheel":
+	case "move", "click", "click_right", "click_middle", "mouse_down", "mouse_up", "wheel":
 	default:
 		return raw
 	}
@@ -762,6 +841,48 @@ func mapWebRTCInput(raw []byte, screenX, screenY, screenW, screenH, streamW, str
 		return raw
 	}
 	return out
+}
+
+func (s *agentWebRTCSession) recordHeldInput(raw []byte) {
+	var ev webRTCInputEvent
+	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	switch strings.ToLower(ev.Type) {
+	case "key_down":
+		s.heldInputs.recordKey(ev.Key, true)
+	case "key_up":
+		s.heldInputs.recordKey(ev.Key, false)
+	case "mouse_down":
+		s.heldInputs.recordButton(ev.Button, true)
+	case "mouse_up":
+		s.heldInputs.recordButton(ev.Button, false)
+	}
+	switch strings.ToLower(ev.Type) {
+	case "move", "click", "click_right", "click_middle", "mouse_down", "mouse_up", "wheel":
+		s.pointerMu.Lock()
+		s.pointerX, s.pointerY = ev.X, ev.Y
+		s.pointerMu.Unlock()
+	}
+}
+
+func (s *agentWebRTCSession) releaseHeldInputs() {
+	keys, buttons := s.heldInputs.releaseAll()
+	s.pointerMu.Lock()
+	x, y := s.pointerX, s.pointerY
+	s.pointerMu.Unlock()
+	for _, key := range keys {
+		raw, _ := json.Marshal(webRTCInputEvent{Type: "key_up", Key: key})
+		if _, err := remoteInputDispatch(string(raw)); err != nil {
+			s.reportInputError(err)
+		}
+	}
+	for _, button := range buttons {
+		raw, _ := json.Marshal(webRTCInputEvent{Type: "mouse_up", X: x, Y: y, Button: button})
+		if _, err := remoteInputDispatch(string(raw)); err != nil {
+			s.reportInputError(err)
+		}
+	}
 }
 
 func scaleWebRTCCoord(value, origin, screenSize, contentSize, offset int) int {
@@ -856,10 +977,15 @@ func (s *agentWebRTCSession) readLoop() {
 				// failed (unknown key, no xdotool, a VOID Win32 call checked as
 				// BOOL) looked exactly like a click that landed. Report it, at
 				// most once a second, without ending the session.
-				if _, err := remoteInputDispatch(string(s.scaleInput(msg.Event))); err != nil {
+				scaled := s.scaleInput(msg.Event)
+				if _, err := remoteInputDispatch(string(scaled)); err != nil {
 					s.reportInputError(err)
+				} else {
+					s.recordHeldInput(scaled)
 				}
 			}
+		case "input_release":
+			s.releaseHeldInputs()
 		case "display":
 			if msg.Display == nil {
 				continue
@@ -904,6 +1030,8 @@ func (s *agentWebRTCSession) readLoop() {
 				continue
 			}
 			s.setDifferential(*msg.Enabled)
+		case "quality":
+			s.setQuality(msg.BitrateKbps, msg.FPS)
 		case "audio":
 			if msg.Enabled == nil {
 				continue
@@ -1096,6 +1224,7 @@ func (s *agentWebRTCSession) startRTPPipeline() error {
 
 func (s *agentWebRTCSession) stop(reason string) {
 	s.stopOnce.Do(func() {
+		s.releaseHeldInputs()
 		// The live keystroke feed owns the keylogger only if it started it.
 		s.setKeyFeed(false)
 		s.stopAudio()

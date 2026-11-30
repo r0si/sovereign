@@ -9,10 +9,162 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/r0si/sovereign/internal/db"
 )
+
+// listenerReadinessFailure is additive detail for checks.listener_failures.
+// The existing checks.listeners value remains a count for existing monitors.
+type listenerReadinessFailure struct {
+	ListenerID uint   `json:"listener_id"`
+	Name       string `json:"name"`
+	Scheme     string `json:"scheme"`
+	Address    string `json:"address,omitempty"`
+	Reason     string `json:"reason"`
+}
+
+type listenerRuntimeSnapshot struct {
+	available bool
+	running   map[string]bool
+}
+
+// listenerRuntimeSnapshot reports what this process actually owns. A nil map
+// is distinguishable from an empty registry: the former cannot confirm any
+// configured listener, while the latter is normal for a console-only server.
+func (s *Server) listenerRuntimeSnapshot() listenerRuntimeSnapshot {
+	s.extraListenersMu.Lock()
+	if s.extraListeners == nil {
+		s.extraListenersMu.Unlock()
+		return listenerRuntimeSnapshot{running: make(map[string]bool)}
+	}
+	handles := make(map[string]io.Closer, len(s.extraListeners))
+	for key, handle := range s.extraListeners {
+		handles[key] = handle
+	}
+	s.extraListenersMu.Unlock()
+
+	snapshot := listenerRuntimeSnapshot{
+		available: true,
+		running:   make(map[string]bool, len(handles)),
+	}
+	for key, handle := range handles {
+		if handle == nil {
+			// A nil entry is the startup reservation, not a serving socket.
+			continue
+		}
+		if live, ok := handle.(interface{ IsRunning() bool }); ok {
+			snapshot.running[key] = live.IsRunning()
+		} else {
+			// net.Listener and http.Server do not expose a common liveness
+			// method. Their registry entries are removed when serving stops.
+			snapshot.running[key] = true
+		}
+	}
+	return snapshot
+}
+
+// listenerServedByMain recognises the seeded/default HTTP listener. Startup
+// deliberately does not put it in extraListeners because the main HTTP server
+// already serves that address; handling /ready proves that server is serving.
+func (s *Server) listenerServedByMain(l *db.Listener) bool {
+	if s == nil || s.cfg == nil {
+		return false
+	}
+	scheme := l.Scheme
+	if scheme == "" {
+		scheme = l.Type
+	}
+	s.configMu.RLock()
+	mainScheme := "http"
+	if s.cfg.Server.TLSEnabled {
+		mainScheme = "https"
+	}
+	mainHost, mainPort := s.cfg.Server.Host, s.cfg.Server.Port
+	s.configMu.RUnlock()
+	return scheme == mainScheme && listenerOverlapsMainAddr(l.Host, l.Port, mainHost, mainPort)
+}
+
+func listenerReadinessAddress(l *db.Listener) string {
+	scheme := l.Scheme
+	if scheme == "" {
+		scheme = l.Type
+	}
+	switch scheme {
+	case "dns":
+		if l.DNSDomain != "" {
+			return l.DNSDomain
+		}
+		return l.Host
+	case "icmp":
+		if l.ICMPAddr != "" {
+			return l.ICMPAddr
+		}
+		return l.Host
+	default:
+		return net.JoinHostPort(l.Host, itoa(l.Port))
+	}
+}
+
+// listenerReadinessFailures combines persisted error state with the live
+// registry. Disabled listeners are intentionally ignored: a stopped, disabled
+// profile is normal configuration, not a failed C2 transport.
+func (s *Server) listenerReadinessFailures(listeners []db.Listener) []listenerReadinessFailure {
+	failures := make([]listenerReadinessFailure, 0)
+	if len(listeners) == 0 {
+		return failures
+	}
+	runtime := s.listenerRuntimeSnapshot()
+	health := make(map[uint]listenerHealth)
+	for _, h := range lhTracker.snapshot() {
+		health[h.ListenerID] = h
+	}
+	for i := range listeners {
+		l := &listeners[i]
+		if !l.Enabled {
+			continue
+		}
+		var reasons []string
+		if l.Status == "error" {
+			reasons = append(reasons, "database status is error")
+			if h := health[l.ID]; h.Error != "" {
+				reasons = append(reasons, "listener health: "+h.Error)
+			}
+		}
+		if !s.listenerServedByMain(l) {
+			key := listenerKey(l)
+			live, exists := runtime.running[key]
+			switch {
+			case !runtime.available:
+				reasons = append(reasons, "listener registry is unavailable; configured listener cannot be confirmed running")
+			case !exists:
+				reasons = append(reasons, "configured listener is enabled but not running in this process")
+			case !live:
+				reasons = append(reasons, "listener runtime reports stopped")
+			}
+		}
+		if len(reasons) == 0 {
+			continue
+		}
+		name := l.Name
+		scheme := l.Scheme
+		if scheme == "" {
+			scheme = l.Type
+		}
+		if name == "" {
+			name = listenerReadinessAddress(l)
+		}
+		failures = append(failures, listenerReadinessFailure{
+			ListenerID: l.ID,
+			Name:       name,
+			Scheme:     scheme,
+			Address:    listenerReadinessAddress(l),
+			Reason:     strings.Join(reasons, "; "),
+		})
+	}
+	return failures
+}
 
 // ── DB-backed extra listeners (http/tcp/tls/dns/icmp/ssh/h2c/quic/udp) ─────
 

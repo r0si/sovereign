@@ -18,6 +18,7 @@ const (
 	EventTaskComplete      EventType = "task.complete"
 	EventTaskFail          EventType = "task.fail"
 	EventCredentialFound   EventType = "credential.found"
+	EventShellOutput       EventType = "shell.output"
 	EventAlertTriggered    EventType = "alert.triggered"
 	// Build outcomes are events because a failed build is a thing an operator wants told about, not a thing they discover by
 	// refreshing a page. The payload carries the hint code, so a rule can route on the CAUSE rather than on the message text.

@@ -47,6 +47,7 @@ export default memo(function RdpControl({ t, control, onTake, onRelease }: RdpCo
   return (
     <div className="flex items-center gap-2 text-micro-sm text-warning-ink">
       <ShieldAlert className="size-3.5" />
+      <Badge variant="secondary" className="text-micro-sm">{t("agents.rdp_view_only")}</Badge>
       <span>{t("agents.rdp_control_other", { name: control.holder })}</span>
       <Button variant="outline" size="sm" onClick={onTake} title={t("agents.rdp_control_take")}>
         {t("agents.rdp_control_take")}

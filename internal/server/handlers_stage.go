@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -91,7 +92,7 @@ func (s *Server) handleServeStage(c *gin.Context) {
 		}
 		// Lazy build: stage-2 payloads are generated on first fetch so the
 		// (fast) register API does not block on the toolchain.
-		if buildErr := s.buildStage2Blob(&tok); buildErr != nil {
+		if buildErr := s.buildStage2Blob(c.Request.Context(), &tok); buildErr != nil {
 			s.releaseStageClaim(tok.ID)
 			c.String(http.StatusNotFound, "stage not ready")
 			return
@@ -141,7 +142,7 @@ func isHexToken(s string) bool {
 // per the token's OS/format), encrypts it at rest and removes the transient
 // plaintext. Builds for the same token are serialized to avoid redundant
 // toolchain invocations when several implants fetch simultaneously.
-func (s *Server) buildStage2Blob(tok *db.StagerToken) error {
+func (s *Server) buildStage2Blob(ctx context.Context, tok *db.StagerToken) error {
 	unlock := s.stageBuildLock(tok.Token)
 	defer unlock()
 
@@ -205,9 +206,9 @@ func (s *Server) buildStage2Blob(tok *db.StagerToken) error {
 	var stagePath string
 	switch strings.ToLower(tok.OS) {
 	case "linux":
-		stagePath, err = payload.GenerateStagerStage2Linux(stagerCfg, agentsDir)
+		stagePath, err = payload.GenerateStagerStage2Linux(ctx, stagerCfg, agentsDir)
 	default:
-		stagePath, err = payload.GenerateStagerStage2(stagerCfg, agentsDir)
+		stagePath, err = payload.GenerateStagerStage2(ctx, stagerCfg, agentsDir)
 	}
 	if err != nil {
 		return err

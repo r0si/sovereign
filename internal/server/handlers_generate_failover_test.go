@@ -86,6 +86,28 @@ func TestMergeC2URLList(t *testing.T) {
 	}
 }
 
+func TestMergeC2URLListEndpointLimit(t *testing.T) {
+	const primary = "https://primary.example.com:8443"
+	requested := primary
+	want := primary
+	for i := 1; i < maxImplantC2Endpoints; i++ {
+		endpoint := "https://backup" + strconv.Itoa(i) + ".example.com:9443"
+		requested += "," + endpoint
+		want += "," + endpoint
+	}
+	got, err := mergeC2URLList(primary, requested)
+	if err != nil {
+		t.Fatalf("mergeC2URLList() rejected %d endpoints: %v", maxImplantC2Endpoints, err)
+	}
+	if got != want {
+		t.Fatalf("mergeC2URLList() = %q, want %q", got, want)
+	}
+	requested += ",https://backup7.example.com:9443,https://backup8.example.com:9443"
+	if _, err := mergeC2URLList(primary, requested); err == nil || err.Error() != "too many C2 endpoints (max 8)" {
+		t.Fatalf("mergeC2URLList() error = %v, want endpoint limit error", err)
+	}
+}
+
 func TestParseBinaryFormPreservesFailover(t *testing.T) {
 	s := mustTenantServer(t)
 	l := db.Listener{
@@ -136,6 +158,36 @@ func TestParseBinaryFormRejectsInvalidFailover(t *testing.T) {
 	c, w := tenantCtx(http.MethodPost, "/api/generate/exe", "failover-op", body.Encode())
 	if form, ok := s.parseBinaryForm(c); ok || form != nil {
 		t.Fatal("parseBinaryForm accepted an invalid failover scheme")
+	}
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
+	}
+}
+
+func TestParseBinaryFormRejectsTooManyFailoverEndpoints(t *testing.T) {
+	s := mustTenantServer(t)
+	l := db.Listener{
+		Name:    "primary-limit",
+		Scheme:  "https",
+		Host:    "primary.example.com",
+		Port:    8443,
+		Enabled: true,
+	}
+	if err := s.db.Create(&l).Error; err != nil {
+		t.Fatalf("create listener: %v", err)
+	}
+	requested := "https://primary.example.com:8443"
+	for i := 1; i <= maxImplantC2Endpoints; i++ {
+		requested += ",https://backup" + strconv.Itoa(i) + ".example.com:9443"
+	}
+	body := url.Values{
+		"listener_id": {strconv.FormatUint(uint64(l.ID), 10)},
+		"c2_url":      {requested},
+		"interval":    {"10"},
+	}
+	c, w := tenantCtx(http.MethodPost, "/api/generate/exe", "failover-op", body.Encode())
+	if form, ok := s.parseBinaryForm(c); ok || form != nil {
+		t.Fatal("parseBinaryForm accepted too many failover endpoints")
 	}
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)

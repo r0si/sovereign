@@ -6,12 +6,27 @@ import (
 
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
+	"gorm.io/gorm"
 )
 
 const (
 	vaultTestKeyA = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 	vaultTestKeyB = "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"
 )
+
+func newVaultContractDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	database := newContractDB(t)
+	if err := database.AutoMigrate(
+		&db.Task{}, &db.CredentialEntry{}, &db.WebhookConfig{}, &db.CloudCred{},
+		&db.Redirector{}, &db.PhishingCampaign{}, &db.PhishingEvent{}, &db.ChatMessage{},
+		&db.AIChatSession{}, &db.AIChatMessage{}, &db.AIProviderProfile{}, &db.AIChatRun{},
+		&db.AIChatRunEvent{}, &db.AIExecutionIntent{}, &db.AIAttachment{},
+	); err != nil {
+		t.Fatalf("migrate vault schema: %v", err)
+	}
+	return database
+}
 
 // TestVaultReencryptNormalizesPrevKey seeds rows under key A, rotates to B,
 // and verifies the job re-encrypts them to B while leaving garbage rows
@@ -25,7 +40,7 @@ func TestVaultReencryptNormalizesPrevKey(t *testing.T) {
 	}
 	crypto.InitLootEncryption(vaultTestKeyB)
 
-	s := &Server{db: newContractDB(t)}
+	s := &Server{db: newVaultContractDB(t)}
 	seed := []db.Task{
 		{AgentID: "vault-a1", Type: "shell", Status: "completed", Result: encA},
 		{AgentID: "vault-a1", Type: "shell", Status: "completed", Result: "FC2ENC:!!!invalid-base64!!!"},
@@ -38,11 +53,11 @@ func TestVaultReencryptNormalizesPrevKey(t *testing.T) {
 	}
 
 	scanned, reencrypted, failed := s.runVaultReencryptOnce()
-	if scanned != 2 {
-		t.Fatalf("scanned = %d, want 2 (only FC2ENC: rows)", scanned)
+	if scanned != 3 {
+		t.Fatalf("scanned = %d, want 3 (all non-empty loot columns)", scanned)
 	}
-	if reencrypted != 1 {
-		t.Fatalf("reencrypted = %d, want 1", reencrypted)
+	if reencrypted != 2 {
+		t.Fatalf("reencrypted = %d, want 2 (previous key + legacy plaintext)", reencrypted)
 	}
 	if failed != 1 {
 		t.Fatalf("failed = %d, want 1 (garbage row)", failed)
@@ -71,6 +86,13 @@ func TestVaultReencryptNormalizesPrevKey(t *testing.T) {
 	if rawBad.Result != "FC2ENC:!!!invalid-base64!!!" {
 		t.Fatalf("garbage row mutated: %q", rawBad.Result)
 	}
+	var rawPlain struct{ Result string }
+	if err := s.db.Table("tasks").Where("id = ?", seed[2].ID).Scan(&rawPlain).Error; err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := crypto.DecryptLoot(rawPlain.Result); err != nil || plain != "legacy plaintext" {
+		t.Fatalf("legacy plaintext was not sealed: %q %v", plain, err)
+	}
 }
 
 // TestVaultReencryptNoPrevKeyNoop verifies the job is a no-op without a
@@ -78,8 +100,49 @@ func TestVaultReencryptNormalizesPrevKey(t *testing.T) {
 func TestVaultReencryptNoPrevKeyNoop(t *testing.T) {
 	crypto.InitLootEncryption(vaultTestKeyA)
 	defer crypto.InitLootEncryption(vaultTestKeyA)
-	s := &Server{db: newContractDB(t)}
+	s := &Server{db: newVaultContractDB(t)}
 	if scanned, reencrypted, failed := s.runVaultReencryptOnce(); scanned != 0 || reencrypted != 0 || failed != 0 {
 		t.Fatalf("expected noop, got scanned=%d reencrypted=%d failed=%d", scanned, reencrypted, failed)
+	}
+}
+
+func TestVaultReencryptHandlesStringPrimaryKeys(t *testing.T) {
+	crypto.InitLootEncryption(vaultTestKeyA)
+	defer crypto.InitLootEncryption(vaultTestKeyA)
+	encrypted, err := crypto.EncryptLoot("old-key-input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{db: newVaultContractDB(t)}
+	run := db.AIChatRun{ID: "run-0002", TenantID: 1, OwnerID: 1, Owner: "operator", SessionID: 1, Status: "completed", Input: encrypted}
+	if err := s.db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Table("ai_execution_intents").Create(map[string]any{
+		"id": "intent-0001", "tenant_id": 1, "owner_id": 1, "owner": "operator",
+		"session_id": 1, "run_id": run.ID, "tool_name": "shell", "risk": "low",
+		"status": "completed", "arguments": "legacy-arguments",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	crypto.InitLootEncryption(vaultTestKeyB)
+
+	scanned, reencrypted, failed := s.runVaultReencryptOnce()
+	if scanned != 2 || reencrypted != 2 || failed != 0 {
+		t.Fatalf("string-id rebuild = scanned:%d reencrypted:%d failed:%d", scanned, reencrypted, failed)
+	}
+	var input string
+	if err := s.db.Table("ai_chat_runs").Where("id = ?", run.ID).Select("input").Scan(&input).Error; err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := crypto.DecryptLoot(input); err != nil || plain != "old-key-input" {
+		t.Fatalf("string-id ciphertext not normalized: %q %v", plain, err)
+	}
+	var arguments string
+	if err := s.db.Table("ai_execution_intents").Where("id = ?", "intent-0001").Select("arguments").Scan(&arguments).Error; err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := crypto.DecryptLoot(arguments); err != nil || plain != "legacy-arguments" {
+		t.Fatalf("string-id plaintext not sealed: %q %v", plain, err)
 	}
 }

@@ -8,51 +8,42 @@ import (
 	"testing"
 
 	"github.com/r0si/sovereign/internal/config"
-	"gorm.io/gorm"
 )
 
-// TestSnapshotDatabaseForUpdate pins the v2.8 contract: the hot-update path no
-// longer produces an inline database snapshot. SQLite (whose VACUUM INTO made
-// this cheap) was removed; a PostgreSQL rollback must come from a real external
-// snapshot (pg_dump/pgBackRest), never a half-restorable file the update script
-// would silently try to restore. So every driver returns an empty snapshot, and
-// a snapshot is only ever reported by an operator's own tooling.
-func TestSnapshotDatabaseForUpdate(t *testing.T) {
-	dir := t.TempDir()
-
-	cases := []struct {
-		name   string
-		driver string
-		path   string
-	}{
-		{"postgres dsn (no inline snapshot)", "postgres", ""},
-		{"postgres with stale path", "postgres", filepath.Join(dir, "should_be_ignored")},
-		{"legacy sqlite driver rejected", "sqlite", filepath.Join(dir, "legacy.db")},
-		{"empty driver", "", ""},
+func TestRequireHotUpdateSnapshotFailsClosed(t *testing.T) {
+	if err := (&Server{}).requireHotUpdateSnapshot(); err == nil {
+		t.Fatal("a server without database rollback evidence allowed a hot update")
 	}
-	for _, tc := range cases {
+	for _, driver := range []string{"postgres", "sqlite", ""} {
+		cfg := &config.Config{}
+		cfg.Database.Driver = driver
+		if err := (&Server{cfg: cfg}).requireHotUpdateSnapshot(); err == nil {
+			t.Fatalf("driver %q without a verified restore snapshot allowed a hot update", driver)
+		}
+	}
+}
+
+func TestUpdateReadyURLUsesLoopbackAndConfiguredScheme(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		host string
+		port int
+		tls  bool
+		want string
+	}{
+		{name: "wildcard tls", host: "0.0.0.0", port: 8000, tls: true, want: "https://127.0.0.1:8000/ready"},
+		{name: "ipv6 wildcard", host: "::", port: 8443, tls: true, want: "https://127.0.0.1:8443/ready"},
+		{name: "specific http", host: "127.0.0.2", port: 9000, want: "http://127.0.0.2:9000/ready"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Config{}
-			cfg.Database.Driver = tc.driver
-			cfg.Database.Path = tc.path
-			// A nil-safe db handle is enough: the function must refuse without
-			// dereferencing it (no snapshot means no EXEC on the real database).
-			s := &Server{cfg: cfg, db: &gorm.DB{}}
-			dbPath, backup := s.snapshotDatabaseForUpdate(dir)
-			if backup != "" {
-				t.Fatalf("driver %q produced a snapshot %q; hot-update must never inline-snapshot PostgreSQL", tc.driver, backup)
-			}
-			// The database path is only surfaced when a snapshot actually exists,
-			// so a caller cannot restore a file that was never written.
-			if dbPath != "" {
-				t.Fatalf("driver %q returned a db path %q with no snapshot", tc.driver, dbPath)
+			cfg.Server.Host = tc.host
+			cfg.Server.Port = tc.port
+			cfg.Server.TLSEnabled = tc.tls
+			if got := (&Server{cfg: cfg}).updateReadyURL(); got != tc.want {
+				t.Fatalf("ready URL = %q, want %q", got, tc.want)
 			}
 		})
-	}
-
-	// nil config / nil db are safe no-ops.
-	if _, b := (&Server{}).snapshotDatabaseForUpdate(dir); b != "" {
-		t.Fatal("nil-everything server produced a snapshot")
 	}
 }
 

@@ -11,6 +11,10 @@ interface AuthSlice {
   setCurrentUserRole: (role: string) => void;
   currentPermissions: PermissionKey[] | null;
   setCurrentPermissions: (perms: PermissionKey[]) => void;
+  currentTenantID: number;
+  setCurrentTenantID: (tenantID: number) => void;
+  authStatus: "loading" | "ready" | "error";
+  setAuthStatus: (status: "loading" | "ready" | "error") => void;
 }
 
 export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set) => ({
@@ -18,9 +22,13 @@ export const createAuthSlice: StateCreator<AppStore, [], [], AuthSlice> = (set) 
   currentUsername: "",
   currentUserRole: "",
   currentPermissions: null,
+  authStatus: "loading",
+  currentTenantID: 0,
 
   setOnlineUsers: (users) => set({ onlineUsers: users }),
   setCurrentUsername: (name) => set({ currentUsername: name }),
   setCurrentUserRole: (role) => set({ currentUserRole: role }),
   setCurrentPermissions: (perms) => set({ currentPermissions: perms }),
+  setAuthStatus: (authStatus) => set({ authStatus }),
+  setCurrentTenantID: (currentTenantID) => set({ currentTenantID }),
 });

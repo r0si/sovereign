@@ -312,3 +312,44 @@ func TestHandleTaskHistory_ClaimedByFilter(t *testing.T) {
 		t.Fatalf("claimed_by=me should exclude unclaimed-cmd, body=%s", w.Body.String())
 	}
 }
+
+func TestHandleTaskHistoryServerSort(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := &config.Config{}
+	cfg.Server.OfflineThreshold = 60
+	s := &Server{db: testutil.SetupTestDB(t), cfg: cfg}
+	seedTask(t, s, "agent-1", "shell", "zeta", "completed")
+	seedTask(t, s, "agent-1", "shell", "alpha", "completed")
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request, _ = http.NewRequest(http.MethodGet, "/tasks?sort=command&dir=asc", nil)
+	c.Set("Accept", "application/json")
+	c.Set("user_role", db.RoleAdmin)
+	s.handleTaskHistory(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	var response struct {
+		Tasks []db.Task `json:"tasks"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Tasks) != 2 || response.Tasks[0].Command != "alpha" || response.Tasks[1].Command != "zeta" {
+		t.Fatalf("server sort order = %+v", response.Tasks)
+	}
+}
+
+func TestTaskHistoryOrderAllowlistsClientInput(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request, _ = http.NewRequest(http.MethodGet, "/tasks?sort=command;DROP+TABLE+tasks&dir=asc", nil)
+	if got := taskHistoryOrder(c); got != "created_at desc, id desc" {
+		t.Fatalf("unsafe sort input produced %q", got)
+	}
+	c, _ = gin.CreateTestContext(httptest.NewRecorder())
+	c.Request, _ = http.NewRequest(http.MethodGet, "/tasks?sort=status&dir=sideways", nil)
+	if got := taskHistoryOrder(c); got != "status desc, id desc" {
+		t.Fatalf("invalid direction produced %q", got)
+	}
+}

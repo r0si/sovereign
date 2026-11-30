@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 	"time"
 )
@@ -39,6 +40,12 @@ func TestICMPFragRoundTrip(t *testing.T) {
 func TestICMPFragParseRejectsGarbage(t *testing.T) {
 	if _, _, _, _, ok := ICMPFragParse([]byte("not-a-fragment")); ok {
 		t.Fatal("garbage parsed as fragment")
+	}
+	header := make([]byte, ICMPFragHeaderSize)
+	binary.LittleEndian.PutUint32(header[0:4], ICMPFragMagic)
+	binary.LittleEndian.PutUint16(header[8:10], 1)
+	if _, _, _, _, ok := ICMPFragParse(header); ok {
+		t.Fatal("empty fragment parsed as valid")
 	}
 }
 
@@ -123,6 +130,65 @@ func TestICMPAsmCardinalityCap(t *testing.T) {
 	}
 	if _, ok := asm.items["k:0"]; ok {
 		t.Fatal("oldest assembly not evicted")
+	}
+}
+
+// A retransmitted part must not be counted twice when the assembly is already
+// near the byte cap. The previous pre-insertion check rejected this legitimate
+// exchange and deleted the whole stream.
+func TestICMPAsmDuplicateNearByteCap(t *testing.T) {
+	asm := NewICMPAssembler()
+	first := bytes.Repeat([]byte{0x42}, icmpFragMaxAssembly-1)
+	if out, err := asm.Add("near-cap", 2, 0, first); err != nil || out != nil {
+		t.Fatalf("first part: out=%v err=%v", out, err)
+	}
+	if out, err := asm.Add("near-cap", 2, 0, first); err != nil || out != nil {
+		t.Fatalf("duplicate part: out=%v err=%v", out, err)
+	}
+	out, err := asm.Add("near-cap", 2, 1, []byte{0x7f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(append([]byte(nil), first...), 0x7f)
+	if !bytes.Equal(out, want) {
+		t.Fatalf("reassembled %d bytes, want %d", len(out), len(want))
+	}
+}
+
+func TestICMPAsmRejectsConflictingDuplicate(t *testing.T) {
+	asm := NewICMPAssembler()
+	if _, err := asm.Add("conflict", 2, 0, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asm.Add("conflict", 2, 0, []byte("other")); err == nil {
+		t.Fatal("conflicting duplicate was accepted")
+	}
+	// The poisoned assembly is discarded; a clean retransmission starts over.
+	if out, err := asm.Add("conflict", 2, 0, []byte("first")); err != nil || out != nil {
+		t.Fatalf("clean retry: out=%v err=%v", out, err)
+	}
+}
+
+func TestICMPAsmRejectsInvalidMetadata(t *testing.T) {
+	asm := NewICMPAssembler()
+	tests := []struct {
+		name    string
+		total   int
+		index   int
+		payload []byte
+	}{
+		{name: "zero total", total: 0, index: 0, payload: []byte("x")},
+		{name: "too many parts", total: maxICMPFragParts + 1, index: 0, payload: []byte("x")},
+		{name: "negative index", total: 2, index: -1, payload: []byte("x")},
+		{name: "index past total", total: 2, index: 2, payload: []byte("x")},
+		{name: "empty payload", total: 2, index: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if out, err := asm.Add(tc.name, tc.total, tc.index, tc.payload); err == nil || out != nil {
+				t.Fatalf("invalid fragment: out=%v err=%v", out, err)
+			}
+		})
 	}
 }
 

@@ -9,6 +9,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   # Required for actions/attest-build-provenance (SLSA-style build attestation).
@@ -16,9 +20,28 @@ permissions:
   attestations: write
 
 jobs:
+  preflight:
+    name: Verify release tag and successful CI
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      publish_release: ${{ steps.check.outputs.publish_release }}
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check SemVer, changelog, signing key, and same-SHA CI
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: node scripts/release-preflight.mjs
+
   webdist:
     name: Build frontend embed
-    runs-on: ubuntu-latest
+    needs: preflight
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -36,26 +59,30 @@ jobs:
           name: webdist
           path: internal/webdist/dist
 
-  # The container image a release publishes: multi-arch (linux/amd64 AND
-  # linux/arm64), versioned (both v2.7.2 and 2.7.2), :latest, and sha-<commit>.
-  # The build lives in container.yml so a manual run and a release produce the
-  # same image shape.
+  # Build and smoke the immutable image in parallel with release artifacts. Final
+  # tags are deliberately deferred to create-release, after downloaded binaries
+  # and archives have been authenticated and verified.
   container:
-    name: Publish container image
+    name: Build and smoke container image
+    needs: preflight
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/container.yml
     with:
       tag: ${{ github.ref_name }}
       platforms: 'linux/amd64,linux/arm64'
       publish_latest: true
+      promote: false
 
   goreleaser:
-    name: Cross-compile and release
+    name: Cross-compile and verify release
     runs-on: ubuntu-latest
-    needs: [webdist]
+    needs: [preflight, webdist]
+
     strategy:
       matrix:
         goos: [linux, windows]
@@ -90,16 +117,7 @@ jobs:
           # binary is 59.5 MB instead of 80.7 MB, and the one-click archives
           # shrink by the same. The version and repository stamps survive
           # (-X is applied after the strip).
-          go build -ldflags "-s -w -X github.com/r0si/sovereign/internal/server.ServerVersion=${{ github.ref_name }} -X github.com/r0si/sovereign/internal/buildinfo.Repo=${{ github.repository }}" -o "$bin" ./cmd/server
-          # Fail the job if the tag didn't make it into the binary.
-          # (Windows/arm64 binaries can't execute on this runner — same
-          # ldflags line builds them, and linux/amd64 proves the wiring.)
-          if [ "${{ matrix.goos }}/${{ matrix.goarch }}" = "linux/amd64" ]; then
-            if [ "$(./"$bin" -version)" != "${{ github.ref_name }}" ]; then
-              echo "version mismatch: binary reports [$(./"$bin" -version)] but tag is [${{ github.ref_name }}]"
-              exit 1
-            fi
-          fi
+          CGO_ENABLED=0 go build -ldflags "-s -w -X github.com/r0si/sovereign/internal/server.ServerVersion=${{ github.ref_name }} -X github.com/r0si/sovereign/internal/buildinfo.Repo=${{ github.repository }}" -o "$bin" ./cmd/server
           # The published binary has a size budget, like the frontend bundle.
           # The stripped binary is 59.5 MiB; the ceiling leaves room for real
           # growth and catches a heavy dependency arriving unnoticed.
@@ -131,6 +149,10 @@ jobs:
           else
             echo "RELEASE_SIGNING_KEY unset (non-tag run): skipping detached signature for $bin.sha256"
           fi
+          if [ -n "${RELEASE_SIGNING_KEY:-}" ]; then
+            bash scripts/verify-release-signature.sh "$bin.sha256"
+          fi
+          bash scripts/verify-release-binary.sh "$bin" '${{ matrix.goos }}' '${{ matrix.goarch }}' '${{ github.ref_name }}'
 
       # The SBOM must exist before the upload step: the artifact glob below is
       # what carries it to create-release, and it used to be generated
@@ -164,13 +186,16 @@ jobs:
   bundle:
     name: One-click bundle (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
-    needs: [goreleaser]
+    needs: [preflight, goreleaser]
     strategy:
       matrix:
         goos: [linux, windows]
         goarch: [amd64, arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.11"
 
       - name: Download the platform binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -189,13 +214,11 @@ jobs:
           stage="stage/$name"
           mkdir -p "$stage"
 
-          # Exactly one binary per artifact; checksum/signature siblings are
-          # filtered out so a second match cannot slip into the archive — and
-          # the SBOM lives in the same artifact, so it must be named here too.
-          src="$(find incoming -maxdepth 1 -type f \
-            -name 'sovereign-server-${{ matrix.goos }}-${{ matrix.goarch }}*' \
-            | grep -vE '\.sha256$|\.sig$|\.sbom\.json$' | head -n1)"
-          test -n "$src"
+          # Select the exact binary, never a checksum/signature/SBOM sibling.
+          ext=""
+          if [ "${{ matrix.goos }}" = "windows" ]; then ext=".exe"; fi
+          src="incoming/sovereign-server-${{ matrix.goos }}-${{ matrix.goarch }}${ext}"
+          test -s "$src"
 
           cp config.example.yaml LICENSE packaging/QUICKSTART.txt "$stage/"
           if [ "${{ matrix.goos }}" = "windows" ]; then
@@ -231,6 +254,10 @@ jobs:
           else
             echo "RELEASE_SIGNING_KEY unset (non-tag run): skipping signature for $out.sha256"
           fi
+          if [ -n "${RELEASE_SIGNING_KEY:-}" ]; then
+            bash scripts/verify-release-signature.sh "$out.sha256"
+          fi
+          bash scripts/verify-release-bundle.sh "$out" '${{ matrix.goos }}' '${{ matrix.goarch }}' "$version"
           ls -lh "$out"*
 
       - name: Upload bundle
@@ -239,18 +266,127 @@ jobs:
           name: sovereign-bundle-${{ matrix.goos }}-${{ matrix.goarch }}
           path: stage/sovereign-*
 
-  create-release:
-    needs: [goreleaser, bundle]
+  bundle-smoke:
+    name: Smoke packaged linux/amd64 server
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [preflight, bundle]
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: sovereign
+          POSTGRES_PASSWORD: sovereign
+          POSTGRES_DB: sovereign
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sovereign -d sovereign"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.11"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sovereign-bundle-linux-amd64
+          path: incoming
+      - name: Run the exact archived binary against PostgreSQL
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          archive="incoming/sovereign-v${version}-linux-amd64.tar.gz"
+          test -s "$archive"
+          bash scripts/verify-release-signature.sh "$archive.sha256"
+          tar -xzf "$archive" -C incoming --no-same-owner --no-same-permissions
+          export SERVER_BIN="$PWD/incoming/sovereign-v${version}-linux-amd64/sovereign-server"
+          test -x "$SERVER_BIN"
+          bash scripts/ci-package-smoke.sh
+
+  create-release:
+    needs: [preflight, goreleaser, bundle, bundle-smoke, container]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: container-latest-promotion
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26.11"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: sovereign-*
           merge-multiple: true
 
+      - name: Recheck tag commit and verify all release assets
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          CONTAINER_DIGEST: ${{ needs.container.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "${GITHUB_REF_NAME}^{commit}")" = "$GITHUB_SHA" || {
+            echo "release tag no longer points at the CI-verified commit" >&2
+            exit 1
+          }
+          [[ "$CONTAINER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "container workflow did not return a verified digest" >&2
+            exit 1
+          }
+          version="${GITHUB_REF_NAME#v}"
+          checksums=()
+          for goos in linux windows; do
+            for goarch in amd64 arm64; do
+              ext=""
+              archive_ext=".tar.gz"
+              if [ "$goos" = windows ]; then ext=".exe"; archive_ext=".zip"; fi
+              raw="sovereign-server-$goos-$goarch$ext"
+              archive="sovereign-v${version}-$goos-$goarch$archive_ext"
+              test -s "$raw" && test -s "$raw.sha256" && test -s "$raw.sha256.sig"
+              test -s "$archive" && test -s "$archive.sha256" && test -s "$archive.sha256.sig"
+              checksums+=("$raw.sha256" "$archive.sha256")
+            done
+          done
+          test -s sovereign-server-linux-amd64.sbom.json
+          jq -e --arg v "$GITHUB_REF_NAME" '.metadata.component.version == $v' \
+            sovereign-server-linux-amd64.sbom.json > /dev/null
+          bash scripts/verify-release-signature.sh "${checksums[@]}"
+          for goos in linux windows; do
+            for goarch in amd64 arm64; do
+              ext=""
+              archive_ext=".tar.gz"
+              if [ "$goos" = windows ]; then ext=".exe"; archive_ext=".zip"; fi
+              raw="sovereign-server-$goos-$goarch$ext"
+              archive="sovereign-v${version}-$goos-$goarch$archive_ext"
+              bash scripts/verify-release-binary.sh "$raw" "$goos" "$goarch" "$GITHUB_REF_NAME"
+              bash scripts/verify-release-bundle.sh "$archive" "$goos" "$goarch" "$version"
+            done
+          done
+
+      - name: Promote the verified image digest
+        env:
+          IMAGE: ${{ needs.container.outputs.image }}
+          DIGEST: ${{ needs.container.outputs.digest }}
+          IMAGE_TAG: ${{ github.ref_name }}
+          PUBLISH_LATEST: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$IMAGE" = "ghcr.io/${GITHUB_REPOSITORY,,}"
+          bash scripts/promote-container.sh
+
       - name: Generate release notes
+        env:
+          CONTAINER_DIGEST: ${{ needs.container.outputs.digest }}
+          IS_PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           # Lift the matching CHANGELOG section so release notes track the repo
@@ -279,14 +415,17 @@ jobs:
               echo "[CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md)."
             } > changelog-section.md
           fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
 
           {
             echo "## Sovereign Server ${{ github.ref_name }}"
             echo ""
             echo "### One-click start (no toolchain required)"
             echo ""
-            echo "The web console is embedded in the binary: no Node.js, no Go and no"
-            echo "external database. Unpack the archive for your platform and start it."
+            echo "The web console is embedded in the binary: no Node.js or Go toolchain"
+            echo "is required. **PostgreSQL is required** as the production database;"
+            echo "start a supported PostgreSQL instance and configure its DSN before"
+            echo "starting the server. Unpack the archive for your platform and start it."
             echo ""
             echo "| Platform | Start |"
             echo "| --- | --- |"
@@ -309,10 +448,21 @@ jobs:
             echo ""
             echo "### Container image"
             echo ""
-            echo "\`ghcr.io/r0si/sovereign:${GITHUB_REF_NAME}\` (and \`:latest\`) is a"
-            echo "multi-arch manifest for **linux/amd64** and **linux/arm64**:"
-            echo "\`docker pull ghcr.io/r0si/sovereign:${GITHUB_REF_NAME}\` picks the"
-            echo "right leg automatically. Pin a digest for reproducible deployments."
+            echo "\`$image:${GITHUB_REF_NAME}\` is a multi-arch manifest for"
+            echo "**linux/amd64** and **linux/arm64**, promoted only after both"
+            echo "architectures passed real server/PostgreSQL health, login and readiness"
+            echo "smokes. The verified manifest digest is:"
+            echo ""
+            echo "\`$image@$CONTAINER_DIGEST\`"
+            echo ""
+            echo "\`docker pull $image:${GITHUB_REF_NAME}\` selects the right leg"
+            echo "automatically; pin the digest above for reproducible deployments."
+            if [ "$IS_PRERELEASE" = true ]; then
+              echo "This prerelease does not move \`:latest\`."
+            else
+              echo "Only the newest stable SemVer release is promoted to \`:latest\`;"
+              echo "publishing an older stable release does not move it."
+            fi
             echo ""
             echo "Every binary and archive ships a \`.sha256\` checksum and a detached"
             echo "Ed25519 \`.sig\` over that checksum. Verify a download with"
@@ -332,4 +482,4 @@ jobs:
           files: sovereign-*
           body_path: release-notes.md
           draft: false
-          prerelease: false
+          prerelease: ${{ needs.preflight.outputs.prerelease == 'true' }}

@@ -32,10 +32,7 @@ func (s *Server) registerReconRoutes(auth *gin.RouterGroup) {
 		reconRead.POST("/api/timeline/export", s.handleTimelineExport)
 		reconRead.GET("/report", s.handleReportPage)
 		reconRead.GET("/api/report/agents", s.handleAPIGetReportAgents)
-		reconRead.GET("/api/report/tasks", s.handleAPIGetReportTasks)
-		reconRead.GET("/api/report/credentials", s.handleAPIGetReportCredentials)
 		reconRead.GET("/api/report/network", s.handleAPIGetReportNetwork)
-		reconRead.GET("/api/report/findings", s.handleAPIGetReportFindings)
 		reconRead.GET("/api/report/history", s.handleAPIGetReportHistory)
 		reconRead.GET("/api/report/generated/:id", s.handleAPIGetGeneratedReport)
 		reconRead.GET("/api/report/generated/:id/download", s.handleAPIExportGeneratedReport)
@@ -52,6 +49,18 @@ func (s *Server) registerReconRoutes(auth *gin.RouterGroup) {
 			macrosRead.GET("/api/macro-runs", s.handleListMacroRuns)
 		}
 	}
+	reportTasksRead := auth.Group("/")
+	reportTasksRead.Use(middleware.RequirePermission(db.PermTasksRead))
+	reportTasksRead.GET("/api/report/tasks", s.handleAPIGetReportTasks)
+
+	reportCredsRead := auth.Group("/")
+	reportCredsRead.Use(middleware.RequirePermission(db.PermCredsRead))
+	reportCredsRead.GET("/api/report/credentials", s.handleAPIGetReportCredentials)
+
+	reportFindingsRead := auth.Group("/")
+	reportFindingsRead.Use(middleware.RequireAllPermissions(db.PermTasksRead, db.PermCredsRead))
+	reportFindingsRead.GET("/api/report/findings", s.handleAPIGetReportFindings)
+
 	reconWrite := auth.Group("/")
 	reconWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{

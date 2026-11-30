@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/protocol"
 )
 
 // TestBeaconFingerprintMixesEveryField pins what the beacon dedupe key depends
@@ -16,7 +18,10 @@ func TestBeaconFingerprintMixesEveryField(t *testing.T) {
 			Type: "shell", TaskID: 3, ResultID: "rid", MAC: "mac", Encoding: "base64",
 			Output: "out", Error: "err", Filename: "f.txt", Size: 42, Offset: 7, Path: "/tmp/f",
 		}},
-		AckTaskIDs: []uint{5, 6},
+		AckTaskIDs:        []uint{5, 6},
+		TunnelReliability: protocol.TunnelReliabilityFrameIDV1,
+		SocksAckIDs:       []string{"ack-a", "ack-b"},
+		SocksData:         []socksFrame{{ConnID: 1, ID: "frame-a", Action: "data", Data: []byte("x")}},
 	}
 	baseFP := beaconFingerprint(base)
 	if baseFP == "" || !strings.HasPrefix(baseFP, "agent-1:") {
@@ -28,7 +33,13 @@ func TestBeaconFingerprintMixesEveryField(t *testing.T) {
 
 	variants := map[string]beaconRequest{}
 	mutate := func(name string, fn func(r *beaconRequest)) {
-		r := beaconRequest{UUID: base.UUID, Seq: base.Seq, Results: append([]taskResult{}, base.Results...), AckTaskIDs: append([]uint{}, base.AckTaskIDs...)}
+		r := beaconRequest{
+			UUID: base.UUID, Seq: base.Seq,
+			Results:     append([]taskResult{}, base.Results...),
+			AckTaskIDs:  append([]uint{}, base.AckTaskIDs...),
+			SocksAckIDs: append([]string{}, base.SocksAckIDs...),
+			SocksData:   append([]socksFrame{}, base.SocksData...),
+		}
 		fn(&r)
 		variants[name] = r
 	}
@@ -45,6 +56,12 @@ func TestBeaconFingerprintMixesEveryField(t *testing.T) {
 	mutate("offset", func(r *beaconRequest) { r.Results[0].Offset = 8 })
 	mutate("path", func(r *beaconRequest) { r.Results[0].Path = "/tmp/g" })
 	mutate("ack", func(r *beaconRequest) { r.AckTaskIDs = []uint{5} })
+	mutate("tunnel reliability", func(r *beaconRequest) { r.TunnelReliability = "frame-id-v2" })
+	mutate("socks ack order", func(r *beaconRequest) { r.SocksAckIDs = []string{"ack-b", "ack-a"} })
+	mutate("socks frame id", func(r *beaconRequest) { r.SocksData[0].ID = "frame-b" })
+	mutate("socks conn id", func(r *beaconRequest) { r.SocksData[0].ConnID = 2 })
+	mutate("socks action", func(r *beaconRequest) { r.SocksData[0].Action = "close" })
+	mutate("socks data", func(r *beaconRequest) { r.SocksData[0].Data = []byte("y") })
 	mutate("socks", func(r *beaconRequest) {
 		r.SocksData = []socksFrame{{ConnID: 1, Action: "open", Data: []byte("x")}}
 	})
@@ -126,24 +143,39 @@ func TestIsDuplicateBeaconWithoutCacheIsPassThrough(t *testing.T) {
 	}
 }
 
-// TestIsDuplicateBeaconCacheIsBounded proves the beacon cache cannot grow
-// without limit even under an all-fresh flood.
+// TestIsDuplicateBeaconCacheIsBounded proves deterministic oldest-first
+// eviction at capacity without relying on a full-map fallback scan.
 func TestIsDuplicateBeaconCacheIsBounded(t *testing.T) {
 	s := mustTenantServer(t)
 	old := time.Now().Add(-2 * BeaconDedupWindow)
 	s.beaconDedupMu.Lock()
 	s.beaconDedupCache = make(map[string]time.Time, MaxBeaconDedupEntries+5)
+	s.beaconDedupOrder = make([]dedupStamp, 0, MaxBeaconDedupEntries+5)
+	s.beaconDedupHead = 0
 	for i := 0; i < MaxBeaconDedupEntries+5; i++ {
-		s.beaconDedupCache["k"+itoa(i)] = old
+		key := "k" + itoa(i)
+		at := old.Add(time.Duration(i))
+		s.beaconDedupCache[key] = at
+		s.beaconDedupOrder = append(s.beaconDedupOrder, dedupStamp{key: key, at: at})
 	}
 	s.beaconDedupMu.Unlock()
 
-	s.isDuplicateBeacon(beaconRequest{UUID: "fresh", Seq: 1})
+	req := beaconRequest{UUID: "fresh", Seq: 1}
+	freshFP := beaconFingerprint(req)
+	s.isDuplicateBeacon(req)
 
 	s.beaconDedupMu.Lock()
 	size := len(s.beaconDedupCache)
+	_, oldestStillThere := s.beaconDedupCache["k0"]
+	_, newestThere := s.beaconDedupCache[freshFP]
 	s.beaconDedupMu.Unlock()
-	if size > MaxBeaconDedupEntries+1 {
-		t.Fatalf("beacon dedupe cache grew to %d, cap is %d", size, MaxBeaconDedupEntries)
+	if size != MaxBeaconDedupEntries {
+		t.Fatalf("beacon dedupe cache size = %d, want cap %d", size, MaxBeaconDedupEntries)
+	}
+	if oldestStillThere {
+		t.Fatal("oldest cache entry survived deterministic eviction")
+	}
+	if !newestThere {
+		t.Fatal("fresh beacon was not retained")
 	}
 }

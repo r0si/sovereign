@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Card } from "@/components/ui/card";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -142,22 +143,31 @@ export function PluginCard({ plugin, actionState, onInstall, onUninstall, onDele
         <div className="flex items-center justify-between pt-3 border-t border-border">
         {installed ? (
           <div className="flex items-center gap-2">
+            <Permission perms="plugins.write">
             <Switch checked={enabled} onCheckedChange={() => onToggle(id, !enabled)} disabled={actionState === "toggling"} />
-            <span className="text-micro-sm text-muted-foreground">{enabled ? t("plugins.enabled") : t("plugins.disabled")}</span>
+            </Permission>
           </div>
         ) : (
           <span className="text-micro-sm text-muted-foreground">{t("plugins.not_installed")}</span>
         )}
         <div className="flex items-center gap-1">
+          <Permission perms="plugins.execute">
           <Button variant="ghost" size="icon-xs" onClick={onExecute} disabled={!installed} className="text-muted-foreground hover:text-success-ink hover:bg-success/15 disabled:opacity-30" aria-label={t("plugins.execute")}><Play className="size-4" /></Button>
+          </Permission>
           <Button variant="ghost" size="icon-xs" onClick={onExport} className="text-muted-foreground hover:text-primary hover:bg-primary/10 dark:hover:bg-primary/20" aria-label={t("plugins.export")}><Download className="size-4" /></Button>
           {installed ? (
             <>
+              <Permission perms="plugins.write">
               <Button size="xs" onClick={() => onUninstall(id)} disabled={actionState === "uninstalling"} className="px-2 py-1 text-micro-sm font-medium text-warning-ink bg-warning/15 hover:bg-warning/15 transition-colors disabled:opacity-50">{actionState === "uninstalling" ? <Spinner /> : t("plugins.uninstall")}</Button>
+              </Permission>
+              <Permission perms="plugins.delete">
               <Button variant="ghost" size="icon-xs" onClick={() => onDelete(id)} disabled={actionState === "deleting"} className="text-muted-foreground hover:text-destructive-ink hover:bg-destructive/10 disabled:opacity-50" aria-label={t("plugins.delete")}><Trash2 className="size-4" /></Button>
+              </Permission>
             </>
           ) : (
+            <Permission perms="plugins.write">
             <Button size="xs" onClick={() => onInstall(id)} disabled={actionState === "installing"} className="px-2.5 py-1 text-micro-sm font-medium text-primary bg-primary/10 dark:bg-primary/20 hover:bg-primary/10 dark:hover:bg-chart-3/20 transition-colors disabled:opacity-50">{actionState === "installing" ? <><Spinner className="mr-1" />...</> : t("plugins.install")}</Button>
+            </Permission>
           )}
           <Button variant="ghost" size="icon-xs" onClick={onDetail} className="text-muted-foreground hover:text-primary hover:bg-primary/10 dark:hover:bg-chart-3/20" aria-label={t("plugins.details")}><Info className="size-4" /></Button>
         </div>

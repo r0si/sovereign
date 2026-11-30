@@ -16,13 +16,10 @@ import (
 )
 
 func sendScreenStreamError(msg string) {
-	req := BeaconRequest{
-		UUID: agentUUID,
-		Results: []TaskResult{{
-			Type:  "screen_stream_error",
-			Error: msg,
-		}},
-	}
+	req := newQuickBeaconRequest([]TaskResult{{
+		Type:  "screen_stream_error",
+		Error: msg,
+	}})
 	body, _ := encodeBeacon(req)
 	sendBody, kind, _, ok := buildBeaconEnvelope(body)
 	if !ok || kind != agentFrameEncrypted {
@@ -73,13 +70,10 @@ func sendScreenFrame(data []byte) {
 	}
 	lastScreenFrameHash = h
 	b64 := base64.StdEncoding.EncodeToString(data)
-	req := BeaconRequest{
-		UUID: agentUUID,
-		Results: []TaskResult{{
-			Type:   "screen_frame",
-			Output: b64,
-		}},
-	}
+	req := newQuickBeaconRequest([]TaskResult{{
+		Type:   "screen_frame",
+		Output: b64,
+	}})
 	body, _ := encodeBeacon(req)
 	sendBody, kind, _, ok := buildBeaconEnvelope(body)
 	if !ok || kind != agentFrameEncrypted {

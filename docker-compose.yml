@@ -11,12 +11,14 @@ services:
       # - "8443:8443"
       # - "53:53/udp"
     volumes:
-      # config.yaml MUST exist first (cp config.example.yaml config.yaml) —
-      # otherwise Docker creates a directory here and the server won't start.
-      - ./config.yaml:/data/config.yaml:ro
+      # /data/config.yaml is seeded from the image on first volume creation.
+      # The nonroot server can persist generated secrets there; later starts
+      # keep the file. Override settings through FORGEC2_* env vars.
       - sovereign_data:/data
     environment:
       - FORGEC2_JWT_SECRET=${FORGEC2_JWT_SECRET:-}
+      - FORGEC2_BEACON_KEY=${FORGEC2_BEACON_KEY:-}
+      - FORGEC2_EXTC2_API_TOKEN=${FORGEC2_EXTC2_API_TOKEN:-}
       - FORGEC2_AI_API_KEY=${FORGEC2_AI_API_KEY:-}
       # Persistent state root: DB, keys, backups, logs, artifacts. Must match
       # the volume mount below, otherwise state lands in the container's
@@ -27,17 +29,16 @@ services:
       # `docker compose up` + published ports without any visible error.
       - FORGEC2_HOST=${FORGEC2_HOST:-0.0.0.0} # use 127.0.0.1 to keep the API container-local
       - FORGEC2_PORT=${FORGEC2_PORT:-8000}
-      # SQLite was the default (zero-config). For Postgres (now the default), set
-      # FORGEC2_DB_DRIVER=postgres + FORGEC2_DB_DSN and enable the profile below:
-      #   docker compose --profile postgres up -d --build
+      # PostgreSQL is the only supported production driver. The bundled service
+      # is part of the default stack; set FORGEC2_DB_DSN to use an external one.
       - FORGEC2_DB_DRIVER=${FORGEC2_DB_DRIVER:-postgres}
       - FORGEC2_DB_PATH=${FORGEC2_DB_PATH:-/data/db/sovereign.db}
-      - FORGEC2_DB_DSN=${FORGEC2_DB_DSN:-host=postgres user=sovereign password=${DB_PASSWORD} dbname=sovereign port=5432 sslmode=disable}
+      - FORGEC2_DB_DSN=${FORGEC2_DB_DSN:-host=postgres user=sovereign password=${DB_PASSWORD:?set DB_PASSWORD in .env} dbname=sovereign port=5432 sslmode=disable}
       - TZ=${TZ:-UTC}
     depends_on:
       postgres:
         condition: service_healthy
-        required: false
+        required: true
     cap_drop:
       - ALL
     security_opt:
@@ -50,13 +51,12 @@ services:
       start_period: 30s
 
   postgres:
-    profiles: ["postgres"]
     image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     container_name: sovereign-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: sovereign
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD when using --profile postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       POSTGRES_DB: sovereign
     volumes:
       # PostgreSQL 18 changed the image layout: PGDATA is now

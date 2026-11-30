@@ -65,6 +65,22 @@ func TestBeaconProtocolNegotiationRefusesOldAgentWithReason(t *testing.T) {
 	}
 }
 
+func TestBuildBeaconResponseRefusesProtocolRejection(t *testing.T) {
+	ginSetTestMode(t)
+	database := testutil.SetupTestDB(t)
+	s, r := initBeaconTestServer(t, database)
+	agent := v3TestAgent(t, s, "55555555-6666-4333-8444-000000000001")
+	registerAndSession(t, s, r, agent)
+
+	raw, ok := s.buildBeaconResponse(agent.uuid, 2, beaconResponse{
+		ProtocolRejected:        true,
+		ProtocolRejectionReason: "unsupported protocol",
+	})
+	if ok || raw != nil {
+		t.Fatalf("protocol rejection produced a success envelope: ok=%v raw=%q", ok, raw)
+	}
+}
+
 func TestBeaconProtocolNegotiationRefusesNewAgent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	database := testutil.SetupTestDB(t)

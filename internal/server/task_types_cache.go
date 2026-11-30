@@ -66,6 +66,17 @@ func (s *Server) cachedTaskTypes(c *gin.Context) []string {
 			}
 		}
 	}
+	for len(s.taskTypesCache) >= taskTypesCacheMaxTenants {
+		var oldestID uint
+		var oldestAt time.Time
+		first := true
+		for id, e := range s.taskTypesCache {
+			if first || e.at.Before(oldestAt) {
+				oldestID, oldestAt, first = id, e.at, false
+			}
+		}
+		delete(s.taskTypesCache, oldestID)
+	}
 	s.taskTypesCache[tid] = taskTypesCacheEntry{at: now, types: types}
 	s.taskTypesCacheMu.Unlock()
 

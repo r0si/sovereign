@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { Permission } from "@/components/ui/permission";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import { Input } from "@/components/ui/input";
@@ -486,6 +487,7 @@ function CampaignDetailView({
                 {t("campaign.templates_unreadable", { message: templatesError })}
               </p>
             ) : (
+            <Permission perms="campaigns.write">
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <Select value={selectedTemplate} onValueChange={(v) => setSelectedTemplate(v ?? "")}>
@@ -510,6 +512,7 @@ function CampaignDetailView({
                 {t("campaign.execute")}
               </Button>
             </div>
+            </Permission>
             )}
             {selectedTemplate && (
               <div className="mt-3">

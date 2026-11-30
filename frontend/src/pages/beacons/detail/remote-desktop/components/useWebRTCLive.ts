@@ -4,7 +4,10 @@ import { paths } from "@/lib/api-paths";
 import { copyText } from "@/lib/clipboard";
 import { useI18n } from "@/lib/i18n";
 import type { RemoteInputEvent } from "./input-events";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { appendKeyFeed } from "./RdpKeys";
+import { isRecoverableSessionEnd, shouldAutoReconnect } from "./reconnect";
+import { nextVideoQuality, type LiveStats, type LiveVideoSample, type QualityControllerState } from "./live-quality";
 
 /**
  * Live remote-desktop transport: the browser sends a recvonly H.264 offer over
@@ -16,7 +19,20 @@ import { appendKeyFeed } from "./RdpKeys";
  * optional WebRTC module (or without ffmpeg) can fall back to JPEG frames.
  */
 
-type LiveStatus = "idle" | "connecting" | "connected" | "error";
+type LiveStatus = "idle" | "connecting" | "connected" | "reconnecting" | "error";
+
+interface LiveStartConfig {
+  presetValue: string;
+  display: number;
+  differential: boolean;
+  audio: boolean;
+  region: boolean;
+  source: VideoSource;
+  audioMode: "mic" | "speaker";
+  audioDevice: number;
+  audioQuality: AudioQuality;
+  webcamDevice: number;
+}
 
 export interface LivePreset {
   value: "720p" | "1080p";
@@ -96,6 +112,12 @@ export interface ClipboardHistoryItem {
 
 /** What the live video track shows. Camera mode is view-only. */
 export type VideoSource = "screen" | "webcam";
+
+export interface InputCapabilities {
+  platform: string;
+  pointer: boolean;
+  heldInput: boolean;
+}
 
 /** Audio quality tiers the agent maps to Opus bitrate/application. */
 export type AudioQuality = "voice" | "standard" | "high";
@@ -190,6 +212,8 @@ interface SignalMessage {
   state?: string;
   reason?: string;
   error?: string;
+  bitrate_kbps?: number;
+  fps?: number;
   displays?: DisplayInfo[];
   selected?: number;
   text?: string;
@@ -210,6 +234,9 @@ interface SignalMessage {
   term?: string;
   preview?: string;
   ts?: number;
+  platform?: string;
+  pointer?: boolean;
+  held_input?: boolean;
 }
 
 /**
@@ -231,6 +258,21 @@ export function parseDisplayState(
   if (displays.length === 0) return null;
   const selected = typeof message.selected === "number" && message.selected >= 0 ? message.selected : 0;
   return { displays, selected };
+}
+
+export function parseInputCapabilities(message: SignalMessage): InputCapabilities | null {
+  if (message.state !== "input_capabilities") return null;
+  return {
+    platform: typeof message.platform === "string" ? message.platform : "",
+    pointer: message.pointer !== false,
+    heldInput: message.held_input === true,
+  };
+}
+
+function statNumber(stat: RTCStats, key: string): number {
+  if (!(key in stat)) return 0;
+  const value = Reflect.get(stat, key) as unknown;
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 function normalizeIceServers(servers: IceServerResponse[] | undefined): RTCIceServer[] {
@@ -282,6 +324,21 @@ export function useWebRTCLive(agentId: string) {
   // Exclusive control: the agent has one controller at a time. `null` means
   // nobody holds the lease yet (the next input claims it).
   const [control, setControl] = useState<{ holder: string; you: boolean } | null>(null);
+  const [inputCapabilities, setInputCapabilities] = useState<InputCapabilities>({
+    platform: "", pointer: true, heldInput: false,
+  });
+  const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
+  const [qualityError, setQualityError] = useState("");
+  const [qualityNotice, setQualityNotice] = useState("");
+  const qualityNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const qualityStateRef = useRef<QualityControllerState | null>(null);
+  const qualityCeilingRef = useRef(2500);
+  const qualityPendingRef = useRef(false);
+  const qualityBlockedUntilRef = useRef(0);
+  const qualityAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statsBaselineRef = useRef<{
+    id: string; ssrc: number; timestamp: number; bytes: number; frames: number; dropped: number; lost: number; received: number;
+  } | null>(null);
   // Change-only capture (mpdecimate): suppress unchanged frames, still send
   // every changed one. Toggling restarts the agent's pipeline.
   const [differential, setDifferential] = useState(false);
@@ -328,6 +385,15 @@ export function useWebRTCLive(agentId: string) {
     }, 4000);
   }, []);
 
+  const noteQualityChange = useCallback((recovered: boolean) => {
+    setQualityNotice(t(recovered ? "agents.rdp_quality_recovered" : "agents.rdp_quality_degraded"));
+    if (qualityNoticeTimerRef.current) clearTimeout(qualityNoticeTimerRef.current);
+    qualityNoticeTimerRef.current = setTimeout(() => {
+      qualityNoticeTimerRef.current = null;
+      setQualityNotice("");
+    }, 4000);
+  }, [t]);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   // Region mode draws tiles into this canvas instead of a <video>; input
   // mapping uses its pixel dimensions (like videoWidth/videoHeight).
@@ -340,6 +406,12 @@ export function useWebRTCLive(agentId: string) {
   const pendingRemoteCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const answerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionIdRef = useRef("");
+  const lastStartConfigRef = useRef<LiveStartConfig | null>(null);
+  const reconnectAttemptedRef = useRef(false);
+  const reconnectGenerationRef = useRef(0);
+  const startingFromReconnectRef = useRef(false);
+  const reconnectWaitRef = useRef<{ timer: ReturnType<typeof setTimeout>; resolve: () => void } | null>(null);
+  const startRef = useRef<((config: LiveStartConfig) => Promise<void>) | null>(null);
 
   const presets = useMemo(
     () =>
@@ -359,6 +431,38 @@ export function useWebRTCLive(agentId: string) {
       answerTimerRef.current = null;
     }
   }, []);
+
+  const markConnected = useCallback(() => {
+    reconnectAttemptedRef.current = false;
+    startingFromReconnectRef.current = false;
+    setStatus("connected");
+  }, []);
+
+  const cancelReconnectWait = useCallback(() => {
+    const waiting = reconnectWaitRef.current;
+    reconnectWaitRef.current = null;
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    waiting.resolve();
+  }, []);
+
+  const waitForReconnect = useCallback(() => new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      reconnectWaitRef.current = null;
+      resolve();
+    }, 1000);
+    reconnectWaitRef.current = { timer, resolve };
+  }), []);
+
+  const stopSessionAPI = useCallback(async (sessionId: string): Promise<boolean> => {
+    if (!agentId || !sessionId) return true;
+    try {
+      await api.postJson(paths.agents.webrtcStop(agentId), { session_id: sessionId });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [agentId]);
 
   const cleanupLocal = useCallback(() => {
     activeRef.current = false;
@@ -400,25 +504,82 @@ export function useWebRTCLive(agentId: string) {
     pendingAudioTrackRef.current = null;
     pendingLocalCandidatesRef.current = [];
     pendingRemoteCandidatesRef.current = [];
+    if (qualityAckTimerRef.current) {
+      clearTimeout(qualityAckTimerRef.current);
+      qualityAckTimerRef.current = null;
+    }
+    qualityPendingRef.current = false;
+    qualityStateRef.current = null;
+    statsBaselineRef.current = null;
+    setLiveStats(null);
+    setQualityError("");
+    if (qualityNoticeTimerRef.current) {
+      clearTimeout(qualityNoticeTimerRef.current);
+      qualityNoticeTimerRef.current = null;
+    }
+    setQualityNotice("");
   }, [clearAnswerTimer]);
 
+  const scheduleReconnect = useCallback((message: string, sessionId: string) => {
+    if (!shouldAutoReconnect({
+      recoverable: true,
+      attempted: reconnectAttemptedRef.current,
+      stopping: stoppingRef.current,
+    })) {
+      setStatus("error");
+      setError(message);
+      return;
+    }
+    const config = lastStartConfigRef.current;
+    if (!config || !startRef.current) {
+      setStatus("error");
+      setError(message);
+      return;
+    }
+    reconnectAttemptedRef.current = true;
+    startingFromReconnectRef.current = true;
+    setStatus("reconnecting");
+    setError(message);
+    const generation = reconnectGenerationRef.current;
+    void (async () => {
+      let stopped = await stopSessionAPI(sessionId);
+      if (!stopped) stopped = await stopSessionAPI(sessionId);
+      if (!stopped || generation !== reconnectGenerationRef.current || stoppingRef.current) {
+        if (generation === reconnectGenerationRef.current && !stoppingRef.current) {
+          setStatus("error");
+          setError(t("agents.rdp_reconnect_failed"));
+        }
+        return;
+      }
+      await waitForReconnect();
+      if (generation !== reconnectGenerationRef.current || stoppingRef.current) return;
+      try {
+        await startRef.current?.(config);
+      } catch {
+        if (generation === reconnectGenerationRef.current && !stoppingRef.current) {
+          setStatus("error");
+          setError(t("agents.rdp_reconnect_failed"));
+        }
+      }
+    })();
+  }, [stopSessionAPI, waitForReconnect, t]);
+
   const fail = useCallback(
-    (message: string) => {
+    (message: string, recoverable = false) => {
       const sessionId = sessionIdRef.current;
       sessionIdRef.current = "";
       cleanupLocal();
+      if (recoverable) {
+        scheduleReconnect(message, sessionId);
+        return;
+      }
       setStatus("error");
       setError(message);
-      // A failure can happen before the operator socket opens; in that case
-      // closing the socket cannot end the server session, so use the
-      // id-scoped fallback stop.
-      if (agentId && sessionId) {
-        void api
-          .postJson(paths.agents.webrtcStop(agentId), { session_id: sessionId })
-          .catch(() => {});
-      }
+      // A failure can happen before the operator socket opens; closing the
+      // socket cannot end the server session, so use the id-scoped stop.
+      if (sessionId) void stopSessionAPI(sessionId);
     },
-    [agentId, cleanupLocal],
+    [cleanupLocal, scheduleReconnect, stopSessionAPI],
   );
 
   const sendSignal = useCallback((message: Record<string, unknown>): boolean => {
@@ -441,6 +602,10 @@ export function useWebRTCLive(agentId: string) {
     const sessionId = sessionIdRef.current;
     sessionIdRef.current = "";
     stoppingRef.current = true;
+    reconnectGenerationRef.current++;
+    reconnectAttemptedRef.current = false;
+    startingFromReconnectRef.current = false;
+    cancelReconnectWait();
     sendSignal({ type: "stop" });
     cleanupLocal();
     setStatus("idle");
@@ -451,15 +616,12 @@ export function useWebRTCLive(agentId: string) {
     setKeywordAlerts([]);
     setKeywordWatchOn(false);
     if (agentId) {
-      // Fallback for an agent whose signaling socket died before it saw the
-      // close: the server queues screen_webrtc_stop. The session id keeps a
-      // delayed fallback from stopping a newer session on the same agent.
       await api
         .postJson(paths.agents.webrtcStop(agentId), sessionId ? { session_id: sessionId } : {})
         .catch(() => {});
     }
     stoppingRef.current = false;
-  }, [agentId, cleanupLocal, sendSignal]);
+  }, [agentId, cancelReconnectWait, cleanupLocal, sendSignal]);
 
   const requestClipboard = useCallback(() => {
     if (!sendSignal({ type: "clipboard_get" })) setClipboardError(t("agents.rdp_clipboard_failed"));
@@ -509,6 +671,125 @@ export function useWebRTCLive(agentId: string) {
   const releaseControl = useCallback(() => {
     return sendSignal({ type: "control", action: "release" });
   }, [sendSignal]);
+
+  const refreshControl = useCallback(async () => {
+    if (!agentId || !activeRef.current) return;
+    try {
+      const data = await api.get(paths.agents.control(agentId)) as {
+        held?: boolean; holder?: string; you?: boolean;
+      };
+      if (!activeRef.current) return;
+      if (data.held === false) {
+        setControl(null);
+      } else if (typeof data.holder === "string" && data.holder) {
+        setControl({ holder: data.holder, you: data.you === true });
+      }
+    } catch {
+      // The signaling socket remains authoritative; a failed poll must not
+      // tear down a healthy desktop.
+    }
+  }, [agentId]);
+  useVisibleInterval(() => { void refreshControl(); }, active ? 5000 : 0);
+
+  useEffect(() => {
+    if (status !== "connected" || regionOn) {
+      statsBaselineRef.current = null;
+      setLiveStats(null);
+      return;
+    }
+    let cancelled = false;
+    let collecting = false;
+    const collect = async () => {
+      const pc = pcRef.current;
+      if (!pc || collecting) return;
+      collecting = true;
+      try {
+        const reports = await pc.getStats();
+        if (cancelled) return;
+        const video = Array.from(reports.values()).find((stat) =>
+          stat.type === "inbound-rtp" && "kind" in stat && stat.kind === "video");
+        if (!video) {
+          statsBaselineRef.current = null;
+          return;
+        }
+        const bytes = statNumber(video, "bytesReceived");
+        const frames = statNumber(video, "framesDecoded");
+        const dropped = statNumber(video, "framesDropped");
+        const lost = statNumber(video, "packetsLost");
+        const received = statNumber(video, "packetsReceived");
+        const timestamp = statNumber(video, "timestamp");
+        const ssrc = statNumber(video, "ssrc");
+        const previous = statsBaselineRef.current;
+        const reset = !previous || previous.id !== video.id || previous.ssrc !== ssrc ||
+          bytes < previous.bytes || frames < previous.frames || dropped < previous.dropped || lost < previous.lost || received < previous.received;
+        statsBaselineRef.current = { id: video.id, ssrc, timestamp, bytes, frames, dropped, lost, received };
+        const width = statNumber(video, "frameWidth");
+        const height = statNumber(video, "frameHeight");
+        if (reset || !previous) {
+          setLiveStats({
+            fps: 0, bitrateKbps: 0, lossPct: 0,
+            droppedFrames: 0, jitterMs: statNumber(video, "jitter") * 1000,
+            rttMs: 0, rttKnown: false, width, height,
+          });
+          return;
+        }
+        const elapsed = (timestamp - previous.timestamp) / 1000;
+        if (elapsed <= 0) return;
+        const deltaBytes = bytes - previous.bytes;
+        const deltaFrames = frames - previous.frames;
+        const deltaLost = lost - previous.lost;
+        const deltaReceived = received - previous.received;
+        const lossPackets = deltaLost + deltaReceived;
+        const remote = Array.from(reports.values()).find((stat) => stat.type === "remote-inbound-rtp");
+        const pair = Array.from(reports.values()).find((stat) =>
+          stat.type === "candidate-pair" && "state" in stat && stat.state === "succeeded");
+        const rttSeconds = remote ? statNumber(remote, "roundTripTime") : pair ? statNumber(pair, "currentRoundTripTime") : 0;
+        const sample: LiveVideoSample = {
+          fps: deltaFrames / elapsed,
+          bitrateKbps: deltaBytes * 8 / elapsed / 1000,
+          lossPct: lossPackets > 0 ? deltaLost * 100 / lossPackets : 0,
+          droppedFrames: Math.max(0, dropped - previous.dropped),
+          jitterMs: statNumber(video, "jitter") * 1000,
+          rttMs: rttSeconds > 0 ? rttSeconds * 1000 : 0,
+          rttKnown: rttSeconds > 0,
+          width,
+          height,
+        };
+        setLiveStats(sample);
+        if (deltaFrames <= 0 || lossPackets <= 0 || qualityPendingRef.current || Date.now() < qualityBlockedUntilRef.current) return;
+        const current = qualityStateRef.current;
+        if (!current) return;
+        const next = nextVideoQuality(current, qualityCeilingRef.current, sample, Date.now());
+        qualityStateRef.current = next;
+        if (next.bitrateKbps === current.bitrateKbps && next.fps === current.fps) return;
+        qualityPendingRef.current = true;
+        setQualityError("");
+        noteQualityChange(next.bitrateKbps > current.bitrateKbps || next.fps > current.fps);
+        if (!sendSignal({ type: "quality", bitrate_kbps: next.bitrateKbps, fps: next.fps })) {
+          qualityPendingRef.current = false;
+          qualityStateRef.current = current;
+          setQualityError(t("agents.rdp_quality_error"));
+          return;
+        }
+        if (qualityAckTimerRef.current) clearTimeout(qualityAckTimerRef.current);
+        qualityAckTimerRef.current = setTimeout(() => {
+          qualityAckTimerRef.current = null;
+          qualityPendingRef.current = false;
+          setQualityError(t("agents.rdp_quality_error"));
+        }, 5000);
+      } catch {
+        // Stats are advisory; a transient getStats failure must not end video.
+      } finally {
+        collecting = false;
+      }
+    };
+    void collect();
+    const timer = setInterval(() => { void collect(); }, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [status, regionOn, sendSignal, t, noteQualityChange]);
 
   const toggleDifferential = useCallback((enabled: boolean) => {
     setDifferential(enabled);
@@ -646,7 +927,18 @@ export function useWebRTCLive(agentId: string) {
   }, [sendSignal]);
 
   const start = useCallback(
-    async (presetValue: string, display = 0, differentialMode = false, audioEnabled = false, regionMode = false, source: VideoSource = "screen") => {
+    async (
+      presetValue: string,
+      display = 0,
+      differentialMode = false,
+      audioEnabled = false,
+      regionMode = false,
+      source: VideoSource = "screen",
+      audioModeValue: "mic" | "speaker" = audioMode,
+      audioDeviceValue = audioDevice,
+      audioQualityValue: AudioQuality = audioQuality,
+      webcamDeviceValue = webcamDevice,
+    ) => {
       if (!agentId) return;
       if (typeof RTCPeerConnection === "undefined" || typeof WebSocket === "undefined") {
         fail(t("agents.rdp_live_unsupported"));
@@ -655,7 +947,25 @@ export function useWebRTCLive(agentId: string) {
       if (activeRef.current) {
         await stop();
       }
+      const fromReconnect = startingFromReconnectRef.current;
+      startingFromReconnectRef.current = false;
+      if (!fromReconnect) reconnectAttemptedRef.current = false;
+      lastStartConfigRef.current = {
+        presetValue, display, differential: differentialMode, audio: audioEnabled,
+        region: regionMode, source, audioMode: audioModeValue, audioDevice: audioDeviceValue,
+        audioQuality: audioQualityValue, webcamDevice: webcamDeviceValue,
+      };
       const preset = getLivePreset(presetValue);
+      qualityCeilingRef.current = preset.bitrateKbps;
+      qualityStateRef.current = {
+        bitrateKbps: preset.bitrateKbps, fps: preset.fps,
+        goodWindows: 0, badWindows: 0, lastChangeAt: 0,
+      };
+      qualityPendingRef.current = false;
+      qualityBlockedUntilRef.current = 0;
+      statsBaselineRef.current = null;
+      setLiveStats(null);
+      setQualityError("");
       setLivePreset(preset.value);
       setLiveWidth(preset.width);
       setLiveHeight(preset.height);
@@ -664,6 +974,8 @@ export function useWebRTCLive(agentId: string) {
       setAudioOn(audioEnabled);
       setVideoSource(source);
       setRegionOn(regionMode);
+      setControl(null);
+      setInputCapabilities({ platform: "", pointer: true, heldInput: false });
       setTileFrame(null);
       setRegionError("");
       setError("");
@@ -680,12 +992,12 @@ export function useWebRTCLive(agentId: string) {
           display,
           differential: differentialMode,
           audio: audioEnabled,
-          audio_mode: audioMode,
-          audio_device: audioDevice,
-          audio_quality: audioQuality,
+          audio_mode: audioModeValue,
+          audio_device: audioDeviceValue,
+          audio_quality: audioQualityValue,
           region: regionMode,
           source,
-          webcam_device: webcamDevice,
+          webcam_device: webcamDeviceValue,
         });
       } catch (err) {
         setStatus("error");
@@ -743,8 +1055,9 @@ export function useWebRTCLive(agentId: string) {
         }
       };
       pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") markConnected();
         if (pc.connectionState === "failed") {
-          fail(t("agents.rdp_live_connection_failed"));
+          fail(t("agents.rdp_live_connection_failed"), true);
         }
       };
 
@@ -772,12 +1085,12 @@ export function useWebRTCLive(agentId: string) {
             setAudioDevicesAt(Date.now());
             setVideoDevicesAt(Date.now());
             setDisplaysAt(Date.now());
-            ws.send(JSON.stringify({ type: "audio_devices", mode: audioMode }));
+            ws.send(JSON.stringify({ type: "audio_devices", mode: audioModeValue }));
             ws.send(JSON.stringify({ type: "video_devices" }));
             clearAnswerTimer();
             answerTimerRef.current = setTimeout(() => {
               if (activeRef.current && pc.remoteDescription === null) {
-                fail(t("agents.rdp_live_timeout"));
+                fail(t("agents.rdp_live_timeout"), true);
               }
             }, 20_000);
           } catch (err) {
@@ -817,7 +1130,12 @@ export function useWebRTCLive(agentId: string) {
             break;
           case "state": {
             if (message.state === "connected" || message.state === "streaming") {
-              setStatus("connected");
+              markConnected();
+              break;
+            }
+            if (message.state === "input_capabilities") {
+              const capabilities = parseInputCapabilities(message);
+              if (capabilities) setInputCapabilities(capabilities);
               break;
             }
             const parsed = parseDisplayState(message);
@@ -896,6 +1214,30 @@ export function useWebRTCLive(agentId: string) {
             setControl(holder ? { holder, you: message.you === true } : null);
             break;
           }
+          case "quality": {
+            const bitrateKbps = Number(message.bitrate_kbps);
+            const fps = Number(message.fps);
+            if (Number.isFinite(bitrateKbps) && Number.isFinite(fps) && qualityStateRef.current) {
+              qualityStateRef.current = { ...qualityStateRef.current, bitrateKbps, fps };
+            }
+            qualityPendingRef.current = false;
+            if (qualityAckTimerRef.current) {
+              clearTimeout(qualityAckTimerRef.current);
+              qualityAckTimerRef.current = null;
+            }
+            setQualityError("");
+            break;
+          }
+          case "quality_error":
+            setQualityNotice("");
+            qualityPendingRef.current = false;
+            qualityBlockedUntilRef.current = Date.now() + 10_000;
+            if (qualityAckTimerRef.current) {
+              clearTimeout(qualityAckTimerRef.current);
+              qualityAckTimerRef.current = null;
+            }
+            setQualityError(message.reason || message.error || t("agents.rdp_quality_error"));
+            break;
           case "differential":
             if (typeof message.enabled === "boolean") setDifferential(message.enabled);
             break;
@@ -948,48 +1290,65 @@ export function useWebRTCLive(agentId: string) {
             // The agent confirms region mode with its first frame; a session
             // that was started in this mode should show "connected" even though
             // no media track ever connects.
-            setStatus("connected");
+            markConnected();
             break;
           }
           case "session_end": {
             if (stoppingRef.current) return;
-            fail(message.reason ? `${t("agents.rdp_live_ended")} (${message.reason})` : t("agents.rdp_live_ended"));
+            const reason = message.reason ?? "";
+            fail(
+              reason ? `${t("agents.rdp_live_ended")} (${reason})` : t("agents.rdp_live_ended"),
+              isRecoverableSessionEnd(reason),
+            );
             break;
           }
         }
       };
       ws.onerror = () => {
         if (activeRef.current && !stoppingRef.current) {
-          fail(t("agents.rdp_live_connection_failed"));
+          fail(t("agents.rdp_live_connection_failed"), true);
         }
       };
       ws.onclose = () => {
         if (activeRef.current && !stoppingRef.current) {
-          fail(t("agents.rdp_live_ended"));
+          fail(t("agents.rdp_live_ended"), true);
         }
       };
     },
-    [agentId, audioMode, audioDevice, audioQuality, webcamDevice, clearAnswerTimer, fail, noteInputError, sendSignal, stop, t],
+    [agentId, audioMode, audioDevice, audioQuality, webcamDevice, clearAnswerTimer, fail, markConnected, noteInputError, sendSignal, stop, t],
   );
 
   const markPlaying = useCallback(() => {
-    if (activeRef.current) setStatus("connected");
-  }, []);
+    if (activeRef.current) markConnected();
+  }, [markConnected]);
+
+  useEffect(() => {
+    startRef.current = (config) => start(
+      config.presetValue, config.display, config.differential, config.audio,
+      config.region, config.source, config.audioMode, config.audioDevice,
+      config.audioQuality, config.webcamDevice,
+    );
+    return () => { startRef.current = null; };
+  }, [start]);
 
   // Closing the signaling socket ends the server session, which tells the
   // agent to kill ffmpeg. No API call is made from unload paths.
   useEffect(() => {
     return () => {
+      reconnectGenerationRef.current++;
+      cancelReconnectWait();
       if (activeRef.current) cleanupLocal();
       if (inputErrTimerRef.current) {
         clearTimeout(inputErrTimerRef.current);
         inputErrTimerRef.current = null;
       }
     };
-  }, [cleanupLocal]);
+  }, [cancelReconnectWait, cleanupLocal]);
 
   useEffect(() => {
     if (!agentId) return;
+    reconnectGenerationRef.current++;
+    cancelReconnectWait();
     cleanupLocal();
     setStatus("idle");
     setError("");
@@ -1001,19 +1360,23 @@ export function useWebRTCLive(agentId: string) {
     setKeysOn(false);
     setKeysFeed("");
     setControl(null);
+    setInputCapabilities({ platform: "", pointer: true, heldInput: false });
     setAudioSource("");
     setAudioDevices([]);
     setRegionOn(false);
     setTileFrame(null);
     setRegionError("");
-  }, [agentId, cleanupLocal]);
+  }, [agentId, cancelReconnectWait, cleanupLocal]);
 
   return {
     t,
-    active,
+    active: active || status === "reconnecting",
     status,
     error,
     inputError,
+    liveStats,
+    qualityError,
+    qualityNotice,
     clipboard,
     clipboardError,
     requestClipboard,
@@ -1034,6 +1397,7 @@ export function useWebRTCLive(agentId: string) {
     control,
     takeControl,
     releaseControl,
+    inputCapabilities,
     differential,
     toggleDifferential,
     audioOn,

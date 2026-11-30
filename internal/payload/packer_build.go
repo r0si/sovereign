@@ -1,6 +1,7 @@
 package payload
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -98,7 +99,10 @@ func normalizeEntryPoint(name string, fallback EntryPointTechnique) (string, err
 //   - dll is refused: a Go-built DLL needs a C toolchain (-buildmode=c-shared
 //     requires an external linker) which is not assumed to exist on the
 //     server; shipping a fake DLL-shaped file would silently fail at load.
-func BuildArtifact(req BuildArtifactRequest, dataDir string) ([]byte, string, error) {
+func BuildArtifact(ctx context.Context, req BuildArtifactRequest, dataDir string) ([]byte, string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
 	tmpl := DefaultArtifactTemplate(req.TemplateName)
 
 	if req.OutputType != "" {
@@ -192,7 +196,7 @@ func BuildArtifact(req BuildArtifactRequest, dataDir string) ([]byte, string, er
 		case "exe", "service_exe":
 			// Build a real loader EXE with the encoded blob, key, decode
 			// method and entry technique compiled in.
-			payloadData, err = buildLoaderEXE(tmpDir, encoded, encKey, tmpl.ShellcodeEncode, entry)
+			payloadData, err = buildLoaderEXE(ctx, tmpDir, encoded, encKey, tmpl.ShellcodeEncode, entry)
 			if err != nil {
 				return nil, "", err
 			}

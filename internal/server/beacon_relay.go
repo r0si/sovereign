@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ import (
 
 // ── P2P relay (parent-forwarded child results + opaque envelopes) ───────────
 
-func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string, now time.Time) {
+func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string, now time.Time) error {
 	// Batch-load all tasks referenced by any relayed child
 	relayTaskIDs := make([]uint, 0, len(relayed)*2)
 	relayTaskIDSet := make(map[uint]struct{})
@@ -30,7 +31,7 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 	var relayedTasks []db.Task
 	if len(relayTaskIDs) > 0 {
 		if err := s.db.Where("id IN ?", relayTaskIDs).Limit(len(relayTaskIDs)).Find(&relayedTasks).Error; err != nil {
-			slog.Error("Failed to batch-load relayed tasks", "error", err)
+			return fmt.Errorf("batch-load relayed tasks: %w", err)
 		}
 	}
 	relayTaskMap := make(map[uint]*db.Task, len(relayedTasks))
@@ -47,7 +48,7 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 	if len(childIDs) > 0 {
 		var childAgents []db.Implant
 		if err := s.db.Where("id IN ? AND parent_id = ?", childIDs, parentUUID).Limit(len(childIDs)).Find(&childAgents).Error; err != nil {
-			slog.Error("Failed to batch-load relayed child agents", "parent", parentUUID, "error", err)
+			return fmt.Errorf("batch-load relayed child agents: %w", err)
 		}
 		childAgentMap = make(map[string]*db.Implant, len(childAgents))
 		for i := range childAgents {
@@ -57,27 +58,31 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 
 	for _, rd := range relayed {
 		if _, ok := childAgentMap[rd.AgentID]; !ok {
-			slog.Warn("P2P relay from non-child agent", "parent", parentUUID, "child", rd.AgentID)
-			continue
+			return fmt.Errorf("P2P relay from non-child agent %q", rd.AgentID)
 		}
-		s.processTaskAcknowledgements(rd.AgentID, rd.AckTaskIDs, now)
+		if err := s.processTaskAcknowledgements(rd.AgentID, rd.AckTaskIDs, now); err != nil {
+			return fmt.Errorf("acknowledge relayed child %s tasks: %w", rd.AgentID, err)
+		}
 		for _, r := range rd.Results {
-			task, ok := relayTaskMap[r.TaskID]
-			if !ok || !strings.EqualFold(task.AgentID, rd.AgentID) {
+			if s.isResultDuplicate(rd.AgentID, r) {
 				continue
 			}
-			// A cancelled child task stays terminal, but preserve late evidence
-			// exactly as the direct path does.
+			task, ok := relayTaskMap[r.TaskID]
+			if !ok || !strings.EqualFold(task.AgentID, rd.AgentID) {
+				return fmt.Errorf("relayed task %d does not belong to child %s", r.TaskID, rd.AgentID)
+			}
 			if task.Status == "cancelled" {
 				s.captureLateResult(task, r, rd.AgentID, now)
+				s.markResultCommitted(rd.AgentID, r)
 				continue
 			}
 			if r.ResultID != "" && task.LastResultID == r.ResultID && (task.Status == "completed" || task.Status == "failed") {
+				s.markResultCommitted(rd.AgentID, r)
 				continue
 			}
 			if r.EncryptedWithTaskKey {
 				if err := decryptTaskResultKey(task.TaskKey, &r); err != nil {
-					slog.Warn("Relayed per-task key decryption failed", "child", rd.AgentID, "task_id", r.TaskID, "err", err)
+					return fmt.Errorf("decrypt relayed task %d result: %w", r.TaskID, err)
 				}
 			}
 			if task.AcknowledgedAt == nil {
@@ -88,36 +93,40 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 				switch task.Status {
 				case "pending", "running", "sent":
 				default:
+					s.markResultCommitted(rd.AgentID, r)
 					continue
 				}
-				appendTaskResultTail(task, decodeTaskResult(r.Type, r.Encoding, r.Output))
-				task.UpdatedAt = now
-				partial := s.withBusyRetryDB("result", func() *gorm.DB {
-					return s.db.Model(&db.Task{}).
-						Where("id = ? AND status IN ?", task.ID, []string{"pending", "running", "sent"}).
-						Updates(map[string]interface{}{
-							"result": task.Result, "acknowledged_at": task.AcknowledgedAt, "updated_at": now,
-						})
-				})
-				if partial.Error != nil || partial.RowsAffected == 0 {
+				committed, err := s.persistPartialTaskResult(task, r, now)
+				if err != nil {
+					return fmt.Errorf("persist relayed partial task %d result: %w", task.ID, err)
+				}
+				if !committed {
+					s.markResultCommitted(rd.AgentID, r)
 					continue
 				}
+				s.markResultCommitted(rd.AgentID, r)
 				s.broadcastTaskUpdate(rd.AgentID, *task)
 				continue
 			}
 			switch task.Status {
 			case "pending", "running", "sent":
 			default:
+				s.markResultCommitted(rd.AgentID, r)
 				continue
 			}
 
 			childAgent := *childAgentMap[rd.AgentID]
 			if task.TransferID != nil && (task.Type == "upload" || task.Type == "download") {
 				handled, terr := s.commitTransferChunk(childAgent, r, task, now)
-				if terr != nil && !errors.Is(terr, errTransferStale) {
-					slog.Warn("Relayed transfer chunk rejected", "child", rd.AgentID, "task_id", task.ID, "error", terr)
+				if terr != nil {
+					if errors.Is(terr, errTransferStale) {
+						s.markResultCommitted(rd.AgentID, r)
+						continue
+					}
+					return fmt.Errorf("commit relayed transfer task %d: %w", task.ID, terr)
 				}
 				if handled {
+					s.markResultCommitted(rd.AgentID, r)
 					continue
 				}
 			}
@@ -144,13 +153,14 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 			if r.Type == "upload" || r.Type == "download" {
 				chunk := []byte(r.Output)
 				if r.Encoding == "base64" && r.Output != "" {
-					if decoded, err := base64.StdEncoding.DecodeString(r.Output); err == nil {
-						chunk = decoded
+					decoded, err := base64.StdEncoding.DecodeString(r.Output)
+					if err != nil {
+						return fmt.Errorf("decode relayed file chunk for task %d: %w", task.ID, err)
 					}
+					chunk = decoded
 				}
 				if err := s.verifyAndCommitChain(rd.AgentID, task.ID, r.MAC, chunk); err != nil {
-					slog.Warn("Relayed file chunk integrity failure", "child", rd.AgentID, "task_id", r.TaskID, "error", err)
-					continue
+					return fmt.Errorf("relayed file chunk integrity for task %d: %w", task.ID, err)
 				}
 			}
 			if r.Type != "screenshot" && r.Type != "webcam" && r.Type != "mic" && len(task.Result) > MaxResultSize {
@@ -166,19 +176,17 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 			dbTask := *task
 			dbTask.Status = finalStatus
 			if err := s.encryptTaskFieldsOrBlank(&dbTask); err != nil {
-				finalStatus = "failed"
-				dbTask.Status = finalStatus
-				task.Result = ""
-				task.Error = dbTask.Error
+				return fmt.Errorf("encrypt relayed task %d result: %w", task.ID, err)
 			}
 			committed, err := s.commitTaskResult(task, dbTask, now)
 			if err != nil {
-				slog.Error("Failed to save relayed task result", "task_id", task.ID, "child", rd.AgentID, "error", err)
-				continue
+				return fmt.Errorf("save relayed task %d result: %w", task.ID, err)
 			}
 			if !committed {
+				s.markResultCommitted(rd.AgentID, r)
 				continue
 			}
+			s.markResultCommitted(rd.AgentID, r)
 			s.afterTaskResultCommit(childAgent, task, r, now, true)
 			s.broadcastTaskUpdate(rd.AgentID, *task)
 			slog.Info("P2P relayed task result processed", "child", rd.AgentID, "task_id", r.TaskID)
@@ -200,6 +208,7 @@ func (s *Server) processRelayedResults(relayed []relayedData, parentUUID string,
 			slog.Error("Failed to batch-update child agent last_seen", "parent", parentUUID, "error", err)
 		}
 	}
+	return nil
 }
 
 // maxRelayEnvelopeSize caps a single relayed child envelope (JSON with a
@@ -225,15 +234,15 @@ const maxRelayDepth = 4
 // the old process-global counter misfired under concurrency (N simultaneous
 // parent beacons read as depth N and dropped legitimate relays), while true
 // nesting is flattened per round and can never legitimately exceed 1.
-func (s *Server) processRelayedEnvelopes(frames []relayedFrame, parentUUID, publicIP string, now time.Time, depth int, frameSize, budget int) []relayedReply {
+func (s *Server) processRelayedEnvelopes(frames []relayedFrame, parentUUID, publicIP string, now time.Time, depth int, frameSize, budget int) ([]relayedReply, error) {
 	if len(frames) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	if depth > maxRelayDepth {
 		slog.Warn("P2P relay depth exceeded, dropping envelope relay", "parent", parentUUID, "depth", depth)
 		s.LogAuditRecord(nil, "relay_depth_exceeded", "agent", parentUUID, "dropping P2P envelope relay batch", true, nil)
-		return nil
+		return nil, nil
 	}
 
 	replies := make([]relayedReply, 0, len(frames))
@@ -275,6 +284,9 @@ func (s *Server) processRelayedEnvelopes(frames []relayedFrame, parentUUID, publ
 			// is handled by the next beacon round, not recursive inlining.
 			childReq.RelayedFrames = nil
 			resp := s.processBeaconWithBudget(childReq, publicIP, frameSize, budget)
+			if resp.ResultsRejected {
+				return replies, fmt.Errorf("relayed child %s result persistence failed", rf.AgentID)
+			}
 			if s.sessionManager != nil && s.sessionManager.NeedsRekey(rf.AgentID, BeaconSessionRekeyMessages) {
 				resp.Rekey = true
 			}
@@ -288,7 +300,7 @@ func (s *Server) processRelayedEnvelopes(frames []relayedFrame, parentUUID, publ
 		}
 		replies = append(replies, relayedReply{AgentID: rf.AgentID, Envelope: replyBytes})
 	}
-	return replies
+	return replies, nil
 }
 
 // reapOrphanedRelayChildren unbinds children of long-dead parents and

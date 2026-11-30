@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-
+import { useAppStore } from "@/lib/store";
 const { getMock, postJsonMock, delMock, tMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   postJsonMock: vi.fn(),
@@ -39,6 +39,7 @@ describe("RolesPage", () => {
     getMock.mockReset();
     postJsonMock.mockReset();
     delMock.mockReset();
+    useAppStore.setState({ currentUserRole: "admin", currentPermissions: ["roles.read", "roles.write"] });
   });
 
   it("renders custom roles and their permissions", async () => {

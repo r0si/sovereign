@@ -75,9 +75,15 @@ const (
 	RemoteMessageRateWindow    = 10 * time.Second
 	// MaxWebRTCKeysFrameBytes bounds one keystroke delta relayed to the
 	// browser (the agent batches ~4 KiB; the envelope needs a little room).
-	MaxWebRTCKeysFrameBytes = 8 * 1024
-	MaxKeysTogglesPerWindow = 10
-	KeysToggleRateWindow    = 10 * time.Second
+	MaxWebRTCKeysFrameBytes       = 8 * 1024
+	MaxKeysTogglesPerWindow       = 10
+	webrtcMinBitrateKbps          = 500
+	webrtcMaxBitrateKbps          = 8000
+	webrtcMinFPS                  = 15
+	webrtcMaxFPS                  = 30
+	webrtcQualityChangesPerWindow = 6
+	webrtcQualityRateWindow       = 10 * time.Second
+	KeysToggleRateWindow          = 10 * time.Second
 )
 
 var errWebRTCDisabled = errors.New("WebRTC is disabled (set webrtc.enabled: true in config.yaml)")
@@ -770,7 +776,7 @@ func normalizeWebRTCStart(req webrtcStartRequest) (webrtcStartOptions, error) {
 	if opts.FPS == 0 {
 		opts.FPS = 30
 	}
-	if opts.FPS < 15 || opts.FPS > 30 {
+	if opts.FPS < webrtcMinFPS || opts.FPS > webrtcMaxFPS {
 		return opts, errors.New("fps must be 15-30")
 	}
 	if opts.BitrateKbps == 0 {
@@ -780,7 +786,7 @@ func normalizeWebRTCStart(req webrtcStartRequest) (webrtcStartOptions, error) {
 			opts.BitrateKbps = 2500
 		}
 	}
-	if opts.BitrateKbps < 500 || opts.BitrateKbps > 8000 {
+	if opts.BitrateKbps < webrtcMinBitrateKbps || opts.BitrateKbps > webrtcMaxBitrateKbps {
 		return opts, errors.New("bitrate_kbps must be 500-8000")
 	}
 	switch opts.Encoder {
@@ -969,6 +975,9 @@ type webrtcSignal struct {
 	Device *int   `json:"device,omitempty"`
 	// Quality is the audio tier: voice|standard|high.
 	Quality string `json:"quality,omitempty"`
+	// BitrateKbps/FPS adjust the live video encoder without renegotiating.
+	BitrateKbps int `json:"bitrate_kbps,omitempty"`
+	FPS         int `json:"fps,omitempty"`
 	// Keyword watch config (operator -> agent). Enabled toggles the watcher.
 	Keywords      []string `json:"keywords,omitempty"`
 	MinIntervalMs int      `json:"min_interval_ms,omitempty"`
@@ -1080,6 +1089,11 @@ func (s *Server) allowVideoDevices(operatorID, agentID string) bool {
 func (s *Server) allowDisplayList(operatorID, agentID string) bool {
 	key := operatorID + ":" + strings.ToLower(agentID) + ":dlist"
 	return s.remoteInputLimiter.allow(key, 20, ClipboardRateWindow, time.Now())
+}
+
+func (s *Server) allowQualityChange(operatorID, agentID string) bool {
+	key := operatorID + ":" + strings.ToLower(agentID) + ":quality"
+	return s.remoteInputLimiter.allow(key, webrtcQualityChangesPerWindow, webrtcQualityRateWindow, time.Now())
 }
 
 func (s *Server) handleRDWebRTCSignal(c *gin.Context) {
@@ -1205,21 +1219,24 @@ func (s *Server) handleRDWebRTCSignal(c *gin.Context) {
 				continue
 			}
 			// A camera view has no desktop to click: injecting would move the
-			// mouse on a screen the operator cannot see.
-			if sess.Settings.Source == "webcam" {
+			// mouse on a screen the operator cannot see. Release is always safe.
+			if event.Type != "input_release" && sess.Settings.Source == "webcam" {
 				sess.sendToOperator(gin.H{"type": "input_rejected", "error": "remote input is disabled in camera mode"})
-				continue
-			}
-			// Exclusive control: only the lease holder may inject. The lease is
-			// renewed by the event itself, so an operator who is actually
-			// driving never loses it to the TTL.
-			if holder, granted := s.claimControl(sess.AgentID, uid, c.GetString("user"), false); !granted {
-				sess.sendToOperator(gin.H{"type": "input_rejected", "error": controlConflictMessage(holder)})
 				continue
 			}
 			if !s.allowRemoteInput(strconv.FormatUint(uint64(uid), 10), sess.AgentID, event.Type) {
 				sess.sendToOperator(gin.H{"type": "input_rejected", "error": "input rate limit exceeded"})
 				continue
+			}
+			// Exclusive control: only the lease holder may inject. The lease is
+			// renewed by the event itself, so an operator who is actually
+			// driving never loses it to the TTL. A previous holder may always
+			// release its held keys/buttons after a take-over.
+			if event.Type != "input_release" {
+				if holder, granted := s.claimControl(sess.AgentID, uid, c.GetString("user"), false); !granted {
+					sess.sendToOperator(gin.H{"type": "input_rejected", "error": controlConflictMessage(holder)})
+					continue
+				}
 			}
 			payload, err := json.Marshal(event)
 			if err != nil {
@@ -1414,6 +1431,24 @@ func (s *Server) handleRDWebRTCSignal(c *gin.Context) {
 				state = "on"
 			}
 			s.LogAuditRecord(c, "remote_keys", "agent", sess.AgentID, "live keystroke feed "+state, true, nil)
+		case "quality":
+			if msg.BitrateKbps < webrtcMinBitrateKbps || msg.BitrateKbps > webrtcMaxBitrateKbps ||
+				msg.FPS < webrtcMinFPS || msg.FPS > webrtcMaxFPS {
+				sess.sendToOperator(gin.H{"type": "quality_error", "reason": "bitrate_kbps must be 500-8000 and fps must be 15-30"})
+				continue
+			}
+			if !s.allowQualityChange(strconv.FormatUint(uint64(uid), 10), sess.AgentID) {
+				sess.sendToOperator(gin.H{"type": "quality_error", "reason": "quality change rate limit exceeded"})
+				continue
+			}
+			if !sess.agentAttached() {
+				sess.sendToOperator(gin.H{"type": "quality_error", "reason": "agent is not attached"})
+				continue
+			}
+			forward, marshalErr := json.Marshal(gin.H{"type": "quality", "bitrate_kbps": msg.BitrateKbps, "fps": msg.FPS})
+			if marshalErr != nil || !sess.sendRawToAgent(forward) {
+				return
+			}
 		case "differential":
 			// Live switch of the change-only capture mode. It restarts the
 			// agent's pipeline, so it is rate-limited like the key feed toggle.
@@ -1750,6 +1785,16 @@ func (s *Server) handleRDWebRTCAgent(c *gin.Context) {
 		case "video_devices":
 			// Camera list: names + the indices webcam_device accepts, same bound.
 			if len(raw) > MaxCaptureDevicesFrameBytes {
+				continue
+			}
+			sess.sendRawToOperator(raw)
+		case "quality":
+			if len(raw) > 512 {
+				continue
+			}
+			sess.sendRawToOperator(raw)
+		case "quality_error":
+			if len(raw) > 1024 {
 				continue
 			}
 			sess.sendRawToOperator(raw)
