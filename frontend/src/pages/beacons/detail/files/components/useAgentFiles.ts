@@ -383,7 +383,7 @@ export function useAgentFiles(agentId: string) {
         toastError(err, "agents.files_delete_failed");
       }
     },
-    [agentId, osType, selectedFile, isCurrentTarget, loadDirectory, showToast, toastError, t],
+    [agentId, osType, selectedFile, isCurrentTarget, loadDirectory, toastError, t],
   );
 
   const mkdir = useCallback(

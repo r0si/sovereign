@@ -1334,8 +1334,9 @@ export function useWebRTCLive(agentId: string) {
   // Closing the signaling socket ends the server session, which tells the
   // agent to kill ffmpeg. No API call is made from unload paths.
   useEffect(() => {
+    const genRef = reconnectGenerationRef;
     return () => {
-      reconnectGenerationRef.current++;
+      genRef.current++;
       cancelReconnectWait();
       if (activeRef.current) cleanupLocal();
       if (inputErrTimerRef.current) {
