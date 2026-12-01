@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Bell, Bot, Cpu, Database, FileCode, IdCard, Lock, Palette, Plug, Server, Shield, Wrench, Archive, Radio, AlertTriangle, ScanSearch, SearchX } from "lucide-react";
+import { Bot, Cpu, Database, FileCode, IdCard, Lock, Palette, Plug, Server, Shield, Radio, AlertTriangle, ScanSearch, SearchX } from "lucide-react";
 import { useSettingsData } from "./components/useSettingsData";
 import AppearanceSection from "./components/AppearanceSection";
 import SecuritySection from "./components/SecuritySection";
@@ -52,8 +52,8 @@ const TokensTab = lazy(() => import("@/pages/tokens/TokensPage"));
 // aliases are retained so bookmarks from older releases never land on a blank
 // panel after the settings groups were consolidated.
 const SETTINGS_SECTION_KEYS = new Set([
-  "appearance", "security", "server", "agent", "malleable", "database", "backup",
-  "maintenance", "notifications", "extc2", "siem", "integrations", "tokens", "certificates", "modules", "emergency", "about",
+  "appearance", "security", "server", "agent", "malleable", "database",
+  "extc2", "siem", "integrations", "tokens", "certificates", "modules", "emergency", "about",
 ]);
 
 const SETTINGS_SECTION_ALIASES: Record<string, string> = {
@@ -61,6 +61,9 @@ const SETTINGS_SECTION_ALIASES: Record<string, string> = {
   theme: "appearance",
   language: "appearance",
   access: "security",
+  backup: "database",
+  maintenance: "database",
+  notifications: "integrations",
   telemetry: "about",
 };
 
@@ -295,9 +298,6 @@ export default function SettingsPage() {
     { key: "agent", label: t("settings.agent"), icon: <Bot className="size-4" /> },
     { key: "malleable", label: t("settings.malleable"), icon: <Shield className="size-4" /> },
     { key: "database", label: t("settings.database"), icon: <Database className="size-4" /> },
-    { key: "backup", label: t("settings.backup"), icon: <Archive className="size-4" /> },
-    { key: "maintenance", label: t("settings.maintenance"), icon: <Wrench className="size-4" /> },
-    { key: "notifications", label: t("settings.notifications"), icon: <Bell className="size-4" /> },
     { key: "extc2", label: t("settings.extc2"), icon: <Radio className="size-4" /> },
     { key: "siem", label: t("settings.siem"), icon: <ScanSearch className="size-4" /> },
     { key: "integrations", label: t("nav.integrations"), icon: <Plug className="size-4" /> },
@@ -308,14 +308,14 @@ export default function SettingsPage() {
       { key: "about", label: t("settings.about"), icon: <Cpu className="size-4" /> },
   ];
   const visibleSections = sections.filter((section) =>
-    canGlobalManage || (section.key !== "backup" && section.key !== "emergency"));
+    canGlobalManage || section.key !== "emergency");
 
   const sectionGroups = [
       { key: "account", label: t("settings.group_account"), members: ["appearance", "security"] },
-      { key: "server", label: t("settings.group_server"), members: ["server", "database", "backup", "certificates"] },
+      { key: "server", label: t("settings.group_server"), members: ["server", "database", "certificates"] },
       { key: "agent", label: t("settings.group_agent"), members: ["agent", "malleable", "modules"] },
-      { key: "integrations", label: t("settings.group_integrations"), members: ["notifications", "extc2", "siem", "integrations", "tokens"] },
-    { key: "maintenance", label: t("settings.group_maintenance"), members: ["maintenance", "emergency", "about"] },
+      { key: "integrations", label: t("settings.group_integrations"), members: ["integrations", "extc2", "siem", "tokens"] },
+    { key: "maintenance", label: t("settings.group_maintenance"), members: ["emergency", "about"] },
   ].map((group) => ({
     ...group,
     items: visibleSections.filter((section) => group.members.includes(section.key)),
@@ -439,14 +439,18 @@ export default function SettingsPage() {
               </TabsContent>
               <TabsContent value="agent" className="mt-0"><AgentSection form={agentForm} setForm={setAgentForm} saving={saving} onSave={handleSaveAgent} settingsLoaded={settingsLoaded} /></TabsContent>
               <TabsContent value="malleable" className="mt-0"><Suspense fallback={null}><MalleableSection form={malleableForm} setForm={setMalleableForm} saving={saving} onSave={handleSaveMalleable} settingsLoaded={settingsLoaded} /></Suspense></TabsContent>
-              <TabsContent value="database" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<DatabaseSection data={data} saving={saving} onVacuum={handleVacuum} onBackup={handleBackup} onDownloadDB={handleDownloadDB} />)}</Suspense></TabsContent>
-              <TabsContent value="backup" className="mt-0">{canGlobalManage && <Suspense fallback={null}><BackupSection /></Suspense>}</TabsContent>
-              <TabsContent value="maintenance" className="mt-0"><Suspense fallback={null}><MaintenanceSection purgeDays={purgeDays} setPurgeDays={setPurgeDays} saving={saving} onPurge={handlePurge} onPurgeScreenshots={async () => { if (await confirmPurge({ message: t("settings.confirm.purge_screenshots"), confirmText: t("settings.btn.purge") })) handlePurge("screenshots"); }} /></Suspense></TabsContent>
-              <TabsContent value="notifications" className="mt-0"><Suspense fallback={null}><NotificationsSection /></Suspense></TabsContent>
+              <TabsContent value="database" className="mt-0 space-y-6">
+                <Suspense fallback={null}>{gateSettingsData(<DatabaseSection data={data} saving={saving} onVacuum={handleVacuum} onBackup={handleBackup} onDownloadDB={handleDownloadDB} />)}</Suspense>
+                {canGlobalManage && <Suspense fallback={null}><BackupSection /></Suspense>}
+                <Suspense fallback={null}><MaintenanceSection purgeDays={purgeDays} setPurgeDays={setPurgeDays} saving={saving} onPurge={handlePurge} onPurgeScreenshots={async () => { if (await confirmPurge({ message: t("settings.confirm.purge_screenshots"), confirmText: t("settings.btn.purge") })) handlePurge("screenshots"); }} /></Suspense>
+              </TabsContent>
               <TabsContent value="about" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<AboutSection data={data} onCheckUpdate={handleCheckUpdate} />)}</Suspense></TabsContent>
               <TabsContent value="extc2" className="mt-0"><Suspense fallback={null}><ExtC2Section /></Suspense></TabsContent>
               <TabsContent value="siem" className="mt-0"><Suspense fallback={null}><SIEMRulesSection /></Suspense></TabsContent>
-              <TabsContent value="integrations" className="mt-0">{activeSection === "integrations" && <Suspense fallback={<PageSpinner />}><IntegrationsTab embedded /></Suspense>}</TabsContent>
+              <TabsContent value="integrations" className="mt-0 space-y-6">
+                <Suspense fallback={null}><NotificationsSection /></Suspense>
+                {activeSection === "integrations" && <Suspense fallback={<PageSpinner />}><IntegrationsTab embedded /></Suspense>}
+              </TabsContent>
               <TabsContent value="tokens" className="mt-0">{activeSection === "tokens" && <Suspense fallback={<PageSpinner />}><TokensTab embedded /></Suspense>}</TabsContent>
               <TabsContent value="certificates" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<CertificatesSection data={data} saving={saving} onRefresh={loadSettings} />)}</Suspense></TabsContent>
               <TabsContent value="modules" className="mt-0"><Suspense fallback={null}><ModulesSection /></Suspense></TabsContent>
