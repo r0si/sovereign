@@ -15,11 +15,11 @@ type TKey = (key: string, params?: Record<string, string | number>) => string;
  * (internal/payload/agent/agent_c2mode.go). Keeping this in sync avoids offering
  * a switch the next beacon would refuse.
  */
-export const TRANSPORT_OPTIONS = [
+const TRANSPORT_OPTIONS = [
   "http", "https", "tcp", "tls", "udp", "quic", "icmp", "ws", "wss",
   "grpc", "grpcs", "ssh", "mtls", "h2c", "dns", "smb",
 ] as const;
-export type TransportOption = (typeof TRANSPORT_OPTIONS)[number];
+type TransportOption = (typeof TRANSPORT_OPTIONS)[number];
 
 /** Mirrors the server's transportURLFamilies; other transports use strict scheme===transport. */
 const URL_FAMILIES: Partial<Record<TransportOption, string[]>> = {
@@ -31,7 +31,7 @@ const URL_FAMILIES: Partial<Record<TransportOption, string[]>> = {
   grpcs: ["grpc", "grpcs"],
 };
 
-export type TransportProblem = "unsupported" | "invalid" | "mismatch";
+type TransportProblem = "unsupported" | "invalid" | "mismatch";
 
 /**
  * Client-side mirror of the server's transport/URL gate. The server still

@@ -20,7 +20,7 @@ function editorStatus(status: TaskStatus): EditorStatus {
   return status as EditorStatus;
 }
 
-export interface FileRevision {
+interface FileRevision {
   task_id: number;
   type: string;
   operator: string;

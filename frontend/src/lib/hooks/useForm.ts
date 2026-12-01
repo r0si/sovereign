@@ -13,7 +13,7 @@ export interface FormIssue {
   message: string;
 }
 
-export interface FormSchema<T> {
+interface FormSchema<T> {
   safeParse: (
     values: T,
   ) => { success: true } | { success: false; error: { issues: FormIssue[] } };

@@ -59,7 +59,7 @@ export function loginLogFilename(now = new Date()): string {
 /** The filters shared by the login table and its CSV export. "all" means no
  *  `since` parameter, so the page and the export cannot describe different
  *  windows. */
-export interface LoginFilters {
+interface LoginFilters {
   user: string;
   result: string;
   range: string;

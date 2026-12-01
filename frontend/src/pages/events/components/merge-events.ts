@@ -11,7 +11,7 @@ export interface AlertLike {
   created_at: string;
 }
 
-export interface EventSourceCounts {
+interface EventSourceCounts {
   timeline: number;
   task: number;
   alert: number;

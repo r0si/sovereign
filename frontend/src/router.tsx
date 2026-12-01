@@ -52,37 +52,10 @@ const ListenerDetailPage = lazyPage(() => import("@/pages/listeners/detail/Liste
 
 type MainRoute =
   | { path: string; comp: ReturnType<typeof lazyPage> }
-  | { path: string; redirect: string }
-  | { path: string; legacyTo: string };
-
-/**
- * U7 w2 renamed six sections (and the /agents detail family) to the Beacon
- * vocabulary. Every pre-rename URL stays addressable: the export still ships
- * its HTML shell, the router rewrites it client-side, and the query string
- * survives the hop (/agents?status=offline -> /beacons?status=offline), so
- * bookmarks, external links and muscle memory keep working.
- */
-const LEGACY_REDIRECTS: { path: string; to: string }[] = [
-  { path: "/agents", to: "/beacons" },
-  { path: "/agents/:id", to: "/beacons" },
-  { path: "/agents/:id/config", to: "/beacons" },
-  { path: "/agents/:id/files", to: "/beacons" },
-  { path: "/agents/:id/persistence", to: "/beacons" },
-  { path: "/agents/:id/remote-desktop", to: "/beacons" },
-  { path: "/agents/:id/screen", to: "/beacons" },
-  { path: "/agents/:id/shell", to: "/beacons" },
-  { path: "/agents/:id/token", to: "/beacons" },
-  { path: "/agents/:id/traffic", to: "/beacons" },
-  { path: "/timeline", to: "/events" },
-  { path: "/generate", to: "/payload-generator" },
-  { path: "/privesc", to: "/privilege-escalation" },
-  { path: "/chain", to: "/proxy-chains" },
-  { path: "/asset-organization", to: "/asset-management" },
-];
+  | { path: string; redirect: string };
 
 const MAIN_ROUTES: MainRoute[] = [
   ...Object.keys(MAIN_PAGES).map((name) => ({ path: `/${name}`, comp: MAIN_PAGES[name] })),
-  ...LEGACY_REDIRECTS.map((r) => ({ path: r.path, legacyTo: r.to })),
   { path: "/beacons/:id", comp: BeaconDetailPage },
   { path: "/beacons/:id/config", comp: BeaconConfigPage },
   { path: "/beacons/:id/files", comp: BeaconFilesPage },
@@ -164,14 +137,6 @@ function withSuspense(node: ReactNode): ReactNode {
   );
 }
 
-/** Compatibility redirect for a renamed section: swaps the first path segment
- *  for the new canonical one and keeps the id, sub-route, query and hash. */
-function LegacyPrefixRedirect({ to }: { to: string }) {
-  const { pathname, search, hash } = useLocation();
-  const rest = pathname.replace(/^\/[^/]+/, "");
-  return <Navigate to={{ pathname: `${to}${rest}`, search, hash }} replace />;
-}
-
 function MainLayout() {
   useCurrentUserBootstrap();
   const authStatus = useAppStore((state) => state.authStatus);
@@ -209,7 +174,7 @@ export function requiredPerms(pathname: string): PermissionKey[] | undefined {
   return best ? ROUTE_PERMS[best] : undefined;
 }
 
-export function requiredPermMode(pathname: string): "any" | "all" {
+function requiredPermMode(pathname: string): "any" | "all" {
   return ROUTE_PERMISSION_OVERRIDES.find(({ pattern }) => pattern.test(pathname))?.mode ?? "any";
 }
 
@@ -274,23 +239,17 @@ export const router = createBrowserRouter([
       // Single route table: path -> lazy page or redirect target. Adding a
       // page means adding one entry here (plus its lazy import above) —
       // paths, guards and redirects can no longer drift apart.
-      ...MAIN_ROUTES.map((r) => ("legacyTo" in r
+      ...MAIN_ROUTES.map((r) => ("redirect" in r
         ? {
             path: r.path,
-            element: <LegacyPrefixRedirect to={r.legacyTo} />,
+            element: <Navigate to={r.redirect} replace />,
             errorElement: <RouterErrorView />,
           }
-        : "redirect" in r
-          ? {
-              path: r.path,
-              element: <Navigate to={r.redirect} replace />,
-              errorElement: <RouterErrorView />,
-            }
-          : {
-              path: r.path,
-              element: guard(r.path, r.comp),
-              errorElement: <RouterErrorView />,
-            })),
+        : {
+            path: r.path,
+            element: guard(r.path, r.comp),
+            errorElement: <RouterErrorView />,
+          })),
     ],
   },
   {

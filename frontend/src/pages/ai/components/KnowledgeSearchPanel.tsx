@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export interface KnowledgeHit {
+interface KnowledgeHit {
   chunk_id: number;
   source_id: number;
   source: string;

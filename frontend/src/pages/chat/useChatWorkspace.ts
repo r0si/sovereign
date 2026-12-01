@@ -14,7 +14,7 @@ function bumpSeq(ref: { current: number }) {
   ref.current += 1;
 }
 
-export interface EngagementOption {
+interface EngagementOption {
   id: number;
   name: string;
   state: string;

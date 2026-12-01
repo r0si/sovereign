@@ -28,7 +28,7 @@ describe("router table", () => {
   it("registers every top-level section exactly once", () => {
     const paths = collectPaths(router.routes as never, []);
     // "tasks" is a tab of /events now, not a top-level route.
-    for (const section of ["agents", "timeline", "loot", "settings", "generate"]) {
+    for (const section of ["beacons", "events", "loot", "settings", "payload-generator"]) {
       expect(paths.filter((p) => p === `/${section}`)).toHaveLength(1);
     }
   });
@@ -51,6 +51,12 @@ describe("router table", () => {
       "/tasks",
       "/files",
       "/notifications",
+      "/agents",
+      "/timeline",
+      "/generate",
+      "/privesc",
+      "/chain",
+      "/asset-organization",
     ]) {
       expect(paths).not.toContain(gone);
     }

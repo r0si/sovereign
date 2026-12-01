@@ -13,20 +13,12 @@ import type { Plugin } from "vite";
  * Kept in lockstep with the router table (src/router.tsx) by
  * src/static-export-routes.test.ts: a retired route left here ships dead
  * HTML, and a new page missing here never gets its own file.
- *
- * The pre-U7 names (agents, timeline, generate, privesc, chain,
- * asset-organization and the /agents/:id family) stay listed on purpose: the
- * router keeps them as compatibility redirects (U7 w2), and shipping their
- * shell is what lets a bookmarked URL — or the legacy server-side page
- * handlers — hand the SPA control before it rewrites to the new route.
  */
 export const STATIC_ROUTES: string[] = [
   "login",
   "forbidden",
-  "agents",
   "ai",
   "asset-management",
-  "asset-organization",
   "attack",
   "audit",
   "automation",
@@ -35,7 +27,6 @@ export const STATIC_ROUTES: string[] = [
   "bloodhound",
   "bof",
   "campaign",
-  "chain",
   "chat",
   "circuit-breaker",
   "cloud",
@@ -44,7 +35,6 @@ export const STATIC_ROUTES: string[] = [
   "dns",
   "domain-fronting",
   "events",
-  "generate",
   "groups",
   "infrastructure",
   "integrations",
@@ -58,7 +48,6 @@ export const STATIC_ROUTES: string[] = [
   "phishing",
   "pivoting",
   "plugins",
-  "privesc",
   "privilege-escalation",
   "proxy-chains",
   "report",
@@ -67,22 +56,12 @@ export const STATIC_ROUTES: string[] = [
   "scripting",
   "settings",
   "tags",
-  "timeline",
   "tokens",
   "toolkit",
   "topology",
   "traffic",
   "transport-matrix",
   "users",
-  "agents/_",
-  "agents/_/config",
-  "agents/_/files",
-  "agents/_/persistence",
-  "agents/_/remote-desktop",
-  "agents/_/screen",
-  "agents/_/shell",
-  "agents/_/token",
-  "agents/_/traffic",
   "beacons/_",
   "beacons/_/config",
   "beacons/_/files",

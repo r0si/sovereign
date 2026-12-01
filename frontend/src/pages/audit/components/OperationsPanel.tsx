@@ -48,7 +48,7 @@ type RangeId = (typeof RANGE_IDS)[number];
 /** Result ids mirror the server's audit filter ("success" / "failed"). */
 const RESULT_IDS = ["success", "failed"] as const;
 
-export interface OperationsDeepLink {
+interface OperationsDeepLink {
   result: string;
   category: string;
   action: string;
@@ -64,7 +64,7 @@ export interface OperationsDeepLink {
  * operator would be left with an empty table and no explanation, so the
  * unknown values are dropped and the view lands on the unfiltered selection.
  */
-export function normalizeOperationsDeepLink(input: {
+function normalizeOperationsDeepLink(input: {
   result?: string | null;
   category?: string | null;
   action?: string | null;
@@ -121,7 +121,7 @@ const EMPTY_FILTERS: AppliedFilters = {
   includeSystem: false,
 };
 
-export interface OperationsPanelProps {
+interface OperationsPanelProps {
   users?: { username: string }[];
   /** Beacon to pin the view to, set by the deep link from a beacon's page. */
   initialAgentId?: string;

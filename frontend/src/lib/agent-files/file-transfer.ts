@@ -14,8 +14,8 @@ import {
 
 type TFn = (key: string, params?: Record<string, string | number>) => string;
 
-export type TransferDirection = "push" | "pull";
-export type TransferStatus = "active" | "paused" | "completed" | "failed" | "cancelled" | "expired";
+type TransferDirection = "push" | "pull";
+type TransferStatus = "active" | "paused" | "completed" | "failed" | "cancelled" | "expired";
 
 /** The server-owned half of a durable transfer. Committed bytes are the only progress source. */
 export interface TransferSession {
@@ -38,7 +38,7 @@ export interface TransferSession {
   completed_at?: string | null;
 }
 
-export interface CreateTransferRequest {
+interface CreateTransferRequest {
   direction: TransferDirection;
   path: string;
   total_size: number;
@@ -145,7 +145,7 @@ export async function getTransfer(agentId: string, transferId: number, signal?: 
   return session;
 }
 
-export async function createTransfer(agentId: string, req: CreateTransferRequest): Promise<TransferSession> {
+async function createTransfer(agentId: string, req: CreateTransferRequest): Promise<TransferSession> {
   const data = await api.postJson(paths.agents.transfers(agentId), req);
   const session = sessionOf(data);
   if (!session) throw new Error("transfer could not be created");

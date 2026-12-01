@@ -93,7 +93,7 @@ export function auditLogsToCSV(logs: AuditLog[]): string {
  * coarse values (`agent_action`, `settings_change`) and LogOperatorAction
  * writes `operator:<name>`. The UI labels the bare name in both cases.
  */
-export function auditActionCode(action: string): string {
+function auditActionCode(action: string): string {
   return String(action || "").replace(/^operator:/, "");
 }
 

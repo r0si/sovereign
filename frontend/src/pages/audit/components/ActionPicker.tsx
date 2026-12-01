@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { auditActionLabel } from "./audit-log";
 import { Search } from "lucide-react";
 
-export interface ActionCatalogueEntry {
+interface ActionCatalogueEntry {
   action: string;
   category: string;
   count: number;

@@ -90,7 +90,7 @@ for (const f of files) {
     // matchAll (not match): /g + match() drops capture groups.
     for (const mm of lines[i].matchAll(PAIR_SIZE_RE)) {
       const pretty = mm[0].trim().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "");
-      errors.push(`${rel(f)}:${i + 1}: paired "${pretty}" — use size-${mm[2]} instead (scripts/unify-icon-sizes.mjs).`);
+      errors.push(`${rel(f)}:${i + 1}: paired "${pretty}" — use size-${mm[2]} instead.`);
     }
   }
 }
@@ -116,7 +116,7 @@ for (const f of files) {
     for (const mm of lines[i].matchAll(FS_UTILITY_RE)) {
       const token = mm[0].slice("text-(--fs-".length, -1);
       errors.push(
-        `${rel(f)}:${i + 1}: "${mm[0]}" compiles to color, not font-size — use "text-${token}" (scripts/migrate-fs-utilities.mjs).`,
+        `${rel(f)}:${i + 1}: "${mm[0]}" compiles to color, not font-size — use "text-${token}".`,
       );
     }
   }

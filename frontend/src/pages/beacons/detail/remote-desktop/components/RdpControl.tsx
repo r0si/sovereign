@@ -5,7 +5,7 @@ import { ShieldCheck, ShieldAlert } from "lucide-react";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 
-export interface ControlState {
+interface ControlState {
   holder: string;
   you: boolean;
 }

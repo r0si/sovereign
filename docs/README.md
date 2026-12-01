@@ -59,5 +59,4 @@ nobody reads.
 | [frontend-style-conventions.md](frontend-style-conventions.md) | Tokens, spacing and component conventions |
 | [FRONTEND_PERF.md](FRONTEND_PERF.md) | The bundle and first-paint budgets, and what spends them |
 | [FRONTEND_API_PATHS.md](FRONTEND_API_PATHS.md) | The frontend/backend path contract |
-| [UIUX_AUDIT.md](UIUX_AUDIT.md) | The recorded interface audit and its open items |
-| [frontend-empty-state-backlog.md](frontend-empty-state-backlog.md) | Empty-state work still outstanding |
+| [archive/UIUX_AUDIT.md](archive/UIUX_AUDIT.md) | Archived interface audit history |

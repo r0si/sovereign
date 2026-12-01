@@ -8,7 +8,7 @@
  *   mouse_down | mouse_up | key_down | key_up
  */
 
-export type RemoteModifier = "ctrl" | "alt" | "shift" | "meta";
+type RemoteModifier = "ctrl" | "alt" | "shift" | "meta";
 
 export type RemoteMouseButton = "left" | "right" | "middle";
 
@@ -143,7 +143,7 @@ export function keyFromEvent(e: { key: string }): string | null {
 }
 
 /** One wheel notch is this many CSS pixels of deltaY on a typical browser. */
-export const WHEEL_PIXELS_PER_NOTCH = 100;
+const WHEEL_PIXELS_PER_NOTCH = 100;
 /** Server-side bound (MaxRemoteInputWheelDelta); the console must never exceed it. */
 export const MAX_WHEEL_NOTCHES = 10;
 

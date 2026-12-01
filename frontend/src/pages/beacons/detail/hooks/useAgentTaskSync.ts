@@ -20,7 +20,7 @@ interface TaskUpdateFrame {
 }
 
 /** What one inbound frame means for a single agent's detail page. */
-export type FrameAction = "resync" | "reload" | "task" | "patch" | "ignore";
+type FrameAction = "resync" | "reload" | "task" | "patch" | "ignore";
 
 /**
  * Classifies a WebSocket frame for one agent detail page.

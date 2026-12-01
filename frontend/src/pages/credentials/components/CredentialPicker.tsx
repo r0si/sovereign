@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
  * Public projection of a vault entry. The options endpoint never returns a
  * password, hash or resolved command — only enough metadata to pick a row.
  */
-export interface CredentialOption {
+interface CredentialOption {
   id: number;
   label: string;
   domain: string;
@@ -30,7 +30,7 @@ const EXPIRY_VARIANT: Record<CredentialOption["expiry_state"], "outline" | "dest
 };
 
 /** Operator-facing summary; deliberately contains no secret material. */
-export function credentialOptionSummary(option: CredentialOption): string {
+function credentialOptionSummary(option: CredentialOption): string {
   const parts = [option.label || option.username || `#${option.id}`];
   if (option.domain && !String(option.label || "").includes(option.domain)) parts.push(option.domain);
   const kind = [option.type, option.subtype].filter(Boolean).join("/");

@@ -113,7 +113,7 @@ export interface ClipboardHistoryItem {
 /** What the live video track shows. Camera mode is view-only. */
 export type VideoSource = "screen" | "webcam";
 
-export interface InputCapabilities {
+interface InputCapabilities {
   platform: string;
   pointer: boolean;
   heldInput: boolean;
@@ -156,7 +156,7 @@ export interface AudioDeviceInfo {
 }
 
 /** One changed 64 px block of a region-mode frame (JPEG, base64). */
-export interface RegionTile {
+interface RegionTile {
   x: number;
   y: number;
   w: number;

@@ -16,7 +16,7 @@ import { Download, Filter, RotateCw } from "lucide-react";
 
 export type { LoginEvent };
 
-export interface LoginSummary {
+interface LoginSummary {
   window_hours: number;
   failed: number;
   ok: number;
@@ -34,7 +34,7 @@ const LOGIN_RESULT_IDS = ["success", "failed"] as const;
 /** Range ids the login log accepts. */
 const LOGIN_RANGE_IDS = ["24h", "7d", "30d", "all"] as const;
 
-export interface LoginLogPanelProps {
+interface LoginLogPanelProps {
   /** Filters carried by the deep link; unknown values are ignored. */
   initialResult?: string;
   initialRange?: string;
@@ -51,7 +51,7 @@ export interface LoginLogPanelProps {
  * The vocabulary is the one the Operations tab uses ("success" / "failed"), so
  * one URL can describe a selection in either tab.
  */
-export function normalizeLoginDeepLink(input: {
+function normalizeLoginDeepLink(input: {
   result?: string | null;
   range?: string | null;
   newIp?: boolean | null;

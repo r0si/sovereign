@@ -9,7 +9,7 @@
  */
 import { BEACON_TRANSPORTS, type TransportQuality } from "@/pages/payload-generator/components/transport-quality";
 
-export interface TransportMatrixRow {
+interface TransportMatrixRow {
   value: string;
   label: string;
   quality: TransportQuality;
