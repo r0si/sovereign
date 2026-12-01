@@ -15,6 +15,22 @@ on:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: sovereign
+          POSTGRES_PASSWORD: sovereign
+          POSTGRES_DB: sovereign
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sovereign -d sovereign"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,33 +134,9 @@ jobs:
           grep -qa "ci/stamp-check" sovereign-repo-check
           rm -f sovereign-repo-check
       - name: API smoke (unauth + default admin)
-        # v2.8 made PostgreSQL the only supported backend, so the smoke server
-        # needs a real database. Start one here (AFTER the unit tests, which
-        # skip when PostgreSQL is absent, so this does not change their
-        # behavior) on the port config.example.yaml points at, and wait for it
-        # to accept connections before booting the server.
+        # Reuse the job's healthy PostgreSQL service. Integration tests use
+        # isolated schemas; smoke keeps the default schema on the same service.
         run: |
-          # Cold pulls of postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 plus first-boot init routinely
-          # exceed 30s on CI runners. Wait long enough and dump the container
-          # log on timeout so the failure says WHY instead of just "not ready".
-          docker run -d --name sovereign-pg \
-            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=sovereign -e POSTGRES_DB=sovereign \
-            -p 5432:5432 postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
-          # The docker-entrypoint starts a temporary server during initdb that
-          # accepts connections for a moment, creates the database, then shuts
-          # down before the real server starts. One pg_isready success can
-          # land in that window, so require two consecutive successes.
-          pg_ready=0
-          for i in $(seq 1 90); do
-            if docker exec sovereign-pg pg_isready -U sovereign -d sovereign >/dev/null 2>&1; then
-              pg_ready=$((pg_ready + 1))
-              if [ "$pg_ready" -ge 2 ]; then break; fi
-            else
-              pg_ready=0
-            fi
-            sleep 1
-          done
-          docker exec sovereign-pg pg_isready -U sovereign -d sovereign || { echo "PostgreSQL did not become ready"; docker logs sovereign-pg | tail -n 50; exit 1; }
           SMOKE_ADMIN_PASSWORD="S1mokeC2-$(openssl rand -hex 8)-9z!Z"
           sed "s/^  default_password:.*/  default_password: $SMOKE_ADMIN_PASSWORD/" config.example.yaml > config.ci.yaml
           rm -rf data/db
@@ -230,6 +222,22 @@ jobs:
   race:
     name: Race detector (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: sovereign
+          POSTGRES_PASSWORD: sovereign
+          POSTGRES_DB: sovereign
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sovereign -d sovereign"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
     strategy:
       fail-fast: false
       matrix:
