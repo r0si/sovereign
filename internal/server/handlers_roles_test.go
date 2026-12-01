@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/r0si/sovereign/internal/config"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/testutil"
+	"gorm.io/gorm"
 )
 
 // newRolesTestServer builds a server with a bare DB (no JWT/CSRF setup, which
@@ -19,6 +21,24 @@ func newRolesTestServer(t *testing.T) *Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	return &Server{db: testutil.SetupTestDB(t), cfg: &config.Config{}}
+}
+
+func TestRolesListQueryFailureDoesNotReturnEmptySuccess(t *testing.T) {
+	s := newRolesTestServer(t)
+	const privateDetail = "private database connection detail"
+	if err := s.db.Callback().Query().Before("gorm:query").Register("test:roles-query-failure", func(tx *gorm.DB) {
+		_ = tx.AddError(errors.New(privateDetail)) // Inject the query error; no operation is being retried here.
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c, w := roleCtx("admin", "")
+	s.handleRolesList(c)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d body=%s, want 500", w.Code, w.Body.String())
+	}
+	if bytes.Contains(w.Body.Bytes(), []byte(privateDetail)) {
+		t.Fatal("response exposed private database error")
+	}
 }
 
 // roleCtx builds an authenticated context with the given role and a JSON body.

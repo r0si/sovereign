@@ -47,6 +47,11 @@ func TestPostgresIntegrationTransactionRollbackLeavesNoPartialRows(t *testing.T)
 	database, _ := dbtest.Open(t)
 	wantErr := errors.New("force rollback")
 	err := database.Transaction(func(tx *gorm.DB) error {
+		// Keep the foreign key active: create the parent in the same transaction
+		// so this test reaches the deliberate rollback instead of failing early.
+		if err := tx.Create(&db.Implant{ID: "agent-a", TenantID: 1}).Error; err != nil {
+			return err
+		}
 		if err := tx.Create(&db.Task{TenantID: 1, AgentID: "agent-a", Type: "shell", Command: "true", Status: "pending"}).Error; err != nil {
 			return err
 		}
@@ -61,6 +66,12 @@ func TestPostgresIntegrationTransactionRollbackLeavesNoPartialRows(t *testing.T)
 	}
 	if count != 0 {
 		t.Fatalf("rolled-back transaction left %d task rows", count)
+	}
+	if err := database.Model(&db.Implant{}).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("rolled-back transaction left %d agent rows", count)
 	}
 }
 

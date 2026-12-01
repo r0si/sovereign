@@ -46,6 +46,8 @@ func (s *Server) handleRolesList(c *gin.Context) {
 	var roles []db.CustomRole
 	if err := s.db.Order("created_at desc").Limit(100).Find(&roles).Error; err != nil {
 		slog.Error("Failed to list roles", "err", err)
+		respondError(c, http.StatusInternalServerError, "Failed to list roles")
+		return
 	}
 
 	type roleResp struct {
