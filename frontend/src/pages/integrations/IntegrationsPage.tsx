@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { useApiResource } from "@/lib/hooks/useApiResource";
 import { useConfirm } from "@/lib/hooks/useConfirm";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { useMutation } from "@/lib/hooks/useMutation";
 import { POLL } from "@/lib/polling";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,6 +36,7 @@ interface Integration {
 
 export default function IntegrationsPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { confirm, modal } = useConfirm();
   const [testResult, setTestResult] = useState("");
 
@@ -95,7 +97,7 @@ export default function IntegrationsPage() {
       resetForm();
       fetchIntegrations();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : t("integrations.toast.save_failed")),
+    onError: (e) => toastError(e, "integrations.toast.save_failed"),
   });
 
   async function saveIntegration() {
@@ -118,8 +120,8 @@ export default function IntegrationsPage() {
     try {
       await api.postJson(paths.integrations.toggle(id), {});
       fetchIntegrations();
-    } catch {
-      toast.error(t("integrations.toast.toggle_failed"));
+    } catch (e) {
+      toastError(e, "integrations.toast.toggle_failed");
     }
   }
 
@@ -131,8 +133,8 @@ export default function IntegrationsPage() {
       await api.del(paths.integrations.one(id));
       toast.success(t("integrations.toast.deleted"));
       fetchIntegrations();
-    } catch {
-      toast.error(t("integrations.toast.delete_failed"));
+    } catch (e) {
+      toastError(e, "integrations.toast.delete_failed");
     }
   }
 

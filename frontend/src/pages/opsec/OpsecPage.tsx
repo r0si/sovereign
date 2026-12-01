@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { useI18n } from "@/lib/i18n";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { Banner } from "@/components/ui/banner";
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -82,6 +83,7 @@ interface OpsecPageData {
 
 export default function OpsecPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [showRuleModal, setShowRuleModal] = useState(false);
   const [editingRule, setEditingRule] = useState<OpsecRule | null>(null);
@@ -188,8 +190,8 @@ export default function OpsecPage() {
       setRuleForm({ name: "", description: "", risk_level: 1, default_action: 1, enabled: true });
       toast.success(t("opsec.save_rule"));
       loadData();
-    } catch {
-      toast.error(t("opsec.toast.save_failed"));
+    } catch (e) {
+      toastError(e, "opsec.toast.save_failed");
     }
   };
 
@@ -199,7 +201,7 @@ export default function OpsecPage() {
       await api.del(paths.opsec.rule(name));
       toast.success(t("opsec.toast.deleted"));
       loadData();
-    } catch { toast.error(t("opsec.toast.delete_failed")); }
+    } catch (e) { toastError(e, "opsec.toast.delete_failed"); }
   };
 
   const openEditRule = (rule: OpsecRule) => {

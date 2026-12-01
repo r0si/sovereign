@@ -13,6 +13,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { PageContainer } from "@/components/ui/page-container";
 import { useConfirm } from "@/lib/hooks/useConfirm";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { DataState } from "@/components/ui/data-state";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { toast } from "sonner";
@@ -41,6 +42,7 @@ const PAGE_SIZE = 12;
 
 export default function PluginsPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { plugins, loading, error, loadPlugins } = usePluginsData();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -91,7 +93,7 @@ export default function PluginsPage() {
       await api.post(paths.plugins.install(pluginId), {});
       toast.success(t("plugins.toast.installed"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.install_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.install_failed"); }
     finally { setAction(pluginId, null); }
   };
 
@@ -101,7 +103,7 @@ export default function PluginsPage() {
       await api.postJson(paths.plugins.toggle(pluginId), { enabled: false });
       toast.success(t("plugins.toast.uninstalled"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.uninstall_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.uninstall_failed"); }
     finally { setAction(pluginId, null); }
   };
 
@@ -112,7 +114,7 @@ export default function PluginsPage() {
       await api.del(paths.plugins.one(pluginId));
       toast.success(t("plugins.toast.deleted"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.delete_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.delete_failed"); }
     finally { setAction(pluginId, null); }
   };
 
@@ -122,7 +124,7 @@ export default function PluginsPage() {
       await api.postJson(paths.plugins.toggle(pluginId), { enabled });
       toast.success(enabled ? t("plugins.toast.enabled") : t("plugins.toast.disabled"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.toggle_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.toggle_failed"); }
     finally { setAction(pluginId, null); }
   };
 
@@ -136,7 +138,7 @@ export default function PluginsPage() {
       setShowCreate(false);
       setCreateForm({ name: "", description: "", author: "", category: "", version: "1.0.0" });
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.create_failed")); }
+    } catch (err) { toastError(err, "plugins.toast.create_failed"); }
   };
 
   const [executeLoading, setExecuteLoading] = useState(false);
@@ -162,9 +164,9 @@ export default function PluginsPage() {
       });
       setExecuteResult(JSON.stringify(result, null, 2));
       toast.success(t("plugins.toast.executed"));
-    } catch {
+    } catch (e) {
       setExecuteResult(t("plugins.execution_failed"));
-      toast.error(t("plugins.toast.execute_failed"));
+      toastError(e, "plugins.toast.execute_failed");
     } finally {
       setExecuteLoading(false);
     }
@@ -175,7 +177,7 @@ export default function PluginsPage() {
       const { blob, filename } = await api.downloadGet(paths.plugins.export(pluginId), `plugin_${pluginId}.json`);
       downloadBlob(blob, filename);
       toast.success(t("plugins.toast.exported"));
-    } catch { toast.error(t("plugins.toast.export_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.export_failed"); }
   };
 
   const handleImport = async () => {
@@ -188,7 +190,7 @@ export default function PluginsPage() {
       setShowImport(false);
       setImportFile(null);
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.import_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.import_failed"); }
   };
 
   const handleUpdate = async (pluginId: string) => {
@@ -197,7 +199,7 @@ export default function PluginsPage() {
       await api.post(paths.plugins.update(pluginId));
       toast.success(t("plugins.toast.updated"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.update_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.update_failed"); }
     finally { setAction(pluginId, null); }
   };
 
@@ -206,7 +208,7 @@ export default function PluginsPage() {
       await api.post(paths.plugins.checkUpdates);
       toast.success(t("plugins.toast.update_check_done"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.update_check_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.update_check_failed"); }
   };
 
   const handleLoadReviews = async (plugin: Plugin) => {
@@ -217,9 +219,9 @@ export default function PluginsPage() {
       const apiData = await api.get<{ reviews?: Review[]; data?: Review[] } | Review[]>(paths.plugins.reviews(pid));
       const d = apiData as { reviews?: Review[]; data?: Review[] };
       setReviews(d.data || d.reviews || (Array.isArray(apiData) ? apiData : []));
-    } catch {
+    } catch (e) {
       setReviews([]);
-      toast.error(t("plugins.toast.reviews_load_failed"));
+      toastError(e, "plugins.toast.reviews_load_failed");
     }
   };
 
@@ -229,7 +231,7 @@ export default function PluginsPage() {
       await api.postJson(paths.plugins.reviews(pluginId), { rating, comment: content });
       toast.success(t("plugins.toast.review_posted"));
       if (reviewsPlugin) handleLoadReviews(reviewsPlugin);
-    } catch { toast.error(t("plugins.toast.review_post_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.review_post_failed"); }
   };
 
   const handleRating = async (pluginId: string, rating: number) => {
@@ -237,7 +239,7 @@ export default function PluginsPage() {
       await api.postJson(paths.plugins.rating(pluginId), { rating });
       toast.success(t("plugins.toast.rating_submitted"));
       loadPlugins();
-    } catch { toast.error(t("plugins.toast.rating_submit_failed")); }
+    } catch (e) { toastError(e, "plugins.toast.rating_submit_failed"); }
   };
 
   const handleLoadDependencies = async (plugin: Plugin) => {

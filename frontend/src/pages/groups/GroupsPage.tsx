@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { POLL } from "@/lib/polling";
 import { normalizeListEnvelope } from "@/lib/envelope";
 import { useI18n } from "@/lib/i18n";
@@ -35,6 +36,7 @@ interface AgentGroup {
 
 export default function GroupsPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { data, loading, error, refresh: fetchGroups } = useApiResource<AgentGroup[]>({
     fetcher: async () => {
       const data = await api.get(paths.groups.list);
@@ -79,7 +81,7 @@ export default function GroupsPage() {
         : await api.postJson(paths.groups.list, body);
       if (data.success) { setShowModal(false); fetchGroups(); toast.success(editGroup ? t("groups.toast.updated") : t("groups.toast.created")); }
       else { toast.error(data.error || t("groups.toast.save_failed")); }
-    } catch { toast.error(t("groups.toast.save_failed")); }
+    } catch (e) { toastError(e, "groups.toast.save_failed"); }
   }
 
   async function handleDelete() {
@@ -90,7 +92,7 @@ export default function GroupsPage() {
       const data: { success?: boolean; error?: string } = await api.del(paths.groups.one(id));
       if (data.success) { fetchGroups(); toast.success(t("groups.toast.deleted")); }
       else { toast.error(data.error || t("groups.toast.delete_failed")); }
-    } catch { toast.error(t("groups.toast.delete_failed")); }
+    } catch (e) { toastError(e, "groups.toast.delete_failed"); }
   }
 
   const rootGroups = groups.filter(g => !g.parent_id);

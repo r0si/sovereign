@@ -6,8 +6,8 @@ import { paths } from "@/lib/api-paths";
 import { useI18n } from "@/lib/i18n";
 import { enumLabel } from "@/lib/utils";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { POLL } from "@/lib/polling";
-import { toast } from "sonner";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Pagination } from "@/components/ui/pagination";
 import { DataState } from "@/components/ui/data-state";
@@ -37,6 +37,7 @@ const NOTIF_TYPES = ["agent_online", "agent_offline", "task_completed", "task_fa
 
 export default function NotificationsPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { can, role } = usePermissions();
   const canClearAll = role === "admin" && can("notifications.write");
   const [page, setPage] = useState(1);
@@ -79,17 +80,17 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
     try {
       await api.put(paths.notifications.markRead(id));
       loadNotifications();
-    } catch {
-      toast.error(t("notifications.toast.mark_read_failed"));
+    } catch (e) {
+      toastError(e, "notifications.toast.mark_read_failed");
     }
-  }, [loadNotifications, t]);
+  }, [loadNotifications, toastError]);
 
   const handleMarkAllRead = async () => {
     try {
       await api.put(paths.notifications.readAll);
       loadNotifications();
-    } catch {
-      toast.error(t("notifications.toast.mark_all_read_failed"));
+    } catch (e) {
+      toastError(e, "notifications.toast.mark_all_read_failed");
     }
   };
 
@@ -98,18 +99,18 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
       await api.del(paths.notifications.one(id));
       setSelectedIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
       loadNotifications();
-    } catch {
-      toast.error(t("notifications.toast.delete_failed"));
+    } catch (e) {
+      toastError(e, "notifications.toast.delete_failed");
     }
-  }, [loadNotifications, t]);
+  }, [loadNotifications, toastError]);
 
   const handleClearAll = async () => {
     try {
       await api.del(paths.notifications.root);
       setSelectedIds(new Set());
       loadNotifications();
-    } catch {
-      toast.error(t("notifications.toast.clear_all_failed"));
+    } catch (e) {
+      toastError(e, "notifications.toast.clear_all_failed");
     }
   };
 
@@ -120,8 +121,8 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
       }
       setSelectedIds(new Set());
       loadNotifications();
-    } catch {
-      toast.error(t("notifications.toast.mark_read_failed"));
+    } catch (e) {
+      toastError(e, "notifications.toast.mark_read_failed");
     }
   };
 

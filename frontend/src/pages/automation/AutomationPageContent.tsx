@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import { PageSpinner } from "@/components/ui/spinner";
 import { useConfirm } from "@/lib/hooks/useConfirm";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { DataError } from "@/components/ui/data-state";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -44,6 +45,7 @@ function initialTab(): TabKey {
 
 export default function AutomationPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const {
     rules,
     webhooks,
@@ -124,7 +126,7 @@ export default function AutomationPage() {
       setShowRuleModal(false);
       setRuleForm({ name: "", event_type: "agent.checkin", action_type: "command", action_config: "", webhook: { ...defaultWebhookParams }, macro_id: null, macro_stop_on_error: true });
       loadData();
-    } catch { toast.error(t("automation.toast.save_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.save_rule_failed"); }
   };
 
   const handleSaveWebhook = async () => {
@@ -133,7 +135,7 @@ export default function AutomationPage() {
       setShowWebhookModal(false);
       setWebhookForm({ name: "", url: "", event_type: "agent.checkin", method: "POST" });
       loadData();
-    } catch { toast.error(t("automation.toast.save_webhook_failed")); }
+    } catch (e) { toastError(e, "automation.toast.save_webhook_failed"); }
   };
 
   const handleTestWebhookAction = async () => {
@@ -152,8 +154,8 @@ export default function AutomationPage() {
         from: wh.from,
       });
       if (d.success) { toast.success(t("automation.toast.test_sent")); } else { toast.error((d.error as string) || t("automation.toast.test_error")); }
-    } catch {
-      toast.error(t("automation.toast.test_failed"));
+    } catch (e) {
+      toastError(e, "automation.toast.test_failed");
     } finally {
       setSendingTest(false);
     }
@@ -164,7 +166,7 @@ export default function AutomationPage() {
     try {
       await api.del(paths.automation.rule(id));
       loadData();
-    } catch { toast.error(t("automation.toast.delete_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.delete_rule_failed"); }
   };
 
   const handleDeleteWebhook = async (id: number) => {
@@ -172,7 +174,7 @@ export default function AutomationPage() {
     try {
       await api.del(paths.automation.webhook(id));
       loadData();
-    } catch { toast.error(t("automation.toast.delete_webhook_failed")); }
+    } catch (e) { toastError(e, "automation.toast.delete_webhook_failed"); }
   };
 
   const handleSaveAlertRule = async () => {
@@ -181,7 +183,7 @@ export default function AutomationPage() {
       setShowAlertRuleModal(false);
       setAlertRuleForm({ name: "", type: "agent_offline", threshold: 300, description: "" });
       loadData();
-    } catch { toast.error(t("automation.toast.save_alert_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.save_alert_rule_failed"); }
   };
 
   const handleDeleteAlertRule = async (id: number) => {
@@ -189,7 +191,7 @@ export default function AutomationPage() {
     try {
       await api.del(paths.automation.alertRule(id));
       loadData();
-    } catch { toast.error(t("automation.toast.delete_alert_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.delete_alert_rule_failed"); }
   };
 
   const handleToggleAlertRule = async (rule: AlertRule) => {
@@ -197,28 +199,28 @@ export default function AutomationPage() {
     try {
       await api.putJson(paths.automation.alertRule(rule.id), { enabled: !rule.enabled, name: rule.name, threshold: rule.threshold, description: rule.description });
       loadData();
-    } catch { toast.error(t("automation.toast.toggle_alert_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.toggle_alert_rule_failed"); }
   };
 
   const handleAckAlert = async (id: number) => {
     try {
       await api.post(paths.automation.alertAck(id));
       loadData();
-    } catch { toast.error(t("automation.toast.acknowledge_alert_failed")); }
+    } catch (e) { toastError(e, "automation.toast.acknowledge_alert_failed"); }
   };
 
   const handleResolveAlert = async (id: number) => {
     try {
       await api.post(paths.automation.alertResolve(id));
       loadData();
-    } catch { toast.error(t("automation.toast.resolve_alert_failed")); }
+    } catch (e) { toastError(e, "automation.toast.resolve_alert_failed"); }
   };
 
   const handleToggleRule = async (id: string) => {
     try {
       await api.post(paths.automation.ruleToggle(id));
       loadData();
-    } catch { toast.error(t("automation.toast.toggle_rule_failed")); }
+    } catch (e) { toastError(e, "automation.toast.toggle_rule_failed"); }
   };
 
   const events = [

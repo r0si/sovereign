@@ -5,6 +5,7 @@ import { paths } from "@/lib/api-paths";
 import { fetchAllAgents } from "@/lib/agents";
 import { firstArray, normalizeListEnvelope } from "@/lib/envelope";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { POLL } from "@/lib/polling";
 import { useWS } from "@/lib/wsContext";
 import { useI18n } from "@/lib/i18n";
@@ -19,6 +20,7 @@ import {
 
 export function useListenersData() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { subscribe } = useWS();
   const [agentCountMap, setAgentCountMap] = useState<Record<string, number>>({});
   const [agentCountError, setAgentCountError] = useState<string | null>(null);
@@ -70,11 +72,11 @@ export function useListenersData() {
         await api.post(paths.circuitBreaker.reset(listenerId));
         toast.success(t("listeners.reset_health_ok"));
         await loadHealth();
-      } catch {
-        toast.error(t("listeners.reset_health_failed"));
+      } catch (e) {
+        toastError(e, "listeners.reset_health_failed");
       }
     },
-    [loadHealth, t],
+    [loadHealth, t, toastError],
   );
 
   const createListener = useCallback(
@@ -171,11 +173,11 @@ export function useListenersData() {
         }
         await loadListeners();
         toast.success(enabled ? t("listeners.toast_enabled") : t("listeners.toast_disabled"));
-      } catch {
-        toast.error(t("listeners.toast_toggle_failed"));
+      } catch (e) {
+        toastError(e, "listeners.toast_toggle_failed");
       }
     },
-    [loadListeners, t],
+    [loadListeners, t, toastError],
   );
 
   const deleteListener = useCallback(
@@ -185,11 +187,11 @@ export function useListenersData() {
         await api.del(paths.listeners.one(id));
         await loadListeners();
         toast.success(t("listeners.toast_deleted"));
-      } catch {
-        toast.error(t("listeners.toast_delete_failed"));
+      } catch (e) {
+        toastError(e, "listeners.toast_delete_failed");
       }
     },
-    [loadListeners, t],
+    [loadListeners, t, toastError],
   );
 
   // Agent counts come from the FULL fleet (paged fetch; a single request can

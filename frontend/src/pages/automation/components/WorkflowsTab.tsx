@@ -4,6 +4,7 @@ import { paths } from "@/lib/api-paths";
 import { normalizeListEnvelope } from "@/lib/envelope";
 import { useI18n } from "@/lib/i18n";
 import { useApiResource } from "@/lib/hooks/useApiResource";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { DataState } from "@/components/ui/data-state";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -50,6 +51,7 @@ const scopeLabel = (s: string, t: (k: string) => string) => s === "all" ? t("wor
 
 export function WorkflowsTab() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { data, loading, error, refresh: fetchWorkflows } = useApiResource<{ workflows: Workflow[] }>({
     fetcher: async () => {
       const data = await api.get(paths.workflows.list);
@@ -81,7 +83,7 @@ export function WorkflowsTab() {
         : await api.postJson(paths.workflows.list, payload);
       if (data.success) { setShowEditor(false); void fetchWorkflows(); toast.success(editWf ? t("workflows.toast.updated") : t("workflows.toast.created")); }
       else { toast.error((data.error as string) || t("workflows.toast.save_failed")); }
-    } catch { toast.error(t("workflows.toast.save_failed")); }
+    } catch (e) { toastError(e, "workflows.toast.save_failed"); }
   }
 
   async function handleDelete() {
@@ -91,7 +93,7 @@ export function WorkflowsTab() {
     try {
       const data = await api.del(paths.workflows.one(id));
       if (data.success) { void fetchWorkflows(); toast.success(t("workflows.toast.deleted")); }
-    } catch { toast.error(t("workflows.toast.delete_failed")); }
+    } catch (e) { toastError(e, "workflows.toast.delete_failed"); }
   }
 
   // In-flight guards: double-clicking Execute queued every command twice on
@@ -106,7 +108,7 @@ export function WorkflowsTab() {
     try {
       await api.post(`${paths.workflows.one(w.id)}/toggle`);
       void fetchWorkflows();
-    } catch { toast.error(t("workflows.toast.toggle_failed")); }
+    } catch (e) { toastError(e, "workflows.toast.toggle_failed"); }
     finally { setToggleBusy(""); }
   }
 
@@ -116,7 +118,7 @@ export function WorkflowsTab() {
     try {
       const data = await api.postJson(`${paths.workflows.one(w.id)}/execute`, {});
       if (data.success) { toast.success(t("workflows.toast.executed", { task_count: String(data.task_count), agents_count: String(data.agents_count) })); } else { toast.error((data.error as string)); }
-    } catch { toast.error(t("workflows.toast.execute_failed")); }
+    } catch (e) { toastError(e, "workflows.toast.execute_failed"); }
     finally { setExecBusy(""); }
   }
 
