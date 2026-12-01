@@ -65,9 +65,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
       { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
-      { href: "/dns", labelKey: "nav.dns", icon: Network, perms: ["listeners.read"] },
-      { href: "/domain-fronting", labelKey: "nav.domain_fronting", icon: Cloud, perms: ["agents.read"] },
-      { href: "/transport-matrix", labelKey: "nav.transport_matrix", icon: Route, perms: ["listeners.read"] },
     ],
   },
   {
@@ -93,7 +90,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
       { href: "/bloodhound", labelKey: "nav.bloodhound", icon: Network, perms: ["intel.read"] },
-      { href: "/attack", labelKey: "nav.attack", icon: Shield, perms: ["campaigns.read"] },
       { href: "/campaign", labelKey: "nav.campaign", icon: Crosshair, perms: ["campaigns.read"] },
       { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
       { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },

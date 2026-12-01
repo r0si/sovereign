@@ -94,7 +94,7 @@ const TACTIC_HEADER_COLORS: Record<string, string> = {
   "Command and Control": "bg-destructive",
 };
 
-export default function AttackPage() {
+export default function AttackPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { agents, error: agentListError } = useAgentList();
   const [data, setData] = useState<AttackCoverageResponse | null>(null);
@@ -164,43 +164,49 @@ export default function AttackPage() {
   const percentage = data && data.total > 0 ? Math.round((data.total_covered / data.total) * 100) : 0;
 
   if (loading && !data) {
-    return (
+    return embedded ? (
+      <PageSpinner />
+    ) : (
       <PageContainer title={t("attack.title")} subtitle={t("attack.subtitle")}>
         <PageSpinner />
       </PageContainer>
     );
   }
 
-  return (
-    <PageContainer title={t("attack.title")} subtitle={t("attack.subtitle")} actions={<>
-        <Select value={selectedAgent || "all"} onValueChange={(v) => setSelectedAgent(v === "all" ? "" : v ?? "")}>
-          <SelectTrigger className="max-w-[250px]">
-            <SelectValue>
-              {(value) => (value === "all" ? t("attack.all_agents") : String(value ?? ""))}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("attack.all_agents")}</SelectItem>
-            {agents
-              .filter((a) => a.id && a.hostname)
-              .map((a) => (
-                <SelectItem key={a.id || ""} value={a.id || ""}>
-                  {a.hostname} ({a.ip || (a.id || "").slice(0, 8)})
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void exportNavigator()}
-          disabled={exporting}
-          aria-label={t("attack.export_navigator")}
-        >
-          {t("attack.export_navigator")}
-        </Button>
-      </>}>
+  const actions = (
+    <>
+      <Select value={selectedAgent || "all"} onValueChange={(v) => setSelectedAgent(v === "all" ? "" : v ?? "")}>
+        <SelectTrigger className="max-w-[250px]">
+          <SelectValue>
+            {(value) => (value === "all" ? t("attack.all_agents") : String(value ?? ""))}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{t("attack.all_agents")}</SelectItem>
+          {agents
+            .filter((a) => a.id && a.hostname)
+            .map((a) => (
+              <SelectItem key={a.id || ""} value={a.id || ""}>
+                {a.hostname} ({a.ip || (a.id || "").slice(0, 8)})
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => void exportNavigator()}
+        disabled={exporting}
+        aria-label={t("attack.export_navigator")}
+      >
+        {t("attack.export_navigator")}
+      </Button>
+    </>
+  );
 
+  const body = (
+    <>
+      {embedded && <div className="flex items-center justify-end gap-2">{actions}</div>}
       <Banner tone="warning" className="items-start">
         <div className="font-semibold">{t("attack.honesty_title")}</div>
         <div className="text-xs text-muted-foreground mt-0.5">{t("attack.honesty_desc")}</div>
@@ -355,6 +361,14 @@ export default function AttackPage() {
           );
         })}
       </div>
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-6">{body}</div>
+  ) : (
+    <PageContainer title={t("attack.title")} subtitle={t("attack.subtitle")} actions={actions}>
+      {body}
     </PageContainer>
   );
 }

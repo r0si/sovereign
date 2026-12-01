@@ -80,6 +80,10 @@ describe("navigation single source", () => {
         "/autotag",
         "/circuit-breaker",
         "/proxy-chains",
+        "/dns",
+        "/domain-fronting",
+        "/transport-matrix",
+        "/attack",
       ]) {
         expect(hrefs).not.toContain(dead);
       }

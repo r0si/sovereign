@@ -3,7 +3,7 @@ import { registerFragment } from "@/lib/i18n";
 import { enCampaign } from "@/lib/i18n/fragments/en.campaign";
 registerFragment(enCampaign);
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 
@@ -15,7 +15,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { DataError } from "@/components/ui/data-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { Spinner } from "@/components/ui/spinner";
+import { PageSpinner, Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const AttackTab = lazy(() => import("@/pages/attack/AttackPage"));
 import { StatCard } from "@/components/ui/animated-stat-card";
 import { toast } from "sonner";
 
@@ -66,6 +69,11 @@ import { useCampaignData } from "./components/useCampaignData";
 
 export default function CampaignPageContent() {
   const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<"campaigns" | "attack">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "attack"
+      ? "attack"
+      : "campaigns",
+  );
   const {
     campaigns,
     loading,
@@ -121,12 +129,18 @@ export default function CampaignPageContent() {
 
   return (
     <>
-      <PageContainer title={t("campaign.title")} subtitle={t("campaign.subtitle")} actions={<>
+      <PageContainer title={t("campaign.title")} subtitle={t("campaign.subtitle")} actions={activeTab === "campaigns" ? <>
         <Button onClick={() => setShowCreate(true)}>
           <Plus className="size-4" />{t("campaign.new")}
         </Button>
-      </>}>
+      </> : undefined}>
 
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "attack" ? "attack" : "campaigns")}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="campaigns">{t("campaign.title")}</TabsTrigger>
+          <TabsTrigger value="attack">{t("nav.attack")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="campaigns" className="space-y-6">
       <Banner tone="warning" className="items-start">
         <div className="font-semibold">{t("campaign.honesty_title")}</div>
         <div className="text-xs text-muted-foreground mt-0.5">{t("campaign.honesty_desc")}</div>
@@ -207,6 +221,15 @@ export default function CampaignPageContent() {
           </Table>
         </Card>
       )}
+        </TabsContent>
+        <TabsContent value="attack">
+          {activeTab === "attack" && (
+            <Suspense fallback={<PageSpinner />}>
+              <AttackTab embedded />
+            </Suspense>
+          )}
+        </TabsContent>
+      </Tabs>
       {modal}
     </PageContainer>
     </>

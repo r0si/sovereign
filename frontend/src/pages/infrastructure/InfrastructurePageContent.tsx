@@ -3,7 +3,7 @@ import { registerFragment } from "@/lib/i18n";
 import { enInfra } from "@/lib/i18n/fragments/en.infra";
 registerFragment(enInfra);
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { useI18n } from "@/lib/i18n";
@@ -15,7 +15,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
-import { Spinner } from "@/components/ui/spinner";
+import { PageSpinner, Spinner } from "@/components/ui/spinner";
+
+const DnsTab = lazy(() => import("@/pages/dns/DnsPage"));
+const DomainFrontingTab = lazy(() => import("@/pages/domain-fronting/DomainFrontingPage"));
+const TransportMatrixTab = lazy(() => import("@/pages/transport-matrix/TransportMatrixPage"));
 import { Card, CardContent } from "@/components/ui/card";
 import { CardHeader } from "@/components/ui/card-header";
 import { Input } from "@/components/ui/input";
@@ -27,7 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Award, CheckCircle, CircleAlert, Code, Copy, Download, FileUp, FileDown, Globe, Info, Mail, Pencil, Plug, Plus, Rocket, Save, Server, Share2, ShieldCheck, Terminal, Trash2, WandSparkles } from "lucide-react";
+import { Award, CheckCircle, CircleAlert, Cloud, Code, Copy, Download, FileUp, FileDown, Globe, Info, Mail, Network, Pencil, Plug, Plus, Rocket, Route, Save, Server, Share2, ShieldCheck, Terminal, Trash2, WandSparkles } from "lucide-react";
 import { DataState } from "@/components/ui/data-state";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useInfrastructureData } from "./components/useInfrastructureData";
@@ -142,6 +146,9 @@ export default function InfrastructurePage() {
     { key: "redirectors" as const, label: t("infra.redirectors"), icon: <Share2 className="size-4" /> },
     { key: "acme" as const, label: t("infra.acme_cert"), icon: <ShieldCheck className="size-4" /> },
     { key: "export" as const, label: t("infra.c2_profile_tab"), icon: <FileDown className="size-4" /> },
+    { key: "dns" as const, label: t("nav.dns"), icon: <Network className="size-4" /> },
+    { key: "domain-fronting" as const, label: t("nav.domain_fronting"), icon: <Cloud className="size-4" /> },
+    { key: "transport-matrix" as const, label: t("nav.transport_matrix"), icon: <Route className="size-4" /> },
   ];
 
   return (
@@ -530,6 +537,27 @@ export default function InfrastructurePage() {
             </Card>
           </CardContent>
         </Card>
+      </TabsContent>
+      <TabsContent value="dns" className="mt-4">
+        {activeSection === "dns" && (
+          <Suspense fallback={<PageSpinner />}>
+            <DnsTab embedded />
+          </Suspense>
+        )}
+      </TabsContent>
+      <TabsContent value="domain-fronting" className="mt-4">
+        {activeSection === "domain-fronting" && (
+          <Suspense fallback={<PageSpinner />}>
+            <DomainFrontingTab embedded />
+          </Suspense>
+        )}
+      </TabsContent>
+      <TabsContent value="transport-matrix" className="mt-4">
+        {activeSection === "transport-matrix" && (
+          <Suspense fallback={<PageSpinner />}>
+            <TransportMatrixTab embedded />
+          </Suspense>
+        )}
       </TabsContent>
       </Tabs>
       {modal}

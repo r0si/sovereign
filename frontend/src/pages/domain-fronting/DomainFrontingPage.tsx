@@ -37,7 +37,7 @@ interface FrontDomain {
 
 const HOSTNAME_RE = /^(?!.*\/)(?!.*:)[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+$/;
 
-export default function DomainFrontingPage() {
+export default function DomainFrontingPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [checking, setChecking] = useState(false);
   const [newDomain, setNewDomain] = useState("");
@@ -117,17 +117,21 @@ export default function DomainFrontingPage() {
     saveConfig(domains.map((x) => x.domain), !autoFailover);
   };
 
-  return (
-    <PageContainer title={t("domain_fronting.title")} icon={<Cloud className="size-4" />} subtitle={t("domain_fronting.subtitle")} actions={<>
-        <Button onClick={handleCheck} disabled={checking || loading} size="sm">
-          <HeartPulse className={`size-4 ${checking ? "animate-pulse" : ""}`} />
-          {checking ? t("domain_fronting.checking") : t("domain_fronting.health_check")}
-        </Button>
-        <Button onClick={fetchStatus} variant="ghost" size="sm">
-          <RotateCw className="size-4" /> {t("common.refresh")}
-        </Button>
-      </>}>
+  const actions = (
+    <>
+      <Button onClick={handleCheck} disabled={checking || loading} size="sm">
+        <HeartPulse className={`size-4 ${checking ? "animate-pulse" : ""}`} />
+        {checking ? t("domain_fronting.checking") : t("domain_fronting.health_check")}
+      </Button>
+      <Button onClick={fetchStatus} variant="ghost" size="sm">
+        <RotateCw className="size-4" /> {t("common.refresh")}
+      </Button>
+    </>
+  );
 
+  const body = (
+    <>
+      {embedded && <div className="flex items-center justify-end gap-2">{actions}</div>}
       {error && <DataError message={error} onRetry={fetchStatus} className="mb-4" />}
 
       {/* Auto-failover toggle */}
@@ -290,6 +294,14 @@ export default function DomainFrontingPage() {
         </div>
       </div>
       {modal}
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-6">{body}</div>
+  ) : (
+    <PageContainer title={t("domain_fronting.title")} icon={<Cloud className="size-4" />} subtitle={t("domain_fronting.subtitle")} actions={actions}>
+      {body}
     </PageContainer>
   );
 }

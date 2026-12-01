@@ -22,11 +22,11 @@ const QUALITY_VARIANT = {
  * capability matrix by check:transport-matrix); notes are i18n keys in the base
  * dictionary. No live API — this is documentation surfaced in the console.
  */
-function TransportMatrixPage() {
+function TransportMatrixPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n() as { t: TKey };
 
-  return (
-    <PageContainer title={t("transport.title")} subtitle={t("transport.subtitle")}>
+  const body = (
+    <>
       <Banner tone="info" className="mb-4">
         {t("transport.subtitle")}
       </Banner>
@@ -56,6 +56,14 @@ function TransportMatrixPage() {
           </TableBody>
         </Table>
       </SectionCard>
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-4">{body}</div>
+  ) : (
+    <PageContainer title={t("transport.title")} subtitle={t("transport.subtitle")}>
+      {body}
     </PageContainer>
   );
 }

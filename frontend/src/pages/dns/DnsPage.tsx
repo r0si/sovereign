@@ -36,7 +36,7 @@ interface DnsStatus {
   beacon_count?: number;
 }
 
-export default function DnsPage() {
+export default function DnsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [domain, setDomain] = useState("");
@@ -99,43 +99,42 @@ export default function DnsPage() {
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
   }, []);
 
-  if (loading) return <PageContainer title={t("dns.title")} subtitle={t("dns.subtitle")}><PageSpinner /></PageContainer>;
+  if (loading) return embedded ? <PageSpinner /> : <PageContainer title={t("dns.title")} subtitle={t("dns.subtitle")}><PageSpinner /></PageContainer>;
 
   const totalBeacons = s.beacon_count ?? 0;
   const running = !!s.running;
 
-  return (
-    <PageContainer
-      title={t("dns.title")}
-      subtitle={t("dns.subtitle")}
-      actions={
-        <div className="flex items-center gap-3">
-          <StatusIndicator
-            status={running ? "connected" : "disconnected"}
-            variant="dot"
-            label={running ? t("common.online") : t("common.offline")}
-            pulse={running}
-          />
-          <Permission perms="listeners.write">
-          <Button
-            size="sm"
-            variant={running ? "destructive" : "default"}
-            disabled={busy}
-            onClick={() => handleToggle(!running)}
-          >
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : running ? (
-              <Square className="size-4" />
-            ) : (
-              <Play className="size-4" />
-            )}
-            {running ? t("dns.stop") : t("dns.start")}
-          </Button>
-          </Permission>
-        </div>
-      }
-    >
+  const actions = (
+    <div className="flex items-center gap-3">
+      <StatusIndicator
+        status={running ? "connected" : "disconnected"}
+        variant="dot"
+        label={running ? t("common.online") : t("common.offline")}
+        pulse={running}
+      />
+      <Permission perms="listeners.write">
+      <Button
+        size="sm"
+        variant={running ? "destructive" : "default"}
+        disabled={busy}
+        onClick={() => handleToggle(!running)}
+      >
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : running ? (
+          <Square className="size-4" />
+        ) : (
+          <Play className="size-4" />
+        )}
+        {running ? t("dns.stop") : t("dns.start")}
+      </Button>
+      </Permission>
+    </div>
+  );
+
+  const body = (
+    <>
+      {embedded && <div className="flex items-center justify-end">{actions}</div>}
       {error && <Banner tone="destructive" alert>{error}</Banner>}
 
       {/* Stat Cards */}
@@ -232,6 +231,14 @@ export default function DnsPage() {
           </div>
         </div>
       </SectionCard>
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-6">{body}</div>
+  ) : (
+    <PageContainer title={t("dns.title")} subtitle={t("dns.subtitle")} actions={actions}>
+      {body}
     </PageContainer>
   );
 }
