@@ -5,11 +5,11 @@ import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Fish, Zap, Bug, Layers, Clock,
-  MessageSquare, GitBranch, Boxes,
+  MessageSquare, Boxes,
   Radio, Server, Cloud, Wrench, Code, Key,
-  Route, IdCard, Archive, SatelliteDish, ArrowLeftRight,
+  Route, Archive, SatelliteDish, ArrowLeftRight,
   FileCode, Puzzle, Network, Crosshair, ClipboardList,
-  Plug, Users, Settings, ListOrdered,
+  Users, Settings, ListOrdered,
 } from "lucide-react";
 
 interface NavItemDef {
@@ -77,7 +77,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/scripting", labelKey: "nav.scripting", icon: Code, perms: ["settings.read"] },
       { href: "/toolkit", labelKey: "nav.toolkit", icon: Wrench, perms: ["agents.read"] },
       { href: "/scanner", labelKey: "nav.scanner", icon: SatelliteDish, perms: ["agents.read"] },
-      { href: "/tokens", labelKey: "nav.token_store", icon: IdCard, perms: ["settings.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
       { href: "/lateral", labelKey: "nav.lateral", icon: ArrowLeftRight, perms: ["agents.read"] },
       { href: "/privilege-escalation", labelKey: "nav.privesc", icon: Shield, perms: ["agents.read"] },
@@ -100,15 +99,13 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
       { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.read", "groups.read", "settings.read"] },
-      { href: "/integrations", labelKey: "nav.integrations", icon: Plug, perms: ["settings.read"] },
     ],
   },
   {
     titleKey: "administration",
     items: [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
-      { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"] },
-      { href: "/roles", labelKey: "nav.roles", icon: Shield, perms: ["roles.read"] },
+      { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read", "roles.read"] },
     ],
   },
   {
@@ -117,7 +114,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/phishing", labelKey: "nav.phishing", icon: Fish, perms: ["campaigns.read"] },
       { href: "/cloud", labelKey: "nav.cloud", icon: Cloud, perms: ["intel.read"] },
       { href: "/ntlm", labelKey: "nav.ntlm", icon: Zap, perms: ["agents.read"] },
-      { href: "/topology", labelKey: "nav.topology", icon: GitBranch, perms: ["agents.read"] },
     ],
   },
 ];

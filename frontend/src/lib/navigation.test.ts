@@ -84,6 +84,10 @@ describe("navigation single source", () => {
         "/domain-fronting",
         "/transport-matrix",
         "/attack",
+        "/roles",
+        "/integrations",
+        "/tokens",
+        "/topology",
       ]) {
         expect(hrefs).not.toContain(dead);
       }
@@ -108,7 +112,7 @@ describe("navigation single source", () => {
     const admin = NAV_SECTIONS.find((s) => s.titleKey === "administration");
     const hrefs = (admin?.items ?? []).map((i) => i.href);
     expect(hrefs).toEqual(
-      expect.arrayContaining(["/settings", "/users", "/roles"]),
+      expect.arrayContaining(["/settings", "/users"]),
     );
     expect(hrefs).not.toContain("/audit");
     expect(NAV_BY_HREF["/settings"]).toBe("nav.settings");

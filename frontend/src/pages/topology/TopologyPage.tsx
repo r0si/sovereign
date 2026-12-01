@@ -242,7 +242,7 @@ function TopologySidebar({
   );
 }
 
-export default function TopologyPage() {
+export default function TopologyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [data, setData] = useState<TopoData | null>(null);
   const [meshData, setMeshData] = useState<TopoData | null>(null);
@@ -388,56 +388,60 @@ export default function TopologyPage() {
     ? t("topology.net_view")
     : useMeshSource ? t("topology.p2p_view") : t("topology.c2_view");
 
-  return (
-    <PageContainer title={t("topology.title")} subtitle={subtitle} actions={<>
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
-          <StatusDot tone="success" size="sm" pulse />
-          <span className="text-xs font-medium text-muted-foreground">{onlineCount} {t("topology.online")}</span>
-        </div>
-        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
-          <StatusDot tone="muted" size="sm" />
-          <span className="text-xs font-medium text-muted-foreground">{offlineCount} {t("topology.offline")}</span>
-        </div>
-        {useNetSource ? (
-          <>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
-              <Globe2 className="size-4 text-info-ink" />
-              <span className="text-xs font-medium text-muted-foreground">
-                {netStats?.hosts ?? 0} {t("topology.hosts")}
-              </span>
-            </div>
-            {!!netStats?.hosts_lateral && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-destructive/10 rounded-lg">
-                <span className="size-2 rounded-full bg-destructive" />
-                <span className="text-xs font-medium text-destructive-ink">
-                  {netStats.hosts_lateral} {t("topology.hosts_lateral")}
-                </span>
-              </div>
-            )}
-          </>
-        ) : (
+  const actions = (
+    <>
+      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
+        <StatusDot tone="success" size="sm" pulse />
+        <span className="text-xs font-medium text-muted-foreground">{onlineCount} {t("topology.online")}</span>
+      </div>
+      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
+        <StatusDot tone="muted" size="sm" />
+        <span className="text-xs font-medium text-muted-foreground">{offlineCount} {t("topology.offline")}</span>
+      </div>
+      {useNetSource ? (
+        <>
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
-            <StatusDot tone="primary" size="sm" />
-            <span className="text-xs font-medium text-muted-foreground">{listenerCount} {t("topology.listeners")}</span>
-          </div>
-        )}
-        {useMeshSource && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
+            <Globe2 className="size-4 text-info-ink" />
             <span className="text-xs font-medium text-muted-foreground">
-              {meshNodeCount}N / {meshEdgeCount}E
+              {netStats?.hosts ?? 0} {t("topology.hosts")}
             </span>
           </div>
-        )}
-        <div className="xl:hidden">
-          <Button variant="ghost" size="icon" aria-label={t("topology.open_sidebar")} className="min-w-[44px] min-h-[44px]" onClick={() => setMobileSidebar(true)}>
-            <Menu className="size-5" />
-          </Button>
+          {!!netStats?.hosts_lateral && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-destructive/10 rounded-lg">
+              <span className="size-2 rounded-full bg-destructive" />
+              <span className="text-xs font-medium text-destructive-ink">
+                {netStats.hosts_lateral} {t("topology.hosts_lateral")}
+              </span>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
+          <StatusDot tone="primary" size="sm" />
+          <span className="text-xs font-medium text-muted-foreground">{listenerCount} {t("topology.listeners")}</span>
         </div>
-        <Button variant="ghost" size="xs" onClick={() => loadTopology()} className="flex items-center gap-1.5">
-          <RotateCw className="size-4" /> {t("topology.refresh")}
+      )}
+      {useMeshSource && (
+        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-muted rounded-lg">
+          <span className="text-xs font-medium text-muted-foreground">
+            {meshNodeCount}N / {meshEdgeCount}E
+          </span>
+        </div>
+      )}
+      <div className="xl:hidden">
+        <Button variant="ghost" size="icon" aria-label={t("topology.open_sidebar")} className="min-w-[44px] min-h-[44px]" onClick={() => setMobileSidebar(true)}>
+          <Menu className="size-5" />
         </Button>
-      </>}>
+      </div>
+      <Button variant="ghost" size="xs" onClick={() => loadTopology()} className="flex items-center gap-1.5">
+        <RotateCw className="size-4" /> {t("topology.refresh")}
+      </Button>
+    </>
+  );
 
+  const body = (
+    <>
+      {embedded && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
         <div className="xl:col-span-3">
           <Card className="overflow-hidden p-0 shadow-sm hover:shadow-md transition-shadow duration-200">
@@ -550,6 +554,14 @@ export default function TopologyPage() {
           </div>
         </SheetContent>
       </Sheet>
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-4">{body}</div>
+  ) : (
+    <PageContainer title={t("topology.title")} subtitle={subtitle} actions={actions}>
+      {body}
     </PageContainer>
   );
 }

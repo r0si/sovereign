@@ -34,7 +34,7 @@ interface Integration {
   readonly?: boolean;
 }
 
-export default function IntegrationsPage() {
+export default function IntegrationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { toastError } = useErrorToast();
   const { confirm, modal } = useConfirm();
@@ -171,10 +171,13 @@ export default function IntegrationsPage() {
     }
   }
 
-  return (
-    <PageContainer title={t("integrations.title")} subtitle={t("integrations.subtitle")} actions={<>
-        <Button variant="ghost" onClick={fetchIntegrations}><RefreshCw className="size-4" /> {t("integrations.refresh")}</Button>
-      </>}>
+  const actions = (
+    <Button variant="ghost" onClick={fetchIntegrations}><RefreshCw className="size-4" /> {t("integrations.refresh")}</Button>
+  );
+
+  const body = (
+    <>
+      {embedded && <div className="flex items-center justify-end">{actions}</div>}
       {loading ? (
         <div className="flex items-center justify-center py-16">
           <Spinner />
@@ -294,6 +297,14 @@ export default function IntegrationsPage() {
         </>
       )}
       {modal}
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-6">{body}</div>
+  ) : (
+    <PageContainer title={t("integrations.title")} subtitle={t("integrations.subtitle")} actions={actions}>
+      {body}
     </PageContainer>
   );
 }

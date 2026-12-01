@@ -17,7 +17,11 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DataError } from "@/components/ui/data-state";
 import { PageContainer } from "@/components/ui/page-container";
+import { PageSpinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Pagination } from "@/components/ui/pagination";
+
+const TopologyTab = lazy(() => import("@/pages/topology/TopologyPage"));
 import { AgentFilters } from "./components/AgentFilters";
 import { AgentBulkBar } from "./components/AgentBulkBar";
 import { AgentGrid } from "./components/AgentGrid";
@@ -81,6 +85,11 @@ export function parseAgentSavedViewState(state: Record<string, unknown>): AgentS
 
 export default function AgentsPageContent() {
   const { t } = useI18n();
+  const [surfaceTab, setSurfaceTab] = useState<"list" | "topology">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "topology"
+      ? "topology"
+      : "list",
+  );
   const isMobile = useAppStore((state) => state.isMobile);
   const navigate = useNavigate();
   const { subscribe, connected } = useWS();
@@ -321,7 +330,7 @@ export default function AgentsPageContent() {
     <PageContainer
       title={t("agents.title")}
       subtitle={`${total} ${t("agents.total_label")} · ${onlineCount} ${t("nav.online_label")}${staleCount > 0 ? `, ${staleCount} ${t("agents.stale_label")}` : ""}${offlineCount > 0 ? `, ${offlineCount} ${t("agents.offline_label")}` : ""}`}
-      actions={<AgentsToolbar
+      actions={surfaceTab === "list" ? <AgentsToolbar
         t={t}
         bulkMode={bulkMode}
         onToggleBulk={() => { setBulkMode((p) => !p); if (!bulkMode) setSelected(new Set()); }}
@@ -336,8 +345,14 @@ export default function AgentsPageContent() {
         groupByHost={groupByHost}
         onToggleGroupByHost={() => setGroupByHost((p) => !p)}
         onRefresh={() => { setPage(1); loadBeacons(); }}
-      />}
+      /> : undefined}
     >
+      <Tabs value={surfaceTab} onValueChange={(v) => setSurfaceTab(v === "topology" ? "topology" : "list")}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="list">{t("nav.beacons")}</TabsTrigger>
+          <TabsTrigger value="topology">{t("nav.topology")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="list">
       {error && (
         <DataError
           message={error}
@@ -582,6 +597,15 @@ export default function AgentsPageContent() {
         onClose={() => setMenuPoint(null)}
         onAction={(action) => { if (menuPoint) handleMenuAction(action, menuPoint); }}
       />
+        </TabsContent>
+        <TabsContent value="topology">
+          {surfaceTab === "topology" && (
+            <Suspense fallback={<PageSpinner />}>
+              <TopologyTab embedded />
+            </Suspense>
+          )}
+        </TabsContent>
+      </Tabs>
     </PageContainer>
   );
 }

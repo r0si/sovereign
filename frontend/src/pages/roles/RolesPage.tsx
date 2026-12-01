@@ -65,7 +65,7 @@ const PERM_GROUPS: Record<string, string[]> = {
   "Notifications": ["notifications.read", "notifications.write"],
 };
 
-export default function RolesPage() {
+export default function RolesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { toastError } = useErrorToast();
   const { can, role } = usePermissions();
@@ -139,7 +139,9 @@ export default function RolesPage() {
     return perms.includes(perm) ? perms.filter(p => p !== perm) : [...perms, perm];
   };
 
-  if (loading) return (
+  if (loading) return embedded ? (
+    <RolesLoadingSkeleton />
+  ) : (
     <PageContainer
       title={t("roles.title")}
       icon={<ShieldUser className="size-4" />}
@@ -149,20 +151,15 @@ export default function RolesPage() {
     />
   );
 
-  return (
-    <Permission perms="roles.read" fallback={
-      <PageContainer title={t("roles.title")} icon={<ShieldUser className="size-4" />} subtitle={t("roles.subtitle")}>
-        <ErrorState title={t("common.denied_title")} message={t("common.denied_desc")} />
-      </PageContainer>
-    }>
-      <PageContainer title={t("roles.title")} icon={<ShieldUser className="size-4" />} subtitle={t("roles.subtitle")} actions={<>
-          {canManage && (
-          <Button onClick={() => setShowCreate(true)}>
-            <Plus className="size-4" />{t("roles.new_role")}
-          </Button>
-          )}
-        </>}>
+  const actions = canManage ? (
+    <Button onClick={() => setShowCreate(true)}>
+      <Plus className="size-4" />{t("roles.new_role")}
+    </Button>
+  ) : undefined;
 
+  const body = (
+    <>
+      {embedded && actions && <div className="flex items-center justify-end">{actions}</div>}
         <Dialog open={showCreate && canManage} onOpenChange={setShowCreate}>
           <DialogContent size="md">
             <DialogHeader>
@@ -234,7 +231,26 @@ export default function RolesPage() {
             </Card>
           ))}
         </div>
-      </PageContainer>
+    </>
+  );
+
+  return (
+    <Permission perms="roles.read" fallback={
+      embedded ? (
+        <ErrorState title={t("common.denied_title")} message={t("common.denied_desc")} />
+      ) : (
+        <PageContainer title={t("roles.title")} icon={<ShieldUser className="size-4" />} subtitle={t("roles.subtitle")}>
+          <ErrorState title={t("common.denied_title")} message={t("common.denied_desc")} />
+        </PageContainer>
+      )
+    }>
+      {embedded ? (
+        <div className="space-y-4">{body}</div>
+      ) : (
+        <PageContainer title={t("roles.title")} icon={<ShieldUser className="size-4" />} subtitle={t("roles.subtitle")} actions={actions}>
+          {body}
+        </PageContainer>
+      )}
       {modal}
     </Permission>
   );

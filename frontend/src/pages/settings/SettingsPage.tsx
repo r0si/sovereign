@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Bell, Bot, Cpu, Database, FileCode, Lock, Palette, Server, Shield, Wrench, Archive, Radio, AlertTriangle, ScanSearch, SearchX } from "lucide-react";
+import { Bell, Bot, Cpu, Database, FileCode, IdCard, Lock, Palette, Plug, Server, Shield, Wrench, Archive, Radio, AlertTriangle, ScanSearch, SearchX } from "lucide-react";
 import { useSettingsData } from "./components/useSettingsData";
 import AppearanceSection from "./components/AppearanceSection";
 import SecuritySection from "./components/SecuritySection";
@@ -45,13 +45,15 @@ const CertificatesSection = lazy(() => import("./components/CertificatesSection"
 const ModulesSection = lazy(() => import("./components/ModulesSection"));
 const EmergencySection = lazy(() => import("./components/EmergencySection"));
 const ReloadStatusCard = lazy(() => import("./components/ReloadStatusCard"));
+const IntegrationsTab = lazy(() => import("@/pages/integrations/IntegrationsPage"));
+const TokensTab = lazy(() => import("@/pages/tokens/TokensPage"));
 
 // Keep hash navigation aligned with the actual tab values below. These legacy
 // aliases are retained so bookmarks from older releases never land on a blank
 // panel after the settings groups were consolidated.
 const SETTINGS_SECTION_KEYS = new Set([
   "appearance", "security", "server", "agent", "malleable", "database", "backup",
-  "maintenance", "notifications", "extc2", "siem", "certificates", "modules", "emergency", "about",
+  "maintenance", "notifications", "extc2", "siem", "integrations", "tokens", "certificates", "modules", "emergency", "about",
 ]);
 
 const SETTINGS_SECTION_ALIASES: Record<string, string> = {
@@ -298,6 +300,8 @@ export default function SettingsPage() {
     { key: "notifications", label: t("settings.notifications"), icon: <Bell className="size-4" /> },
     { key: "extc2", label: t("settings.extc2"), icon: <Radio className="size-4" /> },
     { key: "siem", label: t("settings.siem"), icon: <ScanSearch className="size-4" /> },
+    { key: "integrations", label: t("nav.integrations"), icon: <Plug className="size-4" /> },
+    { key: "tokens", label: t("nav.token_store"), icon: <IdCard className="size-4" /> },
     { key: "certificates", label: t("settings.certificates.label"), icon: <Lock className="size-4" /> },
     { key: "modules", label: t("settings.modules.title"), icon: <FileCode className="size-4" /> },
       { key: "emergency", label: t("settings.emergency.title"), icon: <AlertTriangle className="size-4" /> },
@@ -310,7 +314,7 @@ export default function SettingsPage() {
       { key: "account", label: t("settings.group_account"), members: ["appearance", "security"] },
       { key: "server", label: t("settings.group_server"), members: ["server", "database", "backup", "certificates"] },
       { key: "agent", label: t("settings.group_agent"), members: ["agent", "malleable", "modules"] },
-      { key: "integrations", label: t("settings.group_integrations"), members: ["notifications", "extc2", "siem"] },
+      { key: "integrations", label: t("settings.group_integrations"), members: ["notifications", "extc2", "siem", "integrations", "tokens"] },
     { key: "maintenance", label: t("settings.group_maintenance"), members: ["maintenance", "emergency", "about"] },
   ].map((group) => ({
     ...group,
@@ -442,6 +446,8 @@ export default function SettingsPage() {
               <TabsContent value="about" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<AboutSection data={data} onCheckUpdate={handleCheckUpdate} />)}</Suspense></TabsContent>
               <TabsContent value="extc2" className="mt-0"><Suspense fallback={null}><ExtC2Section /></Suspense></TabsContent>
               <TabsContent value="siem" className="mt-0"><Suspense fallback={null}><SIEMRulesSection /></Suspense></TabsContent>
+              <TabsContent value="integrations" className="mt-0">{activeSection === "integrations" && <Suspense fallback={<PageSpinner />}><IntegrationsTab embedded /></Suspense>}</TabsContent>
+              <TabsContent value="tokens" className="mt-0">{activeSection === "tokens" && <Suspense fallback={<PageSpinner />}><TokensTab embedded /></Suspense>}</TabsContent>
               <TabsContent value="certificates" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<CertificatesSection data={data} saving={saving} onRefresh={loadSettings} />)}</Suspense></TabsContent>
               <TabsContent value="modules" className="mt-0"><Suspense fallback={null}><ModulesSection /></Suspense></TabsContent>
               <TabsContent value="emergency" className="mt-0">{canGlobalManage && <Suspense fallback={null}><EmergencySection /></Suspense>}</TabsContent>

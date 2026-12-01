@@ -38,7 +38,7 @@ interface Agent {
   hostname: string;
 }
 
-export default function TokensPage() {
+export default function TokensPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [integrityFilter, setIntegrityFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -188,18 +188,16 @@ export default function TokensPage() {
     },
   ];
 
-  return (
-    <PageContainer
-      title={t("tokens.title")} icon={<BadgeInfo className="size-4" />}
-      subtitle={`${t("tokens.subtitle")} ${filtered.length} ${t("tokens.count")}`}
-      actions={
-        <Button onClick={() => refresh()} className="gap-2">
-          <RotateCw className="size-4" /> {t("tokens.refresh")}
-        </Button>
-      }
-    >
+  const actions = (
+    <Button onClick={() => refresh()} className="gap-2">
+      <RotateCw className="size-4" /> {t("tokens.refresh")}
+    </Button>
+  );
 
-      <PageToolbar sticky>
+  const body = (
+    <>
+      {embedded && <div className="flex items-center justify-end">{actions}</div>}
+      <PageToolbar sticky={!embedded}>
             <Select value={integrityFilter || "all"} onValueChange={(v) => setIntegrityFilter(v === "all" ? "" : v ?? "")}>
               <SelectTrigger className="w-full sm:w-48" aria-label={t("tokens.integrity_filter")}>
                 <SelectValue>
@@ -263,6 +261,18 @@ export default function TokensPage() {
           rowKey={(token, i) => token.id || `${token.agent_id}-${i}`}
         />
       </Card>
+    </>
+  );
+
+  return embedded ? (
+    <div className="space-y-4">{body}</div>
+  ) : (
+    <PageContainer
+      title={t("tokens.title")} icon={<BadgeInfo className="size-4" />}
+      subtitle={`${t("tokens.subtitle")} ${filtered.length} ${t("tokens.count")}`}
+      actions={actions}
+    >
+      {body}
     </PageContainer>
   );
 }
