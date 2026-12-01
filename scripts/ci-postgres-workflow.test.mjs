@@ -60,3 +60,15 @@ test("all PostgreSQL-consuming Go suites have a database before tests start", ()
   const source = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   for (const name of ["go", "race", "postgres-integration"]) assertTestDatabase(source, name);
 });
+
+test("Windows E2E uses its native database instead of a Linux-only container", () => {
+  const source = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const job = source.match(/^  c-implant-e2e:\n([\s\S]*?)(?=^  verify:)/m)?.[1] ?? "";
+  assert.match(job, /runs-on: windows-2025/);
+  assert.match(job, /Start-Service -Name \$serviceName/);
+  assert.match(job, /\$env:PGBIN/);
+  assert.match(job, /ON_ERROR_STOP=1/);
+  assert.match(job, /--owner=sovereign/);
+  assert.doesNotMatch(job, /docker (?:run|exec)/);
+  assert.match(job, /run: \.\/scripts\/e2e-c-implant-local\.ps1/);
+});

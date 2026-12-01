@@ -844,7 +844,7 @@ jobs:
 
   c-implant-e2e:
     name: C implant E2E (Windows)
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -853,21 +853,44 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - run: go mod download
-      - name: Start PostgreSQL 18
+      # Windows Docker cannot run the Linux postgres image. Use the native
+      # PostgreSQL already shipped by this runner (currently 17); the Linux
+      # integration and restore jobs continue to cover PostgreSQL 18.
+      - name: Start native PostgreSQL
         shell: pwsh
+        env:
+          PGPASSWORD: root # Public default of the disposable hosted runner, not a production secret.
         run: |
-          docker run -d --name sovereign-pg -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=sovereign -e POSTGRES_DB=sovereign -p 5432:5432 postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
+            throw 'This database setup is only for the disposable Windows CI runner'
+          }
+          if (-not $env:PGBIN -or -not $env:PGROOT) { throw 'Runner PostgreSQL installation was not found' }
+          $major = Split-Path -Leaf $env:PGROOT
+          if ($major -notmatch '^\d+$' -or [int]$major -lt 16) { throw 'Runner PostgreSQL 16 or newer is required' }
+          $psql = Join-Path $env:PGBIN 'psql.exe'
+          $readyTool = Join-Path $env:PGBIN 'pg_isready.exe'
+          $createdb = Join-Path $env:PGBIN 'createdb.exe'
+          foreach ($tool in @($psql, $readyTool, $createdb)) {
+            if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Missing PostgreSQL tool: $tool" }
+          }
+          $serviceName = "postgresql-x64-$major"
+          Set-Service -Name $serviceName -StartupType Manual
+          Start-Service -Name $serviceName
+          & $psql --version
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read PostgreSQL version' }
           $ready = 0
           for ($i = 0; $i -lt 90; $i++) {
-            docker exec sovereign-pg pg_isready -U sovereign -d sovereign | Out-Null
+            & $readyTool -h 127.0.0.1 -p 5432 -U postgres -d postgres | Out-Null
             if ($LASTEXITCODE -eq 0) { $ready++ } else { $ready = 0 }
             if ($ready -ge 2) { break }
             Start-Sleep -Seconds 1
           }
-          if ($ready -lt 2) {
-            docker logs sovereign-pg
-            throw 'PostgreSQL did not become ready'
-          }
+          if ($ready -lt 2) { throw 'Native PostgreSQL did not become ready' }
+          & $psql -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE sovereign LOGIN PASSWORD 'sovereign'"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database role' }
+          & $createdb -h 127.0.0.1 -p 5432 -U postgres --owner=sovereign sovereign
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database' }
       - name: Run C implant E2E
         shell: pwsh
         run: ./scripts/e2e-c-implant-local.ps1
