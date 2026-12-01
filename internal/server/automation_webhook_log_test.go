@@ -27,7 +27,9 @@ func TestWebhookResponseIsLogged(t *testing.T) {
 	}
 
 	// A rejecting receiver is a warning that carries its own explanation.
-	logWebhookResponse("https://hooks.example.test/incoming?token=super-secret", evt, response(500, `{"error":"signature mismatch"}`))
+	if err := logWebhookResponse("https://hooks.example.test/incoming?token=super-secret", evt, response(500, `{"error":"signature mismatch"}`)); err == nil {
+		t.Fatal("a rejected webhook must return a delivery error")
+	}
 	out := logs.String()
 	if !strings.Contains(out, "webhook rejected") {
 		t.Fatalf("a 500 response was not reported: %q", out)
@@ -45,7 +47,9 @@ func TestWebhookResponseIsLogged(t *testing.T) {
 
 	// A 200 is routine and stays at debug.
 	logs.Reset()
-	logWebhookResponse("https://hooks.example.test/incoming", evt, response(200, "ok"))
+	if err := logWebhookResponse("https://hooks.example.test/incoming", evt, response(200, "ok")); err != nil {
+		t.Fatalf("a delivered webhook returned an error: %v", err)
+	}
 	debug := logs.String()
 	if !strings.Contains(debug, "webhook delivered") {
 		t.Fatalf("a delivered webhook was not logged at debug: %q", debug)
@@ -71,7 +75,9 @@ func TestWebhookResponseIsLogged(t *testing.T) {
 
 	// A huge body is bounded before it reaches the log.
 	logs.Reset()
-	logWebhookResponse("https://hooks.example.test/incoming", evt, response(502, strings.Repeat("x", 5000)))
+	if err := logWebhookResponse("https://hooks.example.test/incoming", evt, response(502, strings.Repeat("x", 5000))); err == nil {
+		t.Fatal("a rejected webhook with a large body must return a delivery error")
+	}
 	if got := logs.String(); len(got) > 800 {
 		t.Fatalf("the log line was not truncated (%d bytes): %q", len(got), got[:200])
 	}

@@ -204,11 +204,6 @@ type wsClientConn struct {
 
 const wsWriteChanSize = 64
 
-// getOnlineUsers returns all connected operator sessions across both endpoints.
-func (s *Server) getOnlineUsers() []UserSession {
-	return s.getOnlineUsersForTenant(0)
-}
-
 // getOnlineUsersForTenant dedupes users across /ws and /ws/operator. Tenant 0
 // is the legacy global view; nonzero tenants see only their own operators.
 func (s *Server) getOnlineUsersForTenant(tenantID uint) []UserSession {
@@ -383,13 +378,6 @@ func (s *Server) userCanViewAgents(username string) bool {
 // disclosing other tenants' hostnames, IDs and task types over the socket.
 func (s *Server) broadcastToTenant(message []byte, agentID string) {
 	s.broadcastToTenantWhere(message, agentID, false, nil)
-}
-
-// broadcastToTenantReliable is broadcastToTenant for a frame the client cannot
-// recover from polling. A client whose queue is full is disconnected (it
-// resyncs on reconnect) instead of silently missing a terminal state.
-func (s *Server) broadcastToTenantReliable(message []byte, agentID string) {
-	s.broadcastToTenantWhere(message, agentID, true, nil)
 }
 
 // broadcastScreenshotToTenant delivers live screen frames only to clients

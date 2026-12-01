@@ -64,7 +64,7 @@ func TestMaintenancePurgeRollsBackOnDeleteFailure(t *testing.T) {
 	seedMaintenancePurgeRows(t, s)
 	if err := s.db.Callback().Delete().Before("gorm:delete").Register("test:fail_chat_purge", func(tx *gorm.DB) {
 		if tx.Statement.Table == "chat_messages" {
-			tx.AddError(errors.New("injected delete failure"))
+			_ = tx.AddError(errors.New("injected delete failure")) // Deliberately poison this delete callback.
 		}
 	}); err != nil {
 		t.Fatalf("register callback: %v", err)
