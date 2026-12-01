@@ -20,7 +20,7 @@ The `bash` tool runs **PowerShell 5.1**, not bash. Adapt accordingly:
 
 "Done" for an optimization round = every applicable box checked, not "looks clean":
 
-- `npm run check` green (nav-perms 44/44, webdist byte-identical, bundle 665/675 kB public + 715/720 kB authenticated, coverage ≥ 44.5%).
+- `npm run check` green (nav-perms 44/44, webdist byte-identical, bundle ≤ 675 kB public / 720 kB authenticated, coverage ≥ 44.5%).
 - CI on the tip is `completed/success` (fuzz alone skipped).
 - When a container image ships, the demo host pins the new digest by UI or
   compose value and the boundary checks (read-only edges, 404 controls) pass.
@@ -33,17 +33,21 @@ The objective is open-ended and has no natural terminal state. This
 repository measures "improved" against the following concrete, checkable
 criteria instead of vibes:
 
-| # | Criterion | Current threshold |
+These criteria remain mandatory. The 2026-12-01 evidence snapshot below is dated or scoped: it is not a
+claim that the current branch is green. Recheck the exact SHA and deployment
+before declaring a round complete.
+
+| # | Criterion | Last evidence / remaining verification |
 |---|---|---|
-| 1 | CI on the tip is `completed/success` (fuzz skipped) | yes |
-| 2 | `npm run check` green (nav-perms 44/44, bundle ≤ 675kB public / 720kB authenticated critical / 5.0MB total, webdist byte-identical) | yes |
-| 3 | Gosec at 0 findings (windows target 1 staticcheck headroom, linux 0) | yes (65 → 0) |
-| 4 | Go statement coverage ≥ 58% | 59.1% measured |
-| 5 | Frontend statements ≥ 44.5% | 45.53% measured |
-| 6 | Demo image pin matches GHCR `edge` digest; boot log error patterns at 0; read-only boundary assertions green | yes (CI smoke scans the same three stale-driver patterns) |
-| 7 | Wiki / Pages / sitemap live with 200s | yes |
-| 8 | Knowledge search: recall@5 regression test green in CI over a 200-chunk corpus (SQLite path) | yes |
-| 9 | Demo backup restore drill: row counts match after a real restore; CI mirrors the dump → scratch restore → count check on PostgreSQL | yes (CI `backup-restore` job) |
+| 1 | CI on the tip is `completed/success` (fuzz skipped) | Requires same-SHA CI evidence; not yet green |
+| 2 | `npm run check` green (nav-perms 44/44, bundle ≤ 675kB public / 720kB authenticated critical / 5.0MB total, webdist byte-identical) | Local check passed 2026-12-01; CI still pending |
+| 3 | Gosec at 0 findings (windows target 1 staticcheck headroom, linux 0) | Local Linux static scan has 1 G306 finding (2026-12-01); unresolved |
+| 4 | Go statement coverage ≥ 58% | 59.1% historical measurement (2026-11-07); current suite not yet verified |
+| 5 | Frontend statements ≥ 44.5% | 45.74% (12,833 / 28,054 statements), local full suite 2026-12-01 |
+| 6 | Demo image pin matches GHCR `edge` digest; boot log error patterns at 0; read-only boundary assertions green | Must be checked on an image-shipping round; no deployment this round |
+| 7 | Wiki / Pages / sitemap live with 200s | Not rechecked this round |
+| 8 | Knowledge search: recall@5 regression test green in CI over a 200-chunk corpus (SQLite path) | Requires the current CI result |
+| 9 | Demo backup restore drill: row counts match after a real restore; CI mirrors the dump → scratch restore → count check on PostgreSQL | CI leg passed at `e281e0294`; demo leg not rechecked this round |
 
 A round that leaves any of 1–9 red is not done; a round that holds all of
 them while shipping a feature or gate is on-goal, regardless of how many
@@ -430,8 +434,8 @@ Both sides carry a coverage floor, and **a floor that is never raised stops guar
 | side | floor | measured | where |
 |---|---|---|---|
 | Go | **58%** | 59.1% (2026-11-07; was 51.5 at a 52.8 measurement — a 7-point regression would have passed) | `.github/workflows/ci.yml` "Coverage floor" |
-| frontend | **43.0%** | 43.90% statements / 27 307 (2026-11-27) | `frontend/scripts/check-coverage.mjs` (override with `COVERAGE_FLOOR`) |
-| first-paint bundle | **675 kB public / 720 kB authenticated** | 665 kB public, 713 kB authenticated (4.77 MB total under a 5.0 MB cap) | `frontend/scripts/check-bundle.mjs` |
+| frontend | **44.5%** | 45.74% statements / 28 054 (2026-12-01) | `frontend/scripts/check-coverage.mjs` (override with `COVERAGE_FLOOR`) |
+| first-paint bundle | **675 kB public / 720 kB authenticated** | 658 kB public, 708 kB authenticated (4.80 MB total under a 5.0 MB cap; 2026-12-01) | `frontend/scripts/check-bundle.mjs` |
 | server binary | **70 MiB** | 59.5 MiB (linux/amd64, stripped with `-s -w`; 80.7 MiB unstripped) | `release.yml` size budget; profile with `node scripts/binary-size.mjs --build` |
 
 Raise a floor in the same change that adds tests; lower it only as part of that change, never to make
@@ -457,18 +461,17 @@ budget's comment states a headroom, check that arithmetic against the current me
 
 ## Testing
 
-### Local Windows: no binary-building tests
+### Local Windows: no backend test executables
 
-Do not run tests that compile or execute generated implants on this Windows host — the
-`internal/payload` smoke tests and `TestAgentModuleExclusionBuilds` write executables that
-make Windows Security Center pop up. CI runs those jobs on Linux runners; treat CI as their
-gate. Non-binary checks (`npm run check`, `npm test`, targeted server tests via
-`go test ./internal/server/ -run …`) are safe locally.
+Follow the stricter **Local backend test execution** rule above: the user reported
+that `server.test.exe` itself requires security confirmation. The old exception for
+targeted `go test -run ...` commands is withdrawn; those commands still launch a
+backend test executable. Generated implant tests and full backend suites also stay
+in CI or an isolated environment, not on this Windows workstation.
 
-The **full** `go test ./internal/server/` is not in that safe set: it re-executes the test
-binary through the update/restart helpers and has produced the same Security Center popup.
-Run a targeted `-run` locally (the dedup and dispatch tests below are DB-only) and let CI's
-Linux runner execute the whole package.
+Local frontend tests, `npm run check`, TypeScript, ESLint, `gofmt`, `go vet` and
+build-only validation remain available. Do not bypass system protection to run a
+backend test; record its execution as pending until the CI result is available.
 
 ### A targeted `-run` is not a suite
 
@@ -482,8 +485,9 @@ because every check was a targeted pattern:
 - `TestHandleExportAuditChainStreamsVerifiableRows` asserted a filename **without** the timestamp that had been added on
   purpose (two exports in a day must not collide). Again correct code, stale expectation, invisible to `-run`.
 
-Before saying a change is verified, run the **package** (`go test ./internal/server/` ≈ 130 s) and, at the end of a batch,
-the **suite** (`go test ./internal/... ./pkg/... ./cmd/...`). When a guard fails, first decide which side is wrong — all four
+Before saying a change is verified, require the **package** (`go test ./internal/server/`) and, at the end of a batch,
+the **suite** (`go test ./internal/... ./pkg/... ./cmd/...`) in CI or an isolated environment, not this workstation.
+When a guard fails, first decide which side is wrong — all four
 of the cases above were stale expectations, not code.
 
 ### Do not author Go source through the shell
@@ -512,8 +516,8 @@ go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal
   `fatal error: checkptr: pointer arithmetic result points to invalid allocation`. The agent's
   Windows-only shellcode/PE/EDR code walks raw pointers on purpose, and checkptr (implied by `-race`)
   rejects that arithmetic. CI never sees it because the leg runs on Linux, where those files do not
-  compile. To run that package locally use `go test -race -gcflags=all=-d=checkptr=0 ./internal/payload/agent/...`,
-  and do not treat the abort as a product bug. Making the package fully checkptr-clean would mean
+  compile. Keep execution on the appropriate CI runners; do not run the package locally or disable
+  pointer checking to bypass this failure. Making the package fully checkptr-clean would mean
   rewriting ~40 `unsafe.Pointer(base + offset)` sites to `unsafe.Add` — a separate, risky batch in
   security-sensitive code.
 - `go vet ./internal/... ./pkg/... ./cmd/...` — but **ignore `internal/payload/agent`** (known unsafe.Pointer warnings; also filtered in CI).
