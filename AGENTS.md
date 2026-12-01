@@ -10,6 +10,12 @@ The `bash` tool runs **PowerShell 5.1**, not bash. Adapt accordingly:
 - Prefer full cmdlet names (`Get-ChildItem`, `Remove-Item`) over aliases.
 - `cd` is discouraged; use the `workdir` parameter of the shell tool instead.
 
+### Local backend test execution
+
+- Do not run Windows backend test binaries (including `server.test.exe`) on this workstation: they trigger a security confirmation requiring user interaction. This includes launching them indirectly through `go test`.
+- Run backend execution tests in CI or an isolated environment instead. Local source/static checks and build-only validation remain available; do not disable system protection, add exclusions, or suppress security prompts to make tests run.
+- Keep every existing backend test and quality gate. An unexecuted or interrupted test is pending, not passed; report that limitation explicitly.
+
 ### Completion contract
 
 "Done" for an optimization round = every applicable box checked, not "looks clean":
