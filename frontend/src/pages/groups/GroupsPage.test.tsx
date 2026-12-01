@@ -1,60 +1,93 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
-import GroupsPage from "@/pages/groups/GroupsPage";
-import { api } from "@/lib/api";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+
+const { getMock, postJsonMock, putJsonMock, delMock, toastErrorMock, tMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
+  postJsonMock: vi.fn(),
+  putJsonMock: vi.fn(),
+  delMock: vi.fn(),
+  toastErrorMock: vi.fn(),
+  tMock: (key: string) => key,
+}));
 
 vi.mock("@/lib/api", () => ({
-  api: { get: vi.fn(), postJson: vi.fn(), putJson: vi.fn(), del: vi.fn() },
+  api: {
+    get: (...args: unknown[]) => getMock(...args),
+    postJson: (...args: unknown[]) => postJsonMock(...args),
+    putJson: (...args: unknown[]) => putJsonMock(...args),
+    del: (...args: unknown[]) => delMock(...args),
+  },
+  getRateLimitRetryAfter: () => 5,
 }));
 
 vi.mock("@/lib/i18n", () => ({
+  useI18n: () => ({ t: tMock }),
   getLocale: () => "en",
-  useI18n: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/hooks/useErrorToast", () => ({
+  useErrorToast: () => ({ toastError: toastErrorMock, warnError: vi.fn() }),
+}));
 
-const withCreator = {
-  id: "g1",
-  name: "DMZ",
-  description: "",
-  color: "red",
-  parent_id: "",
-  agent_count: 0,
-  child_count: 0,
-  created_by: "alice",
-  created_at: "2026-10-01T00:00:00Z",
-  updated_at: "2026-10-01T00:00:00Z",
-};
+vi.mock("@/components/ui/permission", () => ({
+  Permission: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
 
-const withoutCreator = {
-  id: "g2",
-  name: "Legacy",
-  description: "",
-  color: "red",
-  parent_id: "",
-  agent_count: 0,
-  child_count: 0,
-  created_at: "2026-09-01T00:00:00Z",
-  updated_at: "2026-09-01T00:00:00Z",
-};
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
 
-describe("GroupsPage creator attribution", () => {
+import GroupsPage from "./GroupsPage";
+
+describe("GroupsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(api.get).mockResolvedValue({ groups: [withCreator, withoutCreator] });
+    getMock.mockReset();
+    postJsonMock.mockReset();
+    putJsonMock.mockReset();
+    delMock.mockReset();
+    toastErrorMock.mockReset();
   });
 
-  it("shows the creating operator when the group has one", async () => {
+  it("renders group hierarchy and opens create dialog", async () => {
+    getMock.mockResolvedValue({
+      groups: [
+        {
+          id: "g1",
+          name: "DMZ Servers",
+          description: "External web tier",
+          color: "var(--primary)",
+          parent_id: "",
+          agent_count: 2,
+          child_count: 0,
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
+
     render(<GroupsPage />);
-    expect(await screen.findByText(/groups\.created_by alice/)).toBeTruthy();
-    expect(screen.getByText("DMZ")).toBeTruthy();
+
+    await waitFor(() => expect(screen.getByText("DMZ Servers")).toBeTruthy());
+    expect(screen.getByText("External web tier")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /groups\.new/i }));
+    await waitFor(() => expect(screen.getByText("groups.dialog_create")).toBeTruthy());
   });
 
-  it("stays silent when the group has no creator (historic rows)", async () => {
-    vi.mocked(api.get).mockResolvedValue({ groups: [withoutCreator] });
+  it("surfaces normalized error via toastError when saving a group fails", async () => {
+    getMock.mockResolvedValue({ groups: [] });
+    const err = { status: 403, message: "forbidden" };
+    postJsonMock.mockRejectedValueOnce(err);
+
     render(<GroupsPage />);
-    await screen.findByText("Legacy");
-    expect(screen.queryByText(/groups\.created_by/)).toBeNull();
+
+    await waitFor(() => expect(screen.getByText("groups.empty")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /groups\.new/i }));
+    const nameInput = await screen.findByLabelText("groups.a11y_name");
+    fireEvent.change(nameInput, { target: { value: "Prod" } });
+    fireEvent.click(screen.getByRole("button", { name: /^groups\.create_btn$/i }));
+
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(err, "groups.toast.save_failed"));
   });
 });

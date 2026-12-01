@@ -2,10 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useAppStore } from "@/lib/store";
-const { getMock, postJsonMock, delMock, tMock } = vi.hoisted(() => ({
+const { getMock, postJsonMock, delMock, toastErrorMock, tMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   postJsonMock: vi.fn(),
   delMock: vi.fn(),
+  toastErrorMock: vi.fn(),
   tMock: (key: string) => key,
 }));
 
@@ -29,7 +30,7 @@ vi.mock("@/components/ui/permission", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: (...args: unknown[]) => toastErrorMock(...args), success: vi.fn() },
 }));
 
 import RolesPage from "./RolesPage";
@@ -39,6 +40,7 @@ describe("RolesPage", () => {
     getMock.mockReset();
     postJsonMock.mockReset();
     delMock.mockReset();
+    toastErrorMock.mockReset();
     useAppStore.setState({ currentUserRole: "admin", currentPermissions: ["roles.read", "roles.write"] });
   });
 
@@ -72,5 +74,20 @@ describe("RolesPage", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /roles\.new_role/i })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /roles\.new_role/i }));
     await waitFor(() => expect(screen.getByText("roles.create_title")).toBeTruthy());
+  });
+
+  it("surfaces normalized error toast without unhandled rejection when role creation fails", async () => {
+    getMock.mockResolvedValue({ success: true, data: [] });
+    postJsonMock.mockRejectedValueOnce({ status: 403, message: "forbidden" });
+
+    render(<RolesPage />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /roles\.new_role/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /roles\.new_role/i }));
+    const nameInput = await screen.findByLabelText("roles.a11y_name");
+    fireEvent.change(nameInput, { target: { value: "Operator" } });
+    fireEvent.click(screen.getByRole("button", { name: /^roles\.create$/i }));
+
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalled());
   });
 });

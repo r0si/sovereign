@@ -38,7 +38,10 @@ import { fileURLToPath } from "node:url";
 // Re-measured 2026-11-27 (windows): 43.90% statements (11989/27307), after
 // adding BOF/automation/roles/notifications/builds unit tests. Floor raised
 // to 43.0 (~0.9-point headroom).
-const FLOOR = Number(process.env.COVERAGE_FLOOR ?? 43.0);
+// Re-measured 2026-12-01 (windows): 45.53% statements (12771/28050), after
+// adding Groups/Integrations tests and error-surfacing coverage on Roles/Notifications.
+// Floor raised to 44.5 (~1.0-point headroom).
+const FLOOR = Number(process.env.COVERAGE_FLOOR ?? 44.5);
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const summaryPath = join(root, "coverage", "coverage-summary.json");

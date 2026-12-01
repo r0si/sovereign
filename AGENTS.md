@@ -14,7 +14,7 @@ The `bash` tool runs **PowerShell 5.1**, not bash. Adapt accordingly:
 
 "Done" for an optimization round = every applicable box checked, not "looks clean":
 
-- `npm run check` green (nav-perms 44/44, webdist byte-identical, bundle 665/675 kB public + 715/720 kB authenticated, coverage ≥ 43.0%).
+- `npm run check` green (nav-perms 44/44, webdist byte-identical, bundle 665/675 kB public + 715/720 kB authenticated, coverage ≥ 44.5%).
 - CI on the tip is `completed/success` (fuzz alone skipped).
 - When a container image ships, the demo host pins the new digest by UI or
   compose value and the boundary checks (read-only edges, 404 controls) pass.
@@ -33,7 +33,7 @@ criteria instead of vibes:
 | 2 | `npm run check` green (nav-perms 44/44, bundle ≤ 675kB public / 720kB authenticated critical / 5.0MB total, webdist byte-identical) | yes |
 | 3 | Gosec at 0 findings (windows target 1 staticcheck headroom, linux 0) | yes (65 → 0) |
 | 4 | Go statement coverage ≥ 58% | 59.1% measured |
-| 5 | Frontend statements ≥ 43.0% | 43.90% measured |
+| 5 | Frontend statements ≥ 44.5% | 45.53% measured |
 | 6 | Demo image pin matches GHCR `edge` digest; boot log error patterns at 0; read-only boundary assertions green | yes (CI smoke scans the same three stale-driver patterns) |
 | 7 | Wiki / Pages / sitemap live with 200s | yes |
 | 8 | Knowledge search: recall@5 regression test green in CI over a 200-chunk corpus (SQLite path) | yes |

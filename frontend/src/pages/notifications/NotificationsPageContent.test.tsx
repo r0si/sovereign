@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getMock, putMock, delMock, tMock } = vi.hoisted(() => ({
+const { getMock, putMock, delMock, toastErrorMock, tMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   putMock: vi.fn(),
   delMock: vi.fn(),
+  toastErrorMock: vi.fn(),
   tMock: (key: string) => key,
 }));
 
@@ -23,7 +24,7 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: (...args: unknown[]) => toastErrorMock(...args), success: vi.fn() },
 }));
 
 import NotificationsPage from "./NotificationsPageContent";
@@ -33,6 +34,7 @@ describe("NotificationsPageContent", () => {
     getMock.mockReset();
     putMock.mockReset();
     delMock.mockReset();
+    toastErrorMock.mockReset();
   });
 
   it("renders notification rows and supports mark-all-read", async () => {
@@ -67,5 +69,31 @@ describe("NotificationsPageContent", () => {
     render(<NotificationsPage embedded />);
 
     await waitFor(() => expect(screen.getByText("notifications.empty")).toBeTruthy());
+  });
+
+  it("surfaces normalized error toast when mark-all-read fails", async () => {
+    getMock.mockResolvedValue({
+      notifications: [
+        {
+          id: 42,
+          type: "task_completed",
+          title: "Task finished",
+          message: "hostinfo completed on WIN-01",
+          agent_id: "a1",
+          task_id: 99,
+          severity: "info",
+          read: false,
+          created_at: "2026-11-27T10:00:00Z",
+        },
+      ],
+      total: 1,
+    });
+    putMock.mockRejectedValueOnce({ status: 403, message: "forbidden" });
+
+    render(<NotificationsPage />);
+
+    await waitFor(() => expect(screen.getByText("Task finished")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /notifications\.mark_all_read/i }));
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalled());
   });
 });
