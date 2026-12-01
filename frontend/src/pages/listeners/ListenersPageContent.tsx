@@ -259,7 +259,7 @@ export default function ListenersPageContent() {
               payload to paths.circuitBreaker.config. The page owns it, and it
               also carries the reset/toggle actions and event history that the
               dialog never had. */}
-          <Button variant="outline" render={<Link to="/circuit-breaker" />}>
+          <Button variant="outline" render={<Link to="/opsec?tab=circuit-breaker" />}>
             <SlidersHorizontal className="size-4" />
             <span>{t("listeners.breaker_config")}</span>
           </Button>

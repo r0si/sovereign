@@ -4,8 +4,8 @@
 import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
-  Activity, Bot, Shield, Fish, Zap, Bug, Tags, Layers, Wand2, Clock,
-  MessageSquare, GitBranch, Link as LinkIcon, Boxes,
+  Activity, Bot, Shield, Fish, Zap, Bug, Layers, Clock,
+  MessageSquare, GitBranch, Boxes,
   Radio, Server, Cloud, Wrench, Code, Key,
   Route, IdCard, Archive, SatelliteDish, ArrowLeftRight,
   FileCode, Puzzle, Network, Crosshair, ClipboardList,
@@ -113,20 +113,15 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
       { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"] },
       { href: "/roles", labelKey: "nav.roles", icon: Shield, perms: ["roles.read"] },
-      { href: "/tags", labelKey: "nav.tags", icon: Tags, sidebar: false, perms: ["agents.read"] },
-      { href: "/groups", labelKey: "nav.groups", icon: Layers, sidebar: false, perms: ["groups.read"] },
-      { href: "/autotag", labelKey: "nav.autotag", icon: Wand2, sidebar: false, perms: ["settings.read"] },
     ],
   },
   {
     titleKey: "lab",
     items: [
       { href: "/phishing", labelKey: "nav.phishing", icon: Fish, perms: ["campaigns.read"] },
-      { href: "/circuit-breaker", labelKey: "nav.circuit_breaker", icon: Zap, perms: ["opsec.read"] },
       { href: "/cloud", labelKey: "nav.cloud", icon: Cloud, perms: ["intel.read"] },
       { href: "/ntlm", labelKey: "nav.ntlm", icon: Zap, perms: ["agents.read"] },
       { href: "/topology", labelKey: "nav.topology", icon: GitBranch, perms: ["agents.read"] },
-      { href: "/proxy-chains", labelKey: "nav.chain", icon: LinkIcon, perms: ["agents.read"] },
     ],
   },
 ];

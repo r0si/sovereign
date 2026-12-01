@@ -51,7 +51,7 @@ interface BreakerEvent {
   created_at: string;
 }
 
-export default function CircuitBreakerPage() {
+export default function CircuitBreakerPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [config, setConfig] = useState<BreakerConfig>({
     failure_threshold: 3,
@@ -137,31 +137,33 @@ export default function CircuitBreakerPage() {
   const burnedCount = listeners.filter(l => l.status === "burned").length;
   const unstableCount = listeners.filter(l => l.status === "unstable").length;
 
-  if (loading) return <PageContainer title={t("cb.title")} subtitle={t("cb.subtitle")}><PageSpinner /></PageContainer>;
+  if (loading) return embedded ? <PageSpinner /> : <PageContainer title={t("cb.title")} subtitle={t("cb.subtitle")}><PageSpinner /></PageContainer>;
 
   if (error) {
-    return (
+    return embedded ? (
+      <DataError message={error} onRetry={refresh} />
+    ) : (
       <PageContainer title={t("cb.title")} subtitle={t("cb.subtitle")}>
         <DataError message={error} onRetry={refresh} />
       </PageContainer>
     );
   }
 
-  return (
+  const statusBadges = (
+    <div className="flex items-center gap-3">
+      <StatusIndicator status="healthy" variant="dot" label={`${healthyCount} ${t("cb.closed")}`} />
+      {unstableCount > 0 && (
+        <StatusIndicator status="unstable" variant="dot" label={`${unstableCount} ${t("cb.half_open")}`} />
+      )}
+      {burnedCount > 0 && (
+        <StatusIndicator status="burned" variant="dot" label={`${burnedCount} ${t("cb.open")}`} pulse />
+      )}
+    </div>
+  );
+
+  const body = (
     <>
-
-      <PageContainer title={t("cb.title")} subtitle={t("cb.subtitle")} actions={<>
-        <div className="flex items-center gap-3">
-          <StatusIndicator status="healthy" variant="dot" label={`${healthyCount} ${t("cb.closed")}`} />
-          {unstableCount > 0 && (
-            <StatusIndicator status="unstable" variant="dot" label={`${unstableCount} ${t("cb.half_open")}`} />
-          )}
-          {burnedCount > 0 && (
-            <StatusIndicator status="burned" variant="dot" label={`${burnedCount} ${t("cb.open")}`} pulse />
-          )}
-        </div>
-      </>}>
-
+      {embedded && <div className="flex items-center justify-end">{statusBadges}</div>}
         <Banner tone="warning" className="items-start">
           <div className="font-semibold">{t("cb.honesty_title")}</div>
           <div className="text-xs text-muted-foreground mt-0.5">{t("cb.honesty_desc")}</div>
@@ -319,7 +321,18 @@ export default function CircuitBreakerPage() {
           )}
           </div>
         </SectionCard>
-      </PageContainer>
+    </>
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <div className="space-y-6">{body}</div>
+      ) : (
+        <PageContainer title={t("cb.title")} subtitle={t("cb.subtitle")} actions={statusBadges}>
+          {body}
+        </PageContainer>
+      )}
 
       <Dialog open={showConfigModal} onOpenChange={setShowConfigModal}>
         <DialogContent size="md">

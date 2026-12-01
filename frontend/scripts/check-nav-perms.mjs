@@ -98,10 +98,7 @@ const PAGE_DATA_ROUTES = {
   "/phishing": ["/phishing/templates"], // campaigns.read
   "/cloud": ["/cloud/:agentId/results"], // intel.read
   "/ntlm": ["/ntlm/relay_status"], // extRead agents.read
-  "/proxy-chains": ["/chain/graph"], // extRead agents.read
-  "/opsec": ["/api/opsec/rules"], // opsec.read
-  "/circuit-breaker": ["/api/circuit-breaker/status"], // opsec.read
-  "/autotag": ["/api/autotag/rules"], // settings.read
+  "/opsec": ["/api/opsec/rules", "/api/circuit-breaker/status"], // opsec.read
   // /report's section fetches (agents/tasks/credentials/network/findings/
   // history) are all GETs in reconRead, so any of them pins the permission.
   "/report": ["/api/report/agents"], // agents.read

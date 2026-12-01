@@ -40,7 +40,7 @@ interface ChainNode {
   parent_id: string;
 }
 
-export default function ChainPage() {
+export default function ChainPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
 
   const { agents, error: agentListError } = useAgentList();
@@ -135,12 +135,11 @@ export default function ChainPage() {
   const availableParents = agents.filter((a) => a.id !== selectedAgent);
 
   if (graphLoading) {
-    return <PageContainer title={t("chain.multi_hop")} subtitle={t("chain.subtitle")}><PageSpinner /></PageContainer>;
+    return embedded ? <PageSpinner /> : <PageContainer title={t("chain.multi_hop")} subtitle={t("chain.subtitle")}><PageSpinner /></PageContainer>;
   }
 
-  return (
-    <PageContainer title={t("chain.multi_hop")} icon={<Link className="size-4" />} subtitle={t("chain.subtitle")}>
-
+  const content = (
+    <>
       {/* Agent Selector */}
       <Card className="p-(--card-spacing) mb-6">
         <Label className="mb-2 block">{t("chain.select_agent")}</Label>
@@ -323,6 +322,12 @@ export default function ChainPage() {
           </Button>
         </Card>
       )}
+    </>
+  );
+
+  return embedded ? content : (
+    <PageContainer title={t("chain.multi_hop")} icon={<Link className="size-4" />} subtitle={t("chain.subtitle")}>
+      {content}
     </PageContainer>
   );
 }

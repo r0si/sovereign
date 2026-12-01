@@ -3,12 +3,14 @@ import { registerFragment } from "@/lib/i18n";
 import { enPivoting } from "@/lib/i18n/fragments/en.pivoting";
 registerFragment(enPivoting);
 
-import { useState, useMemo } from "react";
+import { lazy, Suspense, useState, useMemo } from "react";
 import { paths } from "@/lib/api-paths";
 import { useI18n } from "@/lib/i18n";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
-import { Spinner } from "@/components/ui/spinner";
+import { PageSpinner, Spinner } from "@/components/ui/spinner";
+
+const ProxyChainsTab = lazy(() => import("@/pages/proxy-chains/ProxyChainsPage"));
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,7 +23,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, Info, Network, Play, PlusCircle, Radio, RotateCw, Route, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, Info, Link as LinkIcon, Network, Play, PlusCircle, Radio, RotateCw, Route, Square, TriangleAlert, X } from "lucide-react";
 import { formatCreated } from "./components/types";
 import { formatBytes } from "@/lib/utils";
 import { usePivotingData } from "./components/usePivotingData";
@@ -158,6 +160,7 @@ export default function PivotingPageContent() {
             { key: "local", label: t("pivoting.tab_local"), Icon: Network },
             { key: "rport", label: t("pivoting.tab_rport"), Icon: ArrowLeftRight },
             { key: "tun", label: t("pivoting.tab_tun"), Icon: Route },
+            { key: "chains", label: t("nav.chain"), Icon: LinkIcon },
           ].map((tab) => (
             <TabsTrigger key={tab.key} value={tab.key} className="gap-2">
               <tab.Icon className="size-4" />
@@ -520,6 +523,11 @@ export default function PivotingPageContent() {
             </Button>
           </div>
         </Card>
+      </TabsContent>
+      <TabsContent value="chains">
+        <Suspense fallback={<PageSpinner />}>
+          <ProxyChainsTab embedded />
+        </Suspense>
       </TabsContent>
       </Tabs>
       {modal}

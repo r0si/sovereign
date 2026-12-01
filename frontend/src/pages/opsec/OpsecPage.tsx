@@ -3,7 +3,8 @@ import { registerFragment } from "@/lib/i18n";
 import { enOpsec } from "@/lib/i18n/fragments/en.opsec";
 registerFragment(enOpsec);
 
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { useI18n } from "@/lib/i18n";
@@ -16,6 +17,10 @@ import { PageContainer } from "@/components/ui/page-container";
 import { StatTile } from "@/components/ui/stat-tile";
 import { DataError } from "@/components/ui/data-state";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { PageSpinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const CircuitBreakerTab = lazy(() => import("@/pages/circuit-breaker/CircuitBreakerPage"));
 import { toast } from "sonner";
 import { formatTime, cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -83,6 +88,16 @@ interface OpsecPageData {
 
 export default function OpsecPage() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "circuit-breaker" ? "circuit-breaker" : "guard";
+  const setActiveTab = (value: string) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (value === "guard") next.delete("tab");
+      else next.set("tab", value);
+      return next;
+    });
+  };
   const { toastError } = useErrorToast();
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [showRuleModal, setShowRuleModal] = useState(false);
@@ -238,6 +253,12 @@ export default function OpsecPage() {
         </div>
       </>}>
 
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="mb-4">
+            <TabsTrigger value="guard">{t("opsec.title")}</TabsTrigger>
+            <TabsTrigger value="circuit-breaker">{t("nav.circuit_breaker")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="guard" className="space-y-6">
         <Card>
           <CardContent>
             <div className="flex items-center justify-between mb-4">
@@ -444,6 +465,15 @@ export default function OpsecPage() {
              </div>
           )}
         </Card>
+          </TabsContent>
+          <TabsContent value="circuit-breaker">
+            {activeTab === "circuit-breaker" && (
+              <Suspense fallback={<PageSpinner />}>
+                <CircuitBreakerTab embedded />
+              </Suspense>
+            )}
+          </TabsContent>
+        </Tabs>
       </PageContainer>
 
       <Permission perms="opsec.write">

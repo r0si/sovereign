@@ -45,12 +45,10 @@ describe("navigation single source", () => {
     }
   });
 
-  it("surfaces top-level destinations while nesting asset tools under one entry", () => {
+  it("surfaces every routed page in the sidebar", () => {
     const hrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
-    const nestedAssets = ["/tags", "/groups", "/autotag"];
     for (const item of NAV_ITEMS) {
-      if (nestedAssets.includes(item.href)) expect(hrefs).not.toContain(item.href);
-      else expect(hrefs).toContain(item.href);
+      expect(hrefs).toContain(item.href);
     }
     // Previously command-palette-only surfaces are now first-class nav entries.
     for (const href of ["/phishing", "/ntlm", "/users", "/asset-management", "/traffic", "/bloodhound"]) {
@@ -77,6 +75,11 @@ describe("navigation single source", () => {
         "/tasks",
         "/files",
         "/notifications",
+        "/groups",
+        "/tags",
+        "/autotag",
+        "/circuit-breaker",
+        "/proxy-chains",
       ]) {
         expect(hrefs).not.toContain(dead);
       }
@@ -101,7 +104,7 @@ describe("navigation single source", () => {
     const admin = NAV_SECTIONS.find((s) => s.titleKey === "administration");
     const hrefs = (admin?.items ?? []).map((i) => i.href);
     expect(hrefs).toEqual(
-      expect.arrayContaining(["/settings", "/users", "/roles", "/tags", "/groups", "/autotag"]),
+      expect.arrayContaining(["/settings", "/users", "/roles"]),
     );
     expect(hrefs).not.toContain("/audit");
     expect(NAV_BY_HREF["/settings"]).toBe("nav.settings");
