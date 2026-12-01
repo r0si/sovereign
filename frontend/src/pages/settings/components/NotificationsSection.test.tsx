@@ -5,7 +5,7 @@ const { get, postJson, success, toastError, t } = vi.hoisted(() => ({
   get: vi.fn(), postJson: vi.fn(), success: vi.fn(), toastError: vi.fn(),
   t: (key: string) => key,
 }));
-vi.mock("@/lib/api", () => ({ api: { get, postJson } }));
+vi.mock("@/lib/api", () => ({ api: { get, postJson }, getRateLimitRetryAfter: () => null }));
 vi.mock("sonner", () => ({ toast: { success, error: vi.fn() } }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ t }) }));
 vi.mock("@/lib/hooks/useErrorToast", () => ({ useErrorToast: () => ({ toastError }) }));
@@ -39,5 +39,20 @@ describe("NotificationsSection response handling", () => {
     fireEvent.click(screen.getByRole("button", { name: "settings.notifications.test" }));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(failure, "settings.toast.test_failed"));
     expect(success).not.toHaveBeenCalled();
+  });
+
+  it("blocks editing after a failed read and restores configured targets on retry", async () => {
+    get.mockRejectedValueOnce({ status: 500, message: "private database detail" });
+    render(<NotificationsSection />);
+    await screen.findByRole("alert");
+    const add = screen.getByRole("button", { name: "settings.notifications.add_target" });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("settings.notifications.empty_title")).toBeNull();
+    expect(screen.queryByText("private database detail")).toBeNull();
+    expect(postJson).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "common.try_again" }));
+    await screen.findByDisplayValue("SOC webhook");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("button", { name: "settings.notifications.add_target" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

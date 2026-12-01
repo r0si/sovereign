@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
+	"gorm.io/gorm"
 )
 
 func (s *Server) handleSettingsPage(c *gin.Context) {
@@ -884,7 +886,11 @@ func auditAgentIDs(rows []db.AuditLog) []string {
 
 func (s *Server) handleGetSettingsWebhooks(c *gin.Context) {
 	var cfg db.ServerConfig
-	s.db.Where("key = ?", "notification_targets").First(&cfg)
+	if err := s.db.Where("key = ?", "notification_targets").First(&cfg).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		slog.Error("Failed to load notification targets", "err", err)
+		respondError(c, http.StatusInternalServerError, "Failed to load notification settings")
+		return
+	}
 	if cfg.Value == "" {
 		respond(c, gin.H{"notifications": []interface{}{}})
 		return
@@ -892,7 +898,7 @@ func (s *Server) handleGetSettingsWebhooks(c *gin.Context) {
 	var targets []interface{}
 	if err := json.Unmarshal([]byte(cfg.Value), &targets); err != nil {
 		slog.Error("Failed to parse stored notification targets", "err", err)
-		respond(c, gin.H{"notifications": []interface{}{}})
+		respondError(c, http.StatusInternalServerError, "Failed to load notification settings")
 		return
 	}
 	respond(c, gin.H{"notifications": targets})

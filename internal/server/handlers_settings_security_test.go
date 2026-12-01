@@ -1,12 +1,14 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/r0si/sovereign/internal/db"
+	"gorm.io/gorm"
 )
 
 func TestSettingsWebhooksRoundTrip(t *testing.T) {
@@ -48,18 +50,48 @@ func TestSettingsWebhooksRoundTrip(t *testing.T) {
 		t.Fatalf("invalid body = %d", w.Code)
 	}
 
-	// A corrupt stored value must degrade to an empty list, not a 500.
+	// A corrupt value must not look like an empty configuration that is safe
+	// to overwrite. Keep it intact and return a sanitized read failure.
 	if err := s.db.Save(&db.ServerConfig{Key: "notification_targets", Value: "{not json"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	c, w = missingAPICtx(http.MethodGet, "/api/settings/webhooks", "", nil)
 	s.handleGetSettingsWebhooks(c)
-	if w.Code != http.StatusOK {
+	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("corrupt get = %d %s", w.Code, w.Body.String())
 	}
-	unmarshalData(t, w.Body.Bytes(), &got)
-	if len(got.Notifications) != 0 {
-		t.Fatalf("corrupt value returned %+v", got.Notifications)
+	if strings.Contains(w.Body.String(), "{not json") {
+		t.Fatal("corrupt configuration leaked in the response")
+	}
+	var stored db.ServerConfig
+	if err := s.db.Where("key = ?", "notification_targets").First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Value != "{not json" {
+		t.Fatal("failed read changed the stored configuration")
+	}
+}
+
+func TestSettingsWebhooksQueryFailureIsNotAnEmptyConfiguration(t *testing.T) {
+	s := mustTenantServer(t)
+	const privateDetail = "private database error detail"
+	if err := s.db.Callback().Query().Before("gorm:query").Register("test:notification_read_failure", func(tx *gorm.DB) {
+		if tx.Statement.Table == "server_configs" {
+			_ = tx.AddError(errors.New(privateDetail)) // Deliberately fail this read.
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c, w := missingAPICtx(http.MethodGet, "/api/settings/webhooks", "", nil)
+	s.handleGetSettingsWebhooks(c)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("failed read = %d %s, want 500", w.Code, w.Body.String())
+	}
+	if w.Header().Get("X-Error-Ref") == "" {
+		t.Fatal("failed read has no diagnostic reference")
+	}
+	if strings.Contains(w.Body.String(), privateDetail) {
+		t.Fatal("database error detail leaked in the response")
 	}
 }
 

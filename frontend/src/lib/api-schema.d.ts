@@ -21173,6 +21173,21 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Notification settings could not be read or decoded */
+            500: {
+                headers: {
+                    /** @description Reference for correlating the failure with server logs */
+                    "X-Error-Ref"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        error: string;
+                    };
+                };
+            };
         };
     };
     settingsWebhooksSave: {
