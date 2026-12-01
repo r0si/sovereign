@@ -42,7 +42,7 @@ const TAG_COLORS = [
   "#2980b9", "#27ae60", "#8e44ad", "#d35400", "#7f8c8d",
 ];
 
-export default function TagsPage() {
+export default function TagsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { can } = usePermissions();
   // Reads live under agents.read; the mutations below still need
@@ -120,6 +120,7 @@ export default function TagsPage() {
 
   return (
     <PageContainer
+      embedded={embedded}
       title={t("tags.title")}
       subtitle={`${tags.length} ${t("tags.total")}`}
       actions={

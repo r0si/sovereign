@@ -1,1 +1,0 @@
-import{t as e}from"./utils-Cwuq9kP-.js";import{Xn as t}from"./vendor-baseui-DxklGiws.js";var n=t();function r({id:t,children:r,className:i}){return r?(0,n.jsx)(`p`,{id:t,role:`alert`,className:e(`text-xs text-destructive-ink mt-1`,i),children:r}):null}export{r as t};

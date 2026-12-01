@@ -79,7 +79,7 @@ function renderCondition(raw: string): string {
   return rendered;
 }
 
-export default function AutoTagPage() {
+export default function AutoTagPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -171,7 +171,7 @@ export default function AutoTagPage() {
   }
 
   return (
-    <PageContainer title={t("autotag.title")} subtitle={t("autotag.subtitle")} actions={<>
+    <PageContainer embedded={embedded} title={t("autotag.title")} subtitle={t("autotag.subtitle")} actions={<>
         <Permission perms="settings.write">
         <Button onClick={handleApplyAll}>
           <Play className="size-4" /> {t("autotag.apply_all")}

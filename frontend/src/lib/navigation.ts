@@ -103,7 +103,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "reporting",
     items: [
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
-      { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.write", "groups.read", "settings.read"] },
+      { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.read", "groups.read", "settings.read"] },
       { href: "/integrations", labelKey: "nav.integrations", icon: Plug, perms: ["settings.read"] },
     ],
   },
@@ -113,9 +113,9 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
       { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"] },
       { href: "/roles", labelKey: "nav.roles", icon: Shield, perms: ["roles.read"] },
-      { href: "/tags", labelKey: "nav.tags", icon: Tags, perms: ["agents.read"] },
-      { href: "/groups", labelKey: "nav.groups", icon: Layers, perms: ["groups.read"] },
-      { href: "/autotag", labelKey: "nav.autotag", icon: Wand2, perms: ["settings.read"] },
+      { href: "/tags", labelKey: "nav.tags", icon: Tags, sidebar: false, perms: ["agents.read"] },
+      { href: "/groups", labelKey: "nav.groups", icon: Layers, sidebar: false, perms: ["groups.read"] },
+      { href: "/autotag", labelKey: "nav.autotag", icon: Wand2, sidebar: false, perms: ["settings.read"] },
     ],
   },
   {

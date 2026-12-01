@@ -45,13 +45,15 @@ describe("navigation single source", () => {
     }
   });
 
-  it("surfaces every routed page in the sidebar, including lab and admin tooling", () => {
+  it("surfaces top-level destinations while nesting asset tools under one entry", () => {
     const hrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
+    const nestedAssets = ["/tags", "/groups", "/autotag"];
     for (const item of NAV_ITEMS) {
-      expect(hrefs).toContain(item.href);
+      if (nestedAssets.includes(item.href)) expect(hrefs).not.toContain(item.href);
+      else expect(hrefs).toContain(item.href);
     }
     // Previously command-palette-only surfaces are now first-class nav entries.
-    for (const href of ["/phishing", "/ntlm", "/users", "/tags", "/traffic", "/bloodhound"]) {
+    for (const href of ["/phishing", "/ntlm", "/users", "/asset-management", "/traffic", "/bloodhound"]) {
       expect(hrefs).toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }

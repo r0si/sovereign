@@ -34,7 +34,7 @@ interface AgentGroup {
   updated_at: string;
 }
 
-export default function GroupsPage() {
+export default function GroupsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { toastError } = useErrorToast();
   const { data, loading, error, refresh: fetchGroups } = useApiResource<AgentGroup[]>({
@@ -125,7 +125,7 @@ export default function GroupsPage() {
   }
 
   return (
-    <PageContainer title={t("groups.title")} subtitle={t("groups.subtitle")} actions={<>
+    <PageContainer embedded={embedded} title={t("groups.title")} subtitle={t("groups.subtitle")} actions={<>
         <Permission perms="agents.write"><Button onClick={openCreate}><Plus className="size-4" /> {t("groups.new")}</Button></Permission>
       </>}>
       <DataState
