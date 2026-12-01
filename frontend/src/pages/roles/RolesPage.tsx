@@ -15,6 +15,8 @@ import { PageContainer } from "@/components/ui/page-container";
 import { Permission } from "@/components/ui/permission";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { useConfirm } from "@/lib/hooks/useConfirm";
+import { useErrorToast } from "@/lib/hooks/useErrorToast";
+import { useMutation } from "@/lib/hooks/useMutation";
 import { useApiResource } from "@/lib/hooks/useApiResource";
 import { POLL } from "@/lib/polling";
 import { toast } from "sonner";
@@ -65,6 +67,7 @@ const PERM_GROUPS: Record<string, string[]> = {
 
 export default function RolesPage() {
   const { t } = useI18n();
+  const { toastError } = useErrorToast();
   const { can, role } = usePermissions();
   const canManage = role === "admin" && can("roles.write");
   const [editRole, setEditRole] = useState<Role | null>(null);
@@ -84,25 +87,43 @@ export default function RolesPage() {
   });
   const roles = data?.data ?? [];
 
-  const handleCreate = async () => {
+  const { mutate: runCreate, isPending: creating } = useMutation({
+    fn: async () => {
+      await api.postJson(paths.roles.list, { name: newName.trim(), description: newDesc, permissions: newPerms });
+    },
+    onSuccess: () => {
+      setNewName(""); setNewDesc(""); setNewPerms([]); setShowCreate(false);
+      loadRoles();
+      toast.success(t("roles.created"));
+    },
+    onError: (e) => toastError(e, "common.error"),
+  });
+
+  const handleCreate = () => {
     if (!canManage) return;
     if (!newName.trim()) return;
-    await api.postJson(paths.roles.list, { name: newName, description: newDesc, permissions: newPerms });
-    setNewName(""); setNewDesc(""); setNewPerms([]); setShowCreate(false);
-    loadRoles();
-    toast.success(t("roles.created"));
+    void runCreate();
   };
 
-  const handleUpdate = async (role: Role) => {
+  const { mutate: runUpdate, isPending: updating } = useMutation({
+    fn: async (role: Role) => {
+      await api.postJson(paths.roles.one(role.id), {
+        name: role.name,
+        description: role.description,
+        permissions: role.permissions,
+      });
+    },
+    onSuccess: () => {
+      setEditRole(null);
+      loadRoles();
+      toast.success(t("roles.updated"));
+    },
+    onError: (e) => toastError(e, "common.error"),
+  });
+
+  const handleUpdate = (role: Role) => {
     if (!canManage) return;
-    await api.postJson(paths.roles.one(role.id), {
-      name: role.name,
-      description: role.description,
-      permissions: role.permissions,
-    });
-    setEditRole(null);
-    loadRoles();
-    toast.success(t("roles.updated"));
+    void runUpdate(role);
   };
 
   const handleDelete = async (id: number) => {
@@ -112,8 +133,8 @@ export default function RolesPage() {
       await api.del(paths.roles.one(id));
       toast.success(t("roles.deleted"));
       loadRoles();
-    } catch {
-      toast.error(t("roles.delete_failed"));
+    } catch (e) {
+      toastError(e, "roles.delete_failed");
     }
   };
 
@@ -159,7 +180,7 @@ export default function RolesPage() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCreate(false)}>{t("common.cancel")}</Button>
-              <Button onClick={handleCreate}>{t("roles.create")}</Button>
+              <Button onClick={handleCreate} disabled={creating}>{t("roles.create")}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -182,7 +203,7 @@ export default function RolesPage() {
                   <PermSelector selected={editRole.permissions}
                     onToggle={(p) => setEditRole({ ...editRole, permissions: togglePerm(editRole.permissions, p) })} />
                   <div className="flex gap-2">
-                    <Button onClick={() => handleUpdate(editRole)}>{t("common.save")}</Button>
+                    <Button onClick={() => handleUpdate(editRole)} disabled={updating}>{t("common.save")}</Button>
                     <Button variant="outline" onClick={() => setEditRole(null)}>{t("common.cancel")}</Button>
                   </div>
                 </div>

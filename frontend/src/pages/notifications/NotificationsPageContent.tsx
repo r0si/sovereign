@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { enumLabel } from "@/lib/utils";
 import { useApiResource } from "@/lib/hooks/useApiResource";
 import { useErrorToast } from "@/lib/hooks/useErrorToast";
+import { useMutation } from "@/lib/hooks/useMutation";
 import { POLL } from "@/lib/polling";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Pagination } from "@/components/ui/pagination";
@@ -85,14 +86,15 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
     }
   }, [loadNotifications, toastError]);
 
-  const handleMarkAllRead = async () => {
-    try {
+  const { mutate: runMarkAllRead, isPending: markingAll } = useMutation({
+    fn: async () => {
       await api.put(paths.notifications.readAll);
-      loadNotifications();
-    } catch (e) {
-      toastError(e, "notifications.toast.mark_all_read_failed");
-    }
-  };
+    },
+    onSuccess: () => loadNotifications(),
+    onError: (e) => toastError(e, "notifications.toast.mark_all_read_failed"),
+  });
+
+  const handleMarkAllRead = () => { void runMarkAllRead(); };
 
   const handleDelete = useCallback(async (id: number) => {
     try {
@@ -104,27 +106,33 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
     }
   }, [loadNotifications, toastError]);
 
-  const handleClearAll = async () => {
-    try {
+  const { mutate: runClearAll, isPending: clearingAll } = useMutation({
+    fn: async () => {
       await api.del(paths.notifications.root);
+    },
+    onSuccess: () => {
       setSelectedIds(new Set());
       loadNotifications();
-    } catch (e) {
-      toastError(e, "notifications.toast.clear_all_failed");
-    }
-  };
+    },
+    onError: (e) => toastError(e, "notifications.toast.clear_all_failed"),
+  });
 
-  const handleBulkMarkRead = async () => {
-    try {
+  const handleClearAll = () => { void runClearAll(); };
+
+  const { mutate: runBulkMarkRead, isPending: markingBulk } = useMutation({
+    fn: async () => {
       for (const id of selectedIds) {
         await api.put(paths.notifications.markRead(id));
       }
+    },
+    onSuccess: () => {
       setSelectedIds(new Set());
       loadNotifications();
-    } catch (e) {
-      toastError(e, "notifications.toast.mark_read_failed");
-    }
-  };
+    },
+    onError: (e) => toastError(e, "notifications.toast.mark_read_failed"),
+  });
+
+  const handleBulkMarkRead = () => { void runBulkMarkRead(); };
 
   const toggleSelect = useCallback((id: number) => {
     setSelectedIds((prev) => {
@@ -138,19 +146,19 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
     <Permission perms="notifications.read" fallback={<PageContainer embedded={embedded} title={t("notifications.title")}><p className="text-sm text-muted-foreground">{t("common.denied_desc")}</p></PageContainer>}>
     <PageContainer embedded={embedded} title={!embedded ? t("notifications.title") : undefined} subtitle={!embedded ? `${total} ${t("notifications.total")}` : undefined} actions={<>
         <Permission perms="notifications.write">
-        <Button onClick={handleMarkAllRead} className="gap-2">
+        <Button onClick={handleMarkAllRead} disabled={markingAll} className="gap-2">
           <CheckCheck className="size-4" /> {t("notifications.mark_all_read")}
         </Button>
         </Permission>
         {selectedIds.size > 0 && (
           <Permission perms="notifications.write">
-          <Button onClick={handleBulkMarkRead} className="gap-2">
+          <Button onClick={handleBulkMarkRead} disabled={markingBulk} className="gap-2">
             <Check className="size-4" /> {t("notifications.mark_n_read", { count: selectedIds.size })}
           </Button>
           </Permission>
         )}
         {canClearAll && (
-        <Button variant="destructive" onClick={() => setConfirmClearAll(true)} className="gap-2">
+        <Button variant="destructive" onClick={() => setConfirmClearAll(true)} disabled={clearingAll} className="gap-2">
           <Trash2 className="size-4" /> {t("notifications.clear_all")}
         </Button>
         )}
@@ -158,12 +166,12 @@ export default function NotificationsPage({ embedded = false }: { embedded?: boo
       {embedded && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
           <Permission perms="notifications.write">
-          <Button onClick={handleMarkAllRead} size="sm" className="gap-2">
+          <Button onClick={handleMarkAllRead} disabled={markingAll} size="sm" className="gap-2">
             <CheckCheck className="size-4" /> {t("notifications.mark_all_read")}
           </Button>
           </Permission>
           {canClearAll && (
-          <Button variant="destructive" size="sm" onClick={() => setConfirmClearAll(true)} className="gap-2">
+          <Button variant="destructive" size="sm" onClick={() => setConfirmClearAll(true)} disabled={clearingAll} className="gap-2">
             <Trash2 className="size-4" /> {t("notifications.clear_all")}
           </Button>
           )}
