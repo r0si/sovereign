@@ -14,6 +14,7 @@ import { useConfirm } from "@/lib/hooks/useConfirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DataError } from "@/components/ui/data-state";
 import { PageContainer } from "@/components/ui/page-container";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { StatCard } from "@/components/ui/animated-stat-card";
 import { toast } from "sonner";
@@ -107,7 +108,16 @@ export default function CampaignPageContent() {
 
   const selected = campaigns.find((c) => c.id === selectedCampaign);
 
-  if (loading) return <div className="p-8 text-center text-muted-foreground"><Spinner size="sm" /> {t("campaign.loading_stats")}</div>;
+  if (loading) {
+    return (
+      <PageContainer
+        title={t("campaign.title")}
+        subtitle={t("campaign.subtitle")}
+        loading
+        loadingSkeleton={<PageSkeleton rows={3} />}
+      />
+    );
+  }
 
   return (
     <>

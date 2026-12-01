@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { StatTile } from "@/components/ui/stat-tile";
 import { DataError } from "@/components/ui/data-state";
-import { PageSpinner } from "@/components/ui/spinner";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { toast } from "sonner";
 import { formatTime, cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -216,7 +216,16 @@ export default function OpsecPage() {
     setShowRuleModal(true);
   };
 
-  if (loading) return <PageContainer title={t("opsec.title")} subtitle={t("opsec.subtitle")}><PageSpinner /></PageContainer>;
+  if (loading) {
+    return (
+      <PageContainer
+        title={t("opsec.title")}
+        subtitle={t("opsec.subtitle")}
+        loading
+        loadingSkeleton={<PageSkeleton rows={3} />}
+      />
+    );
+  }
 
   return (
     <>

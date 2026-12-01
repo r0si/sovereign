@@ -14,7 +14,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { CardHeaderRow } from "@/components/ui/card-header-row";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-indicator";
-import { PageSpinner } from "@/components/ui/spinner";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { DataError } from "@/components/ui/data-state";
@@ -233,7 +233,12 @@ export default function AutomationPage() {
 
   if (loading)
     return (
-      <PageSpinner />
+      <PageContainer
+        title={t("auto.title")}
+        subtitle={t("auto.subtitle")}
+        loading
+        loadingSkeleton={<PageSkeleton rows={4} />}
+      />
     );
 
   if (error && rules.length === 0 && webhooks.length === 0) {
