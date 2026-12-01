@@ -107,6 +107,23 @@ async function waitForPageSurface(page: Page, route: typeof ROUTES[number] | "lo
 }
 
 test.describe("responsive shell", () => {
+  test("integration validation stays field-specific and fits the viewport", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/integrations");
+    await page.getByRole("button", { name: "Save Integration", exact: true }).click();
+    const name = page.locator("#int-name");
+    const url = page.locator("#int-url");
+    await expect(name).toHaveAttribute("aria-describedby", "int-name-error");
+    await expect(url).toHaveAttribute("aria-describedby", "int-url-error");
+    await expect(page.locator("#int-name-error")).toHaveText("Name is required");
+    await expect(page.locator("#int-url-error")).toHaveText("Webhook URL is required");
+    await expect(page.locator('input[name="int-secret"]')).toHaveAttribute("type", "password");
+    await name.fill("SOC Alerts");
+    await expect(page.locator("#int-name-error")).toHaveCount(0);
+    await expect(page.locator("#int-url-error")).toBeVisible();
+    await expectNoPageOverflow(page);
+  });
+
   test("asset organization tabs preserve deep links and fit the viewport", async ({ page }) => {
     await prepare(page, "light", ["groups.read"]);
     await page.goto("/asset-management?tab=groups&filter=mine");

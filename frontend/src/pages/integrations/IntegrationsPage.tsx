@@ -138,17 +138,23 @@ export default function IntegrationsPage() {
     }
   }
 
-  async function testNotification() {
-    setTestResult(t("integrations.sending"));
-    try {
-      const data = await api.postJson<{ success?: boolean; error?: string }>(paths.settings.webhooksTest, {
+  const { mutate: runTest, isPending: testing } = useMutation({
+    fn: () => api.postJson(paths.settings.webhooksTest, {
         type: formType, url: formUrl, secret: formSecret, to: formTo,
         smtp_host: formSMTPHost, smtp_port: parseInt(formSMTPPort) || 587,
         smtp_user: formSMTPUser, smtp_pass: formSMTPPass, from: formFrom,
-      });
-      if (data.success) { setTestResult(""); toast.success(t("integrations.toast.test_sent")); }
-      else { setTestResult((data.error as string) || t("integrations.test_failed")); }
-    } catch { setTestResult(t("integrations.network_error")); }
+      }),
+    onSuccess: () => {
+      setTestResult("");
+      toast.success(t("integrations.toast.test_sent"));
+    },
+    onError: () => setTestResult(t("integrations.network_error")),
+  });
+
+  function testNotification() {
+    if (testing) return;
+    setTestResult(t("integrations.sending"));
+    void runTest();
   }
 
   function getIcon(type: string): React.ReactNode {
@@ -238,13 +244,18 @@ export default function IntegrationsPage() {
                     <SelectItem value="thehive">TheHive</SelectItem>
                   </SelectContent>
                 </Select>
-                <Input id="int-name" aria-label={t("integrations.a11y_name")} name="int-name" value={formName} onChange={e => { setFormName(e.target.value); if (formErrors.name) setFormErrors({ ...formErrors, name: undefined }); }} placeholder={t("integrations.name_placeholder")} aria-invalid={!!formErrors.name} aria-describedby={formErrors.name ? "int-name-error" : undefined} />
-                <Input id="int-url" aria-label={t("integrations.webhook_url")} name="int-url" value={formUrl} onChange={e => { setFormUrl(e.target.value); if (formErrors.url) setFormErrors({ ...formErrors, url: undefined }); }} placeholder={t("integrations.webhook_url")} aria-invalid={!!formErrors.url} aria-describedby={formErrors.url ? "int-name-error" : undefined} />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Input id="int-name" aria-label={t("integrations.a11y_name")} name="int-name" value={formName} onChange={e => { setFormName(e.target.value); if (formErrors.name) setFormErrors({ ...formErrors, name: undefined }); }} placeholder={t("integrations.name_placeholder")} aria-invalid={!!formErrors.name} aria-describedby={formErrors.name ? "int-name-error" : undefined} />
+                  <FieldError id="int-name-error">{formErrors.name}</FieldError>
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Input id="int-url" aria-label={t("integrations.webhook_url")} name="int-url" value={formUrl} onChange={e => { setFormUrl(e.target.value); if (formErrors.url) setFormErrors({ ...formErrors, url: undefined }); }} placeholder={t("integrations.webhook_url")} aria-invalid={!!formErrors.url} aria-describedby={formErrors.url ? "int-url-error" : undefined} />
+                  <FieldError id="int-url-error">{formErrors.url}</FieldError>
+                </div>
               </div>
-              <FieldError id="int-name-error">{formErrors.name || formErrors.url}</FieldError>
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input aria-label={t("integrations.email_to")} name="int-to" value={formTo} onChange={e => setFormTo(e.target.value)} placeholder={t("integrations.email_to")} />
-                <Input aria-label={t("integrations.a11y_secret")} name="int-secret" value={formSecret} onChange={e => setFormSecret(e.target.value)} placeholder={t("integrations.secret_token")} />
+                <Input aria-label={t("integrations.a11y_secret")} name="int-secret" type="password" autoComplete="off" value={formSecret} onChange={e => setFormSecret(e.target.value)} placeholder={t("integrations.secret_token")} />
               </div>
               {formType === "email" && (
                 <div className="flex flex-wrap gap-2">
@@ -273,7 +284,7 @@ export default function IntegrationsPage() {
             <div className="p-(--card-spacing)">
             <p className="text-xs text-muted-foreground">{t("integrations.test_desc")}</p>
             <div className="mt-3 flex items-center gap-3">
-              <Button variant="outline" onClick={testNotification}>{t("integrations.send_test")}</Button>
+              <Button variant="outline" onClick={testNotification} disabled={testing} aria-busy={testing}>{t("integrations.send_test")}</Button>
               {testResult && (
                 <span className="text-xs text-muted-foreground">{testResult}</span>
               )}

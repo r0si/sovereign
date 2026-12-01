@@ -59,11 +59,10 @@ export default function NotificationsSection() {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    api.get(paths.settings.webhooks)
-      .then((d: Record<string, unknown>) => {
+    api.get<{ notifications?: NotificationTarget[] }>(paths.settings.webhooks)
+      .then((d) => {
         if (cancelled) return;
-        const dd = d.data as Record<string, unknown> | undefined;
-        setTargets((dd?.notifications as NotificationTarget[] | undefined) ?? []);
+        setTargets(d.notifications ?? []);
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -89,7 +88,7 @@ export default function NotificationsSection() {
     if (!target) return;
     setTestingIdx(idx);
     try {
-      const d = await api.postJson(paths.settings.webhooksTest, {
+      await api.postJson(paths.settings.webhooksTest, {
         type: target.type,
         url: target.url,
         secret: target.secret,
@@ -100,7 +99,7 @@ export default function NotificationsSection() {
         smtp_pass: target.smtp_pass,
         from: target.from,
       });
-      if (d.success) { toast.success(t("settings.toast.test_notification_sent")); } else { toast.error(((d.error as string) || t("settings.toast.test_failed"))); }
+      toast.success(t("settings.toast.test_notification_sent"));
     } catch (e) {
       toastError(e, "settings.toast.test_failed");
     } finally {

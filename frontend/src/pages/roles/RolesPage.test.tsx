@@ -45,19 +45,17 @@ describe("RolesPage", () => {
   });
 
   it("renders custom roles and their permissions", async () => {
-    getMock.mockResolvedValue({
-      success: true,
-      data: [
-        {
-          id: 1,
-          name: "Auditor",
-          description: "Read-only compliance reviewer",
-          permissions: ["audit.read", "agents.read"],
-          created_at: "2026-11-27T00:00:00Z",
-          updated_at: "2026-11-27T00:00:00Z",
-        },
-      ],
-    });
+    // api.get returns the unwrapped payload, not the HTTP envelope.
+    getMock.mockResolvedValue([
+      {
+        id: 1,
+        name: "Auditor",
+        description: "Read-only compliance reviewer",
+        permissions: ["audit.read", "agents.read"],
+        created_at: "2026-11-27T00:00:00Z",
+        updated_at: "2026-11-27T00:00:00Z",
+      },
+    ]);
 
     render(<RolesPage />);
 
@@ -66,8 +64,21 @@ describe("RolesPage", () => {
     expect(screen.getByText("audit.read")).toBeTruthy();
   });
 
+  it("shows a failed read instead of an empty list and recovers on retry", async () => {
+    getMock.mockRejectedValueOnce(new Error("Failed to list roles"));
+    getMock.mockResolvedValue([{ id: 2, name: "Recovered role", permissions: [] }]);
+
+    render(<RolesPage />);
+
+    await screen.findByRole("alert");
+    expect(screen.queryByText("roles.empty")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "common.try_again" }));
+    await screen.findByText("Recovered role");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows empty state and opens the create role dialog", async () => {
-    getMock.mockResolvedValue({ success: true, data: [] });
+    getMock.mockResolvedValue([]);
 
     render(<RolesPage />);
 
@@ -77,7 +88,7 @@ describe("RolesPage", () => {
   });
 
   it("surfaces normalized error toast without unhandled rejection when role creation fails", async () => {
-    getMock.mockResolvedValue({ success: true, data: [] });
+    getMock.mockResolvedValue([]);
     postJsonMock.mockRejectedValueOnce({ status: 403, message: "forbidden" });
 
     render(<RolesPage />);

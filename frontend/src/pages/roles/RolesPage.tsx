@@ -77,15 +77,12 @@ export default function RolesPage() {
   const { confirm, modal } = useConfirm();
   const [newPerms, setNewPerms] = useState<string[]>([]);
 
-  const { data, loading, error, refresh: loadRoles } = useApiResource<{ success: boolean; data?: Role[] }>({
-    fetcher: async () => {
-      const data = await api.get<{ success: boolean; data?: Role[] }>(paths.roles.list);
-      return data;
-    },
+  const { data, loading, error, refresh: loadRoles } = useApiResource<Role[]>({
+    fetcher: () => api.get<Role[]>(paths.roles.list),
     toastThrottleMs: POLL.toastThrottle,
     errorMessage: t("roles.load_failed"),
   });
-  const roles = data?.data ?? [];
+  const roles = data ?? [];
 
   const { mutate: runCreate, isPending: creating } = useMutation({
     fn: async () => {
