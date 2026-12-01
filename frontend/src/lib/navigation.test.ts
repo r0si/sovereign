@@ -7,7 +7,7 @@ describe("navigation single source", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     const labels = NAV_ITEMS.map((i) => i.labelKey);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(NAV_ITEMS.length).toBeGreaterThan(30);
+    expect(NAV_ITEMS.length).toBeGreaterThan(20);
   });
 
   it("every item label key uses the nav.* namespace", () => {
@@ -36,9 +36,7 @@ describe("navigation single source", () => {
       "build-deploy",
       "toolbox",
       "intelligence",
-      "reporting",
       "administration",
-      "lab",
     ]);
     for (const section of NAV_SECTIONS) {
       expect(section.items.length).toBeGreaterThan(0);
@@ -51,7 +49,7 @@ describe("navigation single source", () => {
       expect(hrefs).toContain(item.href);
     }
     // Previously command-palette-only surfaces are now first-class nav entries.
-    for (const href of ["/phishing", "/ntlm", "/users", "/asset-management", "/traffic", "/bloodhound"]) {
+    for (const href of ["/campaign", "/credentials", "/users", "/asset-management", "/events", "/bloodhound"]) {
       expect(hrefs).toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }
@@ -88,6 +86,10 @@ describe("navigation single source", () => {
         "/integrations",
         "/tokens",
         "/topology",
+        "/phishing",
+        "/cloud",
+        "/ntlm",
+        "/traffic",
       ]) {
         expect(hrefs).not.toContain(dead);
       }
@@ -103,7 +105,7 @@ describe("navigation single source", () => {
         "/listeners",
       ]);
       const logs = NAV_SECTIONS.find((s) => s.titleKey === "logs");
-      expect(logs?.items.map((i) => i.href)).toEqual(["/events", "/traffic", "/audit"]);
+      expect(logs?.items.map((i) => i.href)).toEqual(["/events", "/audit"]);
       // The notification count remains visible on the unified log entry.
       expect(logs?.items.some((i) => i.badge === "notifications")).toBe(true);
     });

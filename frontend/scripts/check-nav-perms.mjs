@@ -90,13 +90,10 @@ const PAGE_DATA_ROUTES = {
   "/events": ["/api/timeline/data"], // timeline stream, reconRead agents.read
   "/payload-generator": ["/api/listeners", "/api/generate/profiles"], // listeners.read + genRead agents.read
   "/privilege-escalation": ["/api/privesc/history/:id"], // privesc history, reconRead agents.read
-  "/bloodhound": ["/bloodhound/list"], // intel.read
-  "/campaign": ["/campaigns", "/mitre/phases", "/api/mitre/navigator"], // campaigns.read
+  "/bloodhound": ["/bloodhound/list", "/cloud/:agentId/results"], // intel.read
+  "/campaign": ["/campaigns", "/mitre/phases", "/api/mitre/navigator", "/phishing/templates"], // campaigns.read
   "/chat": ["/chat/history"], // extRead agents.read
   "/asset-management": ["/groups"], // groups.read
-  "/phishing": ["/phishing/templates"], // campaigns.read
-  "/cloud": ["/cloud/:agentId/results"], // intel.read
-  "/ntlm": ["/ntlm/relay_status"], // extRead agents.read
   "/opsec": ["/api/opsec/rules", "/api/circuit-breaker/status"], // opsec.read
   // /report's section fetches (agents/tasks/credentials/network/findings/
   // history) are all GETs in reconRead, so any of them pins the permission.

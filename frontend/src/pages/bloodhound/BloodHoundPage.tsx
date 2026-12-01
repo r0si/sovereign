@@ -1,5 +1,5 @@
 
-import { useEffect, useState, useCallback } from "react";
+import { lazy, Suspense, useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { downloadBlob } from "@/lib/download";
@@ -13,7 +13,10 @@ import { PageContainer } from "@/components/ui/page-container";
 import { AgentLoadError } from "@/components/AgentLoadError";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { Pagination } from "@/components/ui/pagination";
-import { Spinner } from "@/components/ui/spinner";
+import { PageSpinner, Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const CloudTab = lazy(() => import("@/pages/cloud/CloudPage"));
 import { DataState } from "@/components/ui/data-state";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +55,11 @@ interface BHResult {
 
 export default function BloodHoundPage() {
   const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<"bloodhound" | "cloud">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "cloud"
+      ? "cloud"
+      : "bloodhound",
+  );
   const { agents, error: agentListError } = useAgentList();
   const [results, setResults] = useState<BHResult[]>([]);
   const [binaryStatus, setBinaryStatus] = useState<{ uploaded: boolean; filename: string }>({ uploaded: false, filename: "" });
@@ -169,7 +177,12 @@ export default function BloodHoundPage() {
 
   return (
     <PageContainer title={t("bloodhound.title")} subtitle={t("bloodhound.subtitle")}>
-
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "cloud" ? "cloud" : "bloodhound")}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="bloodhound">{t("nav.bloodhound")}</TabsTrigger>
+          <TabsTrigger value="cloud">{t("nav.cloud")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="bloodhound" className="space-y-6">
       <Card className="px-4 sm:px-5 hover:shadow-md transition-shadow">
         <div className="flex items-center gap-x-3 mb-5">
           <IconBadge icon={statusError ? CircleAlert : binaryStatus.uploaded ? CheckCircle : CircleAlert} color={statusError ? "warning" : binaryStatus.uploaded ? "success" : "warning"} size="lg" />
@@ -335,6 +348,15 @@ export default function BloodHoundPage() {
         </DataState>
         <Pagination page={currentPage} pageSize={PAGE_SIZE} total={results.length} onPageChange={setPage} />
       </Card>
+        </TabsContent>
+        <TabsContent value="cloud">
+          {activeTab === "cloud" && (
+            <Suspense fallback={<PageSpinner />}>
+              <CloudTab embedded />
+            </Suspense>
+          )}
+        </TabsContent>
+      </Tabs>
       {modal}
     </PageContainer>
   );

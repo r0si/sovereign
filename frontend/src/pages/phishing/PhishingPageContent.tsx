@@ -83,7 +83,7 @@ type Tab = "templates" | "campaigns" | "captures" | "entra";
 const EMPTY_TPL_FORM = { name: "", subject: "", body: "", from_name: "", from_email: "", type: "html" };
 const EMPTY_CAMP_FORM = { name: "", template_id: 0, target_list: "", smtp_host: "", smtp_port: 587, smtp_user: "", smtp_pass: "" };
 
-export default function PhishingPageContent() {
+export default function PhishingPageContent({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { confirm, modal } = useConfirm();
   const { toastError } = useErrorToast();
@@ -233,13 +233,15 @@ export default function PhishingPageContent() {
     void deleteCampaign(id);
   };
 
-  if (loading) return <PageContainer title={t("phishing.title")} subtitle={t("phishing.subtitle")}><PageSpinner /></PageContainer>;
+  if (loading) return embedded ? <PageSpinner /> : <PageContainer title={t("phishing.title")} subtitle={t("phishing.subtitle")}><PageSpinner /></PageContainer>;
 
   // The inline error + retry is the load-failure surface (the config/traffic
   // page loads do not toast either); an empty-state render would read as
   // "nothing configured" instead of "could not load".
   if (loadError) {
-    return (
+    return embedded ? (
+      <DataError message={loadError} onRetry={() => { void loadAll(); }} />
+    ) : (
       <PageContainer title={t("phishing.title")} subtitle={t("phishing.subtitle")}>
         <DataError message={loadError} onRetry={() => { void loadAll(); }} />
       </PageContainer>
@@ -518,7 +520,7 @@ export default function PhishingPageContent() {
   }
 
   return (
-    <PageContainer title={t("phishing.title")} subtitle={t("phishing.subtitle")}>
+    <PageContainer embedded={embedded} title={!embedded ? t("phishing.title") : undefined} subtitle={!embedded ? t("phishing.subtitle") : undefined}>
 
       {/* Tabs */}
       <Tabs defaultValue="templates">

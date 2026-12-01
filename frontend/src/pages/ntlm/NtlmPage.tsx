@@ -34,7 +34,7 @@ import type { Agent } from "@/types/agent";
 
 type TabType = "coerce" | "relay" | "status";
 
-export default function NtlmPage() {
+export default function NtlmPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const [selectedAgent, setSelectedAgent] = useState("");
   const [target, setTarget] = useState("");
@@ -142,7 +142,7 @@ export default function NtlmPage() {
   ];
 
   return (
-    <PageContainer title={t("ntlm.title")} icon={<Zap className="size-4" />} subtitle={t("ntlm.subtitle")}>
+    <PageContainer embedded={embedded} title={!embedded ? t("ntlm.title") : undefined} icon={!embedded ? <Zap className="size-4" /> : undefined} subtitle={!embedded ? t("ntlm.subtitle") : undefined}>
 
       <Banner tone="warning" className="items-start">
         <div className="font-semibold">{t("ntlm.experimental_title")}</div>

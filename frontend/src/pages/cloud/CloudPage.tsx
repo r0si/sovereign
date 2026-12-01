@@ -44,7 +44,7 @@ interface CloudResultsResponse {
   results: CloudCred[];
 }
 
-export default function CloudPage() {
+export default function CloudPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const { agents, loading: agentsLoading, error: agentListError } = useAgentList();
   const [selectedAgent, setSelectedAgent] = useState("");
@@ -149,7 +149,7 @@ export default function CloudPage() {
   const getHostname = (a: Agent) => a.hostname || "";
   const getIP = (a: Agent) => a.ip || "";
   return (
-    <PageContainer title={t("cloud.title")} subtitle={t("cloud.subtitle")}>
+    <PageContainer embedded={embedded} title={!embedded ? t("cloud.title") : undefined} subtitle={!embedded ? t("cloud.subtitle") : undefined}>
       <Banner tone="warning" className="items-start">
         <div className="font-semibold">{t("cloud.experimental_title")}</div>
         <div className="text-xs text-muted-foreground mt-0.5">{t("cloud.experimental_desc")}</div>

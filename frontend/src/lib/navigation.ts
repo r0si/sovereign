@@ -4,9 +4,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
-  Activity, Bot, Shield, Fish, Zap, Bug, Layers, Clock,
+  Activity, Bot, Shield, Bug, Layers, Clock,
   MessageSquare, Boxes,
-  Radio, Server, Cloud, Wrench, Code, Key,
+  Radio, Server, Wrench, Code, Key,
   Route, Archive, SatelliteDish, ArrowLeftRight,
   FileCode, Puzzle, Network, Crosshair, ClipboardList,
   Users, Settings, ListOrdered,
@@ -56,7 +56,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "logs",
     items: [
       { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
-      { href: "/traffic", labelKey: "nav.traffic", icon: Network, perms: ["agents.read"] },
       { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
     ],
   },
@@ -92,13 +91,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
       { href: "/campaign", labelKey: "nav.campaign", icon: Crosshair, perms: ["campaigns.read"] },
       { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
       { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
-    ],
-  },
-  {
-    titleKey: "reporting",
-    items: [
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
-      { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.read", "groups.read", "settings.read"] },
     ],
   },
   {
@@ -106,14 +99,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
       { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read", "roles.read"] },
-    ],
-  },
-  {
-    titleKey: "lab",
-    items: [
-      { href: "/phishing", labelKey: "nav.phishing", icon: Fish, perms: ["campaigns.read"] },
-      { href: "/cloud", labelKey: "nav.cloud", icon: Cloud, perms: ["intel.read"] },
-      { href: "/ntlm", labelKey: "nav.ntlm", icon: Zap, perms: ["agents.read"] },
+      { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.read", "groups.read", "settings.read"] },
     ],
   },
 ];
