@@ -356,33 +356,3 @@ func TestShippedWasmExampleBuildsFromSource(t *testing.T) {
 		t.Fatalf("example build produced no plugin.wasm: %v", err)
 	}
 }
-
-// TestBundledPluginsPassProjectCheck runs the authoring checker over the whole
-// shipped corpus with the project key: the authoring path and the strict
-// loader must agree on all 52 packages, or one of the two has drifted.
-func TestBundledPluginsPassProjectCheck(t *testing.T) {
-	root := filepath.Join("..", "..", "plugins")
-	manifests, err := filepath.Glob(filepath.Join(root, "*", "*", "manifest.yaml"))
-	if err != nil {
-		t.Fatalf("glob manifests: %v", err)
-	}
-	if len(manifests) < 50 {
-		t.Fatalf("expected the full bundled plugin set, found %d", len(manifests))
-	}
-	keys := bundledTrustedKey(t)
-	for _, manifestPath := range manifests {
-		dir := filepath.Dir(manifestPath)
-		rep := CheckPlugin(CheckOptions{Dir: dir, Root: root, TrustedKeys: keys, RequireSigned: true})
-		// tier.* findings depend on this host's interpreters (a Windows box
-		// whose python is the WindowsApps alias fails the probe); this test is
-		// about the packages themselves.
-		for _, d := range rep.Diagnostics {
-			if d.Level == DiagError && !strings.HasPrefix(d.Code, "tier.") {
-				t.Errorf("%s: plugin-check found %s: %s", dir, d.Code, d.Message)
-			}
-		}
-		if !hasDiag(rep, DiagInfo, "trust.verified") {
-			t.Errorf("%s: want trust.verified under the project key, got %v", dir, rep.Diagnostics)
-		}
-	}
-}

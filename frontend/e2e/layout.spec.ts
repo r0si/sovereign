@@ -226,7 +226,6 @@ test.describe("responsive shell", () => {
     // The remaining single-page namespaces each have their own lazy chunk.
     const singlePage: Array<[string, string]> = [
       ["/bof", "i18n-bof"],
-      ["/plugins", "i18n-plugins"],
       ["/phishing", "i18n-phishing"],
       ["/pivoting", "i18n-pivoting"],
       ["/toolkit", "i18n-toolkit"],

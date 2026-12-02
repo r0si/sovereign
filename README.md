@@ -78,7 +78,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md) for configuration and TLS details.
 | 📡 **Nine transports + P2P / external C2** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP and SSH — plus SMB/TCP P2P chaining, Discord/Slack external C2, and experimental QUIC/UDP. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude or any OpenAI-compatible model. Drive the engagement from chat with tool calling and a budget-aware context. |
 | 🛡️ **OPSEC as a feature** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks, with guard rails wired through the payload pipeline. |
-| 🧩 **Extensible** | <!--fact:plugins-->52<!--/fact--> drop-in plugins, a JavaScript scripting engine, workflow automation and a complete OpenAPI surface. |
+| 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a JavaScript scripting engine, workflow automation and a complete OpenAPI surface. |
 
 ## Implant capabilities
 
@@ -97,7 +97,7 @@ Full per-task, per-OS matrix (including C-implant deltas): [docs/CAPABILITY_MATR
 
 ![Sovereign sign-in](docs/assets/screens/login.png)
 
-The console ships <!--fact:routes-->19<!--/fact--> routed pages: a live operations
+The console ships <!--fact:routes-->18<!--/fact--> routed pages: a live operations
 dashboard, the payload generator, agent detail (files, terminal, persistence,
 screen, tokens), a token lab, malleable profiles, campaigns, phishing, BloodHound
 ingestion and fifteen settings sections — in dark and light themes.

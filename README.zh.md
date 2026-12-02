@@ -68,7 +68,7 @@ Go 版本固定为 **Go 1.26.11**（`go.mod` 的 `go 1.26.0` 是语言版本下�
 | 📡 **九种传输 + P2P / 外部 C2** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，外加 SMB/TCP P2P 级联、Discord/Slack 外部 C2，以及实验性的 QUIC/UDP。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude 或任何 OpenAI 兼容模型。在聊天里直接指挥整场行动，支持工具调用与预算感知的上下文。 |
 | 🛡️ **OPSEC 是功能** | 行动前规则引擎、可塑流量画像（malleable）、AMSI/ETW 对抗、睡眠掩码，整套载荷管线都带防呆护栏。 |
-| 🧩 **为扩展而生** | <!--fact:plugins-->52<!--/fact--> 个即插插件、JavaScript 脚本引擎、工作流自动化，以及完整的 OpenAPI 面。 |
+| 🧩 **为扩展而生** | <!--fact:plugins-->0<!--/fact--> 个即插插件、JavaScript 脚本引擎、工作流自动化，以及完整的 OpenAPI 面。 |
 
 ## 植入体能力
 
@@ -87,7 +87,7 @@ Go 版本固定为 **Go 1.26.11**（`go.mod` 的 `go 1.26.0` 是语言版本下�
 
 ![Sovereign 登录页](docs/assets/screens/login.png)
 
-控制台共 <!--fact:routes-->19<!--/fact--> 个路由页面：实时作战仪表盘、载荷生成器、
+控制台共 <!--fact:routes-->18<!--/fact--> 个路由页面：实时作战仪表盘、载荷生成器、
 主机详情（文件、终端、持久化、屏幕、令牌）、令牌实验室、可塑画像、战役、钓鱼、
 BloodHound 摄入，以及十五个设置分区——暗色与亮色主题齐备。
 

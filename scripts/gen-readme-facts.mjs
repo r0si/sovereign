@@ -16,7 +16,7 @@
 // The markers are HTML comments, so GitHub renders the numbers without them:
 //   <!--fact:tasks-->222<!--/fact-->
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +26,7 @@ const checkOnly = process.argv.includes("--check");
 const read = (relative) => readFileSync(join(repoRoot, relative), "utf8");
 
 function countPluginManifests(dir) {
+  if (!existsSync(dir)) return 0;
   let total = 0;
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);

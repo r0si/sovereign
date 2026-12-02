@@ -8,7 +8,7 @@ import {
   Boxes,
   Radio, Code, Key,
   Route, Archive,
-  FileCode, Puzzle, ClipboardList,
+  FileCode, ClipboardList,
   Users, Settings,
 } from "lucide-react";
 
@@ -69,7 +69,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "toolbox",
     items: [
       { href: "/automation", labelKey: "nav.automation", icon: Bot, perms: ["automation.read"] },
-      { href: "/plugins", labelKey: "nav.plugins", icon: Puzzle, perms: ["plugins.read"] },
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
       { href: "/scripting", labelKey: "nav.scripting", icon: Code, perms: ["settings.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },

@@ -21,7 +21,6 @@ export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown
   loot: () => import("@/pages/loot/LootPage"),
   opsec: () => import("@/pages/opsec/OpsecPage"),
   pivoting: () => import("@/pages/pivoting/PivotingPageContent"),
-  plugins: () => import("@/pages/plugins/PluginsPageContent"),
   report: () => import("@/pages/report/ReportPageContent"),
   scripting: () => import("@/pages/scripting/ScriptingPage"),
   settings: () => import("@/pages/settings/SettingsPage"),
