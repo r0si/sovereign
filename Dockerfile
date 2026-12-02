@@ -64,7 +64,7 @@ RUN mkdir -p /data && chown -R 65532:65532 /data
 # invokes pg_dump/pg_restore/createdb/dropdb/psql directly; the distroless runtime
 # has no package manager, so copy only the client binaries and their shared-library
 # closure from the same Debian release as the runtime base.
-FROM --platform=$TARGETPLATFORM postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS postgres-tools
+FROM --platform=$TARGETPLATFORM postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241 AS postgres-tools
 RUN mkdir -p /tools/usr/local/bin /tools/usr/share/postgresql && \
     for bin in pg_dump pg_restore createdb dropdb psql; do \
       cp "/usr/lib/postgresql/18/bin/$bin" /tools/usr/local/bin/; \
