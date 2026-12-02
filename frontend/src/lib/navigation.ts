@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Layers, Clock,
-  MessageSquare, Boxes,
+  Boxes,
   Radio, Server, Code, Key,
   Route, Archive,
   FileCode, Puzzle, ClipboardList,
@@ -82,8 +82,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
-      { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
-      { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
     ],
   },

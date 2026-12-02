@@ -7,7 +7,7 @@ describe("navigation single source", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     const labels = NAV_ITEMS.map((i) => i.labelKey);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(NAV_ITEMS.length).toBeGreaterThan(20);
+    expect(NAV_ITEMS.length).toBeGreaterThan(15);
   });
 
   it("every item label key uses the nav.* namespace", () => {
@@ -97,6 +97,8 @@ describe("navigation single source", () => {
         "/lateral",
         "/privilege-escalation",
         "/toolkit",
+        "/chat",
+        "/ai",
       ]) {
         expect(hrefs).not.toContain(dead);
       }

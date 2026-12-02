@@ -89,7 +89,6 @@ const PAGE_DATA_ROUTES = {
   "/ai": ["/api/ai/runs"], // AI run history, ai.use
   "/events": ["/api/timeline/data"], // timeline stream, reconRead agents.read
   "/payload-generator": ["/api/listeners", "/api/generate/profiles"], // listeners.read + genRead agents.read
-  "/chat": ["/chat/history"], // extRead agents.read
   "/asset-management": ["/groups"], // groups.read
   "/opsec": ["/api/opsec/rules", "/api/circuit-breaker/status"], // opsec.read
   // /report's section fetches (agents/tasks/credentials/network/findings/

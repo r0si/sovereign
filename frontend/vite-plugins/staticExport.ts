@@ -17,13 +17,11 @@ import type { Plugin } from "vite";
 export const STATIC_ROUTES: string[] = [
   "login",
   "forbidden",
-  "ai",
   "asset-management",
   "audit",
   "automation",
   "beacons",
   "bof",
-  "chat",
   "credentials",
   "dashboard",
   "events",

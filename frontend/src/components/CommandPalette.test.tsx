@@ -64,9 +64,9 @@ describe("CommandPalette", () => {
     fireEvent.change(input, { target: { value: "report" } });
     expect(screen.getByText("nav.report")).toBeTruthy();
     expect(screen.queryByText("nav.dashboard")).toBeNull();
-    // Every routed page is discoverable now (lab/admin entries included).
-    fireEvent.change(input, { target: { value: "bloodhound" } });
-    expect(screen.getByText("nav.bloodhound")).toBeTruthy();
+    // Every routed page is discoverable now (toolbox/admin entries included).
+    fireEvent.change(input, { target: { value: "pivoting" } });
+    expect(screen.getByText("nav.pivoting")).toBeTruthy();
     fireEvent.change(input, { target: { value: "kerberoast" } });
     expect(screen.getByText(/no results/i)).toBeTruthy();
   });
