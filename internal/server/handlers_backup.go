@@ -234,7 +234,7 @@ func (s *Server) handleDBBackupList(c *gin.Context) {
 		}
 		name := e.Name()
 		ext := strings.ToLower(filepath.Ext(name))
-		if ext != ".db" && ext != ".fbk" {
+		if ext != ".fbk" {
 			continue
 		}
 		info, err := e.Info()
@@ -289,16 +289,13 @@ func (s *Server) handleDBBackup(c *gin.Context) {
 		return
 	}
 
-	// Manual backups are encrypted (.fbk) by default: a plaintext database
-	// copy concentrates every secret the loot layer encrypts at rest
-	// (bcrypt hashes, host inventory, task output, webhook URLs, AI chats).
-	// Pass ?encrypt=false for an explicit plaintext snapshot (audited).
+	// Backups are always encrypted; plaintext database exports are removed.
 	if c.Query("encrypt") == "false" {
-		s.handleDBBackupPlaintext(c)
+		respondError(c, http.StatusBadRequest, "plaintext database backups are no longer supported")
 		return
 	}
 	if s.backupManager == nil {
-		respondError(c, http.StatusInternalServerError, "encrypted backups unavailable: set crypto.backup_key (64 hex chars), or pass ?encrypt=false for an explicit plaintext snapshot")
+		respondError(c, http.StatusInternalServerError, "encrypted backups unavailable: set crypto.backup_key (64 hex chars)")
 		return
 	}
 	s.createEncryptedBackupResponse(c)
@@ -331,42 +328,6 @@ func (s *Server) createEncryptedBackupResponse(c *gin.Context) {
 	respond(c, backupEntry{Name: name, Size: size, ModTime: time.Now().UTC().Format(time.RFC3339)})
 }
 
-// handleDBBackupPlaintext is the explicit plaintext opt-out (?encrypt=false).
-// Same VACUUM INTO snapshot discipline, audited as plaintext.
-func (s *Server) handleDBBackupPlaintext(c *gin.Context) {
-	dir := s.backupDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to create backup directory")
-		return
-	}
-
-	ts := time.Now().Format("20060102_150405")
-	backupName := fmt.Sprintf("sovereign_%s.db", ts)
-	backupPath := filepath.Join(dir, backupName)
-
-	// Use SQLite's VACUUM INTO to produce a consistent snapshot. A raw file
-	// copy is unsafe while the database runs in WAL mode: it would omit the
-	// -wal file and yield an incomplete/corrupt backup.
-	if err := s.db.Exec("VACUUM INTO ?", backupPath).Error; err != nil {
-		slog.Error("Failed to create database backup", "error", err)
-		respondError(c, http.StatusInternalServerError, "failed to create backup")
-		return
-	}
-
-	fi, err := os.Stat(backupPath)
-	if err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to stat backup file")
-		return
-	}
-
-	slog.Info("Database backup created", "path", backupPath, "size", fi.Size(), "encrypted", false)
-	s.LogAuditRecord(c, "db_backup", "system", "", "plaintext database backup "+backupName+" (explicit ?encrypt=false opt-out)", true, nil)
-	respond(c, backupEntry{
-		Name:    backupName,
-		Size:    fi.Size(),
-		ModTime: time.Now().UTC().Format(time.RFC3339),
-	})
-}
 
 func (s *Server) handleDBRestore(c *gin.Context) {
 	if !s.requireOperator(c) {
@@ -546,8 +507,8 @@ func (s *Server) handleRestoreFromUpload(c *gin.Context) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
-	if ext != ".db" && ext != ".fbk" {
-		respondError(c, http.StatusBadRequest, "only .db or .fbk files are accepted")
+	if ext != ".fbk" {
+		respondError(c, http.StatusBadRequest, "only encrypted .fbk backups are accepted")
 		return
 	}
 
@@ -601,7 +562,7 @@ func (s *Server) handleRestoreFromFile(c *gin.Context) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(name))
-	if ext != ".db" && ext != ".fbk" {
+	if ext != ".fbk" {
 		respondError(c, http.StatusBadRequest, "invalid backup file type")
 		return
 	}
@@ -687,6 +648,7 @@ func (s *Server) handleDBBackupDownload(c *gin.Context) {
 	name = filepath.Base(name)
 	ext := strings.ToLower(filepath.Ext(name))
 	if ext != ".db" && ext != ".fbk" {
+	if ext != ".fbk" {
 		respondError(c, http.StatusBadRequest, "invalid backup file type")
 		return
 	}
