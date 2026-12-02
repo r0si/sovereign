@@ -198,6 +198,21 @@ func TestReadyDefaultListenerIsServedByMainHTTP(t *testing.T) {
 	}
 }
 
+func TestReadySeededDefaultListenerMatchesTLSMode(t *testing.T) {
+	s := newListenerReadyServer(t)
+	s.cfg.Server.Host = "0.0.0.0"
+	s.cfg.Server.TLSEnabled = true
+	s.EnsureDefaultListener(s.cfg.Server.Host, s.cfg.Server.Port)
+
+	code, payload := probeListenerReady(t, s)
+	if code != http.StatusOK {
+		t.Fatalf("status=%d, want 200 for seeded TLS default listener; payload=%+v", code, payload)
+	}
+	if len(payload.Checks.ListenerFailures) != 0 {
+		t.Fatalf("seeded TLS default listener produced failures: %+v", payload.Checks.ListenerFailures)
+	}
+}
+
 func TestReadyListenerDatabaseFailureIsActionable(t *testing.T) {
 	code, payload := probeListenerReady(t, &Server{})
 	if code != http.StatusServiceUnavailable {

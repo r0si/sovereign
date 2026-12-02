@@ -734,13 +734,17 @@ func (s *Server) EnsureDefaultListener(host string, port int) {
 	if port <= 0 || port > 65535 {
 		port = 8000
 	}
+	scheme := "http"
+	if s.cfg != nil && s.cfg.Server.TLSEnabled {
+		scheme = "https"
+	}
 	l := db.Listener{
-		Name: "default", Scheme: "http", Type: "http", Protocol: "http",
+		Name: "default", Scheme: scheme, Type: scheme, Protocol: scheme,
 		Host: host, Port: port, Enabled: true, Status: "running",
 	}
 	if err := s.db.Create(&l).Error; err != nil {
 		slog.Warn("default listener seed failed", "err", err)
 		return
 	}
-	slog.Info("seeded default listener", "host", host, "port", port)
+	slog.Info("seeded default listener", "scheme", scheme, "host", host, "port", port)
 }
