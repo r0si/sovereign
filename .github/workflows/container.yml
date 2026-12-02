@@ -237,10 +237,10 @@ jobs:
             -e POSTGRES_DB=sovereign \
             postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 > /dev/null
           for _ in $(seq 1 60); do
-            if docker exec "$db" pg_isready -U sovereign -d sovereign > /dev/null 2>&1; then break; fi
+            if docker exec -e PGPASSWORD=smoke-only "$db" psql -h 127.0.0.1 -U sovereign -d sovereign -c 'SELECT 1' > /dev/null 2>&1; then break; fi
             sleep 1
           done
-          docker exec "$db" pg_isready -U sovereign -d sovereign > /dev/null
+          docker exec -e PGPASSWORD=smoke-only "$db" psql -h 127.0.0.1 -U sovereign -d sovereign -c 'SELECT 1' > /dev/null
 
           docker pull --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
           test "$(docker run --rm --platform "$platform" "$IMAGE@$DIGEST" -version)" = "$IMAGE_TAG"
