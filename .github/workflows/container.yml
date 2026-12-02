@@ -287,7 +287,7 @@ jobs:
           # encrypted backup has been restored into a scratch database.
           code=$(curl -sk --max-time 180 -b "$work/cookies" -c "$work/cookies" \
             -H "X-CSRF-Token: $csrf" -o "$work/backup.json" -w '%{http_code}' \
-            -X POST "$base/api/settings/db/backup")
+            -X POST "$base/settings/db/backup")
           test "$code" = 200 || { echo "$platform backup returned $code" >&2; cat "$work/backup.json" >&2; exit 1; }
           jq -e '.success == true and (.data.name | endswith(".fbk"))' "$work/backup.json" > /dev/null
           ready=false
