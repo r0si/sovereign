@@ -75,7 +75,7 @@ Requirements specific to this host and documented rather than hidden:
 
 - **GHCR is not reachable directly.** The image is pulled through a read-only
   mirror serving the identical manifest (`ghcr.nju.edu.cn/r0si/sovereign`, pulled
-  by digest `sha256:fdd05e61…`). Set `FORGEC2_IMAGE` to the mirror, tag or
+  by digest `sha256:07fb62a6…`). Set `FORGEC2_IMAGE` to the mirror, tag or
   digest, in `.env`. When the mirror rejects a new digest with 502, pull it
   from GHCR on a reachable host, `docker load` the saved image, and point the
   demo at the local tag until the mirror catches up - the pin stays checkable
@@ -163,11 +163,11 @@ therefore be *proved* to be the canonical one:
 
 ```bash
 bash deploy/demo/verify-image.sh
-# OK: ghcr.nju.edu.cn/r0si/sovereign@sha256:fdd05e61… is content-identical to the
-# canonical manifest sha256:fdd05e6135361623cb342a29bdad2dfe08f8dd54de00a8d40c231baa4e6fb217
+# OK: ghcr.nju.edu.cn/r0si/sovereign@sha256:07fb62a6543c6602c32d5b10d88a9d2fb26ea26f8fe5bc8851487a4e03ad05a8 is content-identical to the
+# canonical manifest sha256:07fb62a6543c6602c32d5b10d88a9d2fb26ea26f8fe5bc8851487a4e03ad05a8
 ```
 
-A backup is only real once it has been restored somewhere. `restore-drill.sh`restores the newest dump into a scratch database on the same cluster and
+A backup is only real once it has been restored somewhere. `restore-drill.sh` restores the newest dump into a scratch database on the same cluster and
 compares row counts on the tables that matter (needs sudo access to the
 postgres superuser for database creation):
 
@@ -175,9 +175,7 @@ postgres superuser for database creation):
 sudo bash deploy/demo/restore-drill.sh
 ```
 
-Back up with `deploy/demo/backup.sh` (the built-in backup is SQLite-only andlogs a warning under PostgreSQL). It reads `DB_PASSWORD` from the same `.env`
-as the server, writes a gzipped dump to `/var/backups/sovereign-demo/` and
-prunes older than 7 days. Schedule it with cron or a systemd timer, e.g.
+Back up with `deploy/demo/backup.sh`. It reads `DB_PASSWORD` from the same `.env`
 `0 2 * * * root /opt/sovereign-demo/compose/backup.sh`:
 
 ```bash

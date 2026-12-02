@@ -328,7 +328,6 @@ func (s *Server) createEncryptedBackupResponse(c *gin.Context) {
 	respond(c, backupEntry{Name: name, Size: size, ModTime: time.Now().UTC().Format(time.RFC3339)})
 }
 
-
 func (s *Server) handleDBRestore(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return
