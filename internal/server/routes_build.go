@@ -13,14 +13,10 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 		genRead.GET("/generate", s.handleGeneratePage)
 		genRead.GET("/api/generate/profiles", s.handleListProfiles)
 		genRead.GET("/api/generate/modules", s.handleAgentModules)
-		genRead.GET("/generate/builds", s.handleBuildList)
 		genRead.GET("/generate/builds/:id", s.handleBuildStatus)
 		genRead.GET("/generate/builds/:id/download", s.handleBuildDownload)
-		genRead.GET("/api/builds/effectiveness", s.handleBuildEffectiveness)
 		// Why builds failed, grouped by cause: an environment problem and a code problem send an operator to different places.
 		genRead.GET("/api/stats/builds/failures", s.handleBuildFailureStats)
-		// Build cache observability: hit rate, entry count, disk usage.
-		genRead.GET("/api/builds/cache/stats", s.handleBuildCacheStats)
 		// What the SERVER needs in order to build, checked as the server's own user: these environment failures otherwise surface only
 		// as a failed compile.
 		genRead.GET("/api/generate/toolchain", s.handleBuildToolchain)
@@ -28,8 +24,6 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 	genWrite := auth.Group("/")
 	genWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{
-		// Operators can clear the cache when disk is tight or after a toolchain upgrade.
-		genWrite.POST("/api/builds/cache/clear", s.handleBuildCacheClear)
 		genWrite.POST("/api/generate/profile", s.handleSaveProfile)
 		genWrite.POST("/api/generate/profile/import", s.handleImportProfile)
 		genWrite.POST("/api/generate/profile/import-text", s.handleImportProfileText)
@@ -40,8 +34,6 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 		genWrite.POST("/generate/ps1", s.handleGeneratePS1)
 		genWrite.POST("/generate/linux", s.handleGenerateLinux)
 		genWrite.POST("/generate/macos", s.handleGenerateMacOS)
-		genWrite.POST("/generate/stager", s.handleGenerateStager)
-		genWrite.POST("/generate/stager_linux", s.handleGenerateStagerLinux)
 		genWrite.POST("/generate/one-liner", s.handleGenerateOneLiner)
 		genWrite.POST("/generate/donut", s.handleGenerateDonut)
 		genWrite.POST("/generate/shellcode", s.handleGenerateShellcode)

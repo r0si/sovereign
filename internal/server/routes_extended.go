@@ -10,29 +10,15 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 	extRead := auth.Group("/")
 	extRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		extRead.GET("/packer/templates", s.handleAPIPackerTemplates)
-		extRead.GET("/packer/info", s.handleAPIPackerInfo)
 		// Exposes server configuration internals — settings.read.
 		extRead.GET("/api/settings", middleware.RequirePermission(db.PermSettingsRead), s.handleAPISettings)
 		extRead.GET("/mesh/topology", s.handleAPIMeshTopology)
 		extRead.GET("/api/topology/network", s.handleAPINetworkTopology)
 		extRead.GET("/translations/stats", s.handleAPITranslationsStats)
-		extRead.GET("/api/privesc/results", s.handleAPIPrivesc)
 		extRead.GET("/timeline/events", s.handleAPITimelineData)
-		extRead.GET("/chat/history", s.handleAPIChatHistory)
-		extRead.GET("/chat/channels", s.handleAPIChatChannels)
 		extRead.GET("/chain/graph", s.handleAPIChainGraph)
 		extRead.GET("/chain", s.handleAPIChainList)
-		extRead.GET("/domain-fronting", s.handleAPIDomainFronting)
-		// The front list only returns in-memory config; requiring agents.write
-		// here answered 403 for every read-only role (the demo observer) even
-		// though the page grants agents.read. It is a GET because it has no
-		// body and does not mutate; mutations (config/check) stay in extWrite
-		// and front/check stays a POST because it probes every domain.
-		extRead.GET("/infra/front/list", s.handleAPIInfraFrontList)
 		extRead.GET("/rportfwd/sessions", s.handleAPIRPortFwdStatus)
-		extRead.GET("/stager/tokens", s.handleAPIStagerTokens)
-		extRead.GET("/ntlm/relay_status", s.handleNTLMRelayStatus)
 		extRead.GET("/api/container/status", s.handleContainerStatus)
 		extRead.GET("/api/container/agents", s.handleContainerAgents)
 		extRead.GET("/extc2/channels", s.handleListExtC2Channels)
@@ -41,21 +27,7 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 	extWrite := auth.Group("/")
 	extWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{
-		extWrite.POST("/groups", s.handleAPICreateGroup)
-		extWrite.PUT("/groups/:id", s.handleAPIUpdateGroup)
-		extWrite.DELETE("/groups/:id", s.handleAPIDeleteGroup)
-		extWrite.POST("/packer/artifact", s.handlePackerArtifact)
-		extWrite.POST("/payload/bundle", s.handlePackerBundle)
 		extWrite.POST("/mesh/route/:agentId", s.handleMeshRoute)
-		extWrite.POST("/chat/send", s.handleAPISendChatMessage)
-		extWrite.POST("/chat/channels", s.handleAPICreateChatChannel)
-		extWrite.POST("/chat/channels/:id/archive", s.handleAPIArchiveChatChannel)
-		extWrite.POST("/chat/channels/:id/mute", s.handleAPIMuteChatChannel)
-		extWrite.POST("/chat/channels/:id/read", s.handleAPIMarkChatRead)
-		extWrite.POST("/infra/front/check", s.handleAPIInfraFrontCheck)
-		extWrite.POST("/infra/front/config", s.handleAPIInfraFrontConfig)
-		extWrite.POST("/stager/register", s.handleAPIStagerRegister)
-		extWrite.DELETE("/stager/:id", s.handleAPIStagerDelete)
 		extWrite.POST("/token/revert", s.handleAPITokenRevert)
 		extWrite.POST("/extc2/discord", s.handleConfigureDiscordC2)
 		extWrite.POST("/extc2/slack", s.handleConfigureSlackC2)
@@ -75,40 +47,6 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 		siemWrite.PUT("/siem/rules/:id", s.handleUpdateSIEMRule)
 		siemWrite.DELETE("/siem/rules/:id", s.handleDeleteSIEMRule)
 		siemWrite.POST("/siem/rules/:id/toggle", s.handleToggleSIEMRule)
-	}
-
-	// The group list is a read: it only SELECTs groups and counts. Requiring
-	// groups.write here made the page 403 for every read-only role (the demo
-	// observer holds groups.read), and the nav-perms gate could not see it
-	// because the path is bare /groups, not /api/groups.
-	groupsRead := auth.Group("/")
-	groupsRead.Use(middleware.RequirePermission(db.PermGroupsRead))
-	{
-		groupsRead.GET("/groups", s.handleAPIGroups)
-	}
-
-	phishingRead := auth.Group("/")
-	phishingRead.Use(middleware.RequirePermission(db.PermCampaignsRead))
-	{
-		phishingRead.GET("/phishing/templates", s.handleAPIPhishingTemplates)
-		phishingRead.GET("/phishing/campaigns", s.handleAPIPhishingCampaigns)
-		phishingRead.GET("/phishing/captures", s.handleAPIPhishingCaptures)
-	}
-	phishingWrite := auth.Group("/")
-	phishingWrite.Use(middleware.RequirePermission(db.PermCampaignsWrite))
-	{
-		phishingWrite.POST("/phishing/templates", s.handleAPICreatePhishingTemplate)
-		phishingWrite.PUT("/phishing/templates/:id", s.handleAPIUpdatePhishingTemplate)
-		phishingWrite.DELETE("/phishing/templates/:id", s.handleAPIDeletePhishingTemplate)
-		phishingWrite.POST("/phishing/campaigns", s.handleAPICreatePhishingCampaign)
-		phishingWrite.POST("/phishing/campaigns/:id/launch", s.handleAPILaunchPhishingCampaign)
-		phishingWrite.POST("/phishing/campaigns/:id/stop", s.handleAPIStopPhishingCampaign)
-		phishingWrite.DELETE("/phishing/campaigns/:id", s.handleAPIDeletePhishingCampaign)
-		phishingWrite.POST("/api/identity/device-code", s.handleDeviceCodeStart)
-		phishingWrite.POST("/api/identity/device-code/:id/poll", s.handleDeviceCodePoll)
-		phishingWrite.POST("/api/identity/consent", s.handleConsentStart)
-		phishingWrite.GET("/api/identity/consent/:id", s.handleConsentStatus)
-		phishingWrite.POST("/api/identity/consent/:id/exchange", s.handleConsentExchange)
 	}
 
 	cbRead := auth.Group("/")

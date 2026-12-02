@@ -5178,123 +5178,6 @@ paths:
         '101':
           description: Switching protocols
 
-  /phishing/templates:
-    get:
-      tags: [Phishing]
-      summary: List phishing templates
-      operationId: listPhishingTemplates
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Template list
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-    post:
-      tags: [Phishing]
-      summary: Create phishing template
-      operationId: createPhishingTemplate
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
-                subject: { type: string }
-                body: { type: string }
-                from_name: { type: string }
-                from_email: { type: string }
-                type: { type: string, enum: [html, text] }
-      responses:
-        '200':
-          description: Created
-  /phishing/campaigns:
-    get:
-      tags: [Phishing]
-      summary: List phishing campaigns
-      operationId: listPhishingCampaigns
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Campaign list
-    post:
-      tags: [Phishing]
-      summary: Create phishing campaign
-      operationId: createPhishingCampaign
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
-                template_id: { type: integer }
-                target_list: { type: string, description: "JSON array or newline-separated emails" }
-                smtp_host: { type: string }
-                smtp_port: { type: integer }
-                smtp_user: { type: string }
-                smtp_pass: { type: string }
-      responses:
-        '200':
-          description: Created
-  /phishing/campaigns/{id}/launch:
-    post:
-      tags: [Phishing]
-      summary: Launch campaign (SMTP bulk send)
-      operationId: launchPhishingCampaign
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: Campaign queued for SMTP delivery
-  /phishing/campaigns/{id}/stop:
-    post:
-      tags: [Phishing]
-      summary: Stop phishing campaign
-      operationId: stopPhishingCampaign
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: Stopped
-  /phishing/captures:
-    get:
-      tags: [Phishing]
-      summary: List captured credentials
-      operationId: listPhishingCaptures
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Captures
   /phishing/l/{token}:
     get:
       tags: [Phishing]
@@ -5681,16 +5564,6 @@ paths:
       responses:
         '200':
           description: Results list
-  /ntlm/relay_status:
-    get:
-      tags: [Lateral Movement]
-      summary: NTLM relay listener status
-      operationId: ntlmRelayStatus
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Status
   /agents/{id}/coerce/{type}:
     post:
       tags: [Lateral Movement]
@@ -5829,71 +5702,6 @@ paths:
       responses:
         '200':
           description: Rekey statistics
-  /chat/history:
-    get:
-      tags: [Chat]
-      summary: Operator chat history (engagement scoped)
-      operationId: chatHistory
-      security:
-        - SessionCookie: []
-      parameters:
-        - {name: engagement_id, in: query, required: true, schema: {type: integer}}
-        - {name: channel_id, in: query, schema: {type: integer}}
-        - {name: before_id, in: query, schema: {type: integer}}
-        - {name: limit, in: query, schema: {type: integer, default: 50, maximum: 200}}
-        - {name: q, in: query, schema: {type: string}}
-      responses:
-        '200': {description: Keyset page of messages}
-        '420': {description: Query too broad}
-  /chat/channels:
-    get:
-      tags: [Chat]
-      summary: Chat channels with unread counts
-      operationId: chatChannels
-      security:
-        - SessionCookie: []
-      parameters: [{name: engagement_id, in: query, required: true, schema: {type: integer}}]
-      responses:
-        '200': {description: Channels}
-    post:
-      tags: [Chat]
-      summary: Create a custom channel
-      operationId: createChatChannel
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [engagement_id, name]
-              properties:
-                engagement_id: {type: integer}
-                name: {type: string}
-                slug: {type: string}
-      responses:
-        '200': {description: Created channel}
-  /chat/send:
-    post:
-      tags: [Chat]
-      summary: Send chat message
-      operationId: chatSend
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [engagement_id, channel_id, message]
-              properties:
-                engagement_id: {type: integer}
-                channel_id: {type: integer}
-                message: {type: string, maxLength: 8192}
-      responses:
-        '200': {description: Sent message id}
   /extc2/channels:
     get:
       tags: [Integrations]
@@ -5999,51 +5807,6 @@ paths:
       responses:
         '200':
           description: Settings
-  /domain-fronting:
-    get:
-      tags: [Infrastructure]
-      summary: Domain fronting status
-      operationId: domainFronting
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Status
-  /stager/tokens:
-    get:
-      tags: [Generate]
-      summary: Stager tokens list
-      operationId: stagerTokens
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Tokens
-  /stager/register:
-    post:
-      tags: [Generate]
-      summary: Register stager token
-      operationId: stagerRegister
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Registered
-  /stager/{id}:
-    delete:
-      tags: [Generate]
-      summary: Delete stager token
-      operationId: stagerDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Deleted
   /rportfwd/sessions:
     get:
       tags: [SOCKS]
@@ -6054,64 +5817,6 @@ paths:
       responses:
         '200':
           description: Sessions
-  /api/privesc/results:
-    get:
-      tags: [Privilege Escalation]
-      summary: Privilege escalation results
-      operationId: privescResults
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Results
-  /packer/templates:
-    get:
-      tags: [Generate]
-      summary: Packer templates
-      operationId: packerTemplates
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Templates
-  /packer/info:
-    get:
-      tags: [Generate]
-      summary: Packer capability info
-      description: Advertises the packer options that have real implementations (encode types, entry points, timestamps, cert options, output types)
-      operationId: packerInfo
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Info
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-                        required: [encode_types, entry_points, timestamps, cert_options, output_types]
-                        properties:
-                          encode_types:
-                            type: array
-                            items: { type: string }
-                          entry_points:
-                            type: array
-                            items: { type: string }
-                          timestamps:
-                            type: array
-                            items: { type: string }
-                          cert_options:
-                            type: array
-                            items: { type: string }
-                          output_types:
-                            type: array
-                            items: { type: string }
   /timeline/events:
     get:
       tags: [Timeline]
@@ -6182,36 +5887,6 @@ paths:
       operationId: dbBackupsDownload
       security:
         - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /groups/{id}:
-    put:
-      tags: [Agents]
-      summary: Update group
-      operationId: groupsUpdate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Agents]
-      summary: Delete group
-      operationId: groupsDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
       responses:
         '200':
           description: OK
@@ -6857,17 +6532,6 @@ paths:
         '200':
           description: OK
 
-  /generate/builds:
-    get:
-      tags: [Generate]
-      summary: List generate builds
-      operationId: generateBuilds
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
   /generate/builds/{id}:
     get:
       tags: [Generate]
@@ -6906,28 +6570,6 @@ paths:
         '200':
           description: OK
 
-  /generate/stager:
-    post:
-      tags: [Generate]
-      summary: Generate stager
-      operationId: generateStager
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /generate/stager_linux:
-    post:
-      tags: [Generate]
-      summary: Generate Linux stager
-      operationId: generateStagerLinux
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
   /generate/donut:
     post:
       tags: [Generate]
@@ -6959,71 +6601,6 @@ paths:
       responses:
         '200':
           description: Base64 delivery artifact
-  /api/identity/device-code:
-    post:
-      tags: [Campaigns]
-      summary: Start Entra ID OAuth device-code grant (lab client_id required)
-      operationId: identityDeviceCodeStart
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: user_code and verification URI
-  /api/identity/device-code/{id}/poll:
-    post:
-      tags: [Campaigns]
-      summary: Poll device-code token endpoint
-      operationId: identityDeviceCodePoll
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: IdP token JSON or pending error
-  /api/identity/consent:
-    post:
-      tags: [Campaigns]
-      summary: Build Entra ID OAuth consent (authorization-code) URL
-      operationId: identityConsentStart
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: authorize_url and state
-  /api/identity/consent/{id}:
-    get:
-      tags: [Campaigns]
-      summary: Consent session status (has_code)
-      operationId: identityConsentStatus
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: has_code flag
-  /api/identity/consent/{id}/exchange:
-    post:
-      tags: [Campaigns]
-      summary: Exchange captured authorization code for tokens
-      operationId: identityConsentExchange
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: IdP token JSON
   /phishing/oauth/callback:
     get:
       tags: [Campaigns]
@@ -7434,52 +7011,6 @@ paths:
         '200':
           description: OK
 
-  /phishing/campaigns/{id}:
-    delete:
-      tags: [Phishing]
-      summary: Delete phishing campaign
-      operationId: phishingCampaignDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
-  /phishing/templates/{id}:
-    delete:
-      tags: [Phishing]
-      summary: Delete phishing template
-      operationId: phishingTemplateDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-    put:
-      tags: [Phishing]
-      summary: Update phishing template
-      operationId: phishingTemplateUpdate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /api/tags/{id}:
     put:
       tags: [Agents]
@@ -7835,156 +7366,6 @@ paths:
       responses:
         '200':
           description: OK
-
-  /infra/front/list:
-    get:
-      tags: [Infrastructure]
-      summary: Domain front list
-      operationId: infraFrontList
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infra/front/check:
-    post:
-      tags: [Infrastructure]
-      summary: Domain front check
-      operationId: infraFrontCheck
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infra/front/config:
-    post:
-      tags: [Infrastructure]
-      summary: Domain front config
-      operationId: infraFrontConfig
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /packer/artifact:
-    post:
-      tags: [Generate]
-      summary: Packer artifact
-      description: Builds a real artifact from shellcode (EXE loader, PS1 loader, or encoded blob) or passes through a raw PE image
-      operationId: packerArtifact
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [shellcode_b64]
-              properties:
-                template_name: { type: string }
-                output_type:
-                  type: string
-                  enum: [exe, ps1, raw, shellcode, service_exe]
-                  description: exe builds a real loader binary; dll is not supported
-                shellcode_b64: { type: string, description: Base64 of the shellcode to load (or raw PE bytes when raw_exe_b64 is used) }
-                raw_exe_b64: { type: string, description: Base64 of a PE image for raw passthrough }
-                encode_type:
-                  type: string
-                  enum: [none, xor, aes, sgn]
-                encode_key_hex: { type: string, description: Optional hex key; a random key is generated when omitted }
-                pe_section_text: { type: string }
-                pe_section_data: { type: string }
-                pe_section_rdata: { type: string }
-                pe_section_reloc: { type: string }
-                entry_point:
-                  type: string
-                  enum: [direct, thread, callback]
-                timestamp:
-                  type: string
-                  enum: [random, keep, custom]
-                timestamp_date: { type: string, description: 'YYYY-MM-DD when timestamp is custom' }
-                cert_option:
-                  type: string
-                  enum: [none]
-                import_dlls: { type: string, description: Comma-separated benign DLLs to append to the import table }
-                output_filename: { type: string }
-      responses:
-        '200':
-          description: Built artifact (base64 in data)
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-                        required: [data, filename, size]
-                        properties:
-                          data: { type: string, description: Base64 of the built artifact }
-                          filename: { type: string }
-                          size: { type: integer }
-        '400':
-          description: Invalid request (unknown enum value, empty payload, unsupported option)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
-  /payload/bundle:
-    post:
-      tags: [Generate]
-      summary: Payload bundle
-      description: Applies PE transformations (section names, timestamp, benign imports) to an uploaded executable
-      operationId: payloadBundle
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [agent_exe]
-              properties:
-                agent_exe: { type: string, description: Base64 of the PE image to transform }
-                pe_section_text: { type: string }
-                pe_section_data: { type: string }
-                pe_section_rdata: { type: string }
-                pe_section_reloc: { type: string }
-                timestamp:
-                  type: string
-                  enum: [keep, random, custom]
-                  description: Defaults to keep when omitted
-                timestamp_date: { type: string, description: 'YYYY-MM-DD when timestamp is custom' }
-                import_dlls: { type: string, description: Comma-separated benign DLLs to append to the import table }
-      responses:
-        '200':
-          description: Bundled payload (base64 in data)
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-                        required: [data, size]
-                        properties:
-                          data: { type: string }
-                          size: { type: integer }
-        '400':
-          description: Invalid request (not a PE image, bad timestamp, import manipulation failure)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
 
   /mesh/route/{agentId}:
     post:
@@ -11550,42 +10931,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SuccessResponse' }
-  /groups:
-    get:
-      tags: [Agents]
-      summary: List groups
-      operationId: get__groups
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuccessResponse' }
-    post:
-      tags: [Agents]
-      summary: Create group
-      operationId: post__groups
-      security:
-        - SessionCookie: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
-                description: { type: string }
-                color: { type: string }
-      responses:
-        '200':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuccessResponse' }
   /timeline:
     get:
       tags: [Agents]
@@ -13040,39 +12385,6 @@ paths:
                                 type: array
                                 items: {type: string}
                               note: {type: string}
-  /api/builds/effectiveness:
-    get:
-      tags: [Builds]
-      summary: Build success rates and implant survival by profile
-      operationId: getBuildEffectiveness
-      security: [{SessionCookie: []}]
-      parameters:
-        - name: days
-          in: query
-          description: Window for the success-rate sample, in days (1-365, default 30)
-          schema: {type: integer, default: 30}
-        - name: window_hours
-          in: query
-          description: Window used for the implant-survival calculation, in hours (default 72)
-          schema: {type: integer, default: 72}
-      responses:
-        '200': {description: Effectiveness metrics}
-  /api/builds/cache/stats:
-    get:
-      tags: [Builds]
-      summary: Build artifact cache statistics
-      operationId: getBuildCacheStats
-      security: [{SessionCookie: []}]
-      responses:
-        '200': {description: Cache entry count, disk usage, hit/miss counters}
-  /api/builds/cache/clear:
-    post:
-      tags: [Builds]
-      summary: Clear all build cache entries
-      operationId: clearBuildCache
-      security: [{SessionCookie: []}]
-      responses:
-        '200': {description: Cache cleared}
   /api/topology/network:
     get:
       tags: [Topology]
@@ -14163,41 +13475,6 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: transfer_id, in: path, required: true, schema: {type: integer}}
       responses: {'200': {description: File bytes}}
-
-
-  /chat/channels/{id}/archive:
-    post:
-      tags: [Chat]
-      operationId: archiveChatChannel
-      security: [{SessionCookie: []}]
-      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
-      responses: {'200': {description: Archived channel}}
-
-  /chat/channels/{id}/mute:
-    post:
-      tags: [Chat]
-      operationId: muteChatChannel
-      security: [{SessionCookie: []}]
-      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {type: object, required: [muted], properties: {muted: {type: boolean}}}
-      responses: {'200': {description: Updated preference}}
-
-  /chat/channels/{id}/read:
-    post:
-      tags: [Chat]
-      operationId: markChatRead
-      security: [{SessionCookie: []}]
-      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {type: object, required: [message_id], properties: {message_id: {type: integer}}}
-      responses: {'200': {description: Updated preference}}
 
 
 components:
