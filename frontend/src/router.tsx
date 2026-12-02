@@ -76,7 +76,7 @@ const MAIN_ROUTES: MainRoute[] = [
  *  zh keys in the base zh dictionary. At most two namespaces per page. */
 function zhNamespacesFor(pathname: string): string[] {
   if (pathname === "/settings") return ["settings", "generate"];
-  if (pathname.startsWith("/asset-management") || pathname === "/roles") return ["agents", "settings"];
+  if (pathname === "/roles") return ["agents", "settings"];
   if (pathname === "/payload-generator") return ["generate", "listeners", "profiles"];
   if (pathname === "/listeners") return ["listeners", "generate", "dashboard"];
   if (pathname.startsWith("/listeners/")) return ["listeners"];

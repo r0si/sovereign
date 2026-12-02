@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
-  Activity, Bot, Shield, Bug, Layers, Clock,
+  Activity, Bot, Shield, Bug, Clock,
   Boxes,
   Radio, Code, Key,
   Route, Archive,
@@ -89,7 +89,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
       { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read", "roles.read"] },
-      { href: "/asset-management", labelKey: "nav.asset_organization", icon: Layers, perms: ["agents.read", "groups.read", "settings.read"] },
     ],
   },
 ];

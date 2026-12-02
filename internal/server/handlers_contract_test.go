@@ -145,7 +145,6 @@ func TestContract_Envelope_ConvertedRoutes(t *testing.T) {
 		{"timeline-export", s.handleTimelineExport, "/api/timeline/export", true},
 		{"automation-rules", s.handleListAutomationRules, "/api/automation/rules", false},
 		{"webhooks", s.handleListWebhooks, "/api/webhooks", false},
-		{"autotag-rules", s.handleAutoTagRules, "/api/autotag/rules", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,7 +187,6 @@ func TestContract_Envelope_More(t *testing.T) {
 		{"cloud-results", s.handleCloudResults},
 		{"bof-list", s.handleBOFList},
 		{"alert-rules", s.handleGetAlertRules},
-		{"autotag-apply", s.handleAutoTagApply},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -71,12 +71,6 @@ func TestScriptList_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	})
 }
 
-func TestAutoTagRules_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "autotag rules", "/api/autotag/rules", func(s *Server, c *gin.Context) {
-		s.handleAutoTagRules(c)
-	})
-}
-
 func TestOpsecRulesList_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	assertQueryFailureIs500(t, "opsec rules", "/api/opsec/rules", func(s *Server, c *gin.Context) {
 		s.handleOpsecRulesList(c)

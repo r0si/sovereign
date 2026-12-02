@@ -23,20 +23,6 @@ func (s *Server) registerIntegrationRoutes(auth *gin.RouterGroup) {
 		bhWrite.POST("/bloodhound/result", s.handleBloodHoundResult)
 	}
 
-	autoTagRead := auth.Group("/")
-	autoTagRead.Use(middleware.RequirePermission(db.PermSettingsRead))
-	{
-		autoTagRead.GET("/api/autotag/rules", s.handleAutoTagRules)
-	}
-	autoTagWrite := auth.Group("/")
-	autoTagWrite.Use(middleware.RequirePermission(db.PermSettingsWrite))
-	{
-		autoTagWrite.POST("/api/autotag/rules", s.handleAutoTagCreate)
-		autoTagWrite.PUT("/api/autotag/rules/:id", s.handleAutoTagUpdate)
-		autoTagWrite.POST("/api/autotag/rules/:id/toggle", s.handleAutoTagToggle)
-		autoTagWrite.DELETE("/api/autotag/rules/:id", s.handleAutoTagDelete)
-		autoTagWrite.POST("/api/autotag/apply", s.handleAutoTagApply)
-	}
 	opsecRead := auth.Group("/")
 	opsecRead.Use(middleware.RequirePermission(db.PermOpsecRead))
 	{

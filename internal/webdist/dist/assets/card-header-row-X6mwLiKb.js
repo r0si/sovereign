@@ -1,0 +1,1 @@
+import{t as e}from"./card-header-yiKj-TUU.js";import{Xn as t}from"./vendor-baseui-DxklGiws.js";var n=t();function r(t){return(0,n.jsx)(e,{...t})}export{r as t};

@@ -168,7 +168,6 @@ test.describe("legacy routes redirect to the renamed destinations", () => {
     ["/timeline.html?tab=tasks", "/events?tab=tasks"],
     ["/privesc.html", "/privilege-escalation"],
     ["/chain.html", "/proxy-chains"],
-    ["/asset-organization.html", "/asset-management"],
   ] as const;
 
   for (const [legacy, expected] of CASES) {

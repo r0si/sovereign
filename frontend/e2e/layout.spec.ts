@@ -124,21 +124,6 @@ test.describe("responsive shell", () => {
     await expectNoPageOverflow(page);
   });
 
-  test("asset organization tabs preserve deep links and fit the viewport", async ({ page }) => {
-    await prepare(page, "light", ["groups.read"]);
-    await page.goto("/asset-management?tab=groups&filter=mine");
-    const tabs = page.getByRole("tab");
-    await expect(tabs).toHaveCount(3);
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-    await tabs.nth(0).click();
-    await expect(page).toHaveURL(/tab=tags/);
-    await expect(page).toHaveURL(/filter=mine/);
-    await page.goBack();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    expect(overflow).toBe(false);
-  });
-
   test("login remains centered and does not overflow", async ({ page }) => {
     await prepare(page);
     await page.goto("/login.html");

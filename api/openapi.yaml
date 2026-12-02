@@ -7284,63 +7284,6 @@ paths:
         '200':
           description: OK
 
-  /api/autotag/apply:
-    post:
-      tags: [Agents]
-      summary: Apply autotag rules
-      operationId: autotagApply
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/autotag/rules/{id}:
-    put:
-      tags: [Agents]
-      summary: Update autotag rule
-      operationId: autotagRuleUpdate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Agents]
-      summary: Delete autotag rule
-      operationId: autotagRuleDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
-  /api/autotag/rules/{id}/toggle:
-    post:
-      tags: [Agents]
-      summary: Toggle autotag rule
-      operationId: autotagRuleToggle
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /api/report/findings:
     get:
       tags: [Report]
@@ -11597,26 +11540,6 @@ paths:
       responses:
         '200':
           description: Cleared
-  /api/autotag/rules:
-    get:
-      tags: [Agents]
-      summary: List auto-tag rules
-      operationId: listAutoTagRules
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Rules
-    post:
-      tags: [Agents]
-      summary: Create auto-tag rule
-      operationId: createAutoTagRule
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Created
-
   /agents:
     get:
       tags: [Agents]

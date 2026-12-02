@@ -18,7 +18,6 @@ export const STATIC_ROUTES: string[] = [
   "login",
   "forbidden",
   "ai",
-  "asset-management",
   "audit",
   "automation",
   "beacons",
