@@ -19,18 +19,12 @@ func (s *Server) registerUserRoutes(auth *gin.RouterGroup) {
 		userRead.GET("/api/docs/openapi.yaml", s.handleAPIDocsYAML)
 		userRead.GET("/tokens", s.handleGlobalTokensPage)
 		userRead.GET("/socks/sessions", s.handleGetSocksSessions)
-		userRead.GET("/scripting", s.handleScriptingPage)
-		userRead.GET("/api/scripts", s.handleAPIGetScripts)
-		userRead.GET("/api/scripts/history", s.handleAPIScriptsHistory)
 	}
 	userWrite := auth.Group("/")
 	userWrite.Use(middleware.RequirePermission(db.PermSettingsWrite))
 	{
 		userWrite.POST("/api/saved-views", s.handleCreateSavedView)
 		userWrite.DELETE("/api/saved-views/:id", s.handleDeleteSavedView)
-		userWrite.POST("/api/scripts", s.handleAPISaveScript)
-		userWrite.DELETE("/api/scripts/:id", s.handleAPIDeleteScript)
-		userWrite.POST("/api/scripts/execute", s.handleAPIExecuteScript)
 	}
 
 	aiUse := auth.Group("/")

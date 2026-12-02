@@ -6,7 +6,7 @@ import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Clock,
   Boxes,
-  Radio, Code, Key,
+  Radio, Key,
   Route, Archive,
   FileCode,
   Users, Settings,
@@ -69,7 +69,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "toolbox",
     items: [
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
-      { href: "/scripting", labelKey: "nav.scripting", icon: Code, perms: ["settings.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
       { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
     ],

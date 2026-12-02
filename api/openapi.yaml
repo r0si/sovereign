@@ -7041,17 +7041,6 @@ paths:
         '200':
           description: OK
 
-  /api/scripts/execute:
-    post:
-      tags: [Automation]
-      summary: Execute script
-      operationId: scriptsExecute
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
   /api/bof/repos/import:
     post:
       tags: [BOF]
@@ -9525,15 +9514,6 @@ paths:
         '200':
           description: OK
 
-  /scripting:
-    get:
-      tags: [Automation]
-      summary: Scripting SPA
-      operationId: get_scripting
-      responses:
-        '200':
-          description: OK
-
   /templates:
     get:
       tags: [Templates]
@@ -9717,40 +9697,6 @@ paths:
           description: Idempotency key belongs to a different task request
         '429':
           description: Task dispatch refused by policy or queue limits
-  /api/scripts:
-    get:
-      tags: [Settings]
-      summary: List server-side scripts
-      operationId: listScripts
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Scripts
-    post:
-      tags: [Settings]
-      summary: Save script
-      operationId: saveScript
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Saved
-  /api/scripts/{id}:
-    delete:
-      tags: [Settings]
-      summary: Delete script
-      operationId: deleteScript
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Deleted
   /api/api-keys:
     get:
       tags: [Settings]
@@ -10305,19 +10251,6 @@ paths:
       responses:
         '200':
           description: OK
-  /api/scripts/history:
-    get:
-      tags: [Settings]
-      summary: Script run history
-      operationId: get__api_scripts_history
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-        '503':
-          description: Extension sources not found on disk
   /api/dashboard/os-distribution:
     get:
       tags: [Agents]

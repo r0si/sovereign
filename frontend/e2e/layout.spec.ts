@@ -219,7 +219,6 @@ test.describe("responsive shell", () => {
       ["/opsec", "i18n-opsec"],
       ["/ntlm", "i18n-ntlm"],
       ["/domain-fronting", "i18n-domain_fronting"],
-      ["/scripting", "i18n-scripting"],
       ["/campaign", "i18n-campaign"],
       ["/topology", "i18n-topology"],
       ["/report", "i18n-report"],

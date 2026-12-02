@@ -42,7 +42,6 @@ const ZH_LOADERS: Record<string, () => Promise<Record<string, Dict>>> = {
   opsec: () => import("./fragments/zh.opsec"),
   pivoting: () => import("./fragments/zh.pivoting"),
   profiles: () => import("./fragments/zh.profiles"),
-  scripting: () => import("./fragments/zh.scripting"),
   topology: () => import("./fragments/zh.topology"),
   users: () => import("./fragments/zh.users"),
   tasks: () => import("./fragments/zh.tasks"),
