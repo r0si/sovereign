@@ -647,7 +647,6 @@ func (s *Server) handleDBBackupDownload(c *gin.Context) {
 	}
 	name = filepath.Base(name)
 	ext := strings.ToLower(filepath.Ext(name))
-	if ext != ".db" && ext != ".fbk" {
 	if ext != ".fbk" {
 		respondError(c, http.StatusBadRequest, "invalid backup file type")
 		return

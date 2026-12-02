@@ -19,26 +19,6 @@ interface UiSlice {
   setUnreadNotifications: (n: number) => void;
 }
 
-// Legacy localStorage keys — read once to seed values for users who set prefs
-// before the persist middleware existed. New writes go through the persist
-// blob ("sovereign_ui_prefs_v1").
-const SIDEBAR_LEGACY_KEY = "sovereign_sidebar_collapsed";
-const DENSITY_LEGACY_KEY = "sovereign_density";
-const FOCUS_LEGACY_KEY = "sovereign_focus_mode";
-
-function legacyBool(key: string): boolean | null {
-  if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(key);
-  if (raw === null) return null;
-  return raw === "true";
-}
-
-function legacyDensity(): Density | null {
-  if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(DENSITY_LEGACY_KEY);
-  if (raw === "compact" || raw === "comfortable") return raw;
-  return null;
-}
 
 function applyDensity(d: Density) {
   if (typeof document === "undefined") return;
@@ -50,12 +30,12 @@ function applyFocus(on: boolean) {
 }
 
 export const createUiSlice: StateCreator<AppStore, [], [], UiSlice> = (set, get) => ({
-  sidebarCollapsed: legacyBool(SIDEBAR_LEGACY_KEY) ?? false,
+  sidebarCollapsed: false,
   isMobile: false,
   mobileMenuOpen: false,
   commandPaletteOpen: false,
-  density: legacyDensity() ?? "comfortable",
-  focusMode: legacyBool(FOCUS_LEGACY_KEY) ?? false,
+  density: "comfortable",
+  focusMode: false,
   unreadNotifications: 0,
 
   toggleSidebar: () => {

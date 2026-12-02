@@ -20,29 +20,18 @@ import { NAV_SECTIONS, sidebarNavSections, filterNavByPermissions } from "@/lib/
 import { prefetchRoute } from "@/lib/route-prefetch";
 import { can } from "@/lib/permissions";
 import type { PermissionKey } from "@/lib/permission-keys";
-import {
-  defaultSidebarSections as defaultSections,
-  mergeSidebarSections,
-  SIDEBAR_SECTIONS_KEY,
-  SIDEBAR_SECTIONS_LEGACY_KEY,
-} from "@/lib/sidebar-sections";
+import { defaultSidebarSections as defaultSections, mergeSidebarSections, SIDEBAR_SECTIONS_KEY } from "@/lib/sidebar-sections";
 
 let _savedSections: Record<string, boolean> | null = null;
 
 function getSavedSections(): Record<string, boolean> {
   if (_savedSections) return _savedSections;
   try {
-    let raw = localStorage.getItem(SIDEBAR_SECTIONS_KEY);
-    if (!raw) {
-      raw = localStorage.getItem(SIDEBAR_SECTIONS_LEGACY_KEY);
-    }
+    const raw = localStorage.getItem(SIDEBAR_SECTIONS_KEY);
     if (!raw) return { ...defaultSections };
     const saved = JSON.parse(raw) as Record<string, boolean>;
     const merged = mergeSidebarSections(saved, defaultSections);
     _savedSections = merged;
-    try {
-      localStorage.setItem(SIDEBAR_SECTIONS_KEY, JSON.stringify(merged));
-    } catch { /* ignore */ }
     return merged;
   } catch { /* ignore */ }
   return { ...defaultSections };
