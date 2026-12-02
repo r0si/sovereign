@@ -1,0 +1,1 @@
+var e=`localhost`,t=`8000`;export{t as n,e as t};

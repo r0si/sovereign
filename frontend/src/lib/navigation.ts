@@ -6,7 +6,7 @@ import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Layers, Clock,
   Boxes,
-  Radio, Server, Code, Key,
+  Radio, Code, Key,
   Route, Archive,
   FileCode, Puzzle, ClipboardList,
   Users, Settings,
@@ -63,7 +63,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "build-deploy",
     items: [
       { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
-      { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
     ],
   },
   {

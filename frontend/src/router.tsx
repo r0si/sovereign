@@ -105,7 +105,6 @@ function zhNamespacesFor(pathname: string): string[] {
   if (pathname === "/pivoting") return ["pivoting"];
   if (pathname === "/opsec") return ["opsec"];
   if (pathname === "/scripting") return ["scripting"];
-  if (pathname === "/infrastructure") return ["infra"];
   return [];
 }
 

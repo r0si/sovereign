@@ -630,16 +630,6 @@ export const paths = {
   updateCheck: "/api/update-check",
   updateHotUpdate: "/api/update-check/hot-update",
   updateProgress: "/api/update-progress",
-  redirectors: {
-    list: "/redirectors",
-    one: (id: string | number) => `/redirectors/${id}`,
-    testSsh: "/redirectors/test-ssh",
-  },
-  infrastructure: {
-    acmeProvision: "/infrastructure/acme/provision",
-    profileExport: (format: string) =>
-      `/infrastructure/profile/export?format=${encodeURIComponent(format)}`,
-  },
   integrations: {
     list: "/integrations",
     one: (id: string | number) => `/integrations/${id}`,

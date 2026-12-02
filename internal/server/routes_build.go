@@ -49,7 +49,7 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 	}
 }
 
-// registerListenerRoutes registers listener CRUD and infrastructure routes.
+// registerListenerRoutes registers listener CRUD routes.
 
 func (s *Server) registerListenerRoutes(auth *gin.RouterGroup) {
 	listenersRead := auth.Group("/")
@@ -73,15 +73,6 @@ func (s *Server) registerListenerRoutes(auth *gin.RouterGroup) {
 	{
 		listenersDelete.DELETE("/api/listeners/:id", s.handleDeleteListener)
 	}
-
-	auth.GET("/infrastructure", s.handleInfrastructurePage)
-	auth.POST("/infrastructure/generate/nginx", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateNginx)
-	auth.POST("/infrastructure/generate/apache", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateApache)
-	auth.POST("/infrastructure/generate/haproxy", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateHAProxy)
-	// ACME provisioning writes certificates to disk and makes outbound network
-	// requests — admin-only.
-	auth.POST("/infrastructure/acme/provision", middleware.RequireRole(db.RoleAdmin), s.handleACMECertProvision)
-	auth.GET("/infrastructure/profile/export", middleware.RequirePermission(db.PermSettingsWrite), s.handleProfileExport)
 }
 
 // registerReconRoutes registers pivoting, topology, loot, scanner, toolkit, timeline, report, lateral, templates, audit routes.

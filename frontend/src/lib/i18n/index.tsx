@@ -39,7 +39,6 @@ const ZH_LOADERS: Record<string, () => Promise<Record<string, Dict>>> = {
   ai: () => import("./fragments/zh.ai"),
   cred: () => import("./fragments/zh.cred"),
   bof: () => import("./fragments/zh.bof"),
-  infra: () => import("./fragments/zh.infra"),
   opsec: () => import("./fragments/zh.opsec"),
   pivoting: () => import("./fragments/zh.pivoting"),
   plugins: () => import("./fragments/zh.plugins"),

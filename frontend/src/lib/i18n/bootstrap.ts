@@ -133,7 +133,6 @@ export const enBootstrap: Record<string, string> = {
   "nav.files": "File Browser",
   "nav.generate": "Payload Generator",
   "nav.groups": "Beacon Groups",
-  "nav.infrastructure": "Infrastructure",
   "nav.integrations": "Integrations",
   "nav.lateral": "Lateral Movement",
   "nav.listeners": "Listeners",

@@ -26,7 +26,6 @@ export const STATIC_ROUTES: string[] = [
   "credentials",
   "dashboard",
   "events",
-  "infrastructure",
   "listeners",
   "loot",
   "opsec",

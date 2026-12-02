@@ -7,15 +7,17 @@ registerFragment(enGenerate);
 registerFragment(enDashboard);
 registerFragment(enListeners);
 
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { useI18n } from "@/lib/i18n";
 import { useForm } from "@/lib/hooks/useForm";
 import { Field } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
+import { PageSpinner } from "@/components/ui/spinner";
 import { PageToolbar } from "@/components/ui/page-toolbar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetricGrid } from "@/components/ui/metric-grid";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import { useConfirm } from "@/lib/hooks/useConfirm";
@@ -41,8 +43,21 @@ import type { CreateListenerForm, EditListenerForm } from "./components/types";
 import { ListenerHealthCell } from "./components/ListenerHealthCell";
 import { healthForListener, isProblemHealth } from "@/lib/listener-health";
 
+const DnsTab = lazy(() => import("@/pages/dns/DnsPage"));
+
 export default function ListenersPageContent() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "dns" ? "dns" : "listeners";
+  const setActiveTab = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "dns") {
+      params.set("tab", "dns");
+    } else {
+      params.delete("tab");
+    }
+    setSearchParams(params, { replace: true });
+  };
   const {
     listeners,
     loading,
@@ -270,6 +285,25 @@ export default function ListenersPageContent() {
         </>
       }
     >
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="mb-4 flex w-full justify-start rounded-none border-b border-border bg-transparent p-0 h-auto">
+          <TabsTrigger
+            value="listeners"
+            className="flex items-center gap-x-2 px-5 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[selected]:border-primary data-[selected]:text-primary text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Radio className="size-4" />
+            <span>{t("nav.listeners")}</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="dns"
+            className="flex items-center gap-x-2 px-5 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[selected]:border-primary data-[selected]:text-primary text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Network className="size-4" />
+            <span>{t("nav.dns")}</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="listeners" className="mt-0">
       {error && (
         <DataError
           message={error}
@@ -618,6 +652,14 @@ export default function ListenersPageContent() {
         </DialogContent>
       </Dialog>
       {modal}
+        </TabsContent>
+
+        <TabsContent value="dns" className="mt-0">
+          <Suspense fallback={<PageSpinner />}>
+            <DnsTab embedded />
+          </Suspense>
+        </TabsContent>
+      </Tabs>
     </PageContainer>
   );
 }

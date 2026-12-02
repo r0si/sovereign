@@ -17,7 +17,6 @@ export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown
   credentials: () => import("@/pages/credentials/CredentialsPageContent"),
   dashboard: () => import("@/pages/dashboard/DashboardPage"),
   "payload-generator": () => import("@/pages/payload-generator/PayloadGeneratorPage"),
-  infrastructure: () => import("@/pages/infrastructure/InfrastructurePageContent"),
   listeners: () => import("@/pages/listeners/ListenersPageContent"),
   loot: () => import("@/pages/loot/LootPage"),
   opsec: () => import("@/pages/opsec/OpsecPage"),

@@ -230,7 +230,6 @@ test.describe("responsive shell", () => {
       ["/phishing", "i18n-phishing"],
       ["/pivoting", "i18n-pivoting"],
       ["/toolkit", "i18n-toolkit"],
-      ["/infrastructure", "i18n-infra"],
       ["/privilege-escalation", "i18n-privesc"],
       ["/lateral", "i18n-lateral"],
       ["/opsec", "i18n-opsec"],

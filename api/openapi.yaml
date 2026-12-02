@@ -8199,94 +8199,6 @@ paths:
         '409':
           description: A hot update is already running
 
-  /redirectors:
-    get:
-      tags: [Infrastructure]
-      summary: List redirectors
-      operationId: redirectorsList
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-    post:
-      tags: [Infrastructure]
-      summary: Create redirector
-      operationId: redirectorsCreate
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /redirectors/{id}:
-    put:
-      tags: [Infrastructure]
-      summary: Update redirector
-      operationId: redirectorsUpdate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Infrastructure]
-      summary: Delete redirector
-      operationId: redirectorsDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
-  /redirectors/deploy-ssh:
-    post:
-      tags: [Infrastructure]
-      summary: Deploy redirector via SSH
-      operationId: redirectorsDeploySSH
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /redirectors/test-ssh:
-    post:
-      tags: [Infrastructure]
-      summary: Test redirector SSH
-      operationId: redirectorsTestSSH
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /redirectors/generate/{type}:
-    post:
-      tags: [Infrastructure]
-      summary: Generate redirector config
-      operationId: redirectorsGenerate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: type
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /settings/certs:
     get:
       tags: [Settings]
@@ -8937,17 +8849,6 @@ paths:
         '200':
           description: OK
 
-  /infrastructure/profile/export:
-    get:
-      tags: [Infrastructure]
-      summary: Export infra profile
-      operationId: infraProfileExport
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
   /infra/front/list:
     get:
       tags: [Infrastructure]
@@ -8975,50 +8876,6 @@ paths:
       tags: [Infrastructure]
       summary: Domain front config
       operationId: infraFrontConfig
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infrastructure/acme/provision:
-    post:
-      tags: [Infrastructure]
-      summary: ACME provision
-      operationId: infraAcmeProvision
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infrastructure/generate/nginx:
-    post:
-      tags: [Infrastructure]
-      summary: Generate nginx config
-      operationId: infraGenNginx
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infrastructure/generate/apache:
-    post:
-      tags: [Infrastructure]
-      summary: Generate apache config
-      operationId: infraGenApache
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /infrastructure/generate/haproxy:
-    post:
-      tags: [Infrastructure]
-      summary: Generate haproxy config
-      operationId: infraGenHaproxy
       security:
         - SessionCookie: []
       responses:
@@ -11269,15 +11126,6 @@ paths:
       tags: [Settings]
       summary: Docs SPA
       operationId: get_docs
-      responses:
-        '200':
-          description: OK
-
-  /infrastructure:
-    get:
-      tags: [Infrastructure]
-      summary: Infrastructure SPA
-      operationId: get_infrastructure
       responses:
         '200':
           description: OK
