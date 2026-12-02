@@ -8,7 +8,7 @@ import {
   MessageSquare, Boxes,
   Radio, Server, Wrench, Code, Key,
   Route, Archive, SatelliteDish, ArrowLeftRight,
-  FileCode, Puzzle, Network, Crosshair, ClipboardList,
+  FileCode, Puzzle, Crosshair, ClipboardList,
   Users, Settings, ListOrdered,
 } from "lucide-react";
 
@@ -87,7 +87,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
-      { href: "/bloodhound", labelKey: "nav.bloodhound", icon: Network, perms: ["intel.read"] },
       { href: "/campaign", labelKey: "nav.campaign", icon: Crosshair, perms: ["campaigns.read"] },
       { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
       { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },

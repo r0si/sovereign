@@ -52,13 +52,9 @@ const ConnectionLogSection = lazy(() => import("./components/ConnectionLogSectio
 const EvasionSection = lazy(() => import("./components/EvasionSection"));
 const InjectSection = lazy(() => import("./components/InjectSection"));
 const TimelineSection = lazy(() => import("./components/TimelineSection"));
-const BrowserHistorySection = lazy(() => import("./components/BrowserHistorySection"));
 const WindowSection = lazy(() => import("./components/WindowSection"));
-const WeChatHistorySection = lazy(() => import("./components/WeChatHistorySection"));
 const KeyloggerSection = lazy(() => import("./components/KeyloggerSection"));
 const ClipboardSection = lazy(() => import("./components/ClipboardSection"));
-const WallpaperSection = lazy(() => import("./components/WallpaperSection"));
-const WebcamMicSection = lazy(() => import("./components/WebcamMicSection"));
 const ScreenTriggerSection = lazy(() => import("./components/ScreenTriggerSection"));
 const RegistrySection = lazy(() => import("./components/RegistrySection"));
 const ReconSection = lazy(() => import("./components/ReconSection"));
@@ -658,17 +654,9 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
 
               {sectionSupported("registry", { isCImplant: isC }) && (<Suspense fallback={null}><RegistrySection agentId={id} online={status === "online"} /></Suspense>)}
 
-              {sectionSupported("browserhistory", { isCImplant: isC }) && (<Suspense fallback={null}><BrowserHistorySection agentId={id} online={status === "online"} /></Suspense>)}
-
-              {sectionSupported("wechathistory", { isCImplant: isC }) && (<Suspense fallback={null}><WeChatHistorySection agentId={id} online={status === "online"} /></Suspense>)}
-
               {sectionSupported("keylogger", { isCImplant: isC }) && (<Suspense fallback={null}><KeyloggerSection agentId={id} online={status === "online"} /></Suspense>)}
 
               {sectionSupported("clipboard", { isCImplant: isC }) && (<Suspense fallback={null}><ClipboardSection agentId={id} online={status === "online"} /></Suspense>)}
-
-              {sectionSupported("wallpaper", { isCImplant: isC }) && (<Suspense fallback={null}><WallpaperSection agentId={id} online={status === "online"} /></Suspense>)}
-
-              {sectionSupported("webcammic", { isCImplant: isC }) && (<Suspense fallback={null}><WebcamMicSection agentId={id} online={status === "online"} /></Suspense>)}
             </TabsContent>
 
             <TabsContent value="timeline">

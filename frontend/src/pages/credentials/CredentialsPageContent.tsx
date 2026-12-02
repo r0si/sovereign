@@ -4,7 +4,7 @@ import { enCred } from "@/lib/i18n/fragments/en.cred";
 registerFragment(enCred);
 
 import { toast } from "sonner";
-import { lazy, Suspense, useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
@@ -14,10 +14,6 @@ import { useForm } from "@/lib/hooks/useForm";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Field, fieldErrorId } from "@/components/ui/field";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageSpinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-const NtlmTab = lazy(() => import("@/pages/ntlm/NtlmPage"));
 import { PageToolbar } from "@/components/ui/page-toolbar";
 import { CardHeaderRow } from "@/components/ui/card-header-row";
 import { Pagination } from "@/components/ui/pagination";
@@ -49,11 +45,6 @@ const PAGE_SIZE = 20;
 
 export default function CredentialsPage() {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<"vault" | "ntlm">(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "ntlm"
-      ? "ntlm"
-      : "vault",
-  );
   const [expiryFilter, setExpiryFilter] = useState("all");
   const { data, loading, error, reload, loadData } = useCredentialsData(expiryFilter);
   const [searchQuery, setSearchQuery] = useState("");
@@ -394,7 +385,7 @@ export default function CredentialsPage() {
       <PageContainer
         title={t("cred.title")}
         subtitle={t("cred.subtitle")}
-        actions={activeTab === "vault" ? (
+        actions={
           <>
             {filteredEntries.length > 0 && (
               <Button
@@ -415,15 +406,9 @@ export default function CredentialsPage() {
               <span>{t("cred.add")}</span>
             </Button>
           </>
-        ) : undefined}
+        }
       >
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "ntlm" ? "ntlm" : "vault")}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="vault">{t("cred.title")}</TabsTrigger>
-          <TabsTrigger value="ntlm">{t("nav.ntlm")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="vault" className="space-y-6">
       <Banner tone="warning" className="items-start">
         <div className="font-semibold">{t("cred.honesty_title")}</div>
         <div className="text-xs text-muted-foreground mt-0.5">{t("cred.honesty_desc")}</div>
@@ -870,15 +855,6 @@ export default function CredentialsPage() {
         onCancel={() => setShowDeleteConfirm(null)}
         onConfirm={() => { if (showDeleteConfirm) void handleDelete(showDeleteConfirm); }}
       />
-        </TabsContent>
-        <TabsContent value="ntlm">
-          {activeTab === "ntlm" && (
-            <Suspense fallback={<PageSpinner />}>
-              <NtlmTab embedded />
-            </Suspense>
-          )}
-        </TabsContent>
-      </Tabs>
     </PageContainer>
     </>
   );

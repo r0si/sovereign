@@ -60,7 +60,6 @@ describe("CampaignPageContent", () => {
 
     await waitFor(() => expect(screen.getByText("Q4 Purple Team")).toBeTruthy());
     expect(screen.getByRole("tab", { name: /nav\.attack/i })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /nav\.phishing/i })).toBeTruthy();
   });
 
   it("opens create campaign dialog and submits to API", async () => {

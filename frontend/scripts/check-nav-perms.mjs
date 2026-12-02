@@ -90,8 +90,7 @@ const PAGE_DATA_ROUTES = {
   "/events": ["/api/timeline/data"], // timeline stream, reconRead agents.read
   "/payload-generator": ["/api/listeners", "/api/generate/profiles"], // listeners.read + genRead agents.read
   "/privilege-escalation": ["/api/privesc/history/:id"], // privesc history, reconRead agents.read
-  "/bloodhound": ["/bloodhound/list", "/cloud/:agentId/results"], // intel.read
-  "/campaign": ["/campaigns", "/mitre/phases", "/api/mitre/navigator", "/phishing/templates"], // campaigns.read
+  "/campaign": ["/campaigns", "/mitre/phases", "/api/mitre/navigator"], // campaigns.read
   "/chat": ["/chat/history"], // extRead agents.read
   "/asset-management": ["/groups"], // groups.read
   "/opsec": ["/api/opsec/rules", "/api/circuit-breaker/status"], // opsec.read

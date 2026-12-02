@@ -19,7 +19,6 @@ import { PageSpinner, Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const AttackTab = lazy(() => import("@/pages/attack/AttackPage"));
-const PhishingTab = lazy(() => import("@/pages/phishing/PhishingPageContent"));
 import { StatCard } from "@/components/ui/animated-stat-card";
 import { toast } from "sonner";
 
@@ -70,12 +69,11 @@ import { useCampaignData } from "./components/useCampaignData";
 
 export default function CampaignPageContent() {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<"campaigns" | "attack" | "phishing">(() => {
-    if (typeof window === "undefined") return "campaigns";
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab === "attack" || tab === "phishing") return tab;
-    return "campaigns";
-  });
+  const [activeTab, setActiveTab] = useState<"campaigns" | "attack">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "attack"
+      ? "attack"
+      : "campaigns",
+  );
   const {
     campaigns,
     loading,
@@ -137,11 +135,10 @@ export default function CampaignPageContent() {
         </Button>
       </> : undefined}>
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "attack" || v === "phishing" ? v : "campaigns")}>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "attack" ? "attack" : "campaigns")}>
         <TabsList className="mb-4">
           <TabsTrigger value="campaigns">{t("campaign.title")}</TabsTrigger>
           <TabsTrigger value="attack">{t("nav.attack")}</TabsTrigger>
-          <TabsTrigger value="phishing">{t("nav.phishing")}</TabsTrigger>
         </TabsList>
         <TabsContent value="campaigns" className="space-y-6">
       <Banner tone="warning" className="items-start">
@@ -229,13 +226,6 @@ export default function CampaignPageContent() {
           {activeTab === "attack" && (
             <Suspense fallback={<PageSpinner />}>
               <AttackTab embedded />
-            </Suspense>
-          )}
-        </TabsContent>
-        <TabsContent value="phishing">
-          {activeTab === "phishing" && (
-            <Suspense fallback={<PageSpinner />}>
-              <PhishingTab embedded />
             </Suspense>
           )}
         </TabsContent>

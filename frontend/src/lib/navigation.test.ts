@@ -49,7 +49,7 @@ describe("navigation single source", () => {
       expect(hrefs).toContain(item.href);
     }
     // Previously command-palette-only surfaces are now first-class nav entries.
-    for (const href of ["/campaign", "/credentials", "/users", "/asset-management", "/events", "/bloodhound"]) {
+    for (const href of ["/campaign", "/credentials", "/users", "/asset-management", "/events"]) {
       expect(hrefs).toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }
@@ -90,6 +90,7 @@ describe("navigation single source", () => {
         "/cloud",
         "/ntlm",
         "/traffic",
+        "/bloodhound",
       ]) {
         expect(hrefs).not.toContain(dead);
       }

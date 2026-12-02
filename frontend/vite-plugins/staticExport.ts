@@ -22,7 +22,6 @@ export const STATIC_ROUTES: string[] = [
   "audit",
   "automation",
   "beacons",
-  "bloodhound",
   "bof",
   "campaign",
   "chat",

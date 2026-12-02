@@ -13,7 +13,6 @@ export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown
   ai: () => import("@/pages/ai/AIPageContent"),
   audit: () => import("@/pages/audit/AuditPage"),
   automation: () => import("@/pages/automation/AutomationPageContent"),
-  bloodhound: () => import("@/pages/bloodhound/BloodHoundPage"),
   bof: () => import("@/pages/bof/BOFPage"),
   campaign: () => import("@/pages/campaign/CampaignPageContent"),
   chat: () => import("@/pages/chat/ChatPage"),
