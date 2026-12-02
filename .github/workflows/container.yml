@@ -224,12 +224,13 @@ jobs:
               docker logs "$db" 2>/dev/null || true
             fi
             docker rm -f "$app" "$db" 2>/dev/null || true
-            rm -rf "$work"
+            docker network rm "$network" 2>/dev/null || true
+            rm -rf "$work" 2>/dev/null || true
             exit "$status"
           }
           trap cleanup EXIT
           docker network create "$network" > /dev/null
-          docker run -d --name "$db" --platform "$platform" --network "$network" \
+          docker run -d --name "$db" --platform "$platform" --network "$network" --network-alias db \
             -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=smoke-only \
             -e POSTGRES_DB=sovereign \
             postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 > /dev/null
