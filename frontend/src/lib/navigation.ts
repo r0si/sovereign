@@ -6,10 +6,10 @@ import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Layers, Clock,
   MessageSquare, Boxes,
-  Radio, Server, Wrench, Code, Key,
-  Route, Archive, SatelliteDish, ArrowLeftRight,
-  FileCode, Puzzle, Crosshair, ClipboardList,
-  Users, Settings, ListOrdered,
+  Radio, Server, Code, Key,
+  Route, Archive,
+  FileCode, Puzzle, ClipboardList,
+  Users, Settings,
 } from "lucide-react";
 
 interface NavItemDef {
@@ -71,14 +71,9 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/automation", labelKey: "nav.automation", icon: Bot, perms: ["automation.read"] },
       { href: "/plugins", labelKey: "nav.plugins", icon: Puzzle, perms: ["plugins.read"] },
-      { href: "/macros", labelKey: "nav.macros", icon: ListOrdered, perms: ["agents.read"] },
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
       { href: "/scripting", labelKey: "nav.scripting", icon: Code, perms: ["settings.read"] },
-      { href: "/toolkit", labelKey: "nav.toolkit", icon: Wrench, perms: ["agents.read"] },
-      { href: "/scanner", labelKey: "nav.scanner", icon: SatelliteDish, perms: ["agents.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
-      { href: "/lateral", labelKey: "nav.lateral", icon: ArrowLeftRight, perms: ["agents.read"] },
-      { href: "/privilege-escalation", labelKey: "nav.privesc", icon: Shield, perms: ["agents.read"] },
       { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
     ],
   },
@@ -87,7 +82,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
-      { href: "/campaign", labelKey: "nav.campaign", icon: Crosshair, perms: ["campaigns.read"] },
       { href: "/chat", labelKey: "nav.chat", icon: MessageSquare, layout: "workspace", perms: ["agents.read"] },
       { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
