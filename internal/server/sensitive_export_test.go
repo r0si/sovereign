@@ -116,14 +116,3 @@ func TestHandoverScoped(t *testing.T) {
 		t.Fatalf("handover agents manifest leaked: %+v", agentsOut)
 	}
 }
-
-// TestReportExport proves the report HTML export succeeds.
-func TestReportExport(t *testing.T) {
-	s := mustTenantServer(t)
-
-	c, w := exportCtx(s, t, "ex-report", 1, "start_date=2026-01-01&end_date=2026-12-31&template=executive")
-	s.handleAPIExportReportHTML(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s, want 200", w.Code, w.Body.String())
-	}
-}

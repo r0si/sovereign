@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
+	"gorm.io/gorm"
 )
 
 // handleHandoverExport builds a one-shot engagement handover bundle: every
@@ -258,4 +259,12 @@ credential vault remains the source of truth for reusable secrets.
 
 	s.LogAuditRecord(c, "handover_export", "system", "",
 		fmt.Sprintf("Handover bundle exported (%d agents, %d tasks, %d creds, %d IOCs)", agentCount, taskCount, credCount, iocCount), true, nil)
+}
+
+func (s *Server) reportAgentIDs(c *gin.Context) *gorm.DB {
+	return s.tenantScope(s.db.Model(&db.Implant{}).Select("id"), c)
+}
+
+func (s *Server) reportUsernames(c *gin.Context) *gorm.DB {
+	return s.tenantScope(s.db.Model(&db.User{}).Select("username"), c)
 }

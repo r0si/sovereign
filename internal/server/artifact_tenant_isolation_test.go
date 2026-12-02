@@ -43,13 +43,6 @@ func TestStoredArtifactsAreTenantScoped(t *testing.T) {
 			foreignBH = *row
 		}
 	}
-	ownReport := db.GeneratedReport{TenantID: 1, Name: "my report", Content: "my content"}
-	foreignReport := db.GeneratedReport{TenantID: 2, Name: "other report", Content: "other content"}
-	for _, report := range []*db.GeneratedReport{&ownReport, &foreignReport} {
-		if err := s.db.Create(report).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, hook := range []db.WebhookConfig{
 		{TenantID: 1, Name: "mine", URL: "https://example.com/mine", EventType: "task.complete", Headers: `{"Authorization":"Bearer my-token"}`},
 		{TenantID: 2, Name: "theirs", URL: "https://example.com/theirs", EventType: "task.complete", Headers: `{"Authorization":"Bearer other-token"}`},
@@ -79,29 +72,6 @@ func TestStoredArtifactsAreTenantScoped(t *testing.T) {
 	}
 
 	c, w = tenantScopedAdminContext(s, t, "artifact-admin", 1)
-	s.handleAPIGetReportHistory(c)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "my report") || strings.Contains(w.Body.String(), "other report") {
-		t.Fatalf("report history leaked or lost rows: %d %s", w.Code, w.Body.String())
-	}
-
-	for _, tc := range []struct {
-		path string
-		call func(*gin.Context)
-	}{
-		{path: "/api/report/generated/" + itoa(int(foreignReport.ID)), call: s.handleAPIGetGeneratedReport},
-		{path: "/api/report/generated/" + itoa(int(foreignReport.ID)) + "/download", call: s.handleAPIExportGeneratedReport},
-		{path: "/api/report/" + itoa(int(foreignReport.ID)), call: s.handleAPIDeleteReport},
-	} {
-		c, w = tenantScopedAdminContext(s, t, "artifact-admin", 1)
-		c.Request = httptest.NewRequest(http.MethodGet, tc.path, nil)
-		c.Params = gin.Params{{Key: "id", Value: itoa(int(foreignReport.ID))}}
-		tc.call(c)
-		if w.Code != http.StatusNotFound {
-			t.Fatalf("%s = %d, want 404; body=%s", tc.path, w.Code, w.Body.String())
-		}
-	}
-
-	c, w = tenantScopedAdminContext(s, t, "artifact-admin", 1)
 	s.handleAutomationPage(c)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "https://example.com/mine") || strings.Contains(w.Body.String(), "https://example.com/theirs") || strings.Contains(w.Body.String(), "other-token") {
 		t.Fatalf("automation page leaked or lost webhooks: %d %s", w.Code, w.Body.String())
@@ -110,9 +80,6 @@ func TestStoredArtifactsAreTenantScoped(t *testing.T) {
 	var count int64
 	if err := s.db.Model(&db.BloodHoundResult{}).Where("id = ?", foreignBH.ID).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("foreign bloodhound row changed: count=%d err=%v", count, err)
-	}
-	if err := s.db.Model(&db.GeneratedReport{}).Where("id = ?", foreignReport.ID).Count(&count).Error; err != nil || count != 1 {
-		t.Fatalf("foreign report row changed: count=%d err=%v", count, err)
 	}
 	_ = ownBH
 }

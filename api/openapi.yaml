@@ -5780,54 +5780,6 @@ paths:
               schema:
                 type: string
 
-  /api/report/generate:
-    post:
-      tags: [Report]
-      summary: Generate report
-      description: Generate an operation report
-      operationId: generateReport
-      security:
-        - SessionCookie: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                format:
-                  type: string
-                  enum: [html, pdf, markdown]
-                sections:
-                  type: array
-                  items:
-                    type: string
-                date_range:
-                  type: object
-                  properties:
-                    start:
-                      type: string
-                      format: date
-                    end:
-                      type: string
-                      format: date
-      responses:
-        '200':
-          description: Report generated
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          success:
-                            type: boolean
-                          download_url:
-                            type: string
   /api/lateral/history/{id}:
     get:
       tags: [Lateral Movement]
@@ -7273,55 +7225,6 @@ paths:
       tags: [Users]
       summary: Delete role
       operationId: rolesDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
-  /api/report/findings:
-    get:
-      tags: [Report]
-      summary: Report findings
-      operationId: reportFindings
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/report/network:
-    get:
-      tags: [Report]
-      summary: Report network section
-      operationId: reportNetwork
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/report/export/html:
-    get:
-      tags: [Report]
-      summary: Export operation report as HTML
-      operationId: reportExportHtml
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/report/{id}:
-    delete:
-      tags: [Report]
-      summary: Delete report
-      operationId: reportDelete
       security:
         - SessionCookie: []
       parameters:
@@ -11109,15 +11012,6 @@ paths:
         '200':
           description: OK
 
-  /report:
-    get:
-      tags: [Report]
-      summary: Report SPA
-      operationId: get_report
-      responses:
-        '200':
-          description: OK
-
   /scripting:
     get:
       tags: [Automation]
@@ -12113,46 +12007,6 @@ paths:
       tags: [BOF]
       summary: BOF repositories
       operationId: get__api_bof_repos
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-  /api/report/history:
-    get:
-      tags: [Report]
-      summary: Report history
-      operationId: get__api_report_history
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-  /api/report/agents:
-    get:
-      tags: [Report]
-      summary: Report agents section
-      operationId: get__api_report_agents
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-  /api/report/tasks:
-    get:
-      tags: [Report]
-      summary: Report tasks section
-      operationId: get__api_report_tasks
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-  /api/report/credentials:
-    get:
-      tags: [Report]
-      summary: Report credentials section
-      operationId: get__api_report_credentials
       security:
         - SessionCookie: []
       responses:
@@ -14103,28 +13957,6 @@ paths:
       security: [{SessionCookie: []}]
       responses:
         '200': {description: application/json handover package}
-  /api/report/generated/{id}:
-    get:
-      tags: [Report]
-      summary: Fetch one generated report's content
-      operationId: getGeneratedReport
-      security: [{SessionCookie: []}]
-      parameters:
-        - {name: id, in: path, required: true, schema: {type: integer}}
-      responses:
-        '200': {description: Report content}
-        '404': {description: Report not found}
-  /api/report/generated/{id}/download:
-    get:
-      tags: [Report]
-      summary: Download a generated report as an attachment
-      operationId: downloadGeneratedReport
-      security: [{SessionCookie: []}]
-      parameters:
-        - {name: id, in: path, required: true, schema: {type: integer}}
-      responses:
-        '200': {description: Report attachment}
-        '404': {description: Report not found}
   /api/update-progress:
     get:
       tags: [Ops]

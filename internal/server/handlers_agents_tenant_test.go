@@ -163,64 +163,6 @@ func TestSocksSessionsScopedToTenant(t *testing.T) {
 	}
 }
 
-// TestReportTasksScopedToTenant proves the report task endpoint only
-// returns the caller's tenant rows (previously a full-fleet dump).
-func TestReportTasksScopedToTenant(t *testing.T) {
-	s := mustTenantServer(t)
-	seedTenantAgent(t, s, "g1-rep-a", 1)
-	seedTenantAgent(t, s, "g1-rep-b", 2)
-	for _, agentID := range []string{"g1-rep-a", "g1-rep-b"} {
-		var ag db.Implant
-		if err := s.db.Where("id = ?", agentID).First(&ag).Error; err != nil {
-			t.Fatalf("load agent: %v", err)
-		}
-		if err := s.db.Create(&db.Task{AgentID: agentID, TenantID: ag.TenantID, Type: "shell", Status: "completed"}).Error; err != nil {
-			t.Fatalf("seed task: %v", err)
-		}
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "g1-viewer", 1)
-	c.Request, _ = http.NewRequest(http.MethodGet, "/?start=2000-01-01&end=2100-01-01", nil)
-	s.handleAPIGetReportTasks(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d, want 200", w.Code)
-	}
-	body := w.Body.String()
-	if !strings.Contains(body, "g1-rep-a") {
-		t.Fatalf("own task missing: %s", body)
-	}
-	if strings.Contains(body, "g1-rep-b") {
-		t.Fatalf("foreign task leaked: %s", body)
-	}
-}
-
-// TestReportCredsScopedToTenant proves credential rows scope through the
-// owning agent (no tenant_id column on the table itself).
-func TestReportCredsScopedToTenant(t *testing.T) {
-	s := mustTenantServer(t)
-	seedTenantAgent(t, s, "g1-creds-a", 1)
-	seedTenantAgent(t, s, "g1-creds-b", 2)
-	for _, agentID := range []string{"g1-creds-a", "g1-creds-b"} {
-		if err := s.db.Create(&db.CredentialEntry{AgentID: agentID, Username: "u-" + agentID}).Error; err != nil {
-			t.Fatalf("seed cred: %v", err)
-		}
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "g1-viewer", 1)
-	c.Request, _ = http.NewRequest(http.MethodGet, "/?start=2000-01-01&end=2100-01-01", nil)
-	s.handleAPIGetReportCredentials(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d, want 200", w.Code)
-	}
-	body := w.Body.String()
-	if !strings.Contains(body, "g1-creds-a") {
-		t.Fatalf("own cred missing: %s", body)
-	}
-	if strings.Contains(body, "g1-creds-b") {
-		t.Fatalf("foreign cred leaked: %s", body)
-	}
-}
-
 // TestAIAnalyzeResultCrossTenant404 proves one tenant cannot feed another
 // tenant's raw task output into the LLM via a model-supplied task ID.
 func TestAIAnalyzeResultCrossTenant404(t *testing.T) {
