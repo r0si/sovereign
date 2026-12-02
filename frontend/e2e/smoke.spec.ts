@@ -204,9 +204,9 @@ test.describe("generate workspace (static export)", () => {
     await expect(page.getByRole("tablist", { name: "Payload Formats" })).toBeVisible();
 
     // Switching tabs loads the next panel and lands in the deep link.
-    await page.getByRole("tab", { name: "Builds", exact: true }).click();
-    await expect(page).toHaveURL(/tab=builds/);
-    await expect(page.getByRole("tab", { name: "Builds", exact: true })).toHaveAttribute(
+    await page.getByRole("tab", { name: "Profiles", exact: true }).click();
+    await expect(page).toHaveURL(/tab=profiles/);
+    await expect(page.getByRole("tab", { name: "Profiles", exact: true })).toHaveAttribute(
       "aria-selected",
       "true",
     );
