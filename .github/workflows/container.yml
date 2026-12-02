@@ -183,7 +183,7 @@ jobs:
   smoke:
     name: Real server smoke (${{ matrix.platform }})
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -198,8 +198,6 @@ jobs:
       IMAGE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: matrix.platform != 'linux/amd64'
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.0.0
       - name: Smoke server with PostgreSQL
         shell: bash
         run: |
@@ -242,9 +240,12 @@ jobs:
           done
           docker exec -e PGPASSWORD=smoke-only "$db" psql -h 127.0.0.1 -U sovereign -d sovereign -c 'SELECT 1' > /dev/null
 
+          echo "[smoke] pulling $IMAGE@$DIGEST ($platform)"
           docker pull --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
-          test "$(docker run --rm --platform "$platform" "$IMAGE@$DIGEST" -version)" = "$IMAGE_TAG"
-          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE@$DIGEST")" = 'nonroot:nonroot'
+          got_version=$(docker run --rm --platform "$platform" "$IMAGE@$DIGEST" -version)
+          test "$got_version" = "$IMAGE_TAG" || { echo "version mismatch: got '$got_version', want '$IMAGE_TAG'" >&2; exit 1; }
+          got_user=$(docker image inspect --format '{{.Config.User}}' "$IMAGE@$DIGEST")
+          test "$got_user" = 'nonroot:nonroot' || { echo "user mismatch: got '$got_user', want 'nonroot:nonroot'" >&2; exit 1; }
           docker create --name "$app" --platform "$platform" --network "$network" \
             -v "$work/data:/data" -p 127.0.0.1::8000 \
             -e FORGEC2_DATA_DIR=/data \
