@@ -78,7 +78,7 @@ var attackTacticMap = []struct {
 		Techniques: []attackTechnique{
 			{ID: "T1057", Name: "Process Discovery", Tactic: "Discovery", TaskTypes: []string{"ps", "process_tree"}},
 			{ID: "T1083", Name: "File and Directory Discovery", Tactic: "Discovery", TaskTypes: []string{"ls", "find", "file_hunt", "drives", "usb_enum"}},
-			{ID: "T1016", Name: "System Network Configuration Discovery", Tactic: "Discovery", TaskTypes: []string{"net", "netstat", "portscan", "run_egress"}},
+			{ID: "T1016", Name: "System Network Configuration Discovery", Tactic: "Discovery", TaskTypes: []string{"net", "netstat", "run_egress"}},
 			{ID: "T1033", Name: "System Owner/User Discovery", Tactic: "Discovery", TaskTypes: []string{"users", "token_whoami", "ldap_users", "ldap_groups", "ldap_computers", "session_recon"}},
 			{ID: "T1120", Name: "Peripheral Device Discovery", Tactic: "Discovery", TaskTypes: []string{"usb_enum", "drives"}},
 			{ID: "T1217", Name: "Browser Information Discovery", Tactic: "Discovery", TaskTypes: []string{"browser_history", "wechat_history"}},

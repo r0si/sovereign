@@ -19,10 +19,10 @@ func TestCheckRoEDeniesTarget(t *testing.T) {
 	if err := s.db.Create(&db.Implant{ID: roeTestUUID, Hostname: "box", IP: "10.0.0.5"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := s.checkRoE(roeTestUUID, "portscan", "10.9.9.8:80,443", "", ""); err == nil {
+	if err := s.checkRoE(roeTestUUID, "net_scan_smb", "10.9.9.8:445", "", ""); err == nil {
 		t.Fatal("expected deny")
 	}
-	if err := s.checkRoE(roeTestUUID, "portscan", "10.0.0.9:22", "", ""); err != nil {
+	if err := s.checkRoE(roeTestUUID, "net_scan_smb", "10.0.0.9:445", "", ""); err != nil {
 		t.Fatalf("in-scope scan blocked: %v", err)
 	}
 	if err := s.checkRoE(roeTestUUID, "set_sleep", "10.9.9.8", "", ""); err != nil {

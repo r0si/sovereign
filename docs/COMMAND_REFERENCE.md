@@ -3,17 +3,17 @@
 > **Generated** from `pkg/protocol/taskspec_data.go` by
 > `node scripts/gen-command-reference.mjs`. Do not edit by hand.
 
-- **Task types:** 231
-- **Constants in tasks.go:** 232
+- **Task types:** 230
+- **Constants in tasks.go:** 231
 - **Aliases:** 3
 - **Approval-gated:** 62
-- **Parameters (total):** 86
+- **Parameters (total):** 85
 - **Constants without specs:** shell_output (intentional: RESULT-type only, not dispatchable — see pkg/protocol/tasks.go)
 
 ## Categories
 
 - [Execution](#execution) (31)
-- [Discovery](#discovery) (36)
+- [Discovery](#discovery) (35)
 - [Collection](#collection) (18)
 - [Credential Access](#credential-access) (40)
 - [Defense Evasion](#defense-evasion) (30)
@@ -85,7 +85,6 @@
 | `ls` | List Directory | no | — | command:string | List directory contents |
 | `net` | Network Enum | no | — | command:string* | Enumerate network resources |
 | `netstat` | Network Connections | no | — | — | Show active network connections |
-| `portscan` | Port Scan | no | — | command:string* | Scan TCP ports on a target |
 | `ppl_check` | PPL Check | no | — | — | Read-only query of own process protection level (signer/type). Windows only. |
 | `process_tree` | Process List (ps alias) | no | — | — | Process list (alias of ps; not a true parent-child tree view) |
 | `ps` | Process List | no | — | — | List running processes |

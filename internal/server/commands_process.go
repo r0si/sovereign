@@ -254,23 +254,6 @@ func (s *Server) handleListServices(c *gin.Context) {
 	s.createSimpleTask(c, c.Param("id"), simpleTaskDef{"services", "list_services", ""})
 }
 
-func (s *Server) handlePortScan(c *gin.Context) {
-	if !s.requireOperator(c) {
-		return
-	}
-	id := c.Param("id")
-	target := c.PostForm("target")
-	if target == "" {
-		target = c.PostForm("command")
-	}
-	task := s.issueAgentTask(c, id, TaskSpec{Type: "portscan", Command: target})
-	if task == nil {
-		return
-	}
-	slog.Info("Portscan requested", "agent_id", id, "target", target)
-	s.dispatchTask(c, task, "portscan", target)
-}
-
 func (s *Server) handleNetstat(c *gin.Context) {
 	s.createSimpleTask(c, c.Param("id"), simpleTaskDef{"netstat", "netstat", ""})
 }

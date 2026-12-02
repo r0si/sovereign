@@ -145,7 +145,7 @@ func defaultRules() []Rule {
 			Check: func(ctx *OpsecContext) *OpsecResult {
 				reconTypes := map[string]bool{"ldap_users": true, "ldap_groups": true,
 					"ldap_computers": true, "ldap_spn": true, "ldap_query": true,
-					"net": true, "netstat": true, "users": true, "portscan": true}
+					"net": true, "netstat": true, "users": true}
 				if !reconTypes[ctx.TaskType] {
 					return nil
 				}

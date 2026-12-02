@@ -93,7 +93,6 @@ export const paths = {
       `/agents/${id}/transfers/${transferId}/file`,
     drives: (id: string) => `/agents/${id}/drives`,
     services: (id: string) => `/agents/${id}/services`,
-    portscan: (id: string) => `/agents/${id}/portscan`,
     netstat: (id: string) => `/agents/${id}/netstat`,
     users: (id: string) => `/agents/${id}/users`,
     av: (id: string) => `/agents/${id}/av`,
@@ -595,10 +594,6 @@ export const paths = {
   roles: {
     list: "/api/roles",
     one: (id: string | number) => `/api/roles/${id}`,
-  },
-  scanner: {
-    page: "/scanner",
-    scan: "/api/scan",
   },
   toolkit: {
     results: "/toolkit/results",

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -91,8 +90,6 @@ func (s *Server) applyStructuredTaskResult(agent db.Implant, task db.Task, r tas
 		return
 	}
 	switch task.Type {
-	case "portscan":
-		s.ingestPortscanResult(agent, task, now)
 	case "browser_steal":
 		s.ingestBrowserCredentialResult(agent, task)
 	case "wifi_creds":
@@ -155,120 +152,6 @@ func formatPrivescStructuredResult(result string) string {
 		fmt.Fprintf(&out, "%d. %s\n", i+1, suggestion)
 	}
 	return out.String()
-}
-
-func (s *Server) ingestPortscanResult(agent db.Implant, task db.Task, now time.Time) {
-	protocolName := strings.ToLower(strings.TrimSpace(task.Shell))
-	if protocolName != "udp" {
-		protocolName = "tcp"
-	}
-	target := ""
-	allowedTargets := make(map[string]struct{})
-	if parts := strings.SplitN(task.Command, ":", 2); len(parts) == 2 {
-		for _, candidate := range strings.Split(parts[0], ",") {
-			candidate = strings.TrimSpace(candidate)
-			if candidate != "" {
-				allowedTargets[candidate] = struct{}{}
-			}
-		}
-		if len(allowedTargets) == 1 {
-			for candidate := range allowedTargets {
-				target = candidate
-			}
-		}
-	}
-
-	var rows []db.ScanResult
-	seen := make(map[string]struct{})
-	addRow := func(targetIP string, port int, protocol, state string) {
-		if port < 1 || port > 65535 || protocol == "" || state == "" {
-			return
-		}
-		key := fmt.Sprintf("%s\x00%d\x00%s", targetIP, port, protocol)
-		if _, ok := seen[key]; ok {
-			return
-		}
-		seen[key] = struct{}{}
-		rows = append(rows, db.ScanResult{
-			AgentID: agent.ID, TaskID: task.ID, TargetIP: targetIP,
-			Port: port, Protocol: protocol, State: state, CreatedAt: now,
-		})
-	}
-
-	trimmed := strings.TrimSpace(task.Result)
-	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		var payload struct {
-			Results []string `json:"results"`
-		}
-		if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
-			var list []string
-			if err := json.Unmarshal([]byte(trimmed), &list); err != nil {
-				return
-			}
-			payload.Results = list
-		}
-		for _, raw := range payload.Results {
-			parts := strings.Split(raw, ":")
-			if len(parts) < 3 {
-				continue
-			}
-			port, err := strconv.Atoi(strings.TrimSpace(parts[0]))
-			if err != nil {
-				continue
-			}
-			row := db.ScanResult{
-				AgentID: agent.ID, TaskID: task.ID, TargetIP: target,
-				Port: port, Protocol: strings.TrimSpace(parts[1]), State: strings.TrimSpace(parts[2]), CreatedAt: now,
-			}
-			if len(parts) > 3 {
-				row.Service = parts[3]
-			}
-			if len(parts) > 4 {
-				row.Version = parts[4]
-			}
-			if len(parts) > 5 {
-				row.Banner = strings.Join(parts[5:], ":")
-			}
-			if row.Port < 1 || row.Port > 65535 || row.Protocol == "" || row.State == "" {
-				continue
-			}
-			key := fmt.Sprintf("%s\x00%d\x00%s", row.TargetIP, row.Port, row.Protocol)
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			rows = append(rows, row)
-		}
-	} else {
-		for _, line := range strings.Split(task.Result, "\n") {
-			fields := strings.Fields(strings.TrimSpace(line))
-			if len(fields) < 2 {
-				continue
-			}
-			host, portText, err := net.SplitHostPort(fields[0])
-			if err != nil {
-				continue
-			}
-			if _, ok := allowedTargets[host]; !ok {
-				continue
-			}
-			port, err := strconv.Atoi(portText)
-			if err != nil {
-				continue
-			}
-			state := strings.ToLower(fields[1])
-			if state != "open" && state != "closed" {
-				continue
-			}
-			addRow(host, port, protocolName, state)
-		}
-	}
-	if len(rows) == 0 {
-		return
-	}
-	if err := s.db.CreateInBatches(rows, 500).Error; err != nil {
-		slog.Error("Failed to persist beacon scan results", "agent_id", agent.ID, "task_id", task.ID, "error", err)
-	}
 }
 
 func browserCredentialNotes(result string) []string {

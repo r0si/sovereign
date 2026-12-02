@@ -2745,66 +2745,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/scan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start scan
-         * @description Start a network port scan
-         */
-        post: operations["scanTask"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scan/results/{taskId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get scan results
-         * @description Get scan results by task ID
-         */
-        get: operations["getScanResults"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scan/agent/{agentId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get scan results by agent
-         * @description Get all scan results for an agent
-         */
-        get: operations["getScanResultsByAgent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/lateral/history/{id}": {
         parameters: {
             query?: never;
@@ -3987,23 +3927,6 @@ export interface paths {
         put?: never;
         /** Execute lateral movement task */
         post: operations["lateralExecute"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scan/export/{taskId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Export scan results */
-        get: operations["scanExport"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7424,23 +7347,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/{id}/portscan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** POST /agents/{id}/portscan */
-        post: operations["post_agents_id_portscan"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agents/{id}/powerpick": {
         parameters: {
             query?: never;
@@ -8506,23 +8412,6 @@ export interface paths {
         };
         /** Report SPA */
         get: operations["get_report"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/scanner": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Scanner SPA */
-        get: operations["get_scanner"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17648,87 +17537,6 @@ export interface operations {
             };
         };
     };
-    scanTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    agent_id: string;
-                    target: string;
-                    ports?: string;
-                    /** @enum {string} */
-                    protocol?: "tcp" | "udp";
-                };
-            };
-        };
-        responses: {
-            /** @description Scan started */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["TaskResponse"];
-                    };
-                };
-            };
-        };
-    };
-    getScanResults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Scan results */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["ScanResult"][];
-                    };
-                };
-            };
-        };
-    };
-    getScanResultsByAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Scan results */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["ScanResult"][];
-                    };
-                };
-            };
-        };
-    };
     getLateralHistory: {
         parameters: {
             query?: never;
@@ -19383,26 +19191,6 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    scanExport: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                taskId: string;
-            };
             cookie?: never;
         };
         requestBody?: never;
@@ -23956,26 +23744,6 @@ export interface operations {
             };
         };
     };
-    post_agents_id_portscan: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     post_agents_id_powerpick: {
         parameters: {
             query?: never;
@@ -25216,24 +24984,6 @@ export interface operations {
         };
     };
     get_report: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_scanner: {
         parameters: {
             query?: never;
             header?: never;

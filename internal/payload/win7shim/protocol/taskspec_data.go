@@ -62,8 +62,6 @@ func init() {
 		{Type: TaskTypeKeepAwake, Name: "Keep Awake", Description: "Prevent the Windows target from sleeping for a bounded duration (Windows only)", Category: "opsec",
 			Parameters: []TaskParam{{Name: "command", Type: "string", Required: false, Description: "Seconds 1-86400 (default 300); 0 releases the request early; status reports the active window"}}},
 		{Type: TaskTypeServices, Name: "List Services", Description: "List Windows services", Category: "discovery"},
-		{Type: TaskTypePortscan, Name: "Port Scan", Description: "Scan TCP ports on a target", Category: "discovery",
-			Parameters: []TaskParam{{Name: "command", Type: "string", Required: true, Description: "Target and ports"}}},
 		{Type: TaskTypeNetstat, Name: "Network Connections", Description: "Show active network connections", Category: "discovery"},
 		{Type: TaskTypeUsers, Name: "List Users", Description: "List logged-in users", Category: "discovery"},
 		{Type: TaskTypeAV, Name: "Anti-Virus Check", Description: "List installed AV products", Category: "discovery"},

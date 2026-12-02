@@ -16,10 +16,6 @@ func (s *Server) registerReconRoutes(auth *gin.RouterGroup) {
 		reconRead.GET("/topology", s.handleTopologyPage)
 		reconRead.GET("/api/topology/data", s.handleTopologyData)
 		reconRead.GET("/loot", s.handleLootPage)
-		reconRead.GET("/scanner", s.handleScannerPage)
-		reconRead.GET("/api/scan/results/:taskId", s.handleScanResults)
-		reconRead.GET("/api/scan/agent/:agentId", s.handleScanResultsByAgent)
-		reconRead.GET("/api/scan/export/:taskId", s.handleExportScanResults)
 		reconRead.GET("/privesc", s.handlePrivescPage)
 		reconRead.GET("/api/privesc/history/:id", s.handlePrivescHistory)
 		reconRead.GET("/toolkit", s.handleToolkitPage)
@@ -65,7 +61,6 @@ func (s *Server) registerReconRoutes(auth *gin.RouterGroup) {
 	reconWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{
 		reconWrite.POST("/loot/bulk-delete", s.handleLootBulkDelete)
-		reconWrite.POST("/api/scan", s.handleScanTask)
 		reconWrite.POST("/api/privesc/run", s.handlePrivescRun)
 		reconWrite.POST("/toolkit/agents/:id/action", s.handleToolkitQuickAction)
 		reconWrite.POST("/api/report/generate", s.handleGenerateReport)

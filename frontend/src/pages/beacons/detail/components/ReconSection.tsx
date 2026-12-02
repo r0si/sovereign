@@ -1,7 +1,5 @@
 import { memo, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Radar } from "lucide-react";
 import { paths } from "@/lib/api-paths";
@@ -14,9 +12,9 @@ interface ReconSectionProps {
   online: boolean;
 }
 
-type ReconKind = "drives" | "services" | "users" | "netstat" | "av" | "portscan" | "session" | "usb" | "container";
+type ReconKind = "drives" | "services" | "users" | "netstat" | "av" | "session" | "usb" | "container";
 
-const RECON_PATHS: Record<Exclude<ReconKind, "portscan">, (id: string) => string> = {
+const RECON_PATHS: Record<ReconKind, (id: string) => string> = {
   drives: (id) => paths.agents.drives(id),
   services: (id) => paths.agents.services(id),
   users: (id) => paths.agents.users(id),
@@ -33,7 +31,6 @@ const RECON_LABEL_KEYS: Record<ReconKind, string> = {
   users: "agents.recon_users",
   netstat: "agents.recon_netstat",
   av: "agents.recon_av",
-  portscan: "agents.recon_portscan",
   session: "agents.recon_session",
   usb: "agents.recon_usb",
   container: "agents.recon_container",
@@ -42,13 +39,11 @@ const RECON_LABEL_KEYS: Record<ReconKind, string> = {
 export default memo(function ReconSection({ agentId, online }: ReconSectionProps) {
   const { t } = useI18n();
   const { busy: active, result, collect } = useCollectTask(agentId);
-  const [target, setTarget] = useState("127.0.0.1:80,443");
   const [source, setSource] = useState<ReconKind | null>(null);
 
   // The printed result belongs to one agent: a switch clears the label so it
   // cannot describe the previous agent's dump (useCollectTask drops the
-  // dump itself). The scan target stays — it is operator input, not agent
-  // state.
+  // dump itself).
   useEffect(() => {
     setSource(null);
   }, [agentId]);
@@ -56,21 +51,14 @@ export default memo(function ReconSection({ agentId, online }: ReconSectionProps
   const labelOf = (kind: ReconKind) => t(RECON_LABEL_KEYS[kind]);
 
   const run = async (kind: ReconKind) => {
-    const out =
-      kind === "portscan"
-        ? await collect(kind, paths.agents.portscan(agentId), {
-            body: target.trim() ? { target: target.trim() } : {},
-            emptyText: t("agents.recon_empty"),
-            errorKey: "agents.recon_failed",
-          })
-        : await collect(kind, RECON_PATHS[kind](agentId), {
-            emptyText: t("agents.recon_empty"),
-            errorKey: "agents.recon_failed",
-          });
+    const out = await collect(kind, RECON_PATHS[kind](agentId), {
+      emptyText: t("agents.recon_empty"),
+      errorKey: "agents.recon_failed",
+    });
     if (out !== null) setSource(kind);
   };
 
-  const kinds: ReconKind[] = ["drives", "services", "users", "netstat", "av", "portscan", "session", "usb", "container"];
+  const kinds: ReconKind[] = ["drives", "services", "users", "netstat", "av", "session", "usb", "container"];
 
   return (
     <CollectCard
@@ -96,15 +84,6 @@ export default memo(function ReconSection({ agentId, online }: ReconSectionProps
             {labelOf(kind)}
           </Button>
         ))}
-      </div>
-      <div className="max-w-md">
-        <Label className="block mb-1.5">{t("agents.recon_target")}</Label>
-        <Input
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="127.0.0.1:80,443"
-          className="h-8 font-mono text-xs"
-        />
       </div>
     </CollectCard>
   );

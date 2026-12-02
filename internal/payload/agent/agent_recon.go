@@ -13,7 +13,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
 )
 
 func getSystemInfo() map[string]string {
@@ -264,35 +263,6 @@ func listServices() (string, error) {
 		}
 	}
 	return string(out), nil
-}
-
-func portScan(target string, network ...string) (string, error) {
-	// target like "192.168.1.1:80,443" or "10.0.0.1-10:22"
-	netw := "tcp"
-	if len(network) > 0 && network[0] != "" {
-		netw = network[0]
-	}
-	parts := strings.SplitN(target, ":", 2)
-	if len(parts) != 2 {
-		return "", fmt.Errorf("format: ip:ports or ip:port1,port2")
-	}
-	ips := strings.Split(parts[0], ",")
-	ports := strings.Split(parts[1], ",")
-
-	var results []string
-	for _, ip := range ips {
-		for _, port := range ports {
-			addr := net.JoinHostPort(strings.TrimSpace(ip), strings.TrimSpace(port))
-			conn, err := net.DialTimeout(netw, addr, 2*time.Second)
-			if err == nil {
-				results = append(results, addr+" open")
-				conn.Close()
-			} else {
-				results = append(results, addr+" closed")
-			}
-		}
-	}
-	return strings.Join(results, "\n"), nil
 }
 
 func netStat() (string, error) {

@@ -39,7 +39,6 @@ func init() {
 		"watchdog_stop":     handleWatchdogStop,
 		"keep_awake":        handleKeepAwake,
 		"services":          handleServices,
-		"portscan":          handlePortscan,
 		"netstat":           handleNetstat,
 		"users":             handleUsers,
 		"av":                handleAV,

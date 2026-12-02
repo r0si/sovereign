@@ -156,7 +156,6 @@ func (s *Server) registerAgentCommandRoutes(auth *gin.RouterGroup) {
 		agentCmd.POST("/shutdown", s.handleShutdown)
 		agentCmd.POST("/beacon_now", s.handleBeaconNow)
 		agentCmd.POST("/services", s.handleListServices)
-		agentCmd.POST("/portscan", s.handlePortScan)
 		agentCmd.POST("/netstat", s.handleNetstat)
 		agentCmd.POST("/users", s.handleUsers)
 		agentCmd.POST("/av", s.handleAV)

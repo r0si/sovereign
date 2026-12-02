@@ -99,33 +99,3 @@ func TestTimelineExportAudited(t *testing.T) {
 		t.Fatalf("no timeline_export audit row")
 	}
 }
-
-// TestScanExportCrossTenant404 proves scan results inherit the owning
-// task's tenant: sequential task IDs are not enumerable across tenants.
-func TestScanExportCrossTenant404(t *testing.T) {
-	s := mustTenantServer(t)
-	seedTimelineTask(t, s, 92001, "tl-foreign-agent", "nmap 10.0.0.0/8", 2)
-	seedTenantAgent(t, s, "tl-foreign-agent", 2)
-	if err := s.db.Create(&db.ScanResult{TaskID: 92001, Port: 443, Protocol: "tcp", State: "open", Service: "https"}).Error; err != nil {
-		t.Fatalf("seed scan: %v", err)
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "tl-scanviewer", 1)
-	c.Request, _ = http.NewRequest(http.MethodGet, "/", nil)
-	c.Params = gin.Params{{Key: "taskId", Value: "92001"}}
-	s.handleExportScanResults(c)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("foreign scan export status=%d body=%s, want 404", w.Code, w.Body.String())
-	}
-
-	// Own-tenant task exports fine.
-	seedTenantAgent(t, s, "tl-own-agent", 1)
-	seedTimelineTask(t, s, 92002, "tl-own-agent", "nmap 192.168.1.0/24", 1)
-	c2, w2 := tenantScopedAdminContext(s, t, "tl-scanviewer", 1)
-	c2.Request, _ = http.NewRequest(http.MethodGet, "/", nil)
-	c2.Params = gin.Params{{Key: "taskId", Value: "92002"}}
-	s.handleExportScanResults(c2)
-	if w2.Code != http.StatusOK {
-		t.Fatalf("own scan export status=%d, want 200", w2.Code)
-	}
-}

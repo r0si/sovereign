@@ -73,7 +73,6 @@ const (
 	// command 0 releases the request early. Windows only.
 	TaskTypeKeepAwake        = "keep_awake"
 	TaskTypeServices         = "services"
-	TaskTypePortscan         = "portscan"
 	TaskTypeNetstat          = "netstat"
 	TaskTypeUsers            = "users"
 	TaskTypeAV               = "av"
@@ -321,7 +320,6 @@ func AllTaskTypes() []string {
 		TaskTypeWatchdogStop,
 		TaskTypeKeepAwake,
 		TaskTypeServices,
-		TaskTypePortscan,
 		TaskTypeNetstat,
 		TaskTypeUsers,
 		TaskTypeAV,

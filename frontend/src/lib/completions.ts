@@ -27,7 +27,7 @@ const WINDOWS_COMMANDS = [
   "ps", "kill", "suspend", "resume",
   "inject", "spawn", "execute_assembly",
   "beacon_now", "set_sleep", "config_push",
-  "portscan", "netstat", "drives", "users", "services", "av",
+  "netstat", "drives", "users", "services", "av",
   "persistence_add", "persistence_list", "persistence_remove",
   "keep_awake",
   "token_list_procs", "token_steal", "token_make", "token_revert",

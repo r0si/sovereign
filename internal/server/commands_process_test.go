@@ -150,7 +150,6 @@ func TestParamTaskHandlersDispatch(t *testing.T) {
 		{"reg set missing path", `data=v`, func(s *Server, c *gin.Context) { s.handleRegSet(c) }, "", "", http.StatusBadRequest},
 		{"reg delete ok", `key=HKCU\X`, func(s *Server, c *gin.Context) { s.handleRegDelete(c) }, "reg_delete", `HKCU\X`, http.StatusOK},
 		{"reg delete missing", "", func(s *Server, c *gin.Context) { s.handleRegDelete(c) }, "", "", http.StatusBadRequest},
-		{"portscan ok", `target=10.0.0.1`, func(s *Server, c *gin.Context) { s.handlePortScan(c) }, "portscan", `10.0.0.1`, http.StatusOK},
 		// find's spec requires `command`; the form's pattern is forwarded
 		// when present and the search root is carried in Path (plus mirrored
 		// into command when no pattern was supplied, since the gate rejects

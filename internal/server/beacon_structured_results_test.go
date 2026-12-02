@@ -22,76 +22,6 @@ func seedStructuredBeaconTask(t *testing.T, s *Server, agentID string, tenantID 
 	return agent, task
 }
 
-func TestBeaconPortscanStructuredIngestIsAuthenticatedAndFinal(t *testing.T) {
-	crypto.InitLootEncryption(tenantVisibilityMasterHex)
-	s, database := newBeaconFinalityTestServer(t)
-	agent, task := seedStructuredBeaconTask(t, s, "scan-auth", 1, "portscan", "10.0.0.5:22,80", "running")
-	task.Shell = "tcp_syn"
-	if err := database.Model(&db.Task{}).Where("id = ?", task.ID).Update("shell", task.Shell).Error; err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	result := taskResult{
-		TaskID: task.ID, Type: "portscan", ResultID: "scan-auth-1",
-		Output: "10.0.0.5:22 open\n10.0.0.5:80 closed\n10.9.9.9:443 open\nmalformed\n",
-	}
-	s.processTaskResults(agent, []taskResult{result}, agent.ID, now)
-
-	var stored db.Task
-	if err := database.First(&stored, task.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if stored.Status != "completed" {
-		t.Fatalf("task status=%q error=%q, want completed", stored.Status, stored.Error)
-	}
-	if stored.Result != result.Output {
-		t.Fatalf("stored result=%q, want %q", stored.Result, result.Output)
-	}
-
-	var rows []db.ScanResult
-	if err := database.Order("port asc").Find(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 2 {
-		t.Fatalf("scan rows=%d, want 2 authentic targets: %+v", len(rows), rows)
-	}
-	if rows[0].TargetIP != "10.0.0.5" || rows[0].Port != 22 || rows[0].Protocol != "tcp" || rows[0].State != "open" {
-		t.Fatalf("first scan row=%+v", rows[0])
-	}
-	if rows[1].Port != 80 || rows[1].State != "closed" {
-		t.Fatalf("second scan row=%+v", rows[1])
-	}
-
-	// A replay, even with a fresh rid, cannot append scan rows after finality.
-	s.processTaskResults(agent, []taskResult{{
-		TaskID: task.ID, Type: "portscan", ResultID: "scan-auth-replay", Output: "10.0.0.5:22 open\n",
-	}}, agent.ID, now)
-	var count int64
-	if err := database.Model(&db.ScanResult{}).Count(&count).Error; err != nil {
-		t.Fatal(err)
-	}
-	if count != 2 {
-		t.Fatalf("terminal replay changed scan rows: %d", count)
-	}
-}
-
-func TestBeaconPortscanLegacyStructuredPayloadStillIngests(t *testing.T) {
-	crypto.InitLootEncryption(tenantVisibilityMasterHex)
-	s, database := newBeaconFinalityTestServer(t)
-	agent, task := seedStructuredBeaconTask(t, s, "scan-json", 1, "portscan", "10.0.0.6:443", "running")
-	s.processTaskResults(agent, []taskResult{{
-		TaskID: task.ID, Type: "portscan", ResultID: "scan-json-1",
-		Output: `{"results":["443:tcp:open:https:1.1:banner:with:colons"]}`,
-	}}, agent.ID, time.Now())
-	var row db.ScanResult
-	if err := database.First(&row).Error; err != nil {
-		t.Fatal(err)
-	}
-	if row.TargetIP != "10.0.0.6" || row.Port != 443 || row.Service != "https" || row.Version != "1.1" || row.Banner != "banner:with:colons" {
-		t.Fatalf("structured scan row=%+v", row)
-	}
-}
-
 func TestBeaconStructuredIngestRejectsWrongAgentTypeAndTerminalTask(t *testing.T) {
 	crypto.InitLootEncryption(tenantVisibilityMasterHex)
 	for _, tc := range []struct {
@@ -110,29 +40,25 @@ func TestBeaconStructuredIngestRejectsWrongAgentTypeAndTerminalTask(t *testing.T
 			if tc.terminal {
 				status = "completed"
 			}
-			agent, task := seedStructuredBeaconTask(t, s, "scan-guard", 1, "portscan", "10.0.0.7:443", status)
+			agent, task := seedStructuredBeaconTask(t, s, "guard-agent", 1, "browser_steal", "", status)
 			caller := agent
 			if tc.wrongAgent {
-				caller = db.Implant{ID: "scan-other", TenantID: 1}
+				caller = db.Implant{ID: "guard-other", TenantID: 1}
 			}
-			resultType := "portscan"
+			resultType := "browser_steal"
 			if tc.wrongType {
-				resultType = "browser_steal"
+				resultType = "shell"
 			}
 			s.processTaskResults(caller, []taskResult{{
-				TaskID: task.ID, Type: resultType, ResultID: "scan-guard-1",
-				Output: `{"results":["443:tcp:open:https"]}`,
+				TaskID: task.ID, Type: resultType, ResultID: "guard-1",
+				Output: `{"credentials":["browser|https://example.invalid|alice|secret|"]}`,
 			}}, caller.ID, time.Now())
-			var scans int64
-			if err := database.Model(&db.ScanResult{}).Count(&scans).Error; err != nil {
-				t.Fatal(err)
-			}
 			var credentials int64
 			if err := database.Model(&db.CredentialEntry{}).Count(&credentials).Error; err != nil {
 				t.Fatal(err)
 			}
-			if scans != 0 || credentials != 0 {
-				t.Fatalf("unauthenticated structured side effect landed: scans=%d credentials=%d", scans, credentials)
+			if credentials != 0 {
+				t.Fatalf("unauthenticated structured side effect landed: credentials=%d", credentials)
 			}
 			if tc.wrongAgent || tc.terminal {
 				var stored db.Task

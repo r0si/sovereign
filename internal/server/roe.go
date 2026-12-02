@@ -22,7 +22,7 @@ var hostInText = regexp.MustCompile(`\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-
 var roeScopedTaskTypes = map[string]bool{
 	"lateral": true, "lateral_wmi": true, "lateral_winrm": true, "lateral_psexec": true,
 	"lateral_dcom": true, "ssh_lateral": true, "scp_upload": true, "ssh_tunnel": true,
-	"portscan": true, "password_spray": true, "net_scan_smb": true, "net_enum_hosts": true,
+	"password_spray": true, "net_scan_smb": true, "net_enum_hosts": true,
 	"coerce_printerbug": true, "coerce_petitpotam": true, "coerce_dfs": true,
 	"relay_ntlm_start": true, "pass_the_hash": true, "usb_drop": true,
 }

@@ -5828,103 +5828,6 @@ paths:
                             type: boolean
                           download_url:
                             type: string
-  /api/scan:
-    post:
-      tags: [Scanner]
-      summary: Start scan
-      description: Start a network port scan
-      operationId: scanTask
-      security:
-        - SessionCookie: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [agent_id, target]
-              properties:
-                agent_id:
-                  type: string
-                  format: uuid
-                target:
-                  type: string
-                ports:
-                  type: string
-                protocol:
-                  type: string
-                  enum: [tcp, udp]
-      responses:
-        '200':
-          description: Scan started
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/TaskResponse'
-  /api/scan/results/{taskId}:
-    get:
-      tags: [Scanner]
-      summary: Get scan results
-      description: Get scan results by task ID
-      operationId: getScanResults
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Scan results
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ScanResult'
-  /api/scan/agent/{agentId}:
-    get:
-      tags: [Scanner]
-      summary: Get scan results by agent
-      description: Get all scan results for an agent
-      operationId: getScanResultsByAgent
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: agentId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Scan results
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ScanResult'
   /api/lateral/history/{id}:
     get:
       tags: [Lateral Movement]
@@ -7117,22 +7020,6 @@ paths:
         '200':
           description: OK
 
-
-  /api/scan/export/{taskId}:
-    get:
-      tags: [Scanner]
-      summary: Export scan results
-      operationId: scanExport
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: taskId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
 
   /agents/{id}/kill_date:
     post:
@@ -10551,22 +10438,6 @@ paths:
         '200':
           description: OK
 
-  /agents/{id}/portscan:
-    post:
-      tags: [Agents]
-      summary: POST /agents/{id}/portscan
-      operationId: post_agents_id_portscan
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /agents/{id}/powerpick:
     post:
       tags: [Agents]
@@ -11452,15 +11323,6 @@ paths:
       tags: [Report]
       summary: Report SPA
       operationId: get_report
-      responses:
-        '200':
-          description: OK
-
-  /scanner:
-    get:
-      tags: [Scanner]
-      summary: Scanner SPA
-      operationId: get_scanner
       responses:
         '200':
           description: OK
