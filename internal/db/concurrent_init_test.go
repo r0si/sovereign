@@ -67,7 +67,7 @@ func TestConcurrentInitDBIsSafe(t *testing.T) {
 	}
 
 	// Reopen cleanly and assert the outcome.
-	conn, err := InitDB(path, slog.LevelError)
+	conn, err := InitDBWithDriver("postgres", testPostgresDSN, path, slog.LevelError, 5, 2, time.Minute)
 	if err != nil {
 		t.Fatalf("reopen after the race: %v", err)
 	}

@@ -165,11 +165,6 @@ var LogGeneratedPassword = true
 // before InitDB/InitDBWithDriver. Defaults to true.
 func SetLogGeneratedPassword(v bool) { LogGeneratedPassword = v }
 
-// InitDB initializes the database using PostgreSQL via gorm.io/driver/postgres.
-func InitDB(dbPath string, logLevel slog.Level, defaultPassword ...string) (*gorm.DB, error) {
-	return InitDBWithDriver("", "", dbPath, logLevel, 25, 5, 30*time.Minute, defaultPassword...)
-}
-
 // InitDBWithDriver initializes the database. Only "postgres" driver is
 // supported; driver="postgres" with a non-empty DSN opens PostgreSQL, any
 // other value falls back to PostgreSQL using the DSN from the fallback path

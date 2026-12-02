@@ -100,7 +100,7 @@ func TestInitDBCreatesSchemaAndSeedsAdmin(t *testing.T) {
 
 	// Re-running the bootstrap on the same file must not error or duplicate the
 	// seed (the server does this on every restart).
-	again, err := InitDB(path, 0)
+	again, err := InitDBWithDriver("postgres", testPostgresDSN, path, 0, 25, 5, 30*time.Minute)
 	if err != nil {
 		t.Fatalf("second InitDB: %v", err)
 	}
