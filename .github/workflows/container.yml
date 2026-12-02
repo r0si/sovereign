@@ -198,6 +198,8 @@ jobs:
       IMAGE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.platform != 'linux/amd64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.0.0
       - name: Smoke server with PostgreSQL
         shell: bash
         run: |
@@ -230,7 +232,7 @@ jobs:
           }
           trap cleanup EXIT
           docker network create "$network" > /dev/null
-          docker run -d --name "$db" --platform "$platform" --network "$network" --network-alias db \
+          docker run -d --name "$db" --network "$network" --network-alias db \
             -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=smoke-only \
             -e POSTGRES_DB=sovereign \
             postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 > /dev/null
