@@ -82,6 +82,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
+      { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
       { href: "/report", labelKey: "nav.report", icon: ClipboardList, perms: ["agents.read"] },
     ],
   },

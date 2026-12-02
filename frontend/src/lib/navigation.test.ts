@@ -98,7 +98,6 @@ describe("navigation single source", () => {
         "/privilege-escalation",
         "/toolkit",
         "/chat",
-        "/ai",
       ]) {
         expect(hrefs).not.toContain(dead);
       }

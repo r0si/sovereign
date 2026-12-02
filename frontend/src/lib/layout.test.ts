@@ -3,6 +3,7 @@ import { isFlushPath, showBreadcrumbBar } from "./layout";
 
 describe("isFlushPath", () => {
   it("marks workspace routes as flush", () => {
+    expect(isFlushPath("/ai")).toBe(true);
     expect(isFlushPath("/beacons/abc/shell")).toBe(true);
     expect(isFlushPath("/beacons/abc/files")).toBe(true);
     expect(isFlushPath("/beacons/abc/screen")).toBe(true);
