@@ -44,8 +44,6 @@ const ZH_LOADERS: Record<string, () => Promise<Record<string, Dict>>> = {
   profiles: () => import("./fragments/zh.profiles"),
   scripting: () => import("./fragments/zh.scripting"),
   topology: () => import("./fragments/zh.topology"),
-  auto: () => import("./fragments/zh.auto"),
-  workflows: () => import("./fragments/zh.workflows"),
   users: () => import("./fragments/zh.users"),
   tasks: () => import("./fragments/zh.tasks"),
   dashboard: () => import("./fragments/zh.dashboard"),

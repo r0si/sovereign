@@ -89,15 +89,7 @@ const PAGE_DATA_ROUTES = {
   "/ai": ["/api/ai/runs"], // AI run history, ai.use
   "/events": ["/api/timeline/data"], // timeline stream, reconRead agents.read
   "/payload-generator": ["/api/listeners", "/api/generate/profiles"], // listeners.read + genRead agents.read
-  "/asset-management": ["/groups"], // groups.read
   "/opsec": ["/api/opsec/rules", "/api/circuit-breaker/status"], // opsec.read
-  // /report's section fetches (agents/tasks/credentials/network/findings/
-  // history) are all GETs in reconRead, so any of them pins the permission.
-  "/report": ["/api/report/agents"], // agents.read
-  // /api/automation/health is the odd one out: a GET that requires
-  // automation.write because the diagnostics scan writes an audit row. The
-  // page's data comes from the read endpoints.
-  "/automation": ["/api/automation/rules"], // automation.read
 };
 
 // Group the GET routes by first segment: /api/dns, /api/dns/status and /api/dns/start all answer for

@@ -96,7 +96,6 @@ function zhNamespacesFor(pathname: string): string[] {
   }
   if (pathname === "/dashboard") return ["dashboard", "listeners", "tasks"];
   if (pathname === "/events") return ["tasks", "ai"];
-  if (pathname === "/automation") return ["auto", "workflows"];
   if (pathname === "/users") return ["users"];
   if (pathname === "/bof") return ["bof"];
   if (pathname === "/loot") return ["agents"];

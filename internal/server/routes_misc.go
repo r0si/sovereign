@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -48,51 +47,16 @@ func (s *Server) registerAutomationRoutes(auth *gin.RouterGroup) {
 	autoRead := auth.Group("/")
 	autoRead.Use(middleware.RequirePermission(db.PermAutomationRead))
 	{
-		autoRead.GET("/automation", s.handleAutomationPage)
-		autoRead.GET("/api/automation/rules", s.handleListAutomationRules)
-		// The event types a rule may be written against, so a console does not hardcode them. On the READ group: it publishes a
-		// catalogue and changes nothing, so requiring automation.write for it would be the wrong cost.
-		autoRead.GET("/api/automation/events", s.handleAutomationEvents)
-		// Rules are configuration an operator rebuilds every exercise: export one in a portable shape.
-		autoRead.GET("/api/automation/rules/export", s.handleExportAutomationRules)
-		autoRead.GET("/api/automation/rules/:id/export", s.handleExportAutomationRule)
 		autoRead.GET("/api/webhooks", s.handleListWebhooks)
 		autoRead.GET("/bof_repo", func(c *gin.Context) {
 			s.renderPageOrJSON(c, gin.H{"Title": "BOF Repository", "ActiveNav": "bof_repo"})
 		})
 		autoRead.GET("/api/bof/repos", s.handleBOFRepoIndex)
 	}
-	// The diagnostics family scans the rule and route tables and writes an audit row per call. It is cheap per request
-	// and expensive in a loop, which is exactly what a retry-happy script does - so the family gets its own budget,
-	// separate from the write endpoints it shares a permission with.
-	autoDiagnose := auth.Group("/")
-	autoDiagnose.Use(middleware.RequirePermission(db.PermAutomationWrite))
-	autoDiagnose.Use(middleware.NewRateLimiter(context.Background(), diagnosticRateLimitRequests, diagnosticRateLimitWindow).Limit())
-	{
-		// Static health of the rule set: unconditional mutating actions, dangling targets, duplicates.
-		autoDiagnose.GET("/api/automation/health", s.handleAutomationHealth)
-
-	}
 
 	autoWrite := auth.Group("/")
 	autoWrite.Use(middleware.RequirePermission(db.PermAutomationWrite))
 	{
-		autoWrite.POST("/api/automation/rules", s.handleSaveAutomationRule)
-		// Import the same document on another deployment; a name collision is refused unless overwrite is set.
-		autoWrite.POST("/api/automation/rules/import", s.handleImportAutomationRule)
-		// Clearing a rule's action counters: a fixed rule must not keep an error-level finding forever.
-		autoWrite.POST("/api/automation/action-stats/reset", s.handleResetAutomationActionStats)
-		// Test-fire one rule's actions now; it EXECUTES, so it needs confirm and is rate-limited per rule.
-		autoWrite.POST("/api/automation/rules/:id/test", s.handleTestAutomationRule)
-		autoWrite.PUT("/api/automation/rules/:id", s.handleUpdateAutomationRule)
-		autoWrite.DELETE("/api/automation/rules/:id", s.handleDeleteAutomationRule)
-		autoWrite.POST("/api/automation/rules/:id/toggle", s.handleToggleAutomationRule)
-		// Dry run: evaluate one rule against a synthetic event and explain the verdict, executing nothing.
-		autoWrite.POST("/api/automation/rules/:id/preview", s.handlePreviewAutomationRule)
-		// The other direction: which rules would fire for one event.
-		autoDiagnose.POST("/api/automation/preview", s.handlePreviewAutomationBatch)
-		// One call: what fires for this event, and who would be told.
-		autoDiagnose.POST("/api/automation/diagnose", s.handleAutomationDiagnose)
 		autoWrite.POST("/api/webhooks", s.handleCreateWebhook)
 		autoWrite.DELETE("/api/webhooks/:id", s.handleDeleteWebhook)
 		autoWrite.POST("/api/webhooks/test", s.handleTestWebhook)

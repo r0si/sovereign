@@ -87,24 +87,6 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 		groupsRead.GET("/groups", s.handleAPIGroups)
 	}
 
-	workflowsRead := auth.Group("/")
-	workflowsRead.Use(middleware.RequirePermission(db.PermAutomationRead))
-	{
-		workflowsRead.GET("/workflows", s.handleAPIWorkflows)
-		workflowsRead.GET("/workflows/:id", s.handleAPIWorkflowsDetail)
-		workflowsRead.GET("/workflows/:id/executions", s.handleListWorkflowExecutions)
-		workflowsRead.GET("/workflows/:id/executions/:executionId", s.handleGetWorkflowExecution)
-	}
-	workflowsWrite := auth.Group("/")
-	workflowsWrite.Use(middleware.RequirePermission(db.PermAutomationWrite))
-	{
-		workflowsWrite.POST("/workflows", s.handleAPICreateWorkflow)
-		workflowsWrite.PUT("/workflows/:id", s.handleAPIUpdateWorkflow)
-		workflowsWrite.DELETE("/workflows/:id", s.handleAPIDeleteWorkflow)
-		workflowsWrite.POST("/workflows/:id/toggle", s.handleAPIWorkflowsToggle)
-		workflowsWrite.POST("/workflows/:id/execute", s.handleAPIWorkflowsExecute)
-	}
-
 	phishingRead := auth.Group("/")
 	phishingRead.Use(middleware.RequirePermission(db.PermCampaignsRead))
 	{
