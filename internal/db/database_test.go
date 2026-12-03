@@ -41,14 +41,23 @@ func openTestDB(t *testing.T) *gorm.DB {
 	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
 		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
 	}
-	t.Cleanup(func() {
-		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
-	})
 	dsn := testPostgresDSN + " search_path=" + schema
 	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated schema %s: %v", schema, err)
 	}
+	// Close both pools when the test ends. A pooled handle keeps its
+	// connections for the process; leaking two handles per test exhausted
+	// PostgreSQL's max_connections mid-suite ("too many clients already").
+	t.Cleanup(func() {
+		if sqlDB, err := database.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
+		if sqlDB, err := admin.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	return database
 }
 
@@ -66,7 +75,13 @@ func isolatedTestDSN(t *testing.T) string {
 	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
 		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
 	}
-	t.Cleanup(func() { _ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error })
+	t.Cleanup(func() {
+		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
+		// The caller opens a second pool from this DSN; this one is done.
+		if sqlDB, err := admin.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	return testPostgresDSN + " search_path=" + schema
 }
 
@@ -76,8 +91,16 @@ var schemaSeq atomic.Uint64
 // postgresAvailable checks if PostgreSQL is available without skipping.
 func postgresAvailable(t *testing.T) bool {
 	t.Helper()
-	_, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
-	return err == nil
+	database, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
+	if err != nil {
+		return false
+	}
+	// The probe must not hold a pool open: the suite already runs close to
+	// PostgreSQL's max_connections.
+	if sqlDB, cerr := database.DB(); cerr == nil {
+		_ = sqlDB.Close()
+	}
+	return true
 }
 
 func setupTestDB(t *testing.T) *gorm.DB {
@@ -248,18 +271,9 @@ func TestVerifySQLiteFile(t *testing.T) {
 
 func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	crypto.InitLootEncryption(testHexKey)
-	// Private schema: the fixture creates a legacy `agents` table, which must
-	// not collide with any other test in the shared database.
-	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
-	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
-	if err != nil {
-		t.Skipf("PostgreSQL unavailable for test: %v", err)
-	}
-	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
-		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
-	}
-	t.Cleanup(func() { _ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error })
-	dsn := testPostgresDSN + " search_path=" + schema
+	// The fixture creates a legacy `agents` table, which must not collide
+	// with any other test: openTestDB gives this test its own schema.
+	dsn := isolatedTestDSN(t)
 	raw, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated schema: %v", err)
@@ -307,6 +321,9 @@ func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	}
 
 	if sqlDB, err := db.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+	if sqlDB, err := raw.DB(); err == nil {
 		_ = sqlDB.Close()
 	}
 }

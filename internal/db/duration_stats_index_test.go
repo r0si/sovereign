@@ -1,6 +1,8 @@
 package db
 
 import (
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -55,11 +57,30 @@ func TestDurationStatsQueryUsesAnIndex(t *testing.T) {
 // BenchmarkDurationStatsWindow measures the read the statistics endpoint performs over a window with a
 // realistic number of tasks, so a cache is only added if the measurement justifies it.
 func BenchmarkDurationStatsWindow(b *testing.B) {
-	// setupTestDB takes a *testing.T; the benchmark opens its own PostgreSQL database instead.
-	database, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
+	// setupTestDB takes a *testing.T, so the benchmark sets up its own schema.
+	schema := fmt.Sprintf("b_%d_%d", os.Getpid(), schemaSeq.Add(1))
+	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
 	if err != nil {
 		b.Fatalf("open test database: %v", err)
 	}
+	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
+		b.Fatalf("create schema: %v", err)
+	}
+	b.Cleanup(func() {
+		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
+	})
+	database, err := gorm.Open(postgres.Open(testPostgresDSN+" search_path="+schema), &gorm.Config{})
+	if err != nil {
+		b.Fatalf("open isolated schema: %v", err)
+	}
+	b.Cleanup(func() {
+		if sqlDB, cerr := database.DB(); cerr == nil {
+			_ = sqlDB.Close()
+		}
+		if sqlDB, cerr := admin.DB(); cerr == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	if err := database.AutoMigrate(&Task{}); err != nil {
 		b.Fatalf("migrate: %v", err)
 	}

@@ -2,9 +2,6 @@ package db
 
 import (
 	"testing"
-
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
 )
 
 // TestListPageIndexesExist pins the two composite indexes that make the console's
@@ -16,9 +13,9 @@ import (
 // A model edit that drops one of these tags would silently restore the scan, so their
 // existence is asserted rather than assumed.
 func TestListPageIndexesExist(t *testing.T) {
-	database, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
-	if err != nil {
-		t.Skipf("PostgreSQL unavailable for test: %v", err)
+	database := openTestDB(t)
+	if database == nil {
+		t.Skip("PostgreSQL unavailable")
 	}
 	sqlDB, err := database.DB()
 	if err != nil {
