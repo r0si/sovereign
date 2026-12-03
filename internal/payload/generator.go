@@ -101,6 +101,7 @@ var win7ShimPkgs = []struct{ dir, importPath string }{
 	{"crypto", "internal/crypto"},
 	{"protocol", "pkg/protocol"},
 	{"encoding", "pkg/encoding"},
+	{"peimage", "pkg/peimage"},
 }
 
 // win7ShimModulePath is the stub module location inside the temp build dir,

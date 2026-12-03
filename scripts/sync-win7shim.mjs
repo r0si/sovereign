@@ -21,6 +21,10 @@ const sources = [
   ["internal", "crypto", "crypto"],
   ["pkg", "protocol", "protocol"],
   ["pkg", "encoding", "encoding"],
+  // The agent imports pkg/peimage for its runtime self-check digest. It was
+  // missing here, so the Win7 build's `go mod tidy` failed with "does not
+  // contain package .../pkg/peimage" before compiling anything.
+  ["pkg", "peimage", "peimage"],
 ];
 
 function mirrorTo(target) {
