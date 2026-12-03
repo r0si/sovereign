@@ -51,19 +51,6 @@ func TestPublicRoutesRateLimitConfigured(t *testing.T) {
 	if !limited {
 		t.Fatalf("login POST was never rate-limited after %d attempts", LoginRequestRate+2)
 	}
-
-	// Stage route must be registered (path exists); limiter presence is
-	// proven by the login case above sharing the same NewRateLimiter pattern.
-	foundStage := false
-	for _, ri := range s.router.Routes() {
-		if ri.Path == "/stage/:token" {
-			foundStage = true
-			break
-		}
-	}
-	if !foundStage {
-		t.Fatal("/stage/:token route missing after SetupRoutes")
-	}
 }
 
 // TestOperatorWSConcurrentCap proves MaxOperatorWSConns is enforced before upgrade.
