@@ -36,8 +36,6 @@ export type PermissionKey =
   | "plugins.execute"
   | "plugins.read"
   | "plugins.write"
-  | "roles.read"
-  | "roles.write"
   | "settings.read"
   | "settings.write"
   | "tasks.delete"

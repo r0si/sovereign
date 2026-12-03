@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -640,36 +639,10 @@ func IsScopedAPIKey(c *gin.Context) bool {
 	return isKey && set != nil
 }
 
-// Custom roles are resolved on every authenticated request so permission edits
-// take effect immediately. A missing role, DB error, or malformed permission
-// list grants nothing; built-in roles continue to use the static permission map.
-func setCustomRolePermissions(c *gin.Context, database *gorm.DB, role string) {
-	if _, builtin := db.RolePermissionsMap[role]; builtin {
-		return
-	}
-	permissions := map[string]bool{}
-	var custom db.CustomRole
-	if err := database.Where("name = ?", role).First(&custom).Error; err == nil {
-		var names []string
-		if json.Unmarshal([]byte(custom.Permissions), &names) == nil {
-			for _, name := range names {
-				permissions[name] = true
-			}
-		}
-	}
-	c.Set("role_permissions", permissions)
-}
+func setCustomRolePermissions(_ *gin.Context, _ *gorm.DB, _ string) {}
 
-func hasRolePermission(c *gin.Context, role, permission string) bool {
-	if db.RoleHasPermission(role, permission) {
-		return true
-	}
-	grants, ok := c.Get("role_permissions")
-	if !ok {
-		return false
-	}
-	set, ok := grants.(map[string]bool)
-	return ok && set[permission]
+func hasRolePermission(_ *gin.Context, role, permission string) bool {
+	return db.RoleHasPermission(role, permission)
 }
 
 func RequireRole(allowedRoles ...string) gin.HandlerFunc {

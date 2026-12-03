@@ -50,7 +50,6 @@ const SCOPE_GROUPS: { domain: string; scopes: PermissionKey[] }[] = [
   { domain: "groups", scopes: ["groups.read", "groups.write"] },
   { domain: "plugins", scopes: ["plugins.read", "plugins.write", "plugins.execute", "plugins.delete"] },
   { domain: "users", scopes: ["users.read", "users.write", "users.delete"] },
-  { domain: "roles", scopes: ["roles.read", "roles.write"] },
   { domain: "settings", scopes: ["settings.read", "settings.write"] },
   { domain: "intel", scopes: ["intel.read", "intel.write"] },
   { domain: "opsec", scopes: ["opsec.read", "opsec.write"] },

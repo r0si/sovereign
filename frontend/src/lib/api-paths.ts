@@ -545,13 +545,6 @@ export const paths = {
     list: "/workflows",
     one: (id: string) => `/workflows/${id}`,
   },
-  /** Pivot control-plane lists (not agent-cmd) */
-  socks: {
-    sessions: "/socks/sessions",
-  },
-  rportfwd: {
-    status: "/rportfwd/status",
-  },
   tokens: {
     list: "/tokens",
   },
@@ -580,10 +573,6 @@ export const paths = {
     run: "/api/privesc/run",
     history: (id: string) => `/api/privesc/history/${id}`,
   },
-  lateral: {
-    historyAll: "/api/lateral/history/all",
-    execute: "/api/lateral/execute",
-  },
   scripts: {
     list: "/api/scripts",
     history: "/api/scripts/history",
@@ -591,10 +580,6 @@ export const paths = {
     one: (id: string) => `/api/scripts/${id}`,
   },
 
-  roles: {
-    list: "/api/roles",
-    one: (id: string | number) => `/api/roles/${id}`,
-  },
   toolkit: {
     results: "/toolkit/results",
     action: (agentId: string) => `/toolkit/agents/${agentId}/action`,

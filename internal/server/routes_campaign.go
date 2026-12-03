@@ -60,18 +60,6 @@ func (s *Server) registerCampaignRoutes(auth *gin.RouterGroup) {
 		}
 	}
 
-	rolesRead := auth.Group("/")
-	rolesRead.Use(middleware.RequirePermission(db.PermRolesRead))
-	{
-		rolesRead.GET("/api/roles", s.handleRolesList)
-	}
-	rolesWrite := auth.Group("/")
-	rolesWrite.Use(middleware.RequirePermission(db.PermRolesWrite))
-	{
-		rolesWrite.POST("/api/roles", s.handleRolesCreate)
-		rolesWrite.POST("/api/roles/:id", s.handleRolesUpdate)
-		rolesWrite.DELETE("/api/roles/:id", s.handleRolesDelete)
-	}
 
 	collabRead := auth.Group("/")
 	collabRead.Use(middleware.RequirePermission(db.PermAgentsRead))

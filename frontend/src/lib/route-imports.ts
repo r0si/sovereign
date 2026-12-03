@@ -18,8 +18,7 @@ export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown
   listeners: () => import("@/pages/listeners/ListenersPageContent"),
   loot: () => import("@/pages/loot/LootPage"),
   opsec: () => import("@/pages/opsec/OpsecPage"),
-  pivoting: () => import("@/pages/pivoting/PivotingPageContent"),
+  users: () => import("@/pages/users/UsersPage"),
   settings: () => import("@/pages/settings/SettingsPage"),
   events: () => import("@/pages/events/components/EventsPageContent"),
-  users: () => import("@/pages/users/UsersPage"),
 };

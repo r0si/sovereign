@@ -6,8 +6,7 @@ import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Clock,
   Boxes,
-  Radio, Key,
-  Route, Archive,
+  Radio, Key, Archive,
   FileCode,
   Users, Settings,
 } from "lucide-react";
@@ -70,7 +69,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
-      { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
     ],
   },
   {
@@ -85,7 +83,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "administration",
     items: [
       { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
-      { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read", "roles.read"] },
+      { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"] },
     ],
   },
 ];

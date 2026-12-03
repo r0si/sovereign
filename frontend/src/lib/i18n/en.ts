@@ -930,7 +930,6 @@ export const en: Record<string, string> = {
     "nav.opsec": "OPSEC Guard",
 
     "nav.phishing": "Phishing",
-    "nav.pivoting": "Pivoting",
     "nav.plugins": "Plugins",
     "nav.privesc": "Privilege Escalation",
 
@@ -943,7 +942,6 @@ export const en: Record<string, string> = {
     "asset_org.groups_desc": "Organize Beacons into operational groups with optional hierarchy.",
     "asset_org.autotag_desc": "Automatically apply tags when beacon metadata matches rules.",
     "asset_org.open": "Open",
-    "nav.roles": "Roles",
     "nav.scanner": "Network Scanner",
     "nav.scripting": "Script Console",
     "nav.settings": "Settings",

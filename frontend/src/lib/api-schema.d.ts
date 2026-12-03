@@ -3453,24 +3453,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/roles/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Update role */
-        post: operations["rolesUpdate"];
-        /** Delete role */
-        delete: operations["rolesDelete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/bof": {
         parameters: {
             query?: never;
@@ -7058,23 +7040,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/pivoting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pivoting SPA */
-        get: operations["get_pivoting"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/plugins": {
         parameters: {
             query?: never;
@@ -7551,24 +7516,6 @@ export interface paths {
         get: operations["get__api_docs_openapi_yaml"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/roles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List roles */
-        get: operations["get__api_roles"];
-        put?: never;
-        /** Create role */
-        post: operations["post__api_roles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16605,46 +16552,6 @@ export interface operations {
             };
         };
     };
-    rolesUpdate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    rolesDelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     bofPage: {
         parameters: {
             query?: never;
@@ -21170,24 +21077,6 @@ export interface operations {
             };
         };
     };
-    get_pivoting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     get_plugins: {
         parameters: {
             query?: never;
@@ -21955,42 +21844,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get__api_roles: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    post__api_roles: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Created */
             200: {
                 headers: {
                     [name: string]: unknown;

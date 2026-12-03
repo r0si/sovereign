@@ -87,11 +87,7 @@ describe("api paths", () => {
     expect(paths.listeners.enable("1")).toBe("/api/listeners/1/enable");
     expect(paths.listeners.disable("1")).toBe("/api/listeners/1/disable");
   });
-  it("lab paths are centralized", () => {
-    expect(paths.socks.sessions).toBe("/socks/sessions");
-    expect(paths.rportfwd.status).toBe("/rportfwd/status");
-    expect(paths.opsec.rules).toBe("/opsec/rules");
-    expect(paths.lateral.execute).toBe("/api/lateral/execute");
+  it("phishing and automation paths are centralized", () => {
     expect(paths.phishing.campaigns).toBe("/phishing/campaigns");
     expect(paths.automation.rules).toBe("/api/automation/rules");
   });

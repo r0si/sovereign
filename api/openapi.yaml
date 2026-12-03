@@ -23,7 +23,7 @@ info:
     - API: Token bucket rate limiting per user
 
     ## Permissions
-    Role-based access control (custom roles supported):
+    Role-based access control with only the built-in admin and user roles:
     - **admin**: Full control (all permissions)
     - **user**: Standard operator permissions (agents, tasks, credentials, limited settings)
 
@@ -6042,35 +6042,6 @@ paths:
         '200':
           description: OK
 
-  /api/roles/{id}:
-    post:
-      tags: [Users]
-      summary: Update role
-      operationId: rolesUpdate
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Users]
-      summary: Delete role
-      operationId: rolesDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
 
   /bof:
     get:
@@ -9487,14 +9458,6 @@ paths:
         '200':
           description: OK
 
-  /pivoting:
-    get:
-      tags: [SOCKS]
-      summary: Pivoting SPA
-      operationId: get_pivoting
-      responses:
-        '200':
-          description: OK
 
   /plugins:
     get:
@@ -10188,25 +10151,6 @@ paths:
       responses:
         '200':
           description: OK
-  /api/roles:
-    get:
-      tags: [Users]
-      summary: List roles
-      operationId: get__api_roles
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-    post:
-      tags: [Users]
-      summary: Create role
-      operationId: post__api_roles
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Created
   /api/generate/profiles:
     get:
       tags: [Generate]

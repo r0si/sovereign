@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -372,29 +371,13 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 	respond(c, data)
 }
 
-// permissionsForRole resolves the effective permission set for a user role.
-// Admin overrides everything (all permissions); built-in roles read
-// db.RolePermissionsMap; custom roles read the DB-backed custom_roles row —
-// mirroring middleware.RoleHasPermissionDB so /api/me agrees with the
-// per-route enforcement.
+// permissionsForRole resolves the effective permission set for admin/user.
 func (s *Server) permissionsForRole(role string) []string {
 	if role == db.RoleAdmin {
 		return db.GetAllPermissions()
 	}
-	if _, ok := db.RolePermissionsMap[role]; ok {
-		return db.GetPermissionsForRole(role)
-	}
-	var customRole db.CustomRole
-	if err := s.db.Where("name = ?", role).First(&customRole).Error; err != nil || customRole.Permissions == "" {
-		return nil
-	}
-	var perms []string
-	if err := json.Unmarshal([]byte(customRole.Permissions), &perms); err != nil {
-		return nil
-	}
-	return perms
+	return db.GetPermissionsForRole(role)
 }
-
 // handleExtendSession re-issues the session JWT and replaces the cookie,
 // sliding the expiry forward. remember-me semantics are preserved from the
 // original session row (long-lived sessions stay long-lived). Force-logout

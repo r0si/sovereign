@@ -930,7 +930,6 @@ export const zh: Record<string, string> = {
     "nav.opsec": "OPSEC 守卫",
 
     "nav.phishing": "钓鱼攻击",
-    "nav.pivoting": "跳板",
     "nav.plugins": "插件",
     "nav.privesc": "权限提升",
 
@@ -943,7 +942,6 @@ export const zh: Record<string, string> = {
     "asset_org.groups_desc": "按作战或运维范围组织 Beacon，并支持层级分组。",
     "asset_org.autotag_desc": "根据 Beacon 元数据匹配规则并自动应用标签。",
     "asset_org.open": "打开",
-    "nav.roles": "角色",
     "nav.scanner": "网络扫描器",
     "nav.scripting": "脚本控制台",
     "nav.settings": "系统设置",

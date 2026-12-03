@@ -38,8 +38,6 @@ export const POLL = {
   listeners: 15_000,
   /** Report run data page. */
   report: 30_000,
-  /** Pivoting relay/forward status page (nearly static; refresh on action). */
-  pivoting: 30_000,
   /** Traffic page auto-refresh. No WS stream carries traffic entries, so this
    * poll *is* the page's live update (on by default). */
   traffic: 15_000,

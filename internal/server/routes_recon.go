@@ -12,7 +12,6 @@ func (s *Server) registerReconRoutes(auth *gin.RouterGroup) {
 	reconRead := auth.Group("/")
 	reconRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		reconRead.GET("/pivoting", s.handlePivoting)
 		reconRead.GET("/topology", s.handleTopologyPage)
 		reconRead.GET("/api/topology/data", s.handleTopologyData)
 		reconRead.GET("/loot", s.handleLootPage)

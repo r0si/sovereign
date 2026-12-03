@@ -3,7 +3,6 @@ package db
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -45,8 +44,6 @@ const (
 	PermPluginsWrite       = "plugins.write"
 	PermPluginsExecute     = "plugins.execute"
 	PermPluginsDelete      = "plugins.delete"
-	PermRolesRead          = "roles.read"
-	PermRolesWrite         = "roles.write"
 	PermCampaignsRead      = "campaigns.read"
 	PermCampaignsWrite     = "campaigns.write"
 	PermOpsecRead          = "opsec.read"
@@ -78,7 +75,6 @@ var RolePermissionsMap = map[string][]string{
 		PermAuditRead,
 		PermGroupsRead, PermGroupsWrite,
 		PermPluginsRead, PermPluginsWrite, PermPluginsExecute, PermPluginsDelete,
-		PermRolesRead, PermRolesWrite,
 		PermCampaignsRead, PermCampaignsWrite,
 		PermOpsecRead, PermOpsecWrite,
 		PermIntelRead, PermIntelWrite,
@@ -96,7 +92,6 @@ var RolePermissionsMap = map[string][]string{
 		PermSettingsRead,
 		PermAuditRead,
 		PermGroupsRead, PermGroupsWrite,
-		PermRolesRead,
 		PermCampaignsRead,
 		PermOpsecRead,
 		PermIntelRead,
@@ -1333,36 +1328,12 @@ func RoleHasPermission(role, permission string) bool {
 	return false
 }
 
-// RoleHasPermissionDB checks both built-in and custom DB-backed roles.
-// Requires a database handle to query custom_roles table.
-func RoleHasPermissionDB(database interface {
+// RoleHasPermissionDB is retained as a compatibility wrapper for callers that
+// still pass a database handle; only the two built-in roles are supported.
+func RoleHasPermissionDB(_ interface {
 	Where(interface{}, ...interface{}) *gorm.DB
 }, role, permission string) bool {
-	if RoleHasPermission(role, permission) {
-		return true
-	}
-	var customRole CustomRole
-	if database.Where("name = ?", role).First(&customRole).Error != nil {
-		return false
-	}
-	perms := parsePermissionJSON(customRole.Permissions)
-	for _, p := range perms {
-		if p == permission {
-			return true
-		}
-	}
-	return false
-}
-
-func parsePermissionJSON(raw string) []string {
-	if raw == "" {
-		return nil
-	}
-	var perms []string
-	if err := json.Unmarshal([]byte(raw), &perms); err != nil {
-		return nil
-	}
-	return perms
+	return RoleHasPermission(role, permission)
 }
 
 func GetAllRoles() []string {
@@ -1381,7 +1352,6 @@ func GetAllPermissions() []string {
 		PermAuditRead,
 		PermGroupsRead, PermGroupsWrite,
 		PermPluginsRead, PermPluginsWrite, PermPluginsExecute, PermPluginsDelete,
-		PermRolesRead, PermRolesWrite,
 		PermCampaignsRead, PermCampaignsWrite,
 		PermOpsecRead, PermOpsecWrite,
 		PermIntelRead, PermIntelWrite,

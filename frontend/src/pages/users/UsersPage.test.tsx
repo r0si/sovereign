@@ -48,7 +48,6 @@ beforeEach(() => {
   useAppStore.setState({ currentUsername: "admin", currentUserRole: "admin", currentPermissions: ["users.read", "users.write"] });
   vi.mocked(api.get).mockImplementation((path: string) => {
     if (path === paths.users.list) return Promise.resolve({ users: [USER] });
-    if (path === paths.roles.list) return Promise.resolve({ success: true, data: [] });
     return Promise.resolve({});
   });
   vi.mocked(api.post).mockResolvedValue({});

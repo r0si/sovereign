@@ -98,6 +98,7 @@ Full per-task, per-OS matrix (including C-implant deltas): [docs/CAPABILITY_MATR
 ![Sovereign sign-in](docs/assets/screens/login.png)
 
 The console ships <!--fact:routes-->14<!--/fact--> routed pages: a live operations
+The console ships <!--fact:routes-->13<!--/fact--> routed pages: a live operations
 dashboard, the payload generator, agent detail (files, terminal, persistence,
 screen, tokens), a token lab, malleable profiles, campaigns, phishing, BloodHound
 ingestion and fifteen settings sections — in dark and light themes.

@@ -3,7 +3,7 @@ import { registerFragment } from "@/lib/i18n";
 import { enUsers } from "@/lib/i18n/fragments/en.users";
 registerFragment(enUsers);
 
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { normalizeListEnvelope } from "@/lib/envelope";
@@ -14,10 +14,6 @@ import { Permission } from "@/components/ui/permission";
 import { StatCard } from "@/components/ui/animated-stat-card";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageSpinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-const RolesTab = lazy(() => import("@/pages/roles/RolesPage"));
 import { PageToolbar } from "@/components/ui/page-toolbar";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { useConfirm } from "@/lib/hooks/useConfirm";
@@ -72,11 +68,6 @@ function getRoleBadge(role: string) {
 }
 
 export default function UsersPage() {
-  const [activeTab, setActiveTab] = useState<"users" | "roles">(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "roles"
-      ? "roles"
-      : "users",
-  );
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
@@ -88,7 +79,7 @@ export default function UsersPage() {
   const [passwordUserId, setPasswordUserId] = useState<string>("");
   const [newPassword, setNewPassword] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const { confirm, modal } = useConfirm();
+  const { confirm } = useConfirm();
   const [sessionsUser, setSessionsUser] = useState<User | null>(null);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -96,29 +87,14 @@ export default function UsersPage() {
   const { t } = useI18n();
   const { toastError } = useErrorToast();
 
-  const { data, loading, error, refresh } = useApiResource<{ users: User[]; customRoles: string[] }>({
-    fetcher: async () => {
-      const data = await api.get(paths.users.list);
-      let customRoles: string[] = [];
-      try {
-        const roles = await api.get<unknown[]>(paths.roles.list);
-        // api.get already unwraps the {success, data} envelope, so this is the
-        // role array itself; reading d.success/d.data here always yielded
-        // undefined and left the custom-role list empty.
-        customRoles = (Array.isArray(roles) ? roles : []).map((r: unknown) => (r as { name: string }).name as string);
-      } catch (e) {
-        toastError(e, "users.toast.load_roles_failed");
-      }
-      return {
-        users: normalizeListEnvelope(data, ["users", "Users", "data"]) as User[],
-        customRoles,
-      };
-    },
+  const { data, loading, error, refresh } = useApiResource<{ users: User[] }>({
+    fetcher: async () => ({
+      users: normalizeListEnvelope(await api.get(paths.users.list), ["users", "Users", "data"]) as User[],
+    }),
     toastThrottleMs: 0,
     errorMessage: t("users.toast.load_failed"),
   });
   const users = data?.users ?? [];
-  const customRoles = data?.customRoles ?? [];
   const { can, role } = usePermissions();
   const canManageUsers = role === "admin" && can("users.write");
   const canDeleteUsers = role === "admin" && can("users.delete");
@@ -420,23 +396,17 @@ export default function UsersPage() {
   };
 
   return (
-    <Permission perms={["users.read", "roles.read"]} fallback={
+    <Permission perms={["users.read"]} fallback={
       <PageContainer title={t("users.title")} icon={<Users className="size-4" />} subtitle={t("users.subtitle")}>
         <ErrorState title={t("common.denied_title")} message={t("common.denied_desc")} />
       </PageContainer>
     }>
-      <PageContainer title={t("users.title")} icon={<Users className="size-4" />} subtitle={t("users.subtitle")} actions={activeTab === "users" && canManageUsers ? (
+      <PageContainer title={t("users.title")} icon={<Users className="size-4" />} subtitle={t("users.subtitle")} actions={canManageUsers ? (
           <Button onClick={() => setShowAdd(true)}>
             <Plus className="size-4" /> {t("users.add_user")}
           </Button>
         ) : undefined}>
-
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "roles" ? "roles" : "users")}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="users">{t("nav.users")}</TabsTrigger>
-          <TabsTrigger value="roles">{t("nav.roles")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="users" className="space-y-6">
+      <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatCard label={t("users.stat_total")} value={totalUsers} color="indigo" style={{ animationDelay: "0ms" }} className="opacity-0 animate-fade-slide-up" />
         <StatCard label={t("users.stat_admins")} value={adminCount} color="indigo" style={{ animationDelay: "40ms" }} className="opacity-0 animate-fade-slide-up" />
@@ -525,7 +495,6 @@ export default function UsersPage() {
                 <SelectContent>
                   <SelectItem value="user">{t("users.role_user")}</SelectItem>
                   <SelectItem value="admin">{t("users.role_admin")}</SelectItem>
-                  {customRoles.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -557,7 +526,6 @@ export default function UsersPage() {
                 <SelectContent>
                   <SelectItem value="user">{t("users.role_user")}</SelectItem>
                   <SelectItem value="admin">{t("users.role_admin")}</SelectItem>
-                  {customRoles.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -634,16 +602,7 @@ export default function UsersPage() {
           )}
         </DialogContent>
       </Dialog>
-        </TabsContent>
-        <TabsContent value="roles">
-          {activeTab === "roles" && (
-            <Suspense fallback={<PageSpinner />}>
-              <RolesTab embedded />
-            </Suspense>
-          )}
-        </TabsContent>
-      </Tabs>
-      {modal}
+      </div>
     </PageContainer>
     </Permission>
   );
