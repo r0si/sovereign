@@ -93,28 +93,15 @@ func TestHotQueriesHaveNoUnindexedSortOrScan(t *testing.T) {
 
 	for _, q := range queries {
 		t.Run(q.name, func(t *testing.T) {
-			var plan []struct{ Detail string }
-			if err := database.Raw("EXPLAIN QUERY PLAN " + q.sql).Scan(&plan).Error; err != nil {
-				t.Fatalf("EXPLAIN QUERY PLAN: %v", err)
-			}
-			if len(plan) == 0 {
-				t.Fatal("empty query plan; the probe did not run")
-			}
-			var details []string
-			for _, p := range plan {
-				details = append(details, p.Detail)
-			}
-			joined := strings.Join(details, " | ")
+			joined := hotPathPlan(t, database, q.sql)
 
-			for _, detail := range details {
-				if strings.Contains(detail, "TEMP B-TREE") && !q.allowTempSort {
-					t.Errorf("sorts in memory for one page (%s)\nplan: %s", detail, joined)
-				}
-				// A bare "SCAN <table>" means every row is read; an index-backed scan
-				// says "USING ... INDEX".
-				if strings.HasPrefix(detail, "SCAN ") && !strings.Contains(detail, "USING") && !q.allowTempSort && !q.allowRowidScan {
-					t.Errorf("full table scan (%s)\nplan: %s", detail, joined)
-				}
+			if strings.Contains(joined, "Sort") && !q.allowTempSort {
+				t.Errorf("sorts in memory for one page\nplan: %s", joined)
+			}
+			// PostgreSQL spells a full read "Seq Scan on <table>"; an
+			// index-backed read names the index ("Index Scan using <idx>").
+			if strings.Contains(joined, "Seq Scan on ") && !q.allowTempSort && !q.allowRowidScan {
+				t.Errorf("full table scan\nplan: %s", joined)
 			}
 		})
 	}

@@ -29,19 +29,9 @@ func TestAgentScopeQueriesUseAnIndex(t *testing.T) {
 	}
 
 	for table, query := range queries {
-		var plan []struct {
-			Detail string `gorm:"column:detail"`
-		}
-		if err := database.Raw("EXPLAIN QUERY PLAN " + query).Scan(&plan).Error; err != nil {
-			t.Fatalf("%s: explain: %v", table, err)
-		}
-		var details []string
-		for _, row := range plan {
-			details = append(details, row.Detail)
-		}
-		joined := strings.Join(details, " | ")
+		joined := hotPathPlan(t, database, query)
 		t.Logf("%s: %s", table, joined)
-		if strings.Contains(joined, "SCAN "+table) {
+		if strings.Contains(joined, "Seq Scan on "+table) {
 			t.Errorf("%s: the tenant-scoped list scans the whole table: %s", table, joined)
 		}
 	}

@@ -34,29 +34,15 @@ func TestCreatorScopeQueriesUseAnIndex(t *testing.T) {
 	}
 
 	for table, query := range queries {
-		var plan []struct {
-			ID      int    `gorm:"column:id"`
-			Parent  int    `gorm:"column:parent"`
-			NotUsed int    `gorm:"column:notused"`
-			Detail  string `gorm:"column:detail"`
-		}
-		if err := database.Raw("EXPLAIN QUERY PLAN " + query).Scan(&plan).Error; err != nil {
-			t.Fatalf("%s: explain: %v", table, err)
-		}
-		var details []string
-		for _, row := range plan {
-			details = append(details, row.Detail)
-		}
-		joined := strings.Join(details, " | ")
+		joined := hotPathPlan(t, database, query)
 		if strings.Contains(joined, "SCAN "+table) {
 			t.Errorf("%s: the tenant-scoped list scans the whole table: %s", table, joined)
 		}
-		// The plan still ends in "USE TEMP B-TREE FOR ORDER BY": with `created_by IN (SELECT ...)`
-		// SQLite uses the composite index for the equality only and then sorts. That is a bounded
-		// cost over the creator's own rows, not the whole table, so it is recorded here rather than
-		// asserted away - serving the sort would need the query rewritten as a join with
-		// ORDER BY created_by, created_at.
-		if !strings.Contains(joined, "USING INDEX "+compositeIndex[table]) {
+		// PostgreSQL spells the index access "Index Scan using <name>". The
+		// plan may still sort: with `created_by IN (SELECT ...)` it uses the
+		// composite index for the equality and then sorts the creator's own
+		// rows, which is bounded and recorded here rather than asserted away.
+		if !strings.Contains(joined, compositeIndex[table]) {
 			t.Errorf("%s: the plan does not use %s: %s", table, compositeIndex[table], joined)
 		}
 	}

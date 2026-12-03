@@ -12,8 +12,8 @@ func TestMacroRunsTenantBackfillMigration(t *testing.T) {
 	database := openTestDB(t)
 	// Legacy shape: macro_runs without tenant_id, command_macros with it.
 	stmts := []string{
-		`CREATE TABLE command_macros (id INTEGER PRIMARY KEY, name TEXT, tenant_id INTEGER DEFAULT 0)`,
-		`CREATE TABLE macro_runs (id INTEGER PRIMARY KEY, macro_id INTEGER, macro_name TEXT, status TEXT)`,
+		`CREATE TABLE command_macros (id serial PRIMARY KEY, name TEXT, tenant_id INTEGER DEFAULT 0)`,
+		`CREATE TABLE macro_runs (id serial PRIMARY KEY, macro_id INTEGER, macro_name TEXT, status TEXT)`,
 		`INSERT INTO command_macros (id, name, tenant_id) VALUES (1, 'm-t1', 1), (2, 'm-t2', 2)`,
 		`INSERT INTO macro_runs (id, macro_id, macro_name, status) VALUES (10, 1, 'm-t1', 'running'), (11, 2, 'm-t2', 'completed')`,
 	}
@@ -69,8 +69,8 @@ func TestMacroRunsTenantBackfillMigration(t *testing.T) {
 func TestMacroRunsTenantBackfillOrphanRunStaysZero(t *testing.T) {
 	database := openTestDB(t)
 	stmts := []string{
-		`CREATE TABLE command_macros (id INTEGER PRIMARY KEY, name TEXT, tenant_id INTEGER DEFAULT 0)`,
-		`CREATE TABLE macro_runs (id INTEGER PRIMARY KEY, macro_id INTEGER, macro_name TEXT, status TEXT)`,
+		`CREATE TABLE command_macros (id serial PRIMARY KEY, name TEXT, tenant_id INTEGER DEFAULT 0)`,
+		`CREATE TABLE macro_runs (id serial PRIMARY KEY, macro_id INTEGER, macro_name TEXT, status TEXT)`,
 		`INSERT INTO macro_runs (id, macro_id, macro_name, status) VALUES (20, 999, 'orphan', 'running')`,
 	}
 	for _, stmt := range stmts {

@@ -26,19 +26,9 @@ func TestHotAgentTaskQueriesUseAnIndex(t *testing.T) {
 	}
 
 	for name, query := range queries {
-		var plan []struct {
-			Detail string `gorm:"column:detail"`
-		}
-		if err := database.Raw("EXPLAIN QUERY PLAN " + query).Scan(&plan).Error; err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var details []string
-		for _, row := range plan {
-			details = append(details, row.Detail)
-		}
-		joined := strings.Join(details, " | ")
+		joined := hotPathPlan(t, database, query)
 		t.Logf("%s: %s", name, joined)
-		if strings.Contains(joined, "TEMP B-TREE FOR ORDER BY") {
+		if strings.Contains(joined, "Sort") {
 			t.Errorf("%s: sorts in a TEMP B-TREE, so the page reads every row of the agent first: %s", name, joined)
 		}
 	}

@@ -10,7 +10,7 @@ import (
 // configured with the expected max open connections. PostgreSQL can handle
 // multiple connections, but this deployment uses a single writer pool.
 func TestPostgresPoolConfig(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 1, 1, time.Minute)
+	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Skipf("PostgreSQL unavailable: %v", err)
 	}
@@ -30,7 +30,7 @@ func TestPostgresPoolConfig(t *testing.T) {
 // on a fresh PostgreSQL database: the schema's cascades and orphan rejection
 // depend on it.
 func TestPostgresForeignKeysEnforced(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 1, 1, time.Minute)
+	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Skipf("PostgreSQL unavailable: %v", err)
 	}
@@ -41,8 +41,8 @@ func TestPostgresForeignKeysEnforced(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	// Create a parent table and a child table with a foreign key
-	_ = database.Exec(`CREATE TABLE fk_parent (id INTEGER PRIMARY KEY)`).Error
-	_ = database.Exec(`CREATE TABLE fk_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
+	_ = database.Exec(`CREATE TABLE fk_parent (id serial PRIMARY KEY)`).Error
+	_ = database.Exec(`CREATE TABLE fk_child (id serial PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
 	_ = database.Exec(`INSERT INTO fk_parent (id) VALUES (1)`).Error
 
 	// The referenced parent does not exist: foreign key must reject this
@@ -54,7 +54,7 @@ func TestPostgresForeignKeysEnforced(t *testing.T) {
 // TestPostgresDSNConfig pins that DSN parameters (like sslmode) are respected.
 func TestPostgresDSNConfig(t *testing.T) {
 	// Test with sslmode=disable
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 1, 1, time.Minute)
+	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Skipf("PostgreSQL unavailable: %v", err)
 	}

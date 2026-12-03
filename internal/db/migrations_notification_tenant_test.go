@@ -5,7 +5,7 @@ import "testing"
 func TestNotificationTenantMigration(t *testing.T) {
 	database := openTestDB(t)
 	for _, table := range []string{"notifications", "notification_routes"} {
-		if err := database.Exec("CREATE TABLE " + table + " (id INTEGER PRIMARY KEY, name TEXT)").Error; err != nil {
+		if err := database.Exec("CREATE TABLE " + table + " (id serial PRIMARY KEY, name TEXT)").Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := database.Exec("INSERT INTO " + table + " (id, name) VALUES (1, 'legacy')").Error; err != nil {

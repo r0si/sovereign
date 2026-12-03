@@ -72,7 +72,10 @@ func (s *Server) loginOriginAllowed(c *gin.Context) bool {
 	}
 	var allowed []string
 	if s.cfg != nil {
+		// The reload watcher rewrites cfg in place; read under the lock.
+		s.configMu.RLock()
 		allowed = s.cfg.Server.AllowedOrigins
+		s.configMu.RUnlock()
 	}
 	return middleware.OriginAllowed(origin, c.Request.Host, allowed)
 }

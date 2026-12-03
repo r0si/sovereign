@@ -4,7 +4,7 @@ import "testing"
 
 func TestGeneratedReportTenantMigration(t *testing.T) {
 	database := openTestDB(t)
-	if err := database.Exec(`CREATE TABLE generated_reports (id INTEGER PRIMARY KEY, name TEXT, created_at DATETIME)`).Error; err != nil {
+	if err := database.Exec(`CREATE TABLE generated_reports (id serial PRIMARY KEY, name text, created_at timestamp)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Exec(`INSERT INTO generated_reports (id, name) VALUES (1, 'legacy')`).Error; err != nil {
@@ -31,7 +31,7 @@ func TestGeneratedReportTenantMigration(t *testing.T) {
 
 func TestGeneratedReportTenantMigrationRollback(t *testing.T) {
 	database := openTestDB(t)
-	if err := database.Exec(`CREATE TABLE generated_reports (id INTEGER PRIMARY KEY, name TEXT, created_at DATETIME)`).Error; err != nil {
+	if err := database.Exec(`CREATE TABLE generated_reports (id serial PRIMARY KEY, name text, created_at timestamp)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	mig := findMigration(t, "2026-11-28-generated-report-tenant")

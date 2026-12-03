@@ -28,23 +28,13 @@ func TestPagedListQueriesUseAnIndex(t *testing.T) {
 	}
 
 	for name, query := range queries {
-		var plan []struct {
-			Detail string `gorm:"column:detail"`
-		}
-		if err := database.Raw("EXPLAIN QUERY PLAN " + query).Scan(&plan).Error; err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var details []string
-		for _, row := range plan {
-			details = append(details, row.Detail)
-		}
-		joined := strings.Join(details, " | ")
+		joined := hotPathPlan(t, database, query)
 		t.Logf("%s: %s", name, joined)
-		if strings.Contains(joined, "TEMP B-TREE FOR ORDER BY") {
+		if strings.Contains(joined, "Sort") {
 			// audit_logs_tenant filters "tenant_id = 1 OR tenant_id = 0" (the legacy-visibility rule),
 			// and an OR cannot use the composite index for ordering. Recorded rather than asserted
 			// away; the row count it sorts is the tenant's own audit trail, not the whole table.
-			if name == "audit_logs_tenant" && !strings.Contains(joined, "SCAN audit_logs") {
+			if name == "audit_logs_tenant" && !strings.Contains(joined, "Seq Scan on audit_logs") {
 				continue
 			}
 			t.Errorf("%s: sorts in a TEMP B-TREE: %s", name, joined)

@@ -759,8 +759,13 @@ func (s *Server) EnsureDefaultListener(host string, port int) {
 		port = 8000
 	}
 	scheme := "http"
-	if s.cfg != nil && s.cfg.Server.TLSEnabled {
-		scheme = "https"
+	if s.cfg != nil {
+		s.configMu.RLock()
+		tls := s.cfg.Server.TLSEnabled
+		s.configMu.RUnlock()
+		if tls {
+			scheme = "https"
+		}
 	}
 	l := db.Listener{
 		Name: "default", Scheme: scheme, Type: scheme, Protocol: scheme,

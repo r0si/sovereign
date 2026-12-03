@@ -2,8 +2,11 @@ package db
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,16 +23,55 @@ const testHexKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccdd
 // Postgres instance, CI before the postgres service is up).
 const testPostgresDSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
 
-// openTestDB opens a PostgreSQL test database and returns the gorm handle, or
-// skips the test when PostgreSQL is not available.
+// openTestDB opens a PostgreSQL test database in a schema private to the
+// calling test. The suite used to share one database: a migration test that
+// created `implants` or `role_permissions` then made the next test fail with
+// "relation already exists", and a leftover row changed an unrelated count.
+// A unique schema per test restores the isolation the SQLite-era suite got from
+// its own :memory: database. search_path travels in the DSN because it is a
+// per-session setting: on a pooled handle a bare SET applies to one connection
+// only.
 func openTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
+	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
+	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
 	if err != nil {
 		t.Skipf("PostgreSQL unavailable for test: %v", err)
 	}
-	return db
+	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
+		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
+	}
+	t.Cleanup(func() {
+		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
+	})
+	dsn := testPostgresDSN + " search_path=" + schema
+	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open isolated schema %s: %v", schema, err)
+	}
+	return database
 }
+
+// isolatedTestDSN creates a schema private to the calling test and returns a
+// DSN pinned to it. Use it for tests that hand the DSN to InitDBWithDriver:
+// otherwise the server scaffolding writes into public while the assertion
+// reads the private schema.
+func isolatedTestDSN(t *testing.T) string {
+	t.Helper()
+	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
+	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
+	if err != nil {
+		t.Skipf("PostgreSQL unavailable for test: %v", err)
+	}
+	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
+		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
+	}
+	t.Cleanup(func() { _ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error })
+	return testPostgresDSN + " search_path=" + schema
+}
+
+// schemaSeq distinguishes the schemas one test binary creates.
+var schemaSeq atomic.Uint64
 
 // postgresAvailable checks if PostgreSQL is available without skipping.
 func postgresAvailable(t *testing.T) bool {
@@ -41,13 +83,9 @@ func postgresAvailable(t *testing.T) bool {
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	crypto.InitLootEncryption(testHexKey)
-	dsn := "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Skipf("PostgreSQL unavailable for test: %v", err)
-	}
+	db := openTestDB(t)
 
-	err = db.AutoMigrate(
+	if err := db.AutoMigrate(
 		&Tenant{},
 		&Implant{},
 		&Task{},
@@ -74,8 +112,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		&ExtC2Channel{},
 		&SIEMRule{},
 		&KillSwitch{},
-	)
-	if err != nil {
+	); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
 
@@ -211,10 +248,21 @@ func TestVerifySQLiteFile(t *testing.T) {
 
 func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	crypto.InitLootEncryption(testHexKey)
-	dsn := testPostgresDSN
-	raw, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	// Private schema: the fixture creates a legacy `agents` table, which must
+	// not collide with any other test in the shared database.
+	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
+	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
 	if err != nil {
 		t.Skipf("PostgreSQL unavailable for test: %v", err)
+	}
+	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
+		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
+	}
+	t.Cleanup(func() { _ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error })
+	dsn := testPostgresDSN + " search_path=" + schema
+	raw, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open isolated schema: %v", err)
 	}
 	if err := raw.AutoMigrate(&User{}); err != nil {
 		t.Fatalf("failed to create users table: %v", err)
@@ -222,7 +270,7 @@ func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	if err := raw.Exec(`CREATE TABLE agents (
 		id TEXT PRIMARY KEY,
 		hostname TEXT,
-		created_at DATETIME
+		created_at timestamp
 	)`).Error; err != nil {
 		t.Fatalf("failed to create legacy agents table: %v", err)
 	}
@@ -1676,7 +1724,7 @@ func TestFirstBootBannerPrintsGeneratedPasswordInPlaintext(t *testing.T) {
 	SetLogGeneratedPassword(true)
 	defer SetLogGeneratedPassword(prevFlag)
 
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 10, 5, time.Minute)
+	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 10, 5, time.Minute)
 	if err != nil {
 		t.Fatalf("InitDBWithDriver: %v", err)
 	}
@@ -1718,7 +1766,7 @@ func TestFirstBootBannerRedactsWhenDisabled(t *testing.T) {
 	SetLogGeneratedPassword(false)
 	defer SetLogGeneratedPassword(prevFlag)
 
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 10, 5, time.Minute)
+	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 10, 5, time.Minute)
 	if err != nil {
 		t.Fatalf("InitDBWithDriver: %v", err)
 	}

@@ -10,7 +10,7 @@ import (
 func TestRedirectorsTenantMigration(t *testing.T) {
 	database := openTestDB(t)
 	stmts := []string{
-		`CREATE TABLE redirectors (id INTEGER PRIMARY KEY, name TEXT, host TEXT)`,
+		`CREATE TABLE redirectors (id serial PRIMARY KEY, name TEXT, host TEXT)`,
 		`INSERT INTO redirectors (id, name, host) VALUES (1, 'one', '10.0.0.1'), (2, 'two', '10.0.0.2')`,
 	}
 	for _, stmt := range stmts {
@@ -62,7 +62,7 @@ func TestRedirectorsTenantMigration(t *testing.T) {
 // and its index, so an operator can revert the schema change.
 func TestRedirectorsTenantMigrationRollback(t *testing.T) {
 	database := openTestDB(t)
-	if err := database.Exec(`CREATE TABLE redirectors (id INTEGER PRIMARY KEY, name TEXT, host TEXT)`).Error; err != nil {
+	if err := database.Exec(`CREATE TABLE redirectors (id serial PRIMARY KEY, name TEXT, host TEXT)`).Error; err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 

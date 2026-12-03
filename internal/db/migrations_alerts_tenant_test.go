@@ -39,8 +39,8 @@ func TestAlertsTenantBackfillFromAgentMigration(t *testing.T) {
 	database := openTestDB(t)
 	stmts := []string{
 		`CREATE TABLE implants (id TEXT PRIMARY KEY, tenant_id INTEGER DEFAULT 0)`,
-		`CREATE TABLE alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT)`,
-		`CREATE TABLE alerts (id INTEGER PRIMARY KEY, rule_id INTEGER, source TEXT)`,
+		`CREATE TABLE alert_rules (id serial PRIMARY KEY, name TEXT, type TEXT)`,
+		`CREATE TABLE alerts (id serial PRIMARY KEY, rule_id INTEGER, source TEXT)`,
 		`INSERT INTO implants (id, tenant_id) VALUES ('a-7', 7), ('a-9', 9)`,
 		`INSERT INTO alert_rules (id, name, type) VALUES (1, 'offline', 'agent_offline')`,
 		`INSERT INTO alerts (id, rule_id, source) VALUES
@@ -95,8 +95,8 @@ func TestAlertsTenantBackfillFromAgentMigration(t *testing.T) {
 func TestAlertsTenantMigrationRollback(t *testing.T) {
 	database := openTestDB(t)
 	for _, stmt := range []string{
-		`CREATE TABLE alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT)`,
-		`CREATE TABLE alerts (id INTEGER PRIMARY KEY, rule_id INTEGER, source TEXT)`,
+		`CREATE TABLE alert_rules (id serial PRIMARY KEY, name TEXT, type TEXT)`,
+		`CREATE TABLE alerts (id serial PRIMARY KEY, rule_id INTEGER, source TEXT)`,
 	} {
 		if err := database.Exec(stmt).Error; err != nil {
 			t.Fatalf("seed: %v", err)
@@ -134,7 +134,7 @@ func TestAlertsTenantMigrationSkipsMissingTables(t *testing.T) {
 	}
 
 	partial := openTestDB(t)
-	if err := partial.Exec(`CREATE TABLE alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT)`).Error; err != nil {
+	if err := partial.Exec(`CREATE TABLE alert_rules (id serial PRIMARY KEY, name TEXT, type TEXT)`).Error; err != nil {
 		t.Fatalf("seed partial: %v", err)
 	}
 	runAlertMigration(t, partial)

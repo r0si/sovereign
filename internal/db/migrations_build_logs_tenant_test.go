@@ -28,8 +28,8 @@ func buildLogTenantTestDB(t *testing.T) *gorm.DB {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	stmts := []string{
-		`CREATE TEMP TABLE listeners (id INTEGER PRIMARY KEY, tenant_id INTEGER)`,
-		`CREATE TEMP TABLE build_logs (id INTEGER PRIMARY KEY, listener_id INTEGER, created_at TIMESTAMP)`,
+		`CREATE TEMP TABLE listeners (id serial PRIMARY KEY, tenant_id INTEGER)`,
+		`CREATE TEMP TABLE build_logs (id serial PRIMARY KEY, listener_id INTEGER, created_at TIMESTAMP)`,
 		`INSERT INTO listeners (id, tenant_id) VALUES (10, 7), (11, 9), (12, 0), (13, NULL)`,
 		`INSERT INTO build_logs (id, listener_id) VALUES
 			(1, 10), (2, 11), (3, 12), (4, 13), (5, 0), (6, NULL), (7, 999)`,

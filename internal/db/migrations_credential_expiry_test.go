@@ -22,7 +22,7 @@ func TestCredentialExpiryBackfillLegacySchema(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	if err := database.Exec("CREATE TABLE credential_entries (id INTEGER PRIMARY KEY, expires_at DATETIME)").Error; err != nil {
+	if err := database.Exec("CREATE TABLE credential_entries (id serial PRIMARY KEY, expires_at timestamp)").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Exec("ALTER TABLE credential_entries ADD COLUMN expiry_known BOOLEAN DEFAULT FALSE").Error; err != nil {

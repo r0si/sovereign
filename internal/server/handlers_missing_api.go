@@ -356,7 +356,6 @@ func (s *Server) handleSettingsMaintenancePurge(c *gin.Context) {
 	}{
 		{"build_logs", "created_at"},
 		{"tasks", "created_at"},
-		{"chat_messages", "created_at"},
 		// NOTE: audit_logs / opsec_history / circuit_breaker_events are
 		// deliberately NOT purgable here. Forensic timelines are governed
 		// solely by server.audit_retention_days (floor 90d) in the automatic
