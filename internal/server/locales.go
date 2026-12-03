@@ -791,14 +791,6 @@ func GetTranslation(lang, key string) string {
 	return key
 }
 
-func Translatef(lang, key string, args ...interface{}) string {
-	format := GetTranslation(lang, key)
-	if len(args) > 0 {
-		return fmt.Sprintf(format, args...)
-	}
-	return format
-}
-
 func GetAllTranslationKeys() []string {
 	i18nMutex.RLock()
 	defer i18nMutex.RUnlock()
@@ -993,23 +985,4 @@ func ExportTranslations(lang string) (TranslationMap, error) {
 		result[k] = v
 	}
 	return result, nil
-}
-
-func ImportTranslations(lang string, data TranslationMap) error {
-	if !IsLanguageSupported(lang) {
-		return fmt.Errorf("language not supported: %s", lang)
-	}
-
-	i18nMutex.Lock()
-	defer i18nMutex.Unlock()
-
-	if translations[lang] == nil {
-		translations[lang] = make(TranslationMap)
-	}
-
-	for k, v := range data {
-		translations[lang][k] = v
-	}
-
-	return nil
 }

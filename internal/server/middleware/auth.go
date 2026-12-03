@@ -683,6 +683,39 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 	}
 }
 
+// RequireAllPermissions aborts unless the role holds every listed permission.
+// Single-permission routes use RequirePermission; this variant exists for the
+// combined read pairs (agents.read + tasks.read) a custom observer role grants
+// together.
+func RequireAllPermissions(permissions ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		role, exists := c.Get("user_role")
+		if !exists {
+			respondError(c, http.StatusForbidden, "access denied")
+			c.Abort()
+			return
+		}
+		roleStr, ok := role.(string)
+		if !ok {
+			respondError(c, http.StatusForbidden, "access denied")
+			c.Abort()
+			return
+		}
+		if roleStr == "admin" {
+			c.Next()
+			return
+		}
+		for _, perm := range permissions {
+			if !hasRolePermission(c, roleStr, perm) {
+				respondError(c, http.StatusForbidden, "insufficient permissions")
+				c.Abort()
+				return
+			}
+		}
+		c.Next()
+	}
+}
+
 func RequirePermission(permissions ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Scoped keys are capability-bound: at least one required perm must be in the
@@ -785,35 +818,6 @@ func UserHasPermission(database *gorm.DB, username, permission string) (bool, er
 		return true, nil
 	}
 	return false, nil
-}
-
-func RequireAllPermissions(permissions ...string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		role, exists := c.Get("user_role")
-		if !exists {
-			respondError(c, http.StatusForbidden, "access denied")
-			c.Abort()
-			return
-		}
-		roleStr, ok := role.(string)
-		if !ok {
-			respondError(c, http.StatusForbidden, "access denied")
-			c.Abort()
-			return
-		}
-		if roleStr == "admin" {
-			c.Next()
-			return
-		}
-		for _, perm := range permissions {
-			if !hasRolePermission(c, roleStr, perm) {
-				respondError(c, http.StatusForbidden, "insufficient permissions")
-				c.Abort()
-				return
-			}
-		}
-		c.Next()
-	}
 }
 
 // ParseToken validates a JWT token string and returns the claims.

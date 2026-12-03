@@ -50,20 +50,6 @@ func TestGetTranslation(t *testing.T) {
 	}
 }
 
-func TestTranslatef(t *testing.T) {
-	result := Translatef("en", "time.minutes_ago", 5)
-	expected := "5 mins ago"
-	if result != expected {
-		t.Errorf("Translatef() = %q, want %q", result, expected)
-	}
-
-	resultZh := Translatef("zh", "time.minutes_ago", 3)
-	expectedZh := "3分钟前"
-	if resultZh != expectedZh {
-		t.Errorf("Translatef(zh) = %q, want %q", resultZh, expectedZh)
-	}
-}
-
 func TestGetMissingTranslations(t *testing.T) {
 	missingZh := GetMissingTranslations("zh")
 	if len(missingZh) > 0 {
@@ -116,30 +102,6 @@ func TestGetAllTranslationKeys(t *testing.T) {
 		t.Error("Expected non-empty translation keys")
 	}
 	t.Logf("Total translation keys: %d", len(keys))
-}
-
-func TestExportImportTranslations(t *testing.T) {
-	exported, err := ExportTranslations("en")
-	if err != nil {
-		t.Fatalf("ExportTranslations failed: %v", err)
-	}
-	if len(exported) == 0 {
-		t.Error("Exported translations should not be empty")
-	}
-
-	testKey := "test.import.key"
-	testValue := "Test Import Value"
-	testData := TranslationMap{testKey: testValue}
-
-	err = ImportTranslations("en", testData)
-	if err != nil {
-		t.Fatalf("ImportTranslations failed: %v", err)
-	}
-
-	result := GetTranslation("en", testKey)
-	if result != testValue {
-		t.Errorf("Imported translation not found, got %q, want %q", result, testValue)
-	}
 }
 
 func TestGetLanguageInfo(t *testing.T) {

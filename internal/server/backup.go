@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/r0si/sovereign/internal/crypto"
 	"gorm.io/gorm"
 )
 
@@ -588,59 +587,6 @@ func (bm *BackupManager) removeStaleTempFiles(files []os.DirEntry) {
 		}
 		slog.Info("Removed stale backup temp file", "file", name, "age", time.Since(info.ModTime()).Round(time.Minute))
 	}
-}
-
-func (bm *BackupManager) RotateKey(newKeyHex string) error {
-	parsedKey, err := hex.DecodeString(newKeyHex)
-	if err != nil {
-		return fmt.Errorf("invalid hex key: %w", err)
-	}
-	if len(parsedKey) != backupKeySize {
-		return fmt.Errorf("key must be %d bytes", backupKeySize)
-	}
-
-	files, err := os.ReadDir(bm.backupDir)
-	if err != nil {
-		return err
-	}
-
-	oldKey := bm.key
-	reencrypted := 0
-	for _, file := range files {
-		if file.IsDir() || filepath.Ext(file.Name()) != ".fbk" {
-			continue
-		}
-		path := filepath.Join(bm.backupDir, file.Name())
-		data, err := os.ReadFile(path)
-		if err != nil {
-			slog.Warn("Failed to read backup for re-encryption", "file", file.Name(), "error", err)
-			continue
-		}
-		plaintext, err := bm.decryptWithKey(data, oldKey)
-		if err != nil {
-			slog.Warn("Failed to decrypt backup with old key", "file", file.Name(), "error", err)
-			continue
-		}
-		enc, err := bm.encryptWithKey(plaintext, parsedKey)
-		if err != nil {
-			slog.Warn("Failed to re-encrypt backup", "file", file.Name(), "error", err)
-			continue
-		}
-		if err := os.WriteFile(path, enc, 0600); err != nil {
-			slog.Error("Failed to write re-encrypted backup, aborting key rotation", "file", file.Name(), "error", err)
-			return fmt.Errorf("key rotation aborted: failed to write re-encrypted backup %s: %w", file.Name(), err)
-		}
-		reencrypted++
-		// Best-effort hygiene: the plaintext existed only for this loop.
-		crypto.Wipe(plaintext)
-	}
-
-	bm.key = parsedKey
-	bm.keyID = fmt.Sprintf("k%s", time.Now().Format("20060102"))
-	// The old key is genuinely dropped here (no fallback reads against it).
-	crypto.Wipe(oldKey)
-	slog.Info("Backup key rotated", "reencrypted", reencrypted)
-	return nil
 }
 
 func (bm *BackupManager) encryptWithKey(data []byte, key []byte) ([]byte, error) {

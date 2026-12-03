@@ -1,11 +1,7 @@
 package server
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -98,68 +94,6 @@ func TestErrorCodes_DuplicateCodes(t *testing.T) {
 			t.Errorf("ErrorCode %d (%s) duplicates %s", int(c.code), c.name, prev)
 		}
 		seen[c.code] = c.name
-	}
-}
-
-func TestBackupManager_RotateKey(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	origKeyBytes := make([]byte, 32)
-	rand.Read(origKeyBytes)
-	origKeyHex := hex.EncodeToString(origKeyBytes)
-
-	bm, err := NewBackupManager(nil, "dummy.db", dir, origKeyHex)
-	if err != nil {
-		t.Fatalf("NewBackupManager: %v", err)
-	}
-
-	plaintext := []byte("sensitive database content for testing")
-
-	encrypted, err := bm.encrypt(plaintext)
-	if err != nil {
-		t.Fatalf("encrypt: %v", err)
-	}
-	if string(encrypted) == string(plaintext) {
-		t.Error("encrypted data should differ from plaintext")
-	}
-
-	decrypted, err := bm.decrypt(encrypted)
-	if err != nil {
-		t.Fatalf("decrypt: %v", err)
-	}
-	if string(decrypted) != string(plaintext) {
-		t.Errorf("decrypt mismatch: got %q, want %q", decrypted, plaintext)
-	}
-
-	fbkPath := filepath.Join(dir, "test_backup.fbk")
-	if err := os.WriteFile(fbkPath, encrypted, 0600); err != nil {
-		t.Fatalf("write test fbk: %v", err)
-	}
-
-	newKeyBytes := make([]byte, 32)
-	rand.Read(newKeyBytes)
-	newKeyHex := hex.EncodeToString(newKeyBytes)
-
-	err = bm.RotateKey(newKeyHex)
-	if err != nil {
-		t.Fatalf("RotateKey: %v", err)
-	}
-
-	reData, err := os.ReadFile(fbkPath)
-	if err != nil {
-		t.Fatalf("read re-encrypted backup: %v", err)
-	}
-
-	reDecrypted, err := bm.decrypt(reData)
-	if err != nil {
-		t.Fatalf("decrypt re-encrypted with new key: %v", err)
-	}
-	if string(reDecrypted) != string(plaintext) {
-		t.Errorf("re-decrypted content mismatch: got %q, want %q", reDecrypted, plaintext)
-	}
-
-	if string(bm.key) != string(newKeyBytes) {
-		t.Error("manager key should be updated after rotation")
 	}
 }
 

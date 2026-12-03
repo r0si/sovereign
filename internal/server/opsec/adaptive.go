@@ -85,38 +85,6 @@ func (am *AdaptiveManager) calculateThreatLevel(state *AgentThreatState) ThreatL
 	}
 }
 
-func (am *AdaptiveManager) GetThreatLevel(agentID string) ThreatLevel {
-	am.mu.RLock()
-	defer am.mu.RUnlock()
-
-	state, exists := am.states[agentID]
-	if !exists {
-		return ThreatNormal
-	}
-	return state.Level
-}
-
-func (am *AdaptiveManager) GetRecommendedSleepParams(agentID string) (sleepTime int, jitter int, rotateKey bool) {
-	am.mu.RLock()
-	defer am.mu.RUnlock()
-
-	state, exists := am.states[agentID]
-	if !exists {
-		return 60, 25, false
-	}
-
-	switch state.Level {
-	case ThreatCritical:
-		return 10, 50, true
-	case ThreatHigh:
-		return 20, 40, true
-	case ThreatElevated:
-		return 30, 35, false
-	default:
-		return 60, 25, false
-	}
-}
-
 func (am *AdaptiveManager) ShouldBlockAction(agentID string, action string) bool {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -195,6 +163,38 @@ func (am *AdaptiveManager) decayLocked(agentID string) {
 	// stays proportional to active agents instead of ever-seen ones.
 	if state.Level <= ThreatNormal && time.Since(state.LastFailureAt) > time.Hour {
 		delete(am.states, agentID)
+	}
+}
+
+func (am *AdaptiveManager) GetThreatLevel(agentID string) ThreatLevel {
+	am.mu.RLock()
+	defer am.mu.RUnlock()
+
+	state, exists := am.states[agentID]
+	if !exists {
+		return ThreatNormal
+	}
+	return state.Level
+}
+
+func (am *AdaptiveManager) GetRecommendedSleepParams(agentID string) (sleepTime int, jitter int, rotateKey bool) {
+	am.mu.RLock()
+	defer am.mu.RUnlock()
+
+	state, exists := am.states[agentID]
+	if !exists {
+		return 60, 25, false
+	}
+
+	switch state.Level {
+	case ThreatCritical:
+		return 10, 50, true
+	case ThreatHigh:
+		return 20, 40, true
+	case ThreatElevated:
+		return 30, 35, false
+	default:
+		return 60, 25, false
 	}
 }
 
