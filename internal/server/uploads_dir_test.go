@@ -105,7 +105,7 @@ func TestUploadChunkSaveFailureFailsTask(t *testing.T) {
 	if err := s.db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.processTaskResults(db.Implant{ID: agentID}, []taskResult{{
+	_ = s.processTaskResults(db.Implant{ID: agentID}, []taskResult{{
 		TaskID:   task.ID,
 		Type:     "upload",
 		Output:   "aGk=",

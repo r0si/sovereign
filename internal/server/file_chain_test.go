@@ -238,7 +238,7 @@ func TestRelayedFileChunkChain(t *testing.T) {
 		defer s.db.DB()
 		taskID := seedRelayChild(t, s, "child-a", "parent-a", "upload")
 		mac := linkMAC(t, buildChainKey(t, s, "child-a"), make([]byte, 32), chunk)
-		s.processRelayedResults([]relayedData{{
+		_ = s.processRelayedResults([]relayedData{{
 			AgentID: "child-a",
 			Results: []taskResult{relayResult(taskID, chunk, mac)},
 		}}, "parent-a", time.Now())
@@ -257,7 +257,7 @@ func TestRelayedFileChunkChain(t *testing.T) {
 		taskID := seedRelayChild(t, s, "child-b", "parent-b", "upload")
 		// MAC computed over different bytes (or a parent-held key): must fail.
 		bad := linkMAC(t, buildChainKey(t, s, "child-b"), make([]byte, 32), []byte("something else"))
-		s.processRelayedResults([]relayedData{{
+		_ = s.processRelayedResults([]relayedData{{
 			AgentID: "child-b",
 			Results: []taskResult{relayResult(taskID, chunk, bad)},
 		}}, "parent-b", time.Now())
@@ -274,7 +274,7 @@ func TestRelayedFileChunkChain(t *testing.T) {
 		s := testServerForChain(t)
 		defer s.db.DB()
 		taskID := seedRelayChild(t, s, "child-c", "parent-c", "upload")
-		s.processRelayedResults([]relayedData{{
+		_ = s.processRelayedResults([]relayedData{{
 			AgentID: "child-c",
 			Results: []taskResult{relayResult(taskID, chunk, "")},
 		}}, "parent-c", time.Now())

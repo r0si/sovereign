@@ -246,15 +246,6 @@ func automationCtx(s *Server, t *testing.T, method, body string) (*gin.Context, 
 	return c, w
 }
 
-func decodeAutomationList(t *testing.T, w *httptest.ResponseRecorder) []map[string]interface{} {
-	t.Helper()
-	var resp struct {
-		Rules []map[string]interface{} `json:"rules"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &resp)
-	return resp.Rules
-}
-
 func TestListenerCrossTenantInvisible(t *testing.T) {
 	s := mustTenantServer(t)
 	foreign := db.Listener{Name: "hx-foreign-lis", Scheme: "http", Type: "http", Host: "127.0.0.1", Port: 18091, Enabled: true, TenantID: 2}

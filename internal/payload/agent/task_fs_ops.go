@@ -117,7 +117,7 @@ func handleTimestomp(task Task, res *TaskResult) {
 		res.Error = fmt.Sprintf("timestomp %s: %v", target, err)
 		return
 	}
-	atime, mtime := info.ModTime(), info.ModTime()
+	var atime, mtime time.Time
 
 	switch {
 	case strings.TrimSpace(opts.Reference) != "":
@@ -139,20 +139,13 @@ func handleTimestomp(task Task, res *TaskResult) {
 		return
 	}
 
-	applyAt, applyMod := true, true
-	switch mode {
-	case "atime":
-		applyMod = false
+	// The field the mode does not select keeps the current timestamp, so
+	// changing only mtime cannot zero atime.
+	if mode == "atime" {
 		mtime = info.ModTime()
-	case "mtime":
-		applyAt = false
-		atime = info.ModTime()
 	}
-	if !applyAt {
+	if mode == "mtime" {
 		atime = info.ModTime()
-	}
-	if !applyMod {
-		mtime = info.ModTime()
 	}
 	if err := os.Chtimes(target, atime, mtime); err != nil {
 		res.Error = fmt.Sprintf("timestomp %s: %v", target, err)

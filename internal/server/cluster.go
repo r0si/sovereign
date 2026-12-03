@@ -512,21 +512,6 @@ func (s *Server) clusterQueueReaper() {
 
 // ── Write gate ─────────────────────────────────────────────────────────────
 
-// followerWriteDenied is the response a follower sends for an operator
-// mutation that must go to the leader.
-func (s *Server) followerWriteDenied(c interface {
-	AbortWithStatusJSON(int, interface{})
-}) bool {
-	if s.isLeader() {
-		return false
-	}
-	c.AbortWithStatusJSON(503, map[string]interface{}{
-		"success": false,
-		"error":   "this node is a read-only cluster follower; retry against the leader",
-	})
-	return true
-}
-
 // clusterStatus is reported on /ready so an operator can tell which node is
 // the leader without shelling into the host.
 func (s *Server) clusterStatus() map[string]interface{} {

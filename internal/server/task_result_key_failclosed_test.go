@@ -32,7 +32,7 @@ func TestProcessTaskResultDecryptionFailureIsTerminalAndEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.agentPendingTasks[agent.ID] = 1
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "shell", Output: "Y2lwaGVydGV4dA==", EncryptedWithTaskKey: true,
 	}}, agent.ID, time.Now())
 	var stored db.Task

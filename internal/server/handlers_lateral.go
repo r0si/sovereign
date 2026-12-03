@@ -104,6 +104,7 @@ func (s *Server) handleLateralHistory(c *gin.Context) {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				respondError(c, http.StatusNotFound, "agent not found")
 			} else {
+				respondError(c, http.StatusInternalServerError, "failed to load agent")
 			}
 			return
 		}

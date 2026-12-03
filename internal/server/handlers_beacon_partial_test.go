@@ -58,7 +58,7 @@ func TestPartialResultsAppendWhileRunning(t *testing.T) {
 	// transparent decoder cannot mangle them.
 	chunkA := "delta-A##" + strings.Repeat("~", 100)
 	chunkB := "delta-B##" + strings.Repeat("^", 100)
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
 		partialChunk(task.ID, chunkA),
 		partialChunk(task.ID, chunkB),
 	}, uuid, time.Now())
@@ -95,7 +95,7 @@ func TestPartialBase64ChunkIsDecoded(t *testing.T) {
 	// Multibyte UTF-8 is called out on purpose: a decoder that splits the
 	// string at the byte cap would turn these into replacement characters.
 	want := "编译完成：中文输出 ✓\n"
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
 		TaskID:   task.ID,
 		Type:     "shell",
 		Output:   base64.StdEncoding.EncodeToString([]byte(want)),
@@ -122,10 +122,10 @@ func TestFinalResultOverwritesPartialTail(t *testing.T) {
 	}
 	task := seedRunningTask(t, s, uuid)
 
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
 		partialChunk(task.ID, "STREAMTAIL"),
 	}, uuid, time.Now())
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
 		{TaskID: task.ID, Type: "shell", Output: "FINAL"},
 	}, uuid, time.Now())
 
@@ -151,7 +151,7 @@ func TestPartialTailCap(t *testing.T) {
 	task := seedRunningTask(t, s, uuid)
 
 	big := strings.Repeat("X", taskResultTailCap*3)
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{
 		partialChunk(task.ID, big),
 	}, uuid, time.Now())
 

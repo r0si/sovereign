@@ -21,7 +21,7 @@ func TestCancelledTaskKeepsLateResult(t *testing.T) {
 	if err := s.db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
 		TaskID:   task.ID,
 		Type:     "shell",
 		Output:   "NT AUTHORITY\\SYSTEM",
@@ -47,7 +47,7 @@ func TestCancelledTaskKeepsLateResult(t *testing.T) {
 
 	// A second late result must not overwrite the first: the first terminal
 	// answer is the one the agent actually produced.
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
 		TaskID: task.ID, Type: "shell", Output: "different", ResultID: "late-2",
 	}}, uuid, time.Now())
 	if err := s.db.First(&got, task.ID).Error; err != nil {
@@ -71,7 +71,7 @@ func TestCancelledTaskKeepsLateFailure(t *testing.T) {
 	if err := s.db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
+	_ = s.processTaskResults(db.Implant{ID: uuid}, []taskResult{{
 		TaskID: task.ID,
 		Type:   "shell",
 		Error:  "access denied",

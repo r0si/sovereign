@@ -203,7 +203,7 @@ func TestTaskAcknowledgementPreventsStaleRequeue(t *testing.T) {
 			t.Fatalf("create task: %v", err)
 		}
 	}
-	s.processTaskAcknowledgements(agentID, []uint{fresh.ID, fresh.ID}, time.Now())
+	_ = s.processTaskAcknowledgements(agentID, []uint{fresh.ID, fresh.ID}, time.Now())
 	if err := database.First(&fresh, fresh.ID).Error; err != nil {
 		t.Fatalf("load acknowledged task: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestTaskAcknowledgementPreventsStaleRequeue(t *testing.T) {
 		t.Fatalf("acknowledged task was requeued: %+v", reloadedAcknowledged)
 	}
 
-	s.processTaskAcknowledgements(agentID, []uint{unacknowledged.ID, unacknowledged.ID}, time.Now())
+	_ = s.processTaskAcknowledgements(agentID, []uint{unacknowledged.ID, unacknowledged.ID}, time.Now())
 	if err := database.First(&reloadedUnacknowledged, unacknowledged.ID).Error; err != nil {
 		t.Fatalf("reload task: %v", err)
 	}

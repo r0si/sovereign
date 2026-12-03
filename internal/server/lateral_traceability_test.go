@@ -54,7 +54,7 @@ func TestLateralResultAuditTracesSuccessfulAndFailedMovements(t *testing.T) {
 			t.Fatal(err)
 		}
 		result.TaskID = task.ID
-		s.processTaskResults(agent, []taskResult{result}, agent.ID, time.Now())
+		_ = s.processTaskResults(agent, []taskResult{result}, agent.ID, time.Now())
 	}
 	var rows []db.AuditLog
 	if err := database.Where("action = ?", "lateral_result").Order("id").Find(&rows).Error; err != nil {

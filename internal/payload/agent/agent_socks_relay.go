@@ -66,7 +66,9 @@ func socksProcessFrames(frames []socksFrame) []string {
 		case "tun_data":
 			tunWritePacket(f.Data)
 		case "tun_down":
-			stopAgentTUN()
+			if err := stopAgentTUN(); err != nil {
+				logDebugf("tun_down: %v", err)
+			}
 		}
 
 		if validID {

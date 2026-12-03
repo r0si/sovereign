@@ -178,7 +178,7 @@ func TestFileTransferPushResumeAfterRestart(t *testing.T) {
 			t.Fatal("no task id for push chunk")
 		}
 		r := transferChunkResult(queued.Data.TaskID, chunk, int64(off), mac, fmt.Sprintf("push-rid-%d", i), final)
-		s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
+		_ = s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
 		current = reloadTransfer(t, database, ft.ID)
 		if current.CommittedOffset != int64(end) {
 			t.Fatalf("after chunk %d offset = %d, want %d", i, current.CommittedOffset, end)
@@ -236,7 +236,7 @@ func TestFileTransferPullResumeAfterRestart(t *testing.T) {
 		r := taskResult{TaskID: task.ID, Type: "download", Output: base64.StdEncoding.EncodeToString(chunk),
 			Encoding: "base64", Offset: current.CommittedOffset, Size: int64(len(chunk)), MAC: mac,
 			ResultID: fmt.Sprintf("pull-rid-%d", i), Final: final}
-		s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
+		_ = s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
 		current = reloadTransfer(t, database, ft.ID)
 		if current.CommittedOffset != int64(end) {
 			var freshTask db.Task
@@ -295,7 +295,7 @@ func TestFileTransferRejectsGapOverlapAndDigestMismatch(t *testing.T) {
 	}
 	current := reloadTransfer(t, database, ft.ID)
 	mac := transferChunkMACFor(t, s, agent.ID, current.PrevMAC, first)
-	s.processTaskResults(agent, []taskResult{transferChunkResult(q.Data.TaskID, first, 0, mac, "gap-rid-1", false)}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{transferChunkResult(q.Data.TaskID, first, 0, mac, "gap-rid-1", false)}, agent.ID, time.Now())
 
 	// A replay with different bytes must not advance the committed offset.
 	if code := transferRequestStatus(t, s.handlePushTransferChunk, agent.ID, transferID,
@@ -311,7 +311,7 @@ func TestFileTransferRejectsGapOverlapAndDigestMismatch(t *testing.T) {
 	next := transferRequest(t, s.handlePushTransferChunk, agent.ID, transferID,
 		map[string]any{"offset": 8, "data_base64": base64.StdEncoding.EncodeToString(second), "final": true})
 	bad := transferChunkResult(next.Data.TaskID, second, 8, strings.Repeat("0", 64), "gap-rid-2", true)
-	s.processTaskResults(agent, []taskResult{bad}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{bad}, agent.ID, time.Now())
 	current = reloadTransfer(t, database, ft.ID)
 	if current.Status != transferStatusFailed || current.CommittedOffset != 8 {
 		t.Fatalf("bad MAC session = %+v", current)
@@ -333,7 +333,7 @@ func TestFileTransferEmptyFile(t *testing.T) {
 	mac := transferChunkMACFor(t, s, agent.ID, ft.PrevMAC, nil)
 	q := transferRequest(t, s.handlePushTransferChunk, agent.ID, fmt.Sprintf("%d", ft.ID),
 		map[string]any{"offset": 0, "data_base64": "", "final": true})
-	s.processTaskResults(agent, []taskResult{transferChunkResult(q.Data.TaskID, nil, 0, mac, "empty-push", true)}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{transferChunkResult(q.Data.TaskID, nil, 0, mac, "empty-push", true)}, agent.ID, time.Now())
 	if done := reloadTransfer(t, s.db, ft.ID); done.Status != transferStatusCompleted {
 		t.Fatalf("empty push not completed: %+v", done)
 	}
@@ -351,7 +351,7 @@ func TestFileTransferEmptyFile(t *testing.T) {
 	pullMAC := transferChunkMACFor(t, s, agent.ID, current.PrevMAC, nil)
 	r := taskResult{TaskID: task.ID, Type: "download", Output: "", Offset: 0, Size: 0,
 		MAC: pullMAC, ResultID: "empty-pull", Final: true, SHA256: hex.EncodeToString(empty[:])}
-	s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
 	done := reloadTransfer(t, s.db, ft.ID)
 	if done.Status != transferStatusCompleted {
 		t.Fatalf("empty pull not completed: %+v", done)
@@ -380,7 +380,7 @@ func TestFileTransferPullUnknownSizeRecordsFinalSizeAndDigest(t *testing.T) {
 	mac := transferChunkMACFor(t, s, agent.ID, current.PrevMAC, payload)
 	r := taskResult{TaskID: task.ID, Type: "download", Output: base64.StdEncoding.EncodeToString(payload),
 		Encoding: "base64", Offset: 0, Size: int64(len(payload)), MAC: mac, ResultID: "unknown-size", Final: true}
-	s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{r}, agent.ID, time.Now())
 	done := reloadTransfer(t, database, created.Data.Transfer.ID)
 	want := sha256.Sum256(payload)
 	if done.Status != transferStatusCompleted || done.TotalSize != int64(len(payload)) || done.ComputedSHA256 != hex.EncodeToString(want[:]) {
@@ -415,7 +415,7 @@ func TestFileTransferPauseCancelAndTenantIsolation(t *testing.T) {
 	// A result arriving after pause must not advance the committed offset.
 	payload := []byte("0123456789abcdefghij")
 	mac := transferChunkMACFor(t, s, agent.ID, paused.PrevMAC, payload[:8])
-	s.processTaskResults(agent, []taskResult{{TaskID: task.ID, Type: "download", Output: base64.StdEncoding.EncodeToString(payload[:8]),
+	_ = s.processTaskResults(agent, []taskResult{{TaskID: task.ID, Type: "download", Output: base64.StdEncoding.EncodeToString(payload[:8]),
 		Offset: 0, Size: 8, MAC: mac, ResultID: "late-after-pause"}}, agent.ID, time.Now())
 	if after := reloadTransfer(t, database, ft.ID); after.CommittedOffset != 0 {
 		t.Fatalf("late result advanced offset to %d", after.CommittedOffset)
@@ -543,7 +543,7 @@ func TestP2PTransferUsesDurableCommit(t *testing.T) {
 	mac := transferChunkMACFor(t, s, child.ID, reloadTransfer(t, database, ft.ID).PrevMAC, chunk)
 	r := taskResult{TaskID: resumed.Data.TaskID, Type: "download", Output: base64.StdEncoding.EncodeToString(chunk),
 		Encoding: "base64", Offset: 0, Size: int64(len(chunk)), MAC: mac, ResultID: "p2p-transfer", Final: true}
-	s.processRelayedResults([]relayedData{{AgentID: child.ID, Results: []taskResult{r}}}, parent.ID, time.Now())
+	_ = s.processRelayedResults([]relayedData{{AgentID: child.ID, Results: []taskResult{r}}}, parent.ID, time.Now())
 
 	done := reloadTransfer(t, database, ft.ID)
 	if done.Status != transferStatusCompleted || done.CommittedOffset != int64(len(chunk)) {
@@ -652,7 +652,7 @@ func TestPullPublishRollbackAllowsResultRetry(t *testing.T) {
 
 	const callback = "test:fail_transfer_ledger_create"
 	if err := database.Callback().Create().Before("gorm:create").Register(callback, func(tx *gorm.DB) {
-		tx.AddError(fmt.Errorf("injected ledger failure"))
+		_ = tx.AddError(fmt.Errorf("injected ledger failure"))
 	}); err != nil {
 		t.Fatal(err)
 	}

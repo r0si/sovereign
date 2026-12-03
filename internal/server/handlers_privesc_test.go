@@ -122,7 +122,7 @@ func TestBeaconPrivescResultFormatsAndCompletes(t *testing.T) {
 	}
 	body := `{"os":"windows","vulnerabilities":[{"cve":"CVE-2021-4034","title":"PwnKit","description":"pkexec LPE","severity":"high"}],"misconfigurations":[{"title":"WeakACL","description":"C:\\ writable","severity":"medium"}],"suggestions":["patch"]}`
 	agent := db.Implant{ID: "pv-res", TenantID: 1}
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "privesc_check", Output: base64.StdEncoding.EncodeToString([]byte(body)),
 		Encoding: "base64", ResultID: "privesc-structured",
 	}}, agent.ID, time.Now())
@@ -154,7 +154,7 @@ func TestBeaconPrivescMalformedStructuredResultKeepsAuthenticatedOutput(t *testi
 		t.Fatal(err)
 	}
 	agent := db.Implant{ID: "pv-text", TenantID: 1}
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "privesc_check", Output: "not json", ResultID: "privesc-text",
 	}}, agent.ID, time.Now())
 	var stored db.Task

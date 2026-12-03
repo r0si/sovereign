@@ -142,7 +142,7 @@ func TestBeaconBrowserResultFailsClosedWithoutVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := db.Implant{ID: "bc-res", TenantID: 1}
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "browser_steal", Output: base64.StdEncoding.EncodeToString(payload),
 		Encoding: "base64", ResultID: "browser-no-vault",
 	}}, agent.ID, time.Now())
@@ -183,7 +183,7 @@ func TestBeaconBrowserResultStoresEncrypted(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := db.Implant{ID: "bc-res2", TenantID: 1}
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "browser_steal", Output: base64.StdEncoding.EncodeToString(payload),
 		Encoding: "base64", ResultID: "browser-encrypted",
 	}}, agent.ID, time.Now())
@@ -236,7 +236,7 @@ func TestBeaconWifiResultParsesSSIDWithColonPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := db.Implant{ID: "bc-wifi", TenantID: 1}
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: task.ID, Type: "wifi_creds", Output: base64.StdEncoding.EncodeToString(payload),
 		Encoding: "base64", ResultID: "wifi-colon",
 	}}, agent.ID, time.Now())

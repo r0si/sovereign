@@ -19,7 +19,7 @@ func failTaskResultWrites(t *testing.T, database *gorm.DB) {
 		}
 		if fields, ok := tx.Statement.Dest.(map[string]interface{}); ok {
 			if _, writesResult := fields["result"]; writesResult {
-				tx.AddError(errors.New("injected task result write failure"))
+				_ = tx.AddError(errors.New("injected task result write failure"))
 			}
 		}
 	}); err != nil {

@@ -61,7 +61,7 @@ func TestChunkedScreenshotIsReassembled(t *testing.T) {
 		Output: "screenshot_chunked",
 		Size:   3,
 	})
-	s.processTaskResults(db.Implant{ID: agentID}, results, agentID, time.Now())
+	_ = s.processTaskResults(db.Implant{ID: agentID}, results, agentID, time.Now())
 
 	var got db.Task
 	if err := s.db.First(&got, task.ID).Error; err != nil {
@@ -108,7 +108,7 @@ func TestIncompleteChunkedScreenshotFailsTask(t *testing.T) {
 	payload := append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{0x42}, 32*1024)...)
 	results := chunkedScreenshotResults(task.ID, payload, 3)[:2] // drop the last chunk
 	results = append(results, taskResult{TaskID: task.ID, Type: "screenshot", Output: "screenshot_chunked", Size: 3})
-	s.processTaskResults(db.Implant{ID: agentID}, results, agentID, time.Now())
+	_ = s.processTaskResults(db.Implant{ID: agentID}, results, agentID, time.Now())
 
 	var got db.Task
 	if err := s.db.First(&got, task.ID).Error; err != nil {

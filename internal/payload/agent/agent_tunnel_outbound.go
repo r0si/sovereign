@@ -188,7 +188,6 @@ func (b tunnelOutboundBatch) acknowledge() {
 	rportfwdAcknowledgeOutbound()
 	lportfwdAcknowledgeOutbound()
 	releaseTunnelBytes(b.retainedBytes)
-	b.retainedBytes = 0
 }
 
 // queueTunnelAck records a consumed server frame for the next negotiated
@@ -262,6 +261,9 @@ func restoreInflightTunnelAcks() {
 	inflightTunnelAcks = nil
 }
 
+// daily-style helper removed: the retry path restores the whole batch through
+// tunnelOutboundBatch.requeue, which preserves per-relay order and bounds.
+
 func retryTunnelOutboundBatch(batch tunnelOutboundBatch) {
 	// Reliability peers replay every unacknowledged batch. Legacy peers drop a
 	// batch only after its encrypted envelope reached transport dispatch; auth
@@ -271,22 +273,6 @@ func retryTunnelOutboundBatch(batch tunnelOutboundBatch) {
 		return
 	}
 	releaseTunnelBytes(batch.retainedBytes)
-}
-
-// prependTunnelFrames restores a failed batch ahead of frames produced while
-// the beacon was in flight. Dropping the oldest entries preserves the existing
-// per-connection queue bound without changing the order of retained frames.
-func prependTunnelFrames(queue, failed []socksFrame, limit int) []socksFrame {
-	if len(failed) == 0 {
-		return queue
-	}
-	combined := make([]socksFrame, 0, len(failed)+len(queue))
-	combined = append(combined, failed...)
-	combined = append(combined, queue...)
-	if len(combined) > limit {
-		combined = combined[len(combined)-limit:]
-	}
-	return combined
 }
 
 func tunnelFrameBytes(frame socksFrame) int64 {

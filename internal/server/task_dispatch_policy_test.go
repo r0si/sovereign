@@ -34,6 +34,7 @@ func policyTestServer(t *testing.T) (*Server, db.Implant) {
 func TestDirectTaskDispatchEnforcesClosedEngagement(t *testing.T) {
 	s, agent := policyTestServer(t)
 	if _, err := s.createTask(agent.ID, "shell", "whoami", "cmd", "", "", 0, 0); err == nil || !strings.Contains(err.Error(), "engagement") {
+		t.Fatalf("closed engagement accepted a direct dispatch: err=%v", err)
 	}
 	var count int64
 	if err := s.db.Model(&db.Task{}).Where("agent_id = ?", agent.ID).Count(&count).Error; err != nil {

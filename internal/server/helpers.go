@@ -309,16 +309,6 @@ func (s *Server) roleGrantsOperator(role string) bool {
 	return db.IsCustomRole(s.db, role)
 }
 
-// findOrFail fetches a record by primary key. Returns true if found, or sends a
-// 404 response and returns false.
-func (s *Server) findOrFail(c *gin.Context, dest interface{}, id, entityName string) bool {
-	if err := s.db.First(dest, "id = ?", id).Error; err != nil {
-		respondError(c, http.StatusNotFound, entityName+" not found")
-		return false
-	}
-	return true
-}
-
 // findOrFailPreload fetches a record with preloaded associations by primary key.
 func (s *Server) findOrFailPreload(c *gin.Context, dest interface{}, id, entityName string, preloads ...string) bool {
 	q := s.db

@@ -217,24 +217,6 @@ func automationRuleCtx(s *Server, t *testing.T, username string, tenantID uint, 
 	return c, w
 }
 
-// seedScopedRule stores a rule and invalidates the automation cache, which is
-// what loadAutomationRuleScoped reads from. A non-empty action list is
-// required: loadAutomationRules drops action-less rules from the cache, since
-// they can never fire.
-func seedScopedRule(t *testing.T, s *Server, id, name string, tenantID uint, enabled bool) {
-	t.Helper()
-	rule := db.AutomationRule{
-		ID: id, Name: name, Enabled: enabled, EventType: "file_exfil",
-		Conditions: `[]`,
-		Actions:    `[{"type":"command","params":{"command":"whoami"}}]`,
-		TenantID:   tenantID,
-	}
-	if err := s.db.Create(&rule).Error; err != nil {
-		t.Fatalf("seed rule: %v", err)
-	}
-	s.invalidateAutomationCache()
-}
-
 // ── Webhook SSRF ────────────────────────────────────────────────────────────
 
 // TestWebhookCreateRejectsInternalTargets proves a stored webhook can never

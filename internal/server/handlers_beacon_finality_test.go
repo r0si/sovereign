@@ -66,7 +66,7 @@ func TestRelayedTaskBroadcastKeepsResultPlaintext(t *testing.T) {
 	client := &wsClientConn{ch: make(chan []byte, 1), done: make(chan struct{}), canViewTasks: true}
 	s.wsClients[nil] = client
 	s.agentPendingTasks[child] = 1
-	s.processRelayedResults([]relayedData{{
+	_ = s.processRelayedResults([]relayedData{{
 		AgentID: child,
 		Results: []taskResult{{TaskID: task.ID, Type: "shell", Output: output, ResultID: "rid-plain-ws"}},
 	}}, parent, time.Now())
@@ -144,7 +144,7 @@ func TestTaskExecuteDurationObserved(t *testing.T) {
 	}
 	s.agentPendingTasks[uuid] = 1
 
-	s.processTaskResults(agent, []taskResult{
+	_ = s.processTaskResults(agent, []taskResult{
 		{TaskID: task.ID, Type: "shell", Output: "ok", ResultID: "rid-dur"},
 	}, uuid, time.Now())
 
@@ -205,7 +205,7 @@ func TestCancelledTaskResultNotApplied(t *testing.T) {
 	s.agentPendingTasks[uuid] = 1
 
 	// A result for the cancelled task arrives (agent had already executed it).
-	s.processTaskResults(agent, []taskResult{
+	_ = s.processTaskResults(agent, []taskResult{
 		{TaskID: task.ID, Type: "shell", Output: "administrator", Encoding: "base64", ResultID: "rid-late"},
 	}, uuid, now)
 
@@ -258,7 +258,7 @@ func TestTaskResultDurableDedupAcrossRestart(t *testing.T) {
 	s.agentPendingTasks[uuid] = 1
 
 	result := taskResult{TaskID: task.ID, Type: "shell", Output: "uid=0(root)", ResultID: "rid-4242"}
-	s.processTaskResults(agent, []taskResult{result}, uuid, now)
+	_ = s.processTaskResults(agent, []taskResult{result}, uuid, now)
 
 	var first db.Task
 	if err := database.First(&first, task.ID).Error; err != nil {
@@ -279,7 +279,7 @@ func TestTaskResultDurableDedupAcrossRestart(t *testing.T) {
 
 	// The agent re-sends the same result (dropped-frame retry). With a mutated
 	// payload, a naive re-apply would overwrite the stored output.
-	s.processTaskResults(agent, []taskResult{
+	_ = s.processTaskResults(agent, []taskResult{
 		{TaskID: task.ID, Type: "shell", Output: "EVIL-OVERWRITE", ResultID: "rid-4242"},
 	}, uuid, now)
 
@@ -321,7 +321,7 @@ func TestRelayedCancelledTaskKeepsLateResult(t *testing.T) {
 	}
 	s.agentPendingTasks[child] = 1
 
-	s.processRelayedResults([]relayedData{
+	_ = s.processRelayedResults([]relayedData{
 		{AgentID: child, Results: []taskResult{
 			{TaskID: task.ID, Type: "shell", Output: "child\\admin", ResultID: "rid-relayed"},
 		}},

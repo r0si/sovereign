@@ -147,7 +147,7 @@ func createCLRHost(version string) (uintptr, error) {
 	ret = vtableCall(pRuntimeHost, clrStartVtableIdx)
 	if ret != 0 {
 		releaseCOMPtr(pRuntimeHost)
-		return 0, fmt.Errorf("Start: HRESULT 0x%08X", uint32(ret))
+		return 0, fmt.Errorf("start: HRESULT 0x%08X", uint32(ret))
 	}
 
 	return pRuntimeHost, nil

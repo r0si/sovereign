@@ -49,7 +49,7 @@ func TestBeaconStructuredIngestRejectsWrongAgentTypeAndTerminalTask(t *testing.T
 			if tc.wrongType {
 				resultType = "shell"
 			}
-			s.processTaskResults(caller, []taskResult{{
+			_ = s.processTaskResults(caller, []taskResult{{
 				TaskID: task.ID, Type: resultType, ResultID: "guard-1",
 				Output: `{"credentials":["browser|https://example.invalid|alice|secret|"]}`,
 			}}, caller.ID, time.Now())
@@ -88,7 +88,7 @@ func TestBeaconLateralResultRecordsCanonicalHostOnlyOnSuccess(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, database := newBeaconFinalityTestServer(t)
 			agent, task := seedStructuredBeaconTask(t, s, "lateral-result", 1, "lateral", tc.command, "running")
-			s.processTaskResults(agent, []taskResult{{
+			_ = s.processTaskResults(agent, []taskResult{{
 				TaskID: task.ID, Type: "lateral", ResultID: "lateral-result-1", Output: "lateral output", Error: tc.err,
 			}}, agent.ID, time.Now())
 			var hosts []db.NetworkHost
@@ -111,13 +111,13 @@ func TestBeaconBrowserAndWifiTextFormatsPopulateVault(t *testing.T) {
 	s, database := newBeaconFinalityTestServer(t)
 
 	browserAgent, browserTask := seedStructuredBeaconTask(t, s, "browser-text", 1, "browser_steal", "all", "running")
-	s.processTaskResults(browserAgent, []taskResult{{
+	_ = s.processTaskResults(browserAgent, []taskResult{{
 		TaskID: browserTask.ID, Type: "browser_steal", ResultID: "browser-text-1",
 		Output: "=== Chrome Passwords ===\nURL: https://example.test\nUser: alice\nPass: browser:secret\n---\n",
 	}}, browserAgent.ID, time.Now())
 
 	wifiAgent, wifiTask := seedStructuredBeaconTask(t, s, "wifi-text", 1, "wifi_creds", "wifi_creds:all", "running")
-	s.processTaskResults(wifiAgent, []taskResult{{
+	_ = s.processTaskResults(wifiAgent, []taskResult{{
 		TaskID: wifiTask.ID, Type: "wifi_creds", ResultID: "wifi-text-1",
 		Output: "=== WiFi Credentials ===\n--- Profile: CorpNet ---\nKey Content : wifi:secret\n",
 	}}, wifiAgent.ID, time.Now())

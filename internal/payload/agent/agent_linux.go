@@ -2096,7 +2096,7 @@ func ldapACL() (string, error) {
 
 func selfUpdateLinux(exe, tmpPath string) string {
 	tmpScript := exe + ".update.sh"
-	if err := os.WriteFile(tmpScript, []byte(buildUnixUpdateScript(exe, tmpPath)), 0755); err != nil {
+	if err := os.WriteFile(tmpScript, []byte(buildUnixUpdateScript(exe, tmpPath)), 0600); err != nil {
 		return "failed to write update script: " + err.Error()
 	}
 	cmd := exec.Command("/bin/sh", "-c", "nohup "+shellQuote(tmpScript)+" >/dev/null 2>&1 &")

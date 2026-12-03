@@ -237,12 +237,6 @@ func callerOpts(c *gin.Context) []TaskOption {
 	return []TaskOption{WithCaller(u)}
 }
 
-// validateTaskCreation checks request validity and creation-only operator
-// locks before calling the shared dispatch-time policy gate.
-func (s *Server) validateTaskCreation(c *gin.Context, agentID, taskType, command, data, path string, callerUserID uint) error {
-	return s.validateTaskCreationWithAgentShell(c, agentID, taskType, command, "", "", data, path, callerUserID, nil)
-}
-
 // validateTaskCreationWithAgent preserves the existing call shape for callers
 // without a shell argument. Batch and single creation use the shell-aware form
 // so required shell parameters cannot be bypassed or falsely rejected.
@@ -1607,8 +1601,8 @@ func respondTaskError(c *gin.Context, err error) {
 }
 
 // clientErrorStatus maps the validation/policy errors returned by createTask /
-// validateTaskCreation to the correct client HTTP status, keeping them out of
-// the 500 bucket.
+// the validateTaskCreation* helpers to the correct client HTTP status, keeping
+// them out of the 500 bucket.
 func clientErrorStatus(err error) (int, bool) {
 	if err == nil {
 		return 0, false

@@ -120,5 +120,18 @@
 # loop bounds the analyzer cannot see. Windows target now reports 0 locally
 # (CI shows one staticcheck the local host does not reproduce, so the
 # ceiling keeps that +1 headroom); linux reports 0.
-windows=1
+#
+# Batch S (2026-12): the uncapped backlog reached zero on both targets. The
+# errcheck tail in the beacon/task tests was 46 discarded processTaskResults /
+# processRelayedResults / processTaskAcknowledgements / tx.AddError returns
+# (now _ =-assigned); the dead helpers findOrFail, validateTaskCreation,
+# followerWriteDenied, prependTunnelFrames, decodeAutomationList and
+# seedScopedRule are gone; timestomp stopped assigning atime/mtime it then
+# overwrote; the tunnel batch stopped writing a field its receiver copy
+# discarded; the TUN teardown error is logged; lateral history answers 500 on
+# a real load error instead of an empty branch; the closed-engagement test
+# asserts its rejection; the hot-update script is written 0600; and the
+# deliberate fail-closed SA4023 contract carries a nolint with its reason.
+# windows=0 now matches the local measurement, so the +1 headroom is retired.
+windows=0
 linux=0

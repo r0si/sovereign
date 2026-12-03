@@ -67,7 +67,7 @@ func TestProcessTaskResultsEmitsTaskEvents(t *testing.T) {
 	s.eventManager.On(EventTaskComplete, func(evt Event) { completeCh <- evt })
 	s.eventManager.On(EventTaskFail, func(evt Event) { failCh <- evt })
 
-	s.processTaskResults(agent, []taskResult{
+	_ = s.processTaskResults(agent, []taskResult{
 		{TaskID: okTask.ID, Type: "shell", Output: "administrator", Encoding: "", ResultID: "rid-ok"},
 		{TaskID: failTask.ID, Type: "shell", Output: "", Error: "access denied", ResultID: "rid-fail"},
 	}, uuid, now)

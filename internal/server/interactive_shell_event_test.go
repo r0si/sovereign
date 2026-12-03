@@ -24,7 +24,7 @@ func TestInteractiveShellOutputEventContract(t *testing.T) {
 	events := make(chan Event, 2)
 	s.eventManager.On(EventShellOutput, func(evt Event) { events <- evt })
 
-	s.processTaskResults(agent, []taskResult{{
+	_ = s.processTaskResults(agent, []taskResult{{
 		TaskID: 0, Type: "shell_output", Path: "sh_7", Output: "cHJvbXB0Pg==", Encoding: "base64",
 	}}, agent.ID, time.Now())
 
@@ -66,7 +66,7 @@ func TestInteractiveShellOutputRequiresSessionAndData(t *testing.T) {
 	}
 	client := &wsClientConn{tenantID: 1, canViewTasks: true, ch: make(chan []byte, 1), done: make(chan struct{})}
 	s.wsClients[new(websocket.Conn)] = client
-	s.processTaskResults(agent, []taskResult{{TaskID: 0, Type: "shell_output", Output: "data"}}, agent.ID, time.Now())
+	_ = s.processTaskResults(agent, []taskResult{{TaskID: 0, Type: "shell_output", Output: "data"}}, agent.ID, time.Now())
 	select {
 	case raw := <-client.ch:
 		t.Fatalf("shell output without a session id was broadcast: %s", raw)

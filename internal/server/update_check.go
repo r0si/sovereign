@@ -609,7 +609,7 @@ func (s *Server) performHotUpdate(latest string) error {
 	// PostgreSQL migrations cannot be rolled back by swapping the binary. Until
 	// the restarter can restore a verified product snapshot, refuse the update
 	// instead of reporting a binary-only rollback as a full recovery.
-	if err := s.requireHotUpdateSnapshot(); err != nil {
+	if err := s.requireHotUpdateSnapshot(); err != nil { //nolint:staticcheck // SA4023: every current path fails closed by design; the branch stays so a future verified-restore return keeps releasing the staged binary
 		os.Remove(newPath)
 		return fail(err)
 	}
@@ -753,11 +753,13 @@ func acquireUpdateLock(dir string) (func(), error) {
 	return nil, fmt.Errorf("could not acquire the update lock: %s", lockPath)
 }
 
-// requireHotUpdateSnapshot fails closed when the restarter cannot restore the
-// database after a failed migration. PostgreSQL is the only shipped driver and
-// has no inline snapshot format, so console hot updates require a manual
-// deployment with an operator-verified backup until restore automation exists.
-func (s *Server) requireHotUpdateSnapshot() error {
+// requireHotUpdateSnapshot fails closed whenever the restarter cannot restore
+// the database after a failed migration. PostgreSQL is the only shipped driver
+// and has no inline snapshot format, so every path returns an error today:
+// console hot updates require a manual deployment with an operator-verified
+// backup until restore automation exists. The error is returned rather than
+// panicked so the caller can release the staged binary and report it.
+func (s *Server) requireHotUpdateSnapshot() error { //nolint:staticcheck // SA4023: fails closed on every current path by design; the signature keeps an error return so verified restore can make it nil
 	if s == nil || s.cfg == nil {
 		return fmt.Errorf("hot update refused: database rollback snapshot is unavailable; deploy manually with a verified PostgreSQL backup")
 	}
