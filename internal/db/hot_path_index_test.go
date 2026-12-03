@@ -179,73 +179,111 @@ func hotPathProbes() []hotPathProbe {
 	}
 }
 
-// seedHotPathRows fills one probe table with rows so the planner actually
-// weighs the index. On an empty table PostgreSQL rightly prefers a sequential
-// scan, so a plan measured there says nothing about production; SQLite picked
-// the index anyway, which is why this suite passed before it ever ran.
+// seedHotPathRows fills one probe table with rows so the planner weighs the
+// index. On an empty table PostgreSQL rightly prefers a sequential scan, so a
+// plan measured there says nothing about production; SQLite picked the index
+// anyway, which is why this suite looked green before it could compile.
+//
+// Rows go through the models, not raw SQL: PostgreSQL enforces the foreign keys
+// the GORM tags declare (fk_tasks_agent, fk_alerts_rule), so the parent row has
+// to exist, and a model insert cannot name a column the table does not have.
 func seedHotPathRows(t *testing.T, database *gorm.DB, table string) {
 	t.Helper()
 	const rows = 400
 	now := time.Now()
-	switch table {
-	case "tasks":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO tasks (agent_id, type, status, command, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				"a1", "shell", "completed", "whoami", "ai", now.Add(-time.Duration(i)*time.Second), now).Error; err != nil {
-				t.Fatalf("seed tasks: %v", err)
-			}
-		}
-	case "alerts":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO alerts (rule_id, type, title, severity, source, status, tenant_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-				1, "metric", "m", "high", "agent", "open", 1, now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed alerts: %v", err)
-			}
-		}
-	case "notifications":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO notifications (type, title, message, severity, read, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-				"task", "n", "m", "high", false, now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed notifications: %v", err)
-			}
-		}
-	case "token_entries":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO token_entries (agent_id, token_type, username, domain, active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-				"a1", "Primary", "u", "d", false, now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed token_entries: %v", err)
-			}
-		}
-	case "build_logs":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO build_logs (platform, arch, status, created_at) VALUES (?, ?, ?, ?)",
-				"windows", "amd64", "success", now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed build_logs: %v", err)
-			}
-		}
-	case "user_sessions":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO user_sessions (user_id, token_hash, revoked_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
-				1, fmt.Sprintf("h%d", i), nil, now.Add(time.Hour), now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed user_sessions: %v", err)
-			}
-		}
-	case "api_keys":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO api_keys (user_id, name, key_hash, prefix, created_at) VALUES (?, ?, ?, ?, ?)",
-				1, fmt.Sprintf("k%d", i), fmt.Sprintf("kh%d", i), "p", now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed api_keys: %v", err)
-			}
-		}
-	case "implants":
-		for i := 0; i < rows; i++ {
-			if err := database.Exec("INSERT INTO implants (id, hostname, listener_id, status, last_seen) VALUES (?, ?, ?, ?, ?)",
-				fmt.Sprintf("a%d", i), "h", 1, "online", now.Add(-time.Duration(i)*time.Second)).Error; err != nil {
-				t.Fatalf("seed implants: %v", err)
-			}
+	batch := func(model interface{}) {
+		t.Helper()
+		if err := database.CreateInBatches(model, 100).Error; err != nil {
+			t.Fatalf("seed %s: %v", table, err)
 		}
 	}
+	switch table {
+	case "tasks":
+		ensureTestImplant(t, database, "a1")
+		tasks := make([]Task, 0, rows)
+		for i := 0; i < rows; i++ {
+			tasks = append(tasks, Task{
+				AgentID: "a1", Type: "shell", Status: "completed", Command: "whoami",
+				CreatedBy: pickString(i, "ai", "operator", "system"), CreatedAt: now.Add(-time.Duration(i) * time.Second), UpdatedAt: now,
+			})
+		}
+		batch(&tasks)
+	case "alerts":
+		rule := AlertRule{Name: "r", Type: "agent_offline"}
+		if err := database.Create(&rule).Error; err != nil {
+			t.Fatalf("seed alert rule: %v", err)
+		}
+		alerts := make([]Alert, 0, rows)
+		for i := 0; i < rows; i++ {
+			alerts = append(alerts, Alert{
+				RuleID: rule.ID, Type: "metric", Title: "m", Severity: "high",
+				Source: "agent", Status: "open", TenantID: pickUint(i, 1, 2, 3),
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&alerts)
+	case "notifications":
+		items := make([]Notification, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, Notification{
+				Type: "task", Title: "n", Message: "m", Severity: pickString(i, "high", "warning", "info"),
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	case "token_entries":
+		items := make([]TokenEntry, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, TokenEntry{
+				AgentID: pickString(i, "a1", "a2", "a3"), TokenType: "Primary", Username: "u", Domain: "d",
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	case "build_logs":
+		items := make([]BuildLog, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, BuildLog{
+				Platform: pickString(i, "windows", "linux", "darwin"), Format: "exe", Status: pickString(i, "success", "failed"),
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	case "user_sessions":
+		items := make([]UserSession, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, UserSession{
+				UserID: pickUint(i, 1, 2, 3), TokenHash: fmt.Sprintf("h%d", i), ExpiresAt: now.Add(time.Hour),
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	case "api_keys":
+		items := make([]APIKey, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, APIKey{
+				UserID: pickUint(i, 1, 2, 3), Name: fmt.Sprintf("k%d", i), KeyHash: fmt.Sprintf("kh%d", i), Prefix: "p",
+				CreatedAt: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	case "implants":
+		items := make([]Implant, 0, rows)
+		for i := 0; i < rows; i++ {
+			items = append(items, Implant{
+				ID: fmt.Sprintf("a%d", i), Hostname: "h", ListenerID: pickUint(i, 1, 2, 3), Status: "online",
+				LastSeen: now.Add(-time.Duration(i) * time.Second),
+			})
+		}
+		batch(&items)
+	}
 }
+
+// pickString / pickUint spread a filtered column over a few values so the
+// predicate is selective; a column with a single value gives the planner no
+// reason to prefer the composite index over a bitmap scan plus a sort.
+func pickString(i int, values ...string) string { return values[i%len(values)] }
+func pickUint(i int, values ...uint) uint       { return values[i%len(values)] }
 
 func hotPathDB(t *testing.T, p hotPathProbe) *gorm.DB {
 	t.Helper()
@@ -259,6 +297,11 @@ func hotPathDB(t *testing.T, p hotPathProbe) *gorm.DB {
 		}
 	}
 	seedHotPathRows(t, database, p.table)
+	// Statistics are what the planner costs against; without ANALYZE it still
+	// assumes the empty-table defaults and picks the same plan as before.
+	if err := database.Exec("ANALYZE " + p.table).Error; err != nil {
+		t.Fatalf("analyze %s: %v", p.table, err)
+	}
 	return database
 }
 
