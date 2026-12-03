@@ -23,13 +23,15 @@ func buildLogTenantTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("sql db: %v", err)
 	}
-	// Migration helpers use unqualified table names. One connection keeps the
-	// temporary legacy tables visible to every query in this test.
+	// Migration helpers use unqualified table names, which PostgreSQL resolves
+	// against search_path - the openTestDB schema first. The legacy tables are
+	// created there (not TEMP: temp_table would live in pg_temp and the ALTER
+	// would miss it).
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	stmts := []string{
-		`CREATE TEMP TABLE listeners (id serial PRIMARY KEY, tenant_id INTEGER)`,
-		`CREATE TEMP TABLE build_logs (id serial PRIMARY KEY, listener_id INTEGER, created_at TIMESTAMP)`,
+		`CREATE TABLE listeners (id serial PRIMARY KEY, tenant_id INTEGER)`,
+		`CREATE TABLE build_logs (id serial PRIMARY KEY, listener_id INTEGER, created_at TIMESTAMP)`,
 		`INSERT INTO listeners (id, tenant_id) VALUES (10, 7), (11, 9), (12, 0), (13, NULL)`,
 		`INSERT INTO build_logs (id, listener_id) VALUES
 			(1, 10), (2, 11), (3, 12), (4, 13), (5, 0), (6, NULL), (7, 999)`,
