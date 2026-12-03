@@ -30,14 +30,22 @@ func TestPagedListQueriesUseAnIndex(t *testing.T) {
 	for name, query := range queries {
 		joined := hotPathPlanForced(t, database, query)
 		t.Logf("%s: %s", name, joined)
+		// With the fallbacks disabled the plan must reach the table through an
+		// index and must not sort. Which index is chosen is a cost decision -
+		// audit_logs_recent is served by idx_audit_logs_created_at, which is
+		// exactly the ordering this page needs.
+		if !strings.Contains(joined, "Index Scan") && !strings.Contains(joined, "Index Only Scan") {
+			t.Errorf("%s: no index access path, so the page reads every row: %s", name, joined)
+		}
 		if strings.Contains(joined, "Sort") {
-			// audit_logs_tenant filters "tenant_id = 1 OR tenant_id = 0" (the legacy-visibility rule),
-			// and an OR cannot use the composite index for ordering. Recorded rather than asserted
-			// away; the row count it sorts is the tenant's own audit trail, not the whole table.
+			// audit_logs_tenant filters "tenant_id = 1 OR tenant_id = 0" (the
+			// legacy-visibility rule); an OR cannot use a composite index for
+			// ordering, so its sort is bounded to the tenant's own trail.
 			if name == "audit_logs_tenant" && !strings.Contains(joined, "Seq Scan on audit_logs") {
 				continue
 			}
-			t.Errorf("%s: sorts in a TEMP B-TREE: %s", name, joined)
+			t.Errorf("%s: sorts for one page: %s", name, joined)
 		}
 	}
+
 }

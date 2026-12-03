@@ -13,10 +13,9 @@ import (
 // A model edit that drops one of these tags would silently restore the scan, so their
 // existence is asserted rather than assumed.
 func TestListPageIndexesExist(t *testing.T) {
-	database := openTestDB(t)
-	if database == nil {
-		t.Skip("PostgreSQL unavailable")
-	}
+	// setupTestDB migrates the models, which is what creates the composite
+	// indexes these assertions name; openTestDB alone yields an empty schema.
+	database := setupTestDB(t)
 	sqlDB, err := database.DB()
 	if err != nil {
 		t.Fatal(err)
