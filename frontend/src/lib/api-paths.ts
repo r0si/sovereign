@@ -317,6 +317,9 @@ export const paths = {
     alertAck: (id: string | number) => `/api/monitor/alerts/${id}/acknowledge`,
     alertResolve: (id: string | number) => `/api/monitor/alerts/${id}/resolve`,
   },
+  stager: {
+    one: (id: string | number) => `/stager/${id}`,
+  },
   monitor: {
     alerts: (query = "") =>
       query ? `/api/monitor/alerts?${query}` : "/api/monitor/alerts",

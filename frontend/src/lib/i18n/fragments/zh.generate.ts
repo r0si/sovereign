@@ -5,6 +5,14 @@
 export const zhGenerate: Record<string, string> = {
   "generate.toast.listener_gone": "深链指向的监听器已不存在——请手动选择",
   "generate.hide_all_formats": "收起其他格式",
+
+  "generate.artifact_kit": "Artifact Kit",
+  "generate.artifact_kit_desc": "XOR 加密 Shellcode 加载器",
+  "generate.panel.generate_loader": "生成 Loader",
+  "generate.panel.stager_linux_title": "Linux 暂存器",
+  "generate.panel.stager_subtitle": "下载即执行暂存器",
+  "generate.panel.stager_win_title": "Windows 暂存器",
+  "generate.toast.loader_generated": "{label} 加载器 + 暂存载荷生成成功！",
   "generate.hide_delivery": "收起 stager / shellcode",
   "generate.hide_experimental": "隐藏实验传输",
   "generate.quality_core": "核心",

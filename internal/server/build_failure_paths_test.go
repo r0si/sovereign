@@ -17,6 +17,7 @@ func TestBuildFailurePathsUseBuildFailureText(t *testing.T) {
 	// Files that can fail a build and answer the operator in the same request.
 	buildReportingFiles := []string{
 		"build_jobs.go",
+		"handlers_generate_stagers.go",
 		"handlers_generate_shellcode.go",
 	}
 
@@ -30,7 +31,7 @@ func TestBuildFailurePathsUseBuildFailureText(t *testing.T) {
 		for lineNumber, line := range strings.Split(source, "\n") {
 			lowered := strings.ToLower(line)
 			if strings.Contains(line, "sanitizeError(") && (strings.Contains(lowered, "build failed") ||
-				strings.Contains(lowered, "shellcode generation")) {
+				strings.Contains(lowered, "stager generation") || strings.Contains(lowered, "shellcode generation")) {
 				t.Fatalf("%s:%d routes a build failure through the fallback-sentence helper: %s", name, lineNumber+1, strings.TrimSpace(line))
 			}
 		}

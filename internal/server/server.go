@@ -440,7 +440,9 @@ type Server struct {
 	operatorCALoadOnce sync.Once
 
 	// OPSEC adaptive threat manager
-	opsecAdaptive *opsec.AdaptiveManager
+	stageBuildLocks   map[string]*sync.Mutex
+	stageBuildLocksMu sync.Mutex
+	opsecAdaptive     *opsec.AdaptiveManager
 
 	// Chunked file-transfer HMAC integrity chain state
 	fileChains *fileChainState

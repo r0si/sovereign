@@ -556,6 +556,14 @@ export function usePayloadGenerator() {
     await generateStandard(key, `/${key}`, "forge_implant", unixExtra(forms[key]), t("generate.toast.key_generated", { key: key === "linux" ? "Linux ELF" : "macOS" }), true);
   }, [forms, generateStandard, unixExtra, t]);
 
+  const handleGenerateStager = useCallback(async (key: "stager" | "stager_linux") => {
+    const form = forms[key];
+    const endpoint = key === "stager" ? "/stager" : "/stager_linux";
+    const filename = key === "stager" ? "stager.exe" : "stager";
+    const label = key === "stager" ? "Windows" : "Linux";
+    await generateStandard(key, endpoint, filename, { filename: form.filename, skip_tls_verify: form.skip_tls ? "true" : "" }, t("generate.toast.loader_generated", { label }));
+  }, [forms, generateStandard, t]);
+
   const handleGenerateShellcode = useCallback(async () => {
     await generateStandard("shellcode", "/shellcode", "shellcode.bin", { command: forms.shellcode.command, filename: forms.shellcode.filename }, t("generate.toast.shellcode_generated"));
   }, [forms.shellcode, generateStandard, t]);
@@ -790,10 +798,12 @@ export function usePayloadGenerator() {
     ps1: handleGeneratePS1,
     linux: () => handleGenerateUnix("linux"),
     macos: () => handleGenerateUnix("macos"),
+    stager: () => handleGenerateStager("stager"),
+    stager_linux: () => handleGenerateStager("stager_linux"),
     shellcode: handleGenerateShellcode,
     donut: handleGenerateDonut,
     oneliner: handleGenerateOneLiner,
-  }), [handleGenerateBinary, handleGeneratePS1, handleGenerateUnix, handleGenerateShellcode, handleGenerateDonut, handleGenerateOneLiner]);
+  }), [handleGenerateBinary, handleGeneratePS1, handleGenerateUnix, handleGenerateStager, handleGenerateShellcode, handleGenerateDonut, handleGenerateOneLiner]);
 
   return {
     listeners, listenersError, loading, profilePresets, profileLocked, profilesLoaded, profilesError, loadData,

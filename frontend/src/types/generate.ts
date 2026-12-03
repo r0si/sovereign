@@ -135,6 +135,11 @@ export interface PS1Form {
   powershell_exe: string;
 }
 
+export interface StagerForm {
+  filename: string;
+  skip_tls: boolean;
+}
+
 export interface ShellcodeForm {
   command: string;
   filename: string;
@@ -175,6 +180,7 @@ export interface OneLinerForm {
 
 export type BinaryVariant = "exe" | "dll";
 export type UnixVariant = "linux" | "macos";
+export type StagerVariant = "windows" | "linux";
 
 export type BuildSignatureStatus = "valid" | "untrusted_root" | "invalid" | "unsigned";
 
@@ -215,6 +221,8 @@ export interface PayloadForms {
   ps1: PS1Form;
   linux: UnixForm;
   macos: UnixForm;
+  stager: StagerForm;
+  stager_linux: StagerForm;
   shellcode: ShellcodeForm;
   donut: DonutForm;
   oneliner: OneLinerForm;
@@ -226,6 +234,8 @@ export interface PayloadStates {
   ps1: GenerateState;
   linux: GenerateState;
   macos: GenerateState;
+  stager: GenerateState;
+  stager_linux: GenerateState;
   shellcode: GenerateState;
   donut: GenerateState;
   oneliner: GenerateState;
@@ -256,6 +266,7 @@ export const DEFAULT_UNIX_FORM: UnixForm = {
 };
 
 export const DEFAULT_PS1_FORM: PS1Form = { filename: "", persist: false, skip_tls: false, obfuscation: "legacy", powershell_exe: "auto" };
+export const DEFAULT_STAGER_FORM: StagerForm = { filename: "", skip_tls: false };
 export const DEFAULT_SHELLCODE_FORM: ShellcodeForm = { command: "powershell -NoP -EP Bypass -Enc ...", filename: "shellcode.bin" };
 export const DEFAULT_DONUT_FORM: DonutForm = { arch: "amd64", class: "", method: "", args: "", filename: "donut_loader.bin", assembly: null };
 export const DEFAULT_ONELINER_FORM: OneLinerForm = { payload_type: "exe", beacon_time: "5", jitter: "10", skip_tls: false, persist: false, listener_id: "", c2_url: "", protocol: "http", obfuscation: "legacy", powershell_exe: "auto" };
@@ -267,6 +278,8 @@ export function createDefaultForms(): PayloadForms {
     ps1: { ...DEFAULT_PS1_FORM },
     linux: { ...DEFAULT_UNIX_FORM },
     macos: { ...DEFAULT_UNIX_FORM },
+    stager: { ...DEFAULT_STAGER_FORM, filename: "stager.exe" },
+    stager_linux: { ...DEFAULT_STAGER_FORM, filename: "stager" },
     shellcode: { ...DEFAULT_SHELLCODE_FORM },
     donut: { ...DEFAULT_DONUT_FORM },
     oneliner: { ...DEFAULT_ONELINER_FORM },
@@ -274,7 +287,7 @@ export function createDefaultForms(): PayloadForms {
 }
 
 export function createDefaultStates(): PayloadStates {
-  const keys: PayloadKey[] = ["exe", "dll", "ps1", "linux", "macos", "shellcode", "donut", "oneliner"];
+  const keys: PayloadKey[] = ["exe", "dll", "ps1", "linux", "macos", "stager", "stager_linux", "shellcode", "donut", "oneliner"];
   const states = {} as PayloadStates;
   for (const k of keys) states[k] = { busy: false, result: "", hint: undefined };
   return states;

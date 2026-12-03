@@ -335,6 +335,7 @@ func RequestLogger() gin.HandlerFunc {
 // secretPathPrefixes are URL path prefixes whose remaining segments are
 // secrets (or may embed them) and must never appear verbatim in logs.
 var secretPathPrefixes = []string{
+	"/stage/",
 	"/payloads/",
 }
 

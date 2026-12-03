@@ -48,7 +48,7 @@ func newContractDB(t *testing.T) *gorm.DB {
 		&db.PhishingTemplate{}, &db.PhishingCampaign{}, &db.PhishingEvent{},
 		&db.AgentTag{}, &db.AgentTagAssignment{}, &db.AutoTagRule{}, &db.Notification{},
 		&db.AgentGroup{}, &db.AgentGroupAssignment{}, &db.Workflow{}, &db.WorkflowStep{},
-		&db.ExecutionLog{}, &db.ChatMessage{},
+		&db.ExecutionLog{}, &db.ChatMessage{}, &db.StagerToken{},
 		&db.AIChatSession{}, &db.AIChatMessage{}, &db.ExtC2Channel{},
 		&db.UserSession{}, &db.AgentStatusEvent{},
 		&db.OpsecRule{}, &db.PasswordHistory{}, &db.APIKey{}, &db.Script{},

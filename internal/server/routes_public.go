@@ -26,6 +26,9 @@ func (s *Server) registerPublicRoutes() {
 	// them) but must not be hammerable into disk/CPU exhaustion.
 	downloadRateLimiter := middleware.NewRateLimiter(s.ctx, PublicDownloadRate, time.Minute)
 	s.router.GET("/payloads/:id/:filename", downloadRateLimiter.Limit(), s.handleServePayload)
+	// The lazy stager fetches its encrypted stage-2 through a signed, single-use
+	// URL, so this shares the public download budget rather than the operator plane.
+	s.router.GET("/stage/:token", downloadRateLimiter.Limit(), s.handleServeStage)
 
 	// WebSocket endpoints: auth handled inside the handler (via cookie/query token)
 	// to avoid redirect loops and support cookie-less connections.

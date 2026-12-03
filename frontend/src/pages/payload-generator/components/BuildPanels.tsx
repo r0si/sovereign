@@ -9,8 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CopyButton } from "@/components/ui/copy-button";
-import type { BinaryForm, UnixForm, PS1Form, ShellcodeForm, DonutForm, BinaryVariant, UnixVariant, AgentModuleInfo, BuildSignature } from "@/types/generate";
-import { AppWindow, Apple, Binary, CheckCircle2, Disc, Download, HardDrive, Info, Puzzle, Terminal, Wand2 } from "lucide-react";
+import type { BinaryForm, UnixForm, PS1Form, StagerForm, ShellcodeForm, DonutForm, BinaryVariant, UnixVariant, StagerVariant, AgentModuleInfo, BuildSignature } from "@/types/generate";
+import { AppWindow, Apple, Binary, CheckCircle2, Disc, Download, HardDrive, Info, Package, PackageOpen, Puzzle, Terminal, Wand2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
@@ -566,6 +566,56 @@ export const UnixPanel = React.memo(function UnixPanel({ variant, form, setForm,
           </div>
         </div>
       </AdvancedSection>
+    </PayloadCard>
+  );
+});
+
+// ─── StagerPanel (windows / linux) ─────────────────────────────
+
+interface StagerPanelProps {
+  variant: StagerVariant;
+  form: StagerForm;
+  setForm: React.Dispatch<React.SetStateAction<StagerForm>>;
+  busy: boolean;
+  result: ReactNode;
+  hint?: { code: string; text: string };
+  onGenerate: () => void;
+  canGenerate?: boolean;
+}
+
+const STAGER_CONFIG: Record<StagerVariant, { tint: string; icon: ReactNode; titleKey: string; subtitleKey: string }> = {
+  windows: { tint: "bg-chart-6/violet text-chart-6", icon: <PackageOpen className="size-5" />, titleKey: "generate.panel.stager_win_title", subtitleKey: "generate.panel.stager_subtitle" },
+  linux: { tint: "bg-chart-2/10 text-chart-2 dark:text-chart-2", icon: <Package className="size-5" />, titleKey: "generate.panel.stager_linux_title", subtitleKey: "generate.panel.stager_subtitle" },
+};
+
+export const StagerPanel = React.memo(function StagerPanel({ variant, form, setForm, busy, result, hint, onGenerate, canGenerate = true }: StagerPanelProps) {
+  const { t } = useI18n();
+  const cfg = STAGER_CONFIG[variant];
+  const id = `stager-${variant}`;
+  return (
+    <PayloadCard
+      icon={cfg.icon}
+      tint={cfg.tint}
+      title={t(cfg.titleKey)}
+      subtitle={t(cfg.subtitleKey)}
+      badge={<BuildStatusBadge busy={busy} result={result} />}
+      footer={
+        <>
+          <Permission perms="agents.write"><Button type="button" onClick={onGenerate} disabled={busy || !canGenerate} title={!canGenerate ? t("generate.toast.select_listener_first") : undefined} className={BTN_CLASS}>
+            {busy ? <><Spinner /> {t("generate.panel.generating")}</> : <><Download className="size-4" /> {t("generate.panel.generate_loader")}</>}
+          </Button></Permission>
+          <BuildResult busy={busy} result={result} hint={hint} />
+        </>
+      }
+    >
+      <div>
+        <FieldLabel>{t("generate.panel.output_filename")}</FieldLabel>
+        <Input aria-label={t("generate.panel.output_filename")} name={`${id}-filename`} value={form.filename} onChange={(e) => setForm({ ...form, filename: e.target.value })} />
+      </div>
+      <div className="flex items-center gap-x-2">
+        <Checkbox id={`${id}-skip-tls`} aria-label={t("generate.panel.skip_tls_aria")} checked={form.skip_tls} onCheckedChange={(checked) => setForm({ ...form, skip_tls: checked === true })} />
+        <Label htmlFor={`${id}-skip-tls`} className="text-sm text-foreground">{t("generate.panel.skip_tls")}</Label>
+      </div>
     </PayloadCard>
   );
 });

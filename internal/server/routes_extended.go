@@ -26,6 +26,7 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 		// and front/check stays a POST because it probes every domain.
 		extRead.GET("/infra/front/list", s.handleAPIInfraFrontList)
 		extRead.GET("/rportfwd/sessions", s.handleAPIRPortFwdStatus)
+		extRead.GET("/stager/tokens", s.handleAPIStagerTokens)
 		extRead.GET("/api/container/status", s.handleContainerStatus)
 		extRead.GET("/api/container/agents", s.handleContainerAgents)
 		extRead.GET("/extc2/channels", s.handleListExtC2Channels)
@@ -38,6 +39,8 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 		extWrite.POST("/infra/front/check", s.handleAPIInfraFrontCheck)
 		extWrite.POST("/infra/front/config", s.handleAPIInfraFrontConfig)
 		extWrite.POST("/token/revert", s.handleAPITokenRevert)
+		extWrite.POST("/stager/register", s.handleAPIStagerRegister)
+		extWrite.DELETE("/stager/:id", s.handleAPIStagerDelete)
 		extWrite.POST("/extc2/discord", s.handleConfigureDiscordC2)
 		extWrite.POST("/extc2/slack", s.handleConfigureSlackC2)
 		extWrite.POST("/extc2/telegram", s.handleConfigureTelegramC2)

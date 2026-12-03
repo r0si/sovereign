@@ -5120,6 +5120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stage/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stage download
+         * @description Serves the AES-256-GCM encrypted stage-2 payload for a signed, single-use stage token. Requires a valid HMAC signature in the `s` query parameter. No authentication (token + signature authorize the fetch).
+         */
+        get: operations["stageDownload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/operator": {
         parameters: {
             query?: never;
@@ -18885,6 +18905,57 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stageDownload: {
+        parameters: {
+            query: {
+                /** @description HMAC signature over the token (stage `s` query param) */
+                s: string;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Encrypted stage-2 payload (application/octet-stream) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid stage token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid signature */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stage token not found / stage not ready */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stage token expired or already consumed */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

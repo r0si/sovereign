@@ -6,6 +6,14 @@
 export const enGenerate: Record<string, string> = {
   "generate.toast.listener_gone": "Deep-linked listener no longer exists — pick one manually",
   "generate.hide_all_formats": "Hide other formats",
+
+  "generate.artifact_kit": "Artifact Kit",
+  "generate.artifact_kit_desc": "XOR-encrypted Shellcode loaders",
+  "generate.panel.generate_loader": "Generate Loader",
+  "generate.panel.stager_linux_title": "Linux Stager",
+  "generate.panel.stager_subtitle": "Download-and-execute stager",
+  "generate.panel.stager_win_title": "Windows Stager",
+  "generate.toast.loader_generated": "{label} Loader + staging payload generated successfully!",
   "generate.hide_delivery": "Hide stager / shellcode",
   "generate.hide_experimental": "Hide experimental transports",
   "generate.quality_core": "Core",
