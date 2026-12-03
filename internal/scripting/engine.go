@@ -392,17 +392,6 @@ func (e *ScriptEngine) reparseEvents(s *LoadedScript) error {
 	return nil
 }
 
-func (e *ScriptEngine) UnloadScript(name string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for i, s := range e.scripts {
-		if s.Name == name {
-			e.scripts = append(e.scripts[:i], e.scripts[i+1:]...)
-			return
-		}
-	}
-}
-
 // FireEvent and runEventCallback were removed along with the on/off
 // registration API. Nothing in the tree ever fired an event, so every callback
 // registered via on() was unreachable: the events map, the exec mutex that

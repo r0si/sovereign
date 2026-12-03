@@ -31,9 +31,8 @@ func TestToInt64(t *testing.T) {
 	}
 }
 
-// TestScriptLifecycle covers load/execute/unload: a loaded script runs and sees
-// its context, reloading by name replaces the code, and unloading removes it so
-// Execute reports "script not found" instead of running stale code.
+// TestScriptLifecycle covers load/execute: a loaded script runs and sees its
+// context, and reloading by name replaces the code instead of duplicating it.
 func TestScriptLifecycle(t *testing.T) {
 	e := newTestEngine(t)
 
@@ -57,15 +56,6 @@ func TestScriptLifecycle(t *testing.T) {
 		t.Fatalf("reload did not replace the code: %q", res.Output)
 	}
 
-	// Unload removes it.
-	e.UnloadScript("hello")
-	res = e.Execute("hello", nil, Caller{Username: "admin1", Role: "admin"})
-	if res.Success || res.Error != "script not found" {
-		t.Fatalf("execute after unload = %+v", res)
-	}
-
-	// Unloading an unknown name is harmless.
-	e.UnloadScript("never-loaded")
 }
 
 // TestExecuteRejectsInvalidSource pins the guard in front of every run: code
