@@ -22,7 +22,7 @@ export function useInfrastructureConfigForm(listeners: InfraListener[]) {
   const [configOutput, setConfigOutput] = useState("");
   const [configType, setConfigType] = useState("");
   const [copied, setCopied] = useState(false);
-  const [activeSection, setActiveSection] = useState<"config" | "acme" | "export" | "redirectors" | "dns" | "domain-fronting">("config");
+  const [activeSection, setActiveSection] = useState<"config" | "acme" | "export" | "redirectors" | "dns">("config");
   const [acmeDomain, setAcmeDomain] = useState("");
   const [acmeEmail, setAcmeEmail] = useState("");
   const [acmePort, setAcmePort] = useState(80);

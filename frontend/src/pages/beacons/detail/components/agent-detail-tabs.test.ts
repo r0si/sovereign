@@ -29,8 +29,7 @@ describe("agent-detail-tabs", () => {
   it("maps every section to a known tab", () => {
     const sections: AgentDetailSection[] = [
       "diagnose", "tasks", "hostinfo", "recon", "process", "windows", "evasion",
-      "inject", "screenshots", "screentrigger", "registry", "browserhistory",
-      "wechathistory", "keylogger", "clipboard", "wallpaper", "webcammic", "timeline",
+      "inject", "screenshots", "screentrigger", "registry", "keylogger", "clipboard", "wallpaper", "webcammic", "timeline",
     ];
     for (const s of sections) {
       expect(isAgentDetailTabId(AGENT_DETAIL_SECTION_TABS[s])).toBe(true);
@@ -40,8 +39,7 @@ describe("agent-detail-tabs", () => {
   it("supports everything on full implants", () => {
     const sections: AgentDetailSection[] = [
       "diagnose", "tasks", "hostinfo", "recon", "process", "windows", "evasion",
-      "inject", "screenshots", "screentrigger", "registry", "browserhistory",
-      "wechathistory", "keylogger", "clipboard", "wallpaper", "webcammic", "timeline",
+      "inject", "screenshots", "screentrigger", "registry", "keylogger", "clipboard", "wallpaper", "webcammic", "timeline",
     ];
     for (const s of sections) {
       expect(sectionSupported(s, { isCImplant: false })).toBe(true);
@@ -49,12 +47,12 @@ describe("agent-detail-tabs", () => {
   });
 
   it("gates C implants to the core subset", () => {
-    for (const s of ["diagnose", "tasks", "hostinfo", "process", "timeline", "wechathistory", "windows", "registry"] as const) {
+    for (const s of ["diagnose", "tasks", "hostinfo", "process", "timeline", "windows", "registry"] as const) {
       expect(sectionSupported(s, { isCImplant: true })).toBe(true);
     }
     for (const s of [
       "recon", "evasion", "inject", "screenshots", "screentrigger",
-      "browserhistory", "keylogger", "clipboard", "wallpaper", "webcammic",
+      "keylogger", "clipboard", "wallpaper", "webcammic",
     ] as const) {
       expect(sectionSupported(s, { isCImplant: true })).toBe(false);
     }
