@@ -272,25 +272,26 @@ func (s *Server) assembleNetworkConfig(imp db.Implant) *protocol.NetworkConfig {
 		// Agent-symmetric cover pair (never raw v2/preset bytes: the live
 		// agent strips exactly effectiveCoverTokens — see its doc). Computed
 		// outside the config lock below: the helper takes RLock itself.
-		nc.MalleablePrepend, nc.MalleableAppend = s.effectiveCoverTokens()
+		listenerProfile := s.listenerProfileName(imp.ListenerID)
+		nc.MalleablePrepend, nc.MalleableAppend = s.effectiveCoverTokens(listenerProfile)
 		// Per-beacon rotation pools (URI + User-Agent) so identical envelopes
 		// vary on the wire without rebuilds. Empty pools keep fixed values.
-		if uris, uas := s.profileBeaconPools(); len(uris) > 0 || len(uas) > 0 {
+		if uris, uas := s.profileBeaconPools(listenerProfile); len(uris) > 0 || len(uas) > 0 {
 			nc.BeaconURIs = strings.Join(uris, ",")
 			nc.UserAgents = strings.Join(uas, "\n")
 		}
 		// Parameter-name pool + decoy header pool for per-beacon request
 		// jitter (same dynamic channel as the URI/UA pools).
-		if params, headers := s.profileJitterPools(); len(params) > 0 || len(headers) > 0 {
+		if params, headers := s.profileJitterPools(listenerProfile); len(params) > 0 || len(headers) > 0 {
 			nc.ParameterNames = strings.Join(params, "\n")
 			nc.RequestHeaderPool = strings.Join(headers, "\n")
 		}
+		profileName := s.effectiveProfileName(s.listenerProfileName(imp.ListenerID))
 		s.configMu.RLock()
 		nc.RequestPrepend = s.cfg.Malleable.RequestPrepend
 		nc.RequestAppend = s.cfg.Malleable.RequestAppend
 		nc.RequestHeaders = s.cfg.Malleable.RequestHeaders
 		nc.MalleablePlacement = s.cfg.Malleable.Placements
-		profileName := s.cfg.Malleable.ProfileName
 		s.configMu.RUnlock()
 		// Deliver the active profile's output transforms so the live agent can
 		// decode the transformed beacon response (otherwise the preset C2
@@ -393,15 +394,21 @@ func (s *Server) handleBeacon(c *gin.Context) {
 		return
 	}
 
+	// The request's listener decides which malleable profile is in force: a
+	// per-listener override lets one fleet carry several traffic shapes. The
+	// profile is resolved before the body is touched so the strip and decode
+	// steps use the same pair the agent was built with.
+	listenerProfile := s.requestListenerProfile(c)
+
 	// v2 placements: a cover copy of the envelope may ride at a query /
 	// cookie / header location. Prefer it when it decodes to a plausible
 	// frame; otherwise fall back to the body (canonical, always sent).
-	if placed := s.extractPlacedBody(c); placed != nil {
+	if placed := s.extractPlacedBody(c, listenerProfile); placed != nil {
 		raw = placed
 	}
 	// Strip request-side malleable wrapping the agent applied to the OUTGOING
 	// beacon body before decoding the envelope.
-	raw = s.stripMalleableRequest(raw)
+	raw = s.stripMalleableRequest(raw, listenerProfile)
 	// Strip the agent's ContentLengthJitter length-prefixed padding (no-op on
 	// unpadded/envelope bodies) so the JSON parser always sees clean envelope
 	// bytes regardless of per-beacon body length variance.
@@ -542,7 +549,7 @@ func (s *Server) handleBeacon(c *gin.Context) {
 	// custom status + headers + Content-Type. The raw JSON reply is unchanged
 	// for every other transport (TCP/WS/DNS binary frames are not wrapped).
 	s.jitterBeaconResponse()
-	s.applyMalleableProfile(c, respBytes)
+	s.applyMalleableProfile(c, respBytes, listenerProfile)
 }
 
 // geoAgentUpdates is the column set for an agent's resolved location. It only

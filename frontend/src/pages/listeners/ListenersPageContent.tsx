@@ -107,6 +107,7 @@ export default function ListenersPageContent() {
         client_ca_file: z.string(),
         require_client_cert: z.boolean(),
         min_tls_version: z.string(),
+        malleable_profile: z.string(),
       }),
     [portSchema, t],
   );
@@ -226,6 +227,7 @@ export default function ListenersPageContent() {
       client_ca_file: listener.client_ca_file || "",
       require_client_cert: listener.require_client_cert === true,
       min_tls_version: listener.min_tls_version || "",
+      malleable_profile: listener.malleable_profile || "",
     });
     setShowEdit(true);
   };
@@ -544,6 +546,11 @@ export default function ListenersPageContent() {
                   aria-describedby={createErrors.port ? "create-port-error" : undefined} />
               </Field>
               {isTLSScheme(createForm.protocol || createForm.type) && tlsFields("create", createForm, createSetField)}
+              <Field label={t("listeners.field_malleable_profile")} htmlFor="create-malleable-profile" hint={t("listeners.malleable_profile_hint")}>
+                <Input id="create-malleable-profile" className="font-mono text-xs" value={createForm.malleable_profile}
+                  onChange={(e) => createSetField("malleable_profile", e.target.value)}
+                  placeholder={t("listeners.malleable_profile_ph")} />
+              </Field>
               <Field label={t("listeners.field_tags")} htmlFor="create-tags">
                 <Input id="create-tags" value={createForm.tags} onChange={createChange("tags")}
                   placeholder={t("listeners.tags_ph")} />
@@ -619,6 +626,11 @@ export default function ListenersPageContent() {
                   aria-describedby={editErrors.port ? "edit-port-error" : undefined} />
               </Field>
               {isTLSScheme(editForm.protocol || editForm.type) && tlsFields("edit", editForm, setEditChange)}
+              <Field label={t("listeners.field_malleable_profile")} htmlFor="edit-malleable-profile" hint={t("listeners.malleable_profile_hint")}>
+                <Input id="edit-malleable-profile" className="font-mono text-xs" value={editForm.malleable_profile}
+                  onChange={(e) => setEditChange("malleable_profile", e.target.value)}
+                  placeholder={t("listeners.malleable_profile_ph")} />
+              </Field>
               <Field label={t("listeners.field_notes")} htmlFor="edit-notes">
                 <Input id="edit-notes" value={editForm.notes} onChange={handleEditChange("notes")} />
               </Field>

@@ -52,7 +52,6 @@ export const zhOpsec: Record<string, string> = {
   "opsec.tool_creds": "凭据",
   "opsec.tool_inject": "注入",
   "opsec.tool_ldap_users": "LDAP 用户",
-  "opsec.tool_portscan": "端口扫描",
   "opsec.tool_shell": "Shell",
   "opsec.rekey_title": "会话密钥轮换状态",
   "opsec.rekey_active_sessions": "活动会话",

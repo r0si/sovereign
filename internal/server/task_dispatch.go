@@ -723,12 +723,6 @@ func (s *Server) createTask(agentID, taskType, command, shell, path, data string
 		}
 		return nil, err
 	}
-	if task.Status == TaskStatusPendingApproval {
-		// Upserted on (task_id, kind); a replayed create cannot duplicate the card.
-		s.postTaskApprovalChat(task, "approval",
-			fmt.Sprintf("Task #%d (%s) on %s by %s awaits approval", task.ID, task.Type, task.AgentID, task.CreatedBy),
-			fmt.Sprintf(`{"task_id":%d,"type":%q,"status":"pending_approval"}`, task.ID, task.Type))
-	}
 	// lportfwd bookkeeping: register the operator-declared target so
 	// connect frames can be validated against it, and clear declarations on
 	// stop (P1 — closes the arbitrary-dial SSRF via agent-controlled frames).

@@ -26,6 +26,7 @@ func (s *Server) shutdown() {
 	slog.Info("Shutting down server...")
 
 	// Stop accepting new connections
+	s.stopCluster()
 	s.stopPprof()
 	s.extraListenersMu.Lock()
 	for key, srv := range s.extraListeners {
@@ -221,6 +222,11 @@ func (s *Server) Run() error {
 		slog.Info("TLS certificate ready", "cert", certPath)
 	}
 
+	// Multi-node election + cross-node WebSocket relay (no-op unless
+	// cluster.enabled). Started before the background loops below so a
+	// follower already knows it is not the leader when they run.
+	s.startCluster()
+
 	// async audit writer: request paths enqueue, single worker persists
 	s.initAuditSigning()
 	s.initAuditAnchor()
@@ -237,6 +243,9 @@ func (s *Server) Run() error {
 		// the certificate loader.
 		s.checkTLSCertExpiry("startup")
 		s.startTLSCertMonitor()
+		// Certificates issued through the ACME endpoint carry a renewal
+		// record; renew them inside the 30-day window on the leader only.
+		s.startACMERenewalLoop()
 	}
 
 	// start periodic cleanup

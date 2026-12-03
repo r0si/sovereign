@@ -471,9 +471,6 @@ func (s *Server) deleteAgentRecordTx(tx *gorm.DB, id string) error {
 	if err := tx.Where("agent_id = ?", id).Delete(&db.SocksSession{}).Error; err != nil {
 		return fmt.Errorf("delete socks sessions: %w", err)
 	}
-	if err := tx.Where("agent_id = ?", id).Delete(&db.ScanResult{}).Error; err != nil {
-		return fmt.Errorf("delete scan results: %w", err)
-	}
 	if err := tx.Where("agent_id = ?", id).Delete(&db.NetworkHost{}).Error; err != nil {
 		return fmt.Errorf("delete network hosts: %w", err)
 	}

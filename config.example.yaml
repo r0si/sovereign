@@ -183,6 +183,18 @@ crypto:
   # session_cipher: ""           # OPTIONAL: "" or "aes-gcm" (default) or "chacha20" �?session AEAD suite (ChaCha20-Poly1305 when chacha20). Agreed at handshake (auth field sc); wire framing identical (12-byte nonce). Changing this requires rebuilt agents that parse sc.
   # audit_signing_key: ""         # OPTIONAL: 64-char hex Ed25519 SEED. New audit rows and the external anchor head are signed; legacy rows stay hash-only. Keep the seed out of DB backups. Generate with: go run ./cmd/verify-audit -gen
 
+# Multi-node / HA. Disabled by default: the process is then the only node, with
+# no extra database connection and no relay polling. When enabled, several
+# teamservers may share one PostgreSQL database: exactly one holds leadership
+# (a session advisory lock, released automatically if it dies) and performs
+# leader-only work; followers serve the console read-only and relay operator
+# WebSocket frames to each other with PostgreSQL LISTEN/NOTIFY. A follower
+# answers 503 to operator mutations so a load balancer or operator routes the
+# write to the leader reported by GET /ready (checks.cluster.leader).
+cluster:
+  enabled: false
+  node_id: ""                   # empty = "<hostname>-<pid>"; set a stable name per host
+
 malleable:
   enabled: false
   status_code: 200

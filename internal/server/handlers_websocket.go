@@ -440,7 +440,7 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 		// Mirror the HTTP beacon path: strip request-side malleable wrapping
 		// (no-op when the agent does not wrap) and the ContentLengthJitter
 		// length-prefixed padding before decoding the envelope.
-		message = s.stripMalleableRequest(message)
+		message = s.stripMalleableRequest(message, "")
 		message = s.stripBodyPadding(message)
 		env, req, kind := s.decodeBeaconEnvelope(message)
 		if kind == frameRejected {

@@ -3,6 +3,7 @@ package db
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -16,6 +17,11 @@ const (
 	RoleAdmin = "admin"
 	RoleUser  = "user"
 )
+
+// LegacyOperatorRole is the pre-migration spelling of RoleUser. MigrateOldRoles
+// rewrites rows, but a freshly restored dump or an unmigrated token can still
+// carry it, and the operator gate must not lock those sessions out.
+const LegacyOperatorRole = "operator"
 
 const (
 	PermAgentsRead         = "agents.read"
@@ -582,6 +588,13 @@ type Listener struct {
 	RequireClientCert bool   `json:"require_client_cert"`
 	MinTLSVersion     string `gorm:"size:16" json:"min_tls_version"`
 
+	// MalleableProfile is the profile file name (data/profiles/<name>.json)
+	// behind this listener. Empty inherits the server-wide
+	// malleable.profile_name, so a fleet can carry one profile and a single
+	// listener can deviate without a rebuild. Beacon requests routed to this
+	// listener resolve the profile per request (see listenerProfileName).
+	MalleableProfile string `gorm:"size:128" json:"malleable_profile"`
+
 	TenantID uint `gorm:"index" json:"tenant_id"`
 
 	CreatedAt time.Time `gorm:"index" json:"created_at"`
@@ -966,21 +979,6 @@ type BuildLog struct {
 func (BuildLog) TableName() string { return "build_logs" }
 func (User) TableName() string     { return "users" }
 
-// ScanResult stores port/service scan results from agents
-type ScanResult struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	AgentID   string    `gorm:"index" json:"agent_id"`
-	TaskID    uint      `gorm:"index" json:"task_id"`
-	TargetIP  string    `json:"target_ip"`
-	Port      int       `json:"port"`
-	Protocol  string    `json:"protocol"` // tcp, udp
-	State     string    `json:"state"`    // open, closed, filtered
-	Service   string    `json:"service"`  // http, ssh, smb, etc
-	Version   string    `json:"version"`
-	Banner    string    `json:"banner"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 // NetworkHost stores discovered network hosts
 type NetworkHost struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
@@ -1207,7 +1205,6 @@ type OneShotTask struct {
 
 func (OneShotTask) TableName() string { return "one_shot_tasks" }
 
-func (ScanResult) TableName() string      { return "scan_results" }
 func (NetworkHost) TableName() string     { return "network_hosts" }
 func (CommandTemplate) TableName() string { return "command_templates" }
 
@@ -1328,12 +1325,53 @@ func RoleHasPermission(role, permission string) bool {
 	return false
 }
 
-// RoleHasPermissionDB is retained as a compatibility wrapper for callers that
-// still pass a database handle; only the two built-in roles are supported.
-func RoleHasPermissionDB(_ interface {
-	Where(interface{}, ...interface{}) *gorm.DB
-}, role, permission string) bool {
-	return RoleHasPermission(role, permission)
+// RoleHasPermissionDB resolves a permission for a role, including custom
+// roles stored in custom_roles. A built-in role never consults the table;
+// an unknown role or an unreadable row grants nothing (fail closed).
+func RoleHasPermissionDB(database *gorm.DB, role, permission string) bool {
+	if RoleHasPermission(role, permission) {
+		return true
+	}
+	if database == nil || role == "" || role == RoleAdmin || role == RoleUser {
+		return false
+	}
+	var custom CustomRole
+	if err := database.Where("name = ?", role).First(&custom).Error; err != nil {
+		return false
+	}
+	for _, p := range ParseCustomRolePermissions(custom.Permissions) {
+		if p == permission {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseCustomRolePermissions decodes the JSON array stored in
+// custom_roles.permissions. A malformed value yields no permissions rather
+// than a wildcard: a typo must deny, not grant everything.
+func ParseCustomRolePermissions(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var perms []string
+	if err := json.Unmarshal([]byte(raw), &perms); err != nil {
+		return nil
+	}
+	return perms
+}
+
+// IsCustomRole reports whether the role exists in custom_roles.
+func IsCustomRole(database *gorm.DB, role string) bool {
+	if database == nil || role == "" {
+		return false
+	}
+	var count int64
+	if err := database.Model(&CustomRole{}).Where("name = ?", role).Count(&count).Error; err != nil {
+		return false
+	}
+	return count > 0
 }
 
 func GetAllRoles() []string {
@@ -1484,80 +1522,6 @@ type CustomRole struct {
 
 func (CustomRole) TableName() string { return "custom_roles" }
 
-type PhishingTemplate struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:255;not null" json:"name"`
-	Subject   string    `gorm:"size:512" json:"subject"`
-	Body      string    `gorm:"type:text" json:"body"`
-	FromName  string    `gorm:"size:255" json:"from_name"`
-	FromEmail string    `gorm:"size:255" json:"from_email"`
-	Type      string    `gorm:"size:50;default:html" json:"type"`
-	CreatedBy string    `gorm:"size:255;index:idx_phishing_templates_creator_time,priority:1" json:"created_by"`
-	CreatedAt time.Time `gorm:"index:idx_phishing_templates_creator_time,priority:2" json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-func (PhishingTemplate) TableName() string { return "phishing_templates" }
-
-type PhishingCampaign struct {
-	ID          uint      `gorm:"primaryKey" json:"id"`
-	Name        string    `gorm:"size:255;not null" json:"name"`
-	TemplateID  uint      `json:"template_id"`
-	TargetList  string    `gorm:"type:text" json:"target_list"`
-	SMTPHost    string    `gorm:"size:255" json:"smtp_host"`
-	SMTPPort    int       `json:"smtp_port"`
-	SMTPUser    string    `gorm:"size:255" json:"smtp_user"`
-	SMTPPass    string    `gorm:"size:255" json:"smtp_pass"`
-	Status      string    `gorm:"size:50;default:draft" json:"status"`
-	SentCount   int       `json:"sent_count"`
-	FailedCount int       `json:"failed_count"`
-	OpenCount   int       `json:"open_count"`
-	CredCount   int       `json:"cred_count"`
-	CreatedBy   string    `gorm:"size:255;index:idx_phishing_campaigns_creator_time,priority:1" json:"created_by"`
-	CreatedAt   time.Time `gorm:"index:idx_phishing_campaigns_creator_time,priority:2" json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-func (PhishingCampaign) TableName() string { return "phishing_campaigns" }
-
-func (c *PhishingCampaign) BeforeCreate(tx *gorm.DB) error {
-	return encryptField(&c.SMTPPass)
-}
-
-func (c *PhishingCampaign) AfterFind(tx *gorm.DB) error {
-	return decryptField(&c.SMTPPass)
-}
-
-func (c *PhishingCampaign) BeforeUpdate(tx *gorm.DB) error {
-	return encryptField(&c.SMTPPass)
-}
-
-type PhishingEvent struct {
-	ID         uint      `gorm:"primaryKey" json:"id"`
-	CampaignID uint      `gorm:"index" json:"campaign_id"`
-	Token      string    `gorm:"size:255;index" json:"token"`
-	Email      string    `json:"email"`
-	EventType  string    `gorm:"size:50" json:"event_type"`
-	Payload    string    `gorm:"type:text" json:"payload"`
-	IP         string    `json:"ip"`
-	UserAgent  string    `json:"user_agent"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-func (PhishingEvent) TableName() string { return "phishing_events" }
-
-func (e *PhishingEvent) BeforeCreate(tx *gorm.DB) error {
-	return encryptField(&e.Payload)
-}
-
-func (e *PhishingEvent) AfterFind(tx *gorm.DB) error {
-	return decryptField(&e.Payload)
-}
-
-func (e *PhishingEvent) BeforeUpdate(tx *gorm.DB) error {
-	return encryptField(&e.Payload)
-}
-
 type AgentTag struct {
 	ID   string `gorm:"primaryKey;size:36" json:"id"`
 	Name string `gorm:"size:100;not null;uniqueIndex:idx_agent_tags_tenant_name,priority:2" json:"name"`
@@ -1643,122 +1607,6 @@ type AgentGroupAssignment struct {
 }
 
 func (AgentGroupAssignment) TableName() string { return "agent_group_assignments" }
-
-// Workflow — multi-step batch command pipeline
-type Workflow struct {
-	ID          string         `gorm:"primaryKey;size:36" json:"id"`
-	Name        string         `gorm:"size:200;not null" json:"name"`
-	Description string         `gorm:"size:1000" json:"description"`
-	Enabled     bool           `gorm:"default:true" json:"enabled"`
-	ScopeType   string         `gorm:"size:20;default:'all'" json:"scope_type"` // "all", "tags", "groups", "agents"
-	ScopeIDs    string         `gorm:"type:text" json:"scope_ids"`              // JSON array of IDs
-	Steps       []WorkflowStep `gorm:"foreignKey:WorkflowID" json:"steps,omitempty"`
-	CreatedBy   string         `gorm:"size:100;index:idx_workflows_creator_time,priority:1" json:"created_by"`
-	CreatedAt   time.Time      `gorm:"index:idx_workflows_creator_time,priority:2" json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-}
-
-func (Workflow) TableName() string { return "workflows" }
-
-type WorkflowStep struct {
-	ID               uint      `gorm:"primaryKey" json:"id"`
-	WorkflowID       string    `gorm:"size:36;index;not null" json:"workflow_id"`
-	StepOrder        int       `gorm:"not null" json:"step_order"`
-	TaskType         string    `gorm:"size:50;not null" json:"task_type"`
-	Command          string    `gorm:"type:text" json:"command"`
-	Shell            string    `gorm:"size:20;default:'cmd'" json:"shell"`
-	TimeoutSec       int       `gorm:"default:60" json:"timeout_sec"`
-	RepeatCount      int       `gorm:"default:0" json:"repeat_count"`
-	RepeatDelay      int       `gorm:"default:0" json:"repeat_delay"`
-	StopOnFailure    bool      `gorm:"default:true" json:"stop_on_failure"`
-	ConditionExpr    string    `gorm:"type:text" json:"condition_expr"` // JSON condition for previous step output
-	Condition        string    `gorm:"type:text" json:"condition"`      // condition expression e.g. "contains('success')"
-	OnSuccess        string    `gorm:"size:255" json:"on_success"`      // "continue", or step ID to jump to
-	OnFailure        string    `gorm:"size:255" json:"on_failure"`      // "abort", "continue", or step ID to jump to
-	CreatedAt        time.Time `json:"created_at"`
-	CredentialID     *uint     `gorm:"index" json:"credential_id,omitempty"`
-	CredentialParams string    `gorm:"type:text" json:"-"`
-}
-
-func (WorkflowStep) TableName() string { return "workflow_steps" }
-
-// ExecutionLog records a single step execution within a workflow run.
-// Rows are grouped by ExecutionID (one row per step), replacing the former
-// workflow_executions + workflow_step_logs pair with a single simple table.
-type ExecutionLog struct {
-	ID           uint       `gorm:"primaryKey" json:"id"`
-	ExecutionID  string     `gorm:"size:36;index;not null" json:"execution_id"`
-	WorkflowID   string     `gorm:"size:36;index;not null" json:"workflow_id"`
-	WorkflowName string     `gorm:"size:200" json:"workflow_name"`
-	AgentID      string     `gorm:"size:100;index" json:"agent_id"`
-	AgentHost    string     `gorm:"size:255" json:"agent_host,omitempty"`
-	StepOrder    int        `json:"step_order"`
-	TaskType     string     `gorm:"size:50" json:"task_type"`
-	Command      string     `gorm:"type:text" json:"command"`
-	TaskID       uint       `json:"task_id"`
-	Status       string     `gorm:"size:20" json:"status"` // running/completed/aborted/failed
-	Result       string     `gorm:"type:text" json:"result"`
-	BranchAction string     `gorm:"size:50" json:"branch_action,omitempty"`
-	BranchTarget string     `gorm:"size:255" json:"branch_target,omitempty"`
-	ErrorMsg     string     `gorm:"type:text" json:"error_msg,omitempty"`
-	StartedAt    time.Time  `json:"started_at"`
-	CompletedAt  *time.Time `json:"completed_at,omitempty"`
-	CreatedAt    time.Time  `gorm:"index" json:"created_at"`
-}
-
-func (ExecutionLog) TableName() string { return "execution_logs" }
-
-// ChatChannel is an engagement-scoped room. Kind is one of general,
-// approvals, system or custom. System rooms are created with the engagement.
-type ChatChannel struct {
-	ID           uint       `gorm:"primaryKey" json:"id"`
-	TenantID     uint       `gorm:"index;uniqueIndex:uidx_chat_channel,priority:1" json:"tenant_id"`
-	EngagementID *uint      `gorm:"index;uniqueIndex:uidx_chat_channel,priority:2" json:"engagement_id,omitempty"`
-	Name         string     `gorm:"size:64;not null" json:"name"`
-	Slug         string     `gorm:"size:64;not null;uniqueIndex:uidx_chat_channel,priority:3" json:"slug"`
-	Kind         string     `gorm:"size:16;not null" json:"kind"`
-	ArchivedAt   *time.Time `json:"archived_at,omitempty"`
-	CreatedBy    string     `gorm:"size:100" json:"created_by"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-}
-
-func (ChatChannel) TableName() string { return "chat_channels" }
-
-// ChatChannelPreference holds per-operator mute and read state.
-type ChatChannelPreference struct {
-	ID                uint      `gorm:"primaryKey" json:"id"`
-	UserID            uint      `gorm:"index;uniqueIndex:uidx_chat_pref,priority:1;not null" json:"user_id"`
-	ChannelID         uint      `gorm:"index;uniqueIndex:uidx_chat_pref,priority:2;not null" json:"channel_id"`
-	Muted             bool      `json:"muted"`
-	LastReadMessageID uint      `json:"last_read_message_id"`
-	UpdatedAt         time.Time `json:"updated_at"`
-}
-
-func (ChatChannelPreference) TableName() string { return "chat_channel_preferences" }
-
-// ChatMessage is an operator message in an engagement channel. Message is
-// encrypted at rest; the legacy Channel column remains in the schema for old
-// rows but is neither written nor read by the service layer.
-type ChatMessage struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	TenantID     uint      `gorm:"index" json:"tenant_id"`
-	EngagementID *uint     `gorm:"index" json:"engagement_id,omitempty"`
-	ChannelID    *uint     `gorm:"index" json:"channel_id,omitempty"`
-	UserID       uint      `gorm:"index" json:"user_id"`
-	Username     string    `gorm:"size:100;not null" json:"username"`
-	Message      string    `gorm:"type:text;not null" json:"message"`
-	Kind         string    `gorm:"size:16;default:'user'" json:"kind"`
-	TaskID       *uint     `gorm:"index" json:"task_id,omitempty"`
-	Metadata     string    `gorm:"type:text" json:"metadata,omitempty"`
-	CreatedAt    time.Time `gorm:"index" json:"created_at"`
-}
-
-func (m *ChatMessage) BeforeCreate(_ *gorm.DB) error { return encryptField(&m.Message) }
-func (m *ChatMessage) BeforeUpdate(_ *gorm.DB) error { return encryptField(&m.Message) }
-func (m *ChatMessage) AfterFind(_ *gorm.DB) error    { return decryptField(&m.Message) }
-
-func (ChatMessage) TableName() string { return "chat_messages" }
 
 // FileTransfer is the durable state of one push or pull. The committed offset
 // is the only progress value clients may display; it advances only after the

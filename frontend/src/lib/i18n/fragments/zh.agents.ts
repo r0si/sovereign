@@ -722,7 +722,6 @@ export const zhAgents: Record<string, string> = {
   "agents.recon_users": "用户",
   "agents.recon_netstat": "连接",
   "agents.recon_av": "杀软",
-  "agents.recon_portscan": "端口扫描",
   "agents.recon_target": "扫描目标",
   "agents.recon_failed": "侦察采集失败",
   "agents.recon_empty": "（空结果）",

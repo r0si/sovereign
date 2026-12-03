@@ -40,7 +40,7 @@ func TestActivePlacementsCacheIsUsed(t *testing.T) {
 	writeProfileFile(t, s, "prof", pls)
 	s.cfg.Malleable.ProfileName = "prof"
 
-	first := s.activePlacements()
+	first := s.activePlacements("")
 	if len(first) == 0 {
 		t.Fatal("no placements resolved from the profile file")
 	}
@@ -53,7 +53,7 @@ func TestActivePlacementsCacheIsUsed(t *testing.T) {
 	}
 
 	for i := 0; i < 10; i++ {
-		if got := s.activePlacements(); len(got) != len(first) {
+		if got := s.activePlacements(""); len(got) != len(first) {
 			t.Fatalf("call %d returned %d placements, want %d", i, len(got), len(first))
 		}
 	}
@@ -78,12 +78,12 @@ func TestActivePlacementsCacheRefreshesAfterTheStatWindow(t *testing.T) {
 	writeProfileFile(t, s, "prof", []malleable.PlacementV2{{Target: "query:id", Chain: "base64"}})
 	s.cfg.Malleable.ProfileName = "prof"
 
-	if got := s.activePlacements(); len(got) != 1 {
+	if got := s.activePlacements(""); len(got) != 1 {
 		t.Fatalf("initial placements = %d", len(got))
 	}
 
 	// Within the window the cached set is still served: that is the documented bound.
-	if got := s.activePlacements(); len(got) != 1 {
+	if got := s.activePlacements(""); len(got) != 1 {
 		t.Fatalf("inside the stat window the cache served %d placements, want the cached 1", len(got))
 	}
 	// Rewrite with a different placement set and wait out the window.
@@ -93,7 +93,7 @@ func TestActivePlacementsCacheRefreshesAfterTheStatWindow(t *testing.T) {
 		{Target: "header:X-Cover", Chain: "base64"},
 	})
 
-	got := s.activePlacements()
+	got := s.activePlacements("")
 	if len(got) != 2 {
 		t.Fatalf("after the edit the cache still served %d placements, want 2", len(got))
 	}
@@ -107,7 +107,7 @@ func TestActivePlacementsCacheInvalidatesOnConfigChange(t *testing.T) {
 	s.cfg.Malleable.ProfileName = ""
 	s.cfg.Malleable.Placements = ""
 
-	if got := s.activePlacements(); len(got) != 0 {
+	if got := s.activePlacements(""); len(got) != 0 {
 		t.Fatalf("expected no placements, got %d", len(got))
 	}
 
@@ -116,12 +116,12 @@ func TestActivePlacementsCacheInvalidatesOnConfigChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.cfg.Malleable.Placements = string(inline)
-	if got := s.activePlacements(); len(got) != 1 {
+	if got := s.activePlacements(""); len(got) != 1 {
 		t.Fatalf("inline placements configured but got %d", len(got))
 	}
 
 	s.cfg.Malleable.Placements = ""
-	if got := s.activePlacements(); len(got) != 0 {
+	if got := s.activePlacements(""); len(got) != 0 {
 		t.Fatalf("clearing the inline placements still returned %d", len(got))
 	}
 }
@@ -150,7 +150,7 @@ func BenchmarkActivePlacements(b *testing.B) {
 	b.Run("cached", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			if got := s.activePlacementSet(); len(got) != 1 {
+			if got := s.activePlacementSet(""); len(got) != 1 {
 				b.Fatalf("placements = %d", len(got))
 			}
 		}

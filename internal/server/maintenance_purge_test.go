@@ -22,7 +22,6 @@ func seedMaintenancePurgeRows(t *testing.T, s *Server) {
 	rows := []interface{}{
 		&db.BuildLog{Platform: "linux", Format: "elf", Status: "success", CreatedAt: old},
 		&db.Task{AgentID: "purge-agent", Type: "ps", Status: "completed", CreatedAt: old},
-		&db.ChatMessage{TenantID: 1, Username: "u", Message: "old", CreatedAt: old},
 	}
 	for _, row := range rows {
 		if err := s.db.Create(row).Error; err != nil {
@@ -47,7 +46,7 @@ func TestMaintenancePurgeDeletesOldRows(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	for _, model := range []interface{}{&db.BuildLog{}, &db.Task{}, &db.ChatMessage{}} {
+	for _, model := range []interface{}{&db.BuildLog{}, &db.Task{}} {
 		var count int64
 		if err := s.db.Model(model).Count(&count).Error; err != nil {
 			t.Fatalf("count after purge: %v", err)
@@ -63,7 +62,7 @@ func TestMaintenancePurgeRollsBackOnDeleteFailure(t *testing.T) {
 	s := mustTenantServer(t)
 	seedMaintenancePurgeRows(t, s)
 	if err := s.db.Callback().Delete().Before("gorm:delete").Register("test:fail_chat_purge", func(tx *gorm.DB) {
-		if tx.Statement.Table == "chat_messages" {
+		if tx.Statement.Table == "tasks" {
 			_ = tx.AddError(errors.New("injected delete failure")) // Deliberately poison this delete callback.
 		}
 	}); err != nil {
@@ -75,7 +74,7 @@ func TestMaintenancePurgeRollsBackOnDeleteFailure(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500; body=%s", w.Code, w.Body.String())
 	}
-	for _, model := range []interface{}{&db.BuildLog{}, &db.Task{}, &db.ChatMessage{}} {
+	for _, model := range []interface{}{&db.BuildLog{}, &db.Task{}} {
 		var count int64
 		if err := s.db.Model(model).Count(&count).Error; err != nil {
 			t.Fatalf("count after rollback: %v", err)

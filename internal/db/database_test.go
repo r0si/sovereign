@@ -58,7 +58,6 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		&TokenEntry{},
 		&SocksSession{},
 		&BuildLog{},
-		&ScanResult{},
 		&NetworkHost{},
 		&CommandTemplate{},
 		&BOFFile{},

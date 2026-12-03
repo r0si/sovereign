@@ -113,7 +113,7 @@ PLUGIN_SIGNING_KEY=<seed> go run ./cmd/sign-plugin -root plugins -include lib pl
 go run ./cmd/sign-plugin -verify -key <pubkey> -root plugins plugins/recon/ad-recon
 ```
 
-The 52 bundled plugins ship signed by a project key whose private half was
+Bundled plugin packages are no longer shipped in-tree; a project key whose private half was
 discarded at release, so those signatures are permanent and unforgeable. The
 matching public key is in `config.example.yaml`:
 

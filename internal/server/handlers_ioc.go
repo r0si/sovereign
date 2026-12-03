@@ -212,7 +212,7 @@ func (s *Server) extractIOCs(days int, includePrivate bool, agentScope *gorm.DB)
 			}
 			at := r.CreatedAt
 			iocExtractText(acc, r.Result, at, includePrivate)
-			// Commands can contain target URLs/IPs (download_url, portscan…).
+			// Commands can contain target URLs/IPs (download_url, scan…).
 			if r.Command != "" && len(r.Command) < 2048 {
 				iocExtractText(acc, r.Command, at, includePrivate)
 			}

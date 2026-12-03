@@ -22,7 +22,7 @@ func TestStripMalleableRequest(t *testing.T) {
 	envelope := []byte(`{"uuid":"abc","c":"encrypted"}`)
 
 	// No request transform configured: body passes through untouched.
-	if got := s.stripMalleableRequest(envelope); !bytes.Equal(got, envelope) {
+	if got := s.stripMalleableRequest(envelope, ""); !bytes.Equal(got, envelope) {
 		t.Fatalf("no-op strip changed body: %s", got)
 	}
 
@@ -32,13 +32,13 @@ func TestStripMalleableRequest(t *testing.T) {
 	wrapped := append([]byte("<html>"), envelope...)
 	wrapped = append(wrapped, []byte("</html>")...)
 
-	got := s.stripMalleableRequest(wrapped)
+	got := s.stripMalleableRequest(wrapped, "")
 	if !bytes.Equal(got, envelope) {
 		t.Fatalf("strip mismatch:\n got: %s\nwant: %s", got, envelope)
 	}
 
 	// Trimming a body that lacks the wrapper must not corrupt it.
-	if got := s.stripMalleableRequest(envelope); !bytes.Equal(got, envelope) {
+	if got := s.stripMalleableRequest(envelope, ""); !bytes.Equal(got, envelope) {
 		t.Fatalf("stripping an unwrapped body corrupted it: %s", got)
 	}
 }
@@ -51,7 +51,7 @@ func TestApplyMalleableWrapping(t *testing.T) {
 	body := []byte(`{"uuid":"abc","c":"encrypted"}`)
 
 	// Disabled: pass-through.
-	if got := s.applyMalleableWrapping(body); !bytes.Equal(got, body) {
+	if got := s.applyMalleableWrapping(body, ""); !bytes.Equal(got, body) {
 		t.Fatalf("disabled wrap changed body: %s", got)
 	}
 
@@ -62,14 +62,14 @@ func TestApplyMalleableWrapping(t *testing.T) {
 	want := append([]byte("<html>"), body...)
 	want = append(want, []byte("</html>")...)
 
-	if got := s.applyMalleableWrapping(body); !bytes.Equal(got, want) {
+	if got := s.applyMalleableWrapping(body, ""); !bytes.Equal(got, want) {
 		t.Fatalf("wrap mismatch:\n got: %s\nwant: %s", got, want)
 	}
 
 	// An empty prepend/append pair must remain a no-op even when enabled.
 	s.cfg.Malleable.Prepend = ""
 	s.cfg.Malleable.Append = ""
-	if got := s.applyMalleableWrapping(body); !bytes.Equal(got, body) {
+	if got := s.applyMalleableWrapping(body, ""); !bytes.Equal(got, body) {
 		t.Fatalf("enabled-but-empty wrap changed body: %s", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestProfileBeaconPoolsPreset(t *testing.T) {
 	s := coverTestServer(t, "")
 	s.cfg.Malleable.ProfileName = "microsoft"
 
-	uris, uas := s.profileBeaconPools()
+	uris, uas := s.profileBeaconPools("")
 	foundURI := false
 	for _, u := range uris {
 		if u == "/common/oauth2/token" {
@@ -185,7 +185,7 @@ func TestProfileBeaconPoolsV2File(t *testing.T) {
 	s := coverTestServer(t, `{"name":"t","beacon_uris":["/c1","/c2"],"uris":["/c3"],"user_agents":["UA-One"]}`)
 	s.cfg.Malleable.ProfileName = "t"
 
-	uris, uas := s.profileBeaconPools()
+	uris, uas := s.profileBeaconPools("")
 	wantURIs := map[string]bool{"/c1": true, "/c2": true, "/c3": true}
 	if len(uris) != len(wantURIs) {
 		t.Fatalf("URIs = %v, want %v", uris, wantURIs)
@@ -204,11 +204,11 @@ func TestProfileBeaconPoolsV2File(t *testing.T) {
 // values preserved, zero behavior change for existing fleets).
 func TestProfileBeaconPoolsEmpty(t *testing.T) {
 	s := coverTestServer(t, "")
-	if uris, uas := s.profileBeaconPools(); len(uris) != 0 || len(uas) != 0 {
+	if uris, uas := s.profileBeaconPools(""); len(uris) != 0 || len(uas) != 0 {
 		t.Fatalf("empty profile pools = (%v,%v), want empty", uris, uas)
 	}
 	s.cfg.Malleable.ProfileName = "no-such-profile"
-	if uris, uas := s.profileBeaconPools(); len(uris) != 0 || len(uas) != 0 {
+	if uris, uas := s.profileBeaconPools(""); len(uris) != 0 || len(uas) != 0 {
 		t.Fatalf("missing profile pools = (%v,%v), want empty", uris, uas)
 	}
 }
@@ -218,7 +218,7 @@ func TestProfileJitterPoolsPreset(t *testing.T) {
 	s := coverTestServer(t, "")
 	s.cfg.Malleable.ProfileName = "microsoft"
 
-	params, headers := s.profileJitterPools()
+	params, headers := s.profileJitterPools("")
 	if len(params) == 0 {
 		t.Fatal("microsoft preset should contribute parameter names")
 	}
@@ -239,7 +239,7 @@ func TestProfileJitterPoolsV2File(t *testing.T) {
 	s := coverTestServer(t, `{"name":"t","parameter_names":["id","op id",""],"request_header_pool":["X-Trace: abc"]}`)
 	s.cfg.Malleable.ProfileName = "t"
 
-	params, headers := s.profileJitterPools()
+	params, headers := s.profileJitterPools("")
 	if len(params) != 1 || params[0] != "id" {
 		t.Fatalf("params = %v, want [id]", params)
 	}
@@ -273,7 +273,7 @@ func TestSplitPoolHeader(t *testing.T) {
 // TestProfileJitterPoolsEmpty proves no profile means no jitter axes.
 func TestProfileJitterPoolsEmpty(t *testing.T) {
 	s := coverTestServer(t, "")
-	if params, headers := s.profileJitterPools(); len(params) != 0 || len(headers) != 0 {
+	if params, headers := s.profileJitterPools(""); len(params) != 0 || len(headers) != 0 {
 		t.Fatalf("empty profile pools = (%v,%v), want empty", params, headers)
 	}
 }
@@ -291,7 +291,7 @@ func TestDecoyHeadersRotatePerBeacon(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		s.applyMalleableProfile(c, body)
+		s.applyMalleableProfile(c, body, "")
 		seenServer[w.Header().Get("Server")] = true
 		if rid := w.Header().Get("X-Request-Id"); len(rid) != 16 {
 			t.Fatalf("X-Request-Id = %q, want 16 hex chars", rid)
@@ -318,7 +318,7 @@ func TestDecoyHeadersExplicitWins(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	s.applyMalleableProfile(c, []byte(`{}`))
+	s.applyMalleableProfile(c, []byte(`{}`), "")
 	if got := w.Header().Get("Server"); got != "custom/9.9" {
 		t.Fatalf("Server = %q, want explicit custom/9.9", got)
 	}
@@ -327,7 +327,7 @@ func TestDecoyHeadersExplicitWins(t *testing.T) {
 	plain.cfg.Malleable.Enabled = true
 	w2 := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(w2)
-	plain.applyMalleableProfile(c2, []byte(`{}`))
+	plain.applyMalleableProfile(c2, []byte(`{}`), "")
 	if got := w2.Header().Get("X-Request-Id"); got != "" {
 		t.Fatalf("bare config X-Request-Id = %q, want none", got)
 	}
@@ -434,38 +434,38 @@ func TestEffectiveCoverTokensMatrix(t *testing.T) {
 	s.cfg.Malleable.Prepend = "<MP>"
 	s.cfg.Malleable.Append = "</MP>"
 	s.cfg.Malleable.ProfileName = "t"
-	if pre, app := s.effectiveCoverTokens(); pre != "<MP>" || app != "</MP>" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "<MP>" || app != "</MP>" {
 		t.Fatalf("mp pair = (%q,%q), want (<MP>,</MP>)", pre, app)
 	}
 
 	// Partial mp pair still wins whole (atomicity: never mix sources).
 	s.cfg.Malleable.Append = ""
-	if pre, app := s.effectiveCoverTokens(); pre != "<MP>" || app != "" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "<MP>" || app != "" {
 		t.Fatalf("partial mp pair = (%q,%q), want (<MP>,\"\")", pre, app)
 	}
 
 	// Empty mp + v2 file tokens: v2 pair fills in.
 	s.cfg.Malleable.Prepend = ""
 	s.cfg.Malleable.ProfileName = "t"
-	if pre, app := s.effectiveCoverTokens(); pre != "<PRE>" || app != "<APP>" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "<PRE>" || app != "<APP>" {
 		t.Fatalf("v2 fallback = (%q,%q), want (<PRE>,<APP>)", pre, app)
 	}
 
 	// Empty mp + named preset: no raw bytes (chains only).
 	s.cfg.Malleable.ProfileName = "microsoft"
-	if pre, app := s.effectiveCoverTokens(); pre != "" || app != "" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "" || app != "" {
 		t.Fatalf("preset pair = (%q,%q), want empty", pre, app)
 	}
 
 	// Empty mp + missing file: empty.
 	s.cfg.Malleable.ProfileName = "no-such-profile"
-	if pre, app := s.effectiveCoverTokens(); pre != "" || app != "" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "" || app != "" {
 		t.Fatalf("missing file pair = (%q,%q), want empty", pre, app)
 	}
 
 	// Empty mp + no profile: empty.
 	s.cfg.Malleable.ProfileName = ""
-	if pre, app := s.effectiveCoverTokens(); pre != "" || app != "" {
+	if pre, app := s.effectiveCoverTokens(""); pre != "" || app != "" {
 		t.Fatalf("bare pair = (%q,%q), want empty", pre, app)
 	}
 }
@@ -480,7 +480,7 @@ func TestApplyMalleableWrappingV2Fallback(t *testing.T) {
 
 	want := append([]byte("<PRE>"), body...)
 	want = append(want, []byte("<APP>")...)
-	if got := s.applyMalleableWrapping(body); !bytes.Equal(got, want) {
+	if got := s.applyMalleableWrapping(body, ""); !bytes.Equal(got, want) {
 		t.Fatalf("wrap mismatch:\n got: %s\nwant: %s", got, want)
 	}
 }

@@ -3,6 +3,9 @@
  * see lib/i18n/index.tsx and the PageZhGate map in router.tsx.
  */
 export const zhListeners: Record<string, string> = {
+  "listeners.field_malleable_profile": "Malleable 配置",
+  "listeners.malleable_profile_hint": "data/profiles 下的配置文件名（不含 .json）。留空则继承全局配置。绑定到该 listener 的构建与 agent 都会收到此配置。",
+  "listeners.malleable_profile_ph": "例如 cloudflare_cdn（留空 = 继承）",
   "listeners.all_statuses": "所有状态",
   "listeners.all_types": "所有类型",
   "listeners.breaker_config": "探测配置",

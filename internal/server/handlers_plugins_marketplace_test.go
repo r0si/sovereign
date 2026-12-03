@@ -222,7 +222,6 @@ func TestPluginUpdateSummaryAndPage(t *testing.T) {
 	for name, fn := range map[string]func(*gin.Context){
 		"check updates":  s.handlePluginCheckUpdates,
 		"update summary": s.handlePluginUpdateSummary,
-		"plugins page":   s.handlePluginsPage,
 	} {
 		c, w := pluginCtx(http.MethodGet, "/api/plugins", "", nil)
 		fn(c)

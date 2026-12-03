@@ -61,8 +61,8 @@ describe("CommandPalette", () => {
     useAppStore.setState({ commandPaletteOpen: true });
     render(<CommandPalette />);
     const input = screen.getByLabelText(/type to jump/i);
-    fireEvent.change(input, { target: { value: "report" } });
-    expect(screen.getByText("nav.report")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "loot" } });
+    expect(screen.getByText("nav.loot")).toBeTruthy();
     expect(screen.queryByText("nav.dashboard")).toBeNull();
     // Every routed page is discoverable now (toolbox/admin entries included).
     fireEvent.change(input, { target: { value: "pivoting" } });

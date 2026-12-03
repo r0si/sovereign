@@ -360,10 +360,6 @@ func (s *Server) handlePluginCreate(c *gin.Context) {
 	respond(c, p)
 }
 
-func (s *Server) handlePluginsPage(c *gin.Context) {
-	s.renderPageOrJSON(c, gin.H{"Title": "Plugin Marketplace", "ActiveNav": "plugins"})
-}
-
 func (s *Server) handlePluginGet(c *gin.Context) {
 	id := c.Param("id")
 	var plugin db.Plugin

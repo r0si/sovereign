@@ -14,7 +14,7 @@
 #   * runs it with TEMP/TMP redirected, so %TEMP%\fc2c.dat stays untouched
 #   * drives scripts/e2e-c-implant.bat once per task and asserts the output
 #
-# Task matrix: shell, drives, find, clipboard_set/get, portscan,
+# Task matrix: shell, drives, find, clipboard_set/get,
 # get_sleep_mode, usb_enum, session_recon, token_whoami, plus two usb_drop
 # refusal cases (the implant must refuse to copy itself, and must refuse a
 # fixed-volume destination) that hold on any machine, USB stick or not.
@@ -210,7 +210,6 @@ x86_64-w64-mingw32-gcc -O2 -Wall -o "$WorkDir/cbeacon-e2e.exe" beacon.c crypto_c
         @{ name = 'find';           type = 'find';           cmd = '*.exe';                     extra = $extraJson },
         @{ name = 'clipboard_set';  type = 'clipboard_set';  cmd = 'CBEACON-CLIP-MARKER';       extra = '' },
         @{ name = 'clipboard_get';  type = 'clipboard_get';  cmd = '';                          extra = '' },
-        @{ name = 'portscan';       type = 'portscan';       cmd = "127.0.0.1:$Port";           extra = '' },
         @{ name = 'get_sleep_mode'; type = 'get_sleep_mode'; cmd = '';                          extra = '' },
         @{ name = 'usb_enum';       type = 'usb_enum';       cmd = '';                          extra = '' },
         @{ name = 'session_recon';  type = 'session_recon';  cmd = '';                          extra = '' },
@@ -265,7 +264,6 @@ x86_64-w64-mingw32-gcc -O2 -Wall -o "$WorkDir/cbeacon-e2e.exe" beacon.c crypto_c
     if ($outputs['clipboard_get'] -match 'OK: Task completed') {
         Check 'clipboard_get round-trip' ($outputs['clipboard_get'] -match 'CBEACON-CLIP-MARKER') ''
     }
-    Check 'portscan open' ($outputs['portscan'] -match "127\.0\.0\.1:$Port open") ''
     Check 'get_sleep_mode' ($outputs['get_sleep_mode'] -match 'sleep interval 3 s') ''
     Check 'usb_enum header' ($outputs['usb_enum'] -match '=== volume enum \(Windows GetDriveType\) ===' -and
                             $outputs['usb_enum'] -match "root`ttype`tlabel`tfree`ttotal") ''

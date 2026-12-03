@@ -29,8 +29,6 @@ var initialSchemaIndexes = []struct{ sql, label string }{
 	{"CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_logs(\"user\")", "idx_audit_user"},
 	{"CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action)", "idx_audit_action"},
 	{"CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at)", "idx_audit_created"},
-	{"CREATE INDEX IF NOT EXISTS idx_scan_agent_id ON scan_results(agent_id)", "idx_scan_agent_id"},
-	{"CREATE INDEX IF NOT EXISTS idx_scan_created ON scan_results(created_at)", "idx_scan_created"},
 	{"CREATE INDEX IF NOT EXISTS idx_implants_username ON implants(username)", "idx_implants_username"},
 	{"CREATE INDEX IF NOT EXISTS idx_implants_os ON implants(os)", "idx_implants_os"},
 	{"CREATE INDEX IF NOT EXISTS idx_implants_arch ON implants(arch)", "idx_implants_arch"},
@@ -69,7 +67,6 @@ var initialSchemaIndexes = []struct{ sql, label string }{
 	{"CREATE INDEX IF NOT EXISTS idx_alerts_rule_source ON alerts(rule_id, source, status)", "idx_alerts_rule_source"},
 	{"CREATE INDEX IF NOT EXISTS idx_opsec_history_agent_created ON opsec_history(agent_id, created_at)", "idx_opsec_history_agent_created"},
 	{"CREATE INDEX IF NOT EXISTS idx_network_hosts_agent_ip ON network_hosts(agent_id, ip)", "idx_network_hosts_agent_ip"},
-	{"CREATE INDEX IF NOT EXISTS idx_phishing_events_type_created ON phishing_events(event_type, created_at)", "idx_phishing_events_type_created"},
 	{"CREATE INDEX IF NOT EXISTS idx_credential_domain_created ON credential_entries(domain, created_at)", "idx_credential_domain_created"},
 	{"CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_logs(\"user\", created_at)", "idx_audit_user_created"},
 }
@@ -393,131 +390,6 @@ var schemaMigrations = []*gormigrate.Migration{
 		},
 		Rollback: func(tx *gorm.DB) error {
 			// Irreversible: rows were merged into automation_rules.
-			return nil
-		},
-	},
-	{
-		// Workflow execution history collapses into a single execution_logs
-		// table (one row per step, grouped by execution_id). Migrate existing
-		// rows so no history is lost, then drop the two legacy tables.
-		ID: "2026-08-11-merge-workflow-history-into-execution-logs",
-		Migrate: func(tx *gorm.DB) error {
-			if !tx.Migrator().HasTable("workflow_executions") {
-				return nil
-			}
-			return withMigrationTx(tx, func(tx *gorm.DB) error {
-				m := func(sql, label string) {
-					execMigration(tx, sql, label)
-				}
-				m(`CREATE TABLE IF NOT EXISTS execution_logs (
-					id SERIAL PRIMARY KEY,
-					execution_id VARCHAR(36) NOT NULL,
-					workflow_id VARCHAR(36) NOT NULL,
-					workflow_name VARCHAR(200) DEFAULT '',
-					agent_id VARCHAR(100) DEFAULT '',
-					agent_host VARCHAR(255) DEFAULT '',
-					step_order INTEGER DEFAULT 0,
-					task_type VARCHAR(50) DEFAULT '',
-					command TEXT,
-					task_id INTEGER DEFAULT 0,
-					status VARCHAR(20) DEFAULT '',
-					result TEXT,
-					branch_action VARCHAR(50) DEFAULT '',
-					branch_target VARCHAR(255) DEFAULT '',
-					error_msg TEXT,
-					started_at TIMESTAMP,
-					completed_at TIMESTAMP,
-					created_at TIMESTAMP
-				)`, "create_execution_logs")
-
-				type legacyExec struct {
-					ID           uint
-					WorkflowID   string
-					WorkflowName string
-					Status       string
-					ErrorMsg     string
-					StartedAt    time.Time
-					CompletedAt  *time.Time
-				}
-				type legacyStep struct {
-					ExecutionID  uint
-					StepOrder    int
-					TaskType     string
-					Command      string
-					TaskID       uint
-					AgentID      string
-					Status       string
-					Result       string
-					BranchAction string
-					BranchTarget string
-					StartedAt    time.Time
-					CompletedAt  *time.Time
-				}
-				var execs []legacyExec
-				if err := tx.Table("workflow_executions").Order("id").Find(&execs).Error; err != nil {
-					return err
-				}
-				for _, e := range execs {
-					execID := fmt.Sprintf("wf-%d", e.ID)
-					// Rerun idempotency: skip executions an earlier partially-
-					// committed attempt already imported.
-					if migrationRowExists(tx, "execution_logs", "execution_id", execID) {
-						continue
-					}
-					var steps []legacyStep
-					hasStepLogs := tx.Migrator().HasTable("workflow_step_logs")
-					if err := tx.Table("workflow_step_logs").Where("execution_id = ?", e.ID).Order("step_order").Find(&steps).Error; err != nil && hasStepLogs {
-						return err
-					}
-					if len(steps) == 0 {
-						row := map[string]interface{}{
-							"execution_id":  execID,
-							"workflow_id":   e.WorkflowID,
-							"workflow_name": e.WorkflowName,
-							"status":        e.Status,
-							"error_msg":     e.ErrorMsg,
-							"started_at":    e.StartedAt,
-							"completed_at":  e.CompletedAt,
-							"created_at":    e.StartedAt,
-						}
-						if err := tx.Table("execution_logs").Create(row).Error; err != nil {
-							return err
-						}
-						continue
-					}
-					for _, s := range steps {
-						row := map[string]interface{}{
-							"execution_id":  execID,
-							"workflow_id":   e.WorkflowID,
-							"workflow_name": e.WorkflowName,
-							"agent_id":      s.AgentID,
-							"step_order":    s.StepOrder,
-							"task_type":     s.TaskType,
-							"command":       s.Command,
-							"task_id":       s.TaskID,
-							"status":        s.Status,
-							"result":        s.Result,
-							"branch_action": s.BranchAction,
-							"branch_target": s.BranchTarget,
-							"started_at":    s.StartedAt,
-							"completed_at":  s.CompletedAt,
-							"created_at":    s.StartedAt,
-						}
-						if e.ErrorMsg != "" {
-							row["error_msg"] = e.ErrorMsg
-						}
-						if err := tx.Table("execution_logs").Create(row).Error; err != nil {
-							return err
-						}
-					}
-				}
-				m("DROP TABLE workflow_step_logs", "drop_workflow_step_logs")
-				m("DROP TABLE workflow_executions", "drop_workflow_executions")
-				return nil
-			})
-		},
-		Rollback: func(tx *gorm.DB) error {
-			// Irreversible: step logs were flattened into execution_logs.
 			return nil
 		},
 	},
@@ -921,7 +793,6 @@ var indexMigrations = []*gormigrate.Migration{
 			m("CREATE INDEX IF NOT EXISTS idx_credential_entries_domain ON credential_entries(domain)", "idx_credential_entries_domain")
 			m("CREATE INDEX IF NOT EXISTS idx_webhook_configs_event_type_enabled ON webhook_configs(event_type, enabled)", "idx_webhook_configs_event_type_enabled")
 			m("CREATE INDEX IF NOT EXISTS idx_alert_rules_type_enabled ON alert_rules(type, enabled)", "idx_alert_rules_type_enabled")
-			m("CREATE INDEX IF NOT EXISTS idx_phishing_events_event_type ON phishing_events(event_type)", "idx_phishing_events_event_type")
 			m("CREATE INDEX IF NOT EXISTS idx_templates_category ON command_templates(category)", "idx_templates_category")
 			m("CREATE INDEX IF NOT EXISTS idx_notifications_type_read ON notifications(type, read)", "idx_notifications_type_read")
 			return nil
@@ -937,7 +808,6 @@ var indexMigrations = []*gormigrate.Migration{
 			m("DROP INDEX IF EXISTS idx_credential_entries_domain", "drop_idx_credential_entries_domain")
 			m("DROP INDEX IF EXISTS idx_webhook_configs_event_type_enabled", "drop_idx_webhook_configs_event_type_enabled")
 			m("DROP INDEX IF EXISTS idx_alert_rules_type_enabled", "drop_idx_alert_rules_type_enabled")
-			m("DROP INDEX IF EXISTS idx_phishing_events_event_type", "drop_idx_phishing_events_event_type")
 			m("DROP INDEX IF EXISTS idx_templates_category", "drop_idx_templates_category")
 			m("DROP INDEX IF EXISTS idx_notifications_type_read", "drop_idx_notifications_type_read")
 			return nil
@@ -966,7 +836,6 @@ var indexMigrations = []*gormigrate.Migration{
 			m := func(sql, label string) {
 				execMigration(tx, sql, label)
 			}
-			m("CREATE INDEX IF NOT EXISTS idx_scan_results_task_id ON scan_results(task_id)", "idx_scan_results_task_id")
 			m("CREATE INDEX IF NOT EXISTS idx_credential_entries_task_id ON credential_entries(task_id)", "idx_credential_entries_task_id")
 			m("CREATE INDEX IF NOT EXISTS idx_implants_domain ON implants(domain)", "idx_implants_domain")
 			m("CREATE INDEX IF NOT EXISTS idx_bloodhound_results_task_id ON bloodhound_results(task_id)", "idx_bloodhound_results_task_id")
@@ -974,8 +843,6 @@ var indexMigrations = []*gormigrate.Migration{
 			m("CREATE INDEX IF NOT EXISTS idx_tasks_agent_type_status ON tasks(agent_id, type, status)", "idx_tasks_agent_type_status")
 			m("CREATE INDEX IF NOT EXISTS idx_tasks_agent_status ON tasks(agent_id, status)", "idx_tasks_agent_status")
 			m("CREATE INDEX IF NOT EXISTS idx_credential_entries_agent_domain ON credential_entries(agent_id, domain)", "idx_credential_entries_agent_domain")
-			m("CREATE INDEX IF NOT EXISTS idx_scan_results_task_port ON scan_results(task_id, port)", "idx_scan_results_task_port")
-			m("CREATE INDEX IF NOT EXISTS idx_scan_results_agent_created ON scan_results(agent_id, created_at)", "idx_scan_results_agent_created")
 			m("CREATE INDEX IF NOT EXISTS idx_implants_listener_status ON implants(listener_id, last_seen)", "idx_implants_listener_status")
 			m("CREATE INDEX IF NOT EXISTS idx_token_entries_agent_active ON token_entries(agent_id, active)", "idx_token_entries_agent_active")
 			m("DROP INDEX IF EXISTS idx_templates_category", "drop_dup_templates_category")
@@ -986,7 +853,6 @@ var indexMigrations = []*gormigrate.Migration{
 				execMigration(tx, sql, label)
 			}
 			m("CREATE INDEX IF NOT EXISTS idx_templates_category ON command_templates(category)", "restore_idx_templates_category")
-			m("DROP INDEX IF EXISTS idx_scan_results_task_id", "drop_idx_scan_results_task_id")
 			m("DROP INDEX IF EXISTS idx_credential_entries_task_id", "drop_idx_credential_entries_task_id")
 			m("DROP INDEX IF EXISTS idx_implants_domain", "drop_idx_implants_domain")
 			m("DROP INDEX IF EXISTS idx_bloodhound_results_task_id", "drop_idx_bloodhound_results_task_id")
@@ -994,8 +860,6 @@ var indexMigrations = []*gormigrate.Migration{
 			m("DROP INDEX IF EXISTS idx_tasks_agent_type_status", "drop_idx_tasks_agent_type_status")
 			m("DROP INDEX IF EXISTS idx_tasks_agent_status", "drop_idx_tasks_agent_status")
 			m("DROP INDEX IF EXISTS idx_credential_entries_agent_domain", "drop_idx_credential_entries_agent_domain")
-			m("DROP INDEX IF EXISTS idx_scan_results_task_port", "drop_idx_scan_results_task_port")
-			m("DROP INDEX IF EXISTS idx_scan_results_agent_created", "drop_idx_scan_results_agent_created")
 			m("DROP INDEX IF EXISTS idx_implants_listener_status", "drop_idx_implants_listener_status")
 			m("DROP INDEX IF EXISTS idx_token_entries_agent_active", "drop_idx_token_entries_agent_active")
 			return nil
@@ -1286,8 +1150,6 @@ var indexMigrations = []*gormigrate.Migration{
 			// (effectiveness report).
 			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_build_logs_platform_created ON build_logs(platform, created_at DESC)", "idx_build_logs_platform_created")
 			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_build_logs_status_created ON build_logs(status, created_at DESC)", "idx_build_logs_status_created")
-			// Chat history is one descending keyset window per scoped channel.
-			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_created ON chat_messages(channel_id, created_at DESC, id DESC)", "idx_chat_messages_channel_created")
 			// Session and API-key lists: both are per-user and order by
 			// created_at DESC; only user_id was indexed.
 			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_user_sessions_user_created ON user_sessions(user_id, created_at DESC)", "idx_user_sessions_user_created")
@@ -1416,6 +1278,23 @@ var indexMigrations = []*gormigrate.Migration{
 		Rollback: func(tx *gorm.DB) error {
 			execMigration(tx, "DROP INDEX IF EXISTS uidx_file_transfers_active_path", "drop_uidx_file_transfers_active_path")
 			execMigration(tx, "DROP INDEX IF EXISTS uidx_credential_usage_task", "drop_uidx_credential_usage_task")
+			return nil
+		},
+	},
+	{
+		// Multi-node fan-out spill table. Frames that fit in a PostgreSQL
+		// NOTIFY payload travel inside it; only an oversized frame (a screen
+		// chunk) is written here and fetched by row id. Created unconditionally
+		// because a follower that boots before the leader must not see a
+		// missing table and 500.
+		ID: "2026-12-03-cluster-fanout-queue",
+		Migrate: func(tx *gorm.DB) error {
+			execMigration(tx, "CREATE TABLE IF NOT EXISTS cluster_fanout_queue (id BIGSERIAL PRIMARY KEY, node_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP NOT NULL)", "create_cluster_fanout_queue")
+			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_cluster_fanout_created ON cluster_fanout_queue(created_at)", "idx_cluster_fanout_created")
+			return nil
+		},
+		Rollback: func(tx *gorm.DB) error {
+			execMigration(tx, "DROP TABLE IF EXISTS cluster_fanout_queue", "drop_cluster_fanout_queue")
 			return nil
 		},
 	},

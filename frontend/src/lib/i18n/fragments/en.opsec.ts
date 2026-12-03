@@ -52,7 +52,6 @@ export const enOpsec: Record<string, string> = {
   "opsec.tool_creds": "Creds",
   "opsec.tool_inject": "Inject",
   "opsec.tool_ldap_users": "LDAP Users",
-  "opsec.tool_portscan": "Portscan",
   "opsec.tool_shell": "Shell",
   "opsec.rekey_title": "Session Rekey Status",
   "opsec.rekey_active_sessions": "Active Sessions",

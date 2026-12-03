@@ -907,7 +907,6 @@ export const en: Record<string, string> = {
     "nav.ai": "AI Assistant",
     "nav.attack": "MITRE ATT&CK Coverage",
     "nav.audit": "Audit Log",
-    "nav.automation": "Automation",
     "nav.autotag": "Auto-Tag Rules",
     "nav.beacons": "Beacons",
     "nav.bloodhound": "BloodHound",
@@ -915,7 +914,6 @@ export const en: Record<string, string> = {
 
     "nav.campaign": "Campaigns",
     "nav.chain": "Proxy Chains",
-    "nav.chat": "Operator Chat",
     "nav.circuit_breaker": "Circuit Breaker",
     "nav.cloud": "Cloud Credential Theft",
     "nav.credentials": "Credentials",
@@ -938,10 +936,8 @@ export const en: Record<string, string> = {
 
     "nav.phishing": "Phishing",
     "nav.pivoting": "Pivoting",
-    "nav.plugins": "Plugins",
     "nav.privesc": "Privilege Escalation",
 
-    "nav.report": "Report",
     "nav.asset_organization": "Asset Management",
     "events.tab_traffic": "Traffic",
     "asset_org.title": "Asset Management",
@@ -950,8 +946,6 @@ export const en: Record<string, string> = {
     "asset_org.groups_desc": "Organize Beacons into operational groups with optional hierarchy.",
     "asset_org.autotag_desc": "Automatically apply tags when beacon metadata matches rules.",
     "asset_org.open": "Open",
-    "nav.scanner": "Network Scanner",
-    "nav.scripting": "Script Console",
     "nav.settings": "Settings",
 
     "nav.tags": "Tags",

@@ -39,7 +39,7 @@ func TestSaveMalleableProfileRacesBeaconReader(t *testing.T) {
 				}
 				c, _ := gin.CreateTestContext(httptest.NewRecorder())
 				c.Request, _ = http.NewRequest(http.MethodGet, "/beacon", nil)
-				s.applyMalleableProfile(c, []byte("body"))
+				s.applyMalleableProfile(c, []byte("body"), "")
 			}
 		}()
 	}

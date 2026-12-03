@@ -144,6 +144,11 @@ func init() {
 				{Name: "command", Type: "string", Required: true, Description: "Current path"},
 				{Name: "data", Type: "string", Required: true, Description: "New path"},
 			}},
+		{Type: TaskTypeTimestomp, Name: "Timestomp", Description: "Rewrite a file's access and modification times. Use a reference file to copy its timestamps (both/atime/mtime), or supply an explicit RFC3339 time. Works on Windows, Linux and macOS through the agent's own syscall layer.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Target file path"},
+				{Name: "data", Type: "string", Required: false, Description: "JSON options: reference path, mode (both|atime|mtime), explicit RFC3339 time"},
+			}},
 		{Type: TaskTypeChmod, Name: "Change Mode", Description: "Change file mode bits (POSIX; on Windows only the read-only bit is mapped)", Category: "execution",
 			Parameters: []TaskParam{
 				{Name: "command", Type: "string", Required: true, Description: "File path"},

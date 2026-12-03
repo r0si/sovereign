@@ -460,9 +460,15 @@ func (s *Server) buildImplantConfig(form *binaryGenForm) (payload.ImplantConfig,
 	// raw v2/preset bytes would brick parsing). Explicit per-build profile
 	// values (if the form ever exposes them) would win via
 	// NormalizeImplantConfig.
+	// A build bound to a listener inherits that listener's profile unless the
+	// operator chose one explicitly, so a per-listener deviation is baked into
+	// the agents that listener will serve — not only into live config pushes.
+	if form.Profile == "" && s != nil && form.ListenerID != 0 {
+		form.Profile = s.listenerProfileName(form.ListenerID)
+	}
 	prepend, appendBytes := "", ""
 	if s != nil {
-		prepend, appendBytes = s.effectiveCoverTokens()
+		prepend, appendBytes = s.effectiveCoverTokens(form.Profile)
 	}
 
 	// v3: per-implant registration secret. When no explicit per-build beacon

@@ -136,6 +136,20 @@ type Config struct {
 		DenyDomains  []string `yaml:"deny_domains"`
 	} `yaml:"roe"`
 
+	// Cluster enables multi-node operation against one PostgreSQL database.
+	// Exactly one node holds leadership (a PostgreSQL session advisory lock)
+	// and performs background work that must not run twice; followers serve
+	// the operator UI read-only and relay WebSocket frames to each other.
+	// Disabled by default: the process is then the sole node, with no extra
+	// connection and no cluster table usage.
+	Cluster struct {
+		Enabled bool `yaml:"enabled"`
+		// NodeID labels this process in logs and relay rows. Empty derives a
+		// stable id from the hostname so two nodes on one host are still
+		// distinguishable (and re-elect cleanly after a restart).
+		NodeID string `yaml:"node_id"`
+	} `yaml:"cluster"`
+
 	Database struct {
 		Path     string `yaml:"path"`      // legacy: path for sqlite (deprecated, use DSN)
 		Driver   string `yaml:"driver"`    // "postgres" (default)
@@ -480,6 +494,7 @@ func DefaultConfig() *Config {
 	cfg.PasswordPolicy.RequireSymbol = false
 	cfg.PasswordPolicy.MaxAge = 0
 
+	cfg.Cluster.Enabled = false
 	cfg.Malleable.Enabled = false
 	cfg.Malleable.StatusCode = 200
 	cfg.Malleable.ContentType = "application/json"
@@ -1191,6 +1206,7 @@ func (c *Config) CopyFrom(src *Config) {
 	c.PasswordPolicy = src.PasswordPolicy
 	c.Crypto = src.Crypto
 	c.Malleable = src.Malleable
+	c.Cluster = src.Cluster
 	c.AI = src.AI
 	c.Logging = src.Logging
 	c.SIEM = src.SIEM

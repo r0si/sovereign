@@ -107,7 +107,6 @@ func (s *Server) registerPluginRoutes(auth *gin.RouterGroup) {
 	pluginsDelete.Use(middleware.RequirePermission(db.PermPluginsDelete))
 	pluginsDelete.DELETE("/:id", s.handlePluginDelete)
 
-	auth.GET("/plugins", s.handlePluginsPage)
 }
 
 // registerTaskRoutes registers task history and logout routes.

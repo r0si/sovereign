@@ -19,7 +19,7 @@ func newVaultContractDB(t *testing.T) *gorm.DB {
 	database := newContractDB(t)
 	if err := database.AutoMigrate(
 		&db.Task{}, &db.CredentialEntry{}, &db.WebhookConfig{}, &db.CloudCred{},
-		&db.Redirector{}, &db.PhishingCampaign{}, &db.PhishingEvent{}, &db.ChatMessage{},
+		&db.Redirector{},
 		&db.AIChatSession{}, &db.AIChatMessage{}, &db.AIProviderProfile{}, &db.AIChatRun{},
 		&db.AIChatRunEvent{}, &db.AIExecutionIntent{}, &db.AIAttachment{},
 	); err != nil {

@@ -262,6 +262,12 @@ func diffConfig(old, new *config.Config) (hotReloadable []string, staticOnly []s
 	if old.Server.PprofAddr != new.Server.PprofAddr {
 		staticOnly = append(staticOnly, "server.pprof_addr")
 	}
+	// Cluster topology (which nodes exist, whether HA is on) is fixed at
+	// process start: joining or leaving the cluster mid-flight would change
+	// who is allowed to write without an operator-controlled boundary.
+	if old.Cluster.Enabled != new.Cluster.Enabled || old.Cluster.NodeID != new.Cluster.NodeID {
+		staticOnly = append(staticOnly, "cluster")
+	}
 	if old.Server.BeaconKey != new.Server.BeaconKey {
 		hotReloadable = append(hotReloadable, "server.beacon_key")
 	}

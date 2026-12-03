@@ -395,22 +395,28 @@ func (s *Server) broadcastScreenshotToTenant(message []byte, agentID string) {
 // extra per-subscriber filter (nil keeps every subscriber in the resolved
 // tenant set).
 func (s *Server) broadcastToTenantWhere(message []byte, agentID string, reliable bool, allow func(wsSubscriber) bool) {
+	// Cross-node relay: every frame a local socket may need is also queued for
+	// the other nodes. The origin still delivers locally below, and the relay
+	// re-derives the audience from the message type, so this call adds
+	// reachability without widening disclosure.
+	s.clusterPublish("tenant", agentID, reliable, message)
+
 	var agent db.Implant
 	if err := s.db.Select("tenant_id").Where("id = ?", agentID).First(&agent).Error; err != nil {
 		// Agent row gone (or DB hiccup): limit to legacy clients rather than
 		// dropping (availability) or fanning out (disclosure).
 		slog.Warn("Tenant broadcast: agent lookup failed, limiting to legacy clients", "agent_id", agentID, "error", err)
-		s.broadcastFanout(message, reliable, func(sub wsSubscriber) bool {
+		s.deliverLocalFanout(message, reliable, func(sub wsSubscriber) bool {
 			return sub.TenantID == 0 && (allow == nil || allow(sub))
 		})
 		return
 	}
 	if agent.TenantID == 0 {
-		s.broadcastFanout(message, reliable, allow)
+		s.deliverLocalFanout(message, reliable, allow)
 		return
 	}
 	tid := agent.TenantID
-	s.broadcastFanout(message, reliable, func(sub wsSubscriber) bool {
+	s.deliverLocalFanout(message, reliable, func(sub wsSubscriber) bool {
 		if sub.TenantID != 0 && sub.TenantID != tid {
 			return false
 		}
@@ -437,6 +443,15 @@ func (s *Server) shutdownDone() <-chan struct{} {
 // so it reconnects and resyncs, because the state it carries (task finished,
 // agent offline) may never be produced again and the UI would spin forever.
 func (s *Server) broadcastFanout(message []byte, reliable bool, allow func(wsSubscriber) bool) {
+	// Fan out locally and relay to the other nodes; a socket on either node
+	// then sees the frame exactly once.
+	s.clusterPublish("fanout", "", reliable, message)
+	s.deliverLocalFanout(message, reliable, allow)
+}
+
+// deliverLocalFanout is the local half of broadcastFanout: it must never
+// relay again, or a two-node cluster would echo every frame forever.
+func (s *Server) deliverLocalFanout(message []byte, reliable bool, allow func(wsSubscriber) bool) {
 	s.wsMutex.RLock()
 	clients := make([]*wsClientConn, 0, len(s.wsClients))
 	for _, client := range s.wsClients {
@@ -457,6 +472,30 @@ func (s *Server) broadcastFanout(message []byte, reliable bool, allow func(wsSub
 			}
 		}
 	}
+}
+
+// deliverLocalTenantWhere is the local half of a relayed tenant frame: it
+// applies the same tenant resolution and per-subscriber filter as
+// broadcastToTenantWhere without publishing the frame back to the relay.
+func (s *Server) deliverLocalTenantWhere(message []byte, agentID string, reliable bool, allow func(wsSubscriber) bool) {
+	var agent db.Implant
+	if err := s.db.Select("tenant_id").Where("id = ?", agentID).First(&agent).Error; err != nil {
+		s.deliverLocalFanout(message, reliable, func(sub wsSubscriber) bool {
+			return sub.TenantID == 0 && (allow == nil || allow(sub))
+		})
+		return
+	}
+	if agent.TenantID == 0 {
+		s.deliverLocalFanout(message, reliable, allow)
+		return
+	}
+	tid := agent.TenantID
+	s.deliverLocalFanout(message, reliable, func(sub wsSubscriber) bool {
+		if sub.TenantID != 0 && sub.TenantID != tid {
+			return false
+		}
+		return allow == nil || allow(sub)
+	})
 }
 
 // deliverToLegacyClient non-blockingly queues one frame for a /ws client.

@@ -3,6 +3,9 @@
  * register this via registerFragment; see lib/i18n/index.tsx.
  */
 export const enListeners: Record<string, string> = {
+  "listeners.field_malleable_profile": "Malleable profile",
+  "listeners.malleable_profile_hint": "Profile file name under data/profiles (without .json). Empty inherits the server-wide profile. Builds bound to this listener and its agents receive this profile.",
+  "listeners.malleable_profile_ph": "e.g. cloudflare_cdn (empty = inherit)",
   "listeners.all_statuses": "All Statuses",
   "listeners.all_types": "All Types",
   "listeners.breaker_config": "Probe config",

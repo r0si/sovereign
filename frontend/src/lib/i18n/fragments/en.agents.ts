@@ -758,7 +758,6 @@ export const enAgents: Record<string, string> = {
   "agents.recon_users": "Users",
   "agents.recon_netstat": "Netstat",
   "agents.recon_av": "AV",
-  "agents.recon_portscan": "Portscan",
   "agents.recon_target": "Portscan target",
   "agents.recon_failed": "Recon collection failed",
   "agents.recon_empty": "(empty result)",

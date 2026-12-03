@@ -25,7 +25,7 @@ interface SavedViewPickerProps {
  */
 export default function SavedViewPicker({ page, getState, applyState }: SavedViewPickerProps) {
   const { t } = useI18n();
-  const { confirm } = useConfirm();
+  const { confirm, modal: confirmModal } = useConfirm();
   const { views, loaded, error, save, remove, reload } = useSavedViews(page);
   const [selectedId, setSelectedId] = useState("");
   const [naming, setNaming] = useState(false);
@@ -81,6 +81,7 @@ export default function SavedViewPicker({ page, getState, applyState }: SavedVie
   };
 
   return (
+    <>
     <div className="flex items-center gap-1.5">
       <Select value={selectedId} onValueChange={applySelected} disabled={!!error}>
         <SelectTrigger className="w-[170px]" aria-label={t("savedviews.label")}>
@@ -148,5 +149,7 @@ export default function SavedViewPicker({ page, getState, applyState }: SavedVie
         </>
       )}
     </div>
+    {confirmModal}
+    </>
   );
 }

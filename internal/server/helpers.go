@@ -284,17 +284,29 @@ func (s *Server) globalAdminOnly() gin.HandlerFunc {
 	}
 }
 
-// requireOperator accepts only the two supported built-in roles.
+// requireOperator accepts the built-in operator roles plus a custom role that
+// exists in custom_roles. An unknown role is refused: the operator gate must
+// never inherit operator rights from a typo.
 func (s *Server) requireOperator(c *gin.Context) bool {
-	role := c.GetString("user_role")
-	if role != db.RoleAdmin && role != db.RoleUser {
+	if !s.roleGrantsOperator(c.GetString("user_role")) {
 		respondError(c, http.StatusForbidden, "operator role required")
 		return false
 	}
 	return true
 }
+
+// roleGrantsOperator reports whether role may act as an operator: the two
+// built-in roles, the legacy "operator" spelling (MigrateOldRoles rewrites it
+// to user, but a not-yet-migrated row and pre-migration tokens still carry it),
+// or a live custom role. Lookup errors fail closed.
 func (s *Server) roleGrantsOperator(role string) bool {
-	return role == db.RoleAdmin || role == db.RoleUser
+	if role == db.RoleAdmin || role == db.RoleUser || role == db.LegacyOperatorRole {
+		return true
+	}
+	if s == nil || s.db == nil {
+		return false
+	}
+	return db.IsCustomRole(s.db, role)
 }
 
 // findOrFail fetches a record by primary key. Returns true if found, or sends a

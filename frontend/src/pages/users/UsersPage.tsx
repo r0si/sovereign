@@ -79,7 +79,7 @@ export default function UsersPage() {
   const [passwordUserId, setPasswordUserId] = useState<string>("");
   const [newPassword, setNewPassword] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const { confirm } = useConfirm();
+  const { confirm, modal: confirmModal } = useConfirm();
   const [sessionsUser, setSessionsUser] = useState<User | null>(null);
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -602,6 +602,7 @@ export default function UsersPage() {
           )}
         </DialogContent>
       </Dialog>
+      {confirmModal}
       </div>
     </PageContainer>
     </Permission>

@@ -246,3 +246,31 @@ func loadCachedCerts(certFile, keyFile string) (*cachedCerts, error) {
 
 	return &cachedCerts{certPEM: certPEM, keyPEM: keyPEM}, nil
 }
+
+// RenewalDue reports whether the cached certificate for this config needs
+// renewal. A missing or expired certificate is always due; a valid one is due
+// once fewer than renewalWindow remain before NotAfter. The window is 30 days,
+// twice Let's Encrypt's 30-day renewal grace, so a failed attempt still leaves
+// room for retries before expiry.
+func (a *ACMEClient) RenewalDue(now time.Time) (due bool, daysLeft int, err error) {
+	certFile := filepath.Join(a.config.DataDir, "fullchain.pem")
+	keyFile := filepath.Join(a.config.DataDir, "privkey.pem")
+	cached, err := loadCachedCerts(certFile, keyFile)
+	if err != nil {
+		return true, 0, err
+	}
+	_ = cached
+	block, _ := pem.Decode(cached.certPEM)
+	if block == nil {
+		return true, 0, fmt.Errorf("no PEM block in %s", certFile)
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return true, 0, err
+	}
+	daysLeft = int(cert.NotAfter.Sub(now).Hours() / 24)
+	return daysLeft < acmeRenewalWindowDays, daysLeft, nil
+}
+
+// acmeRenewalWindowDays is the lead time before expiry at which renewal runs.
+const acmeRenewalWindowDays = 30

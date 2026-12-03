@@ -598,7 +598,7 @@ func taskPhase(taskType string) string {
 		return "Defense Evasion"
 	case strings.HasPrefix(t, "beacon"), t == "sleep", t == "jitter", t == "profile_rotate":
 		return "Command and Control"
-	case t == "recon", strings.HasPrefix(t, "portscan"), strings.HasPrefix(t, "scan"):
+	case t == "recon", strings.HasPrefix(t, "scan"):
 		return "Reconnaissance"
 	default:
 		return "Execution"

@@ -69,9 +69,8 @@ func (s *Server) handleCreateEngagement(c *gin.Context) {
 	}
 
 	tenantID := s.currentTenantID(c)
-	// The overlap check and the three system channels are part of the same
-	// transaction: two concurrent creates must not both win the same window
-	// or leave an engagement with no chat rooms.
+	// The overlap check and the insert share one transaction: two concurrent
+	// creates must not both win the same window.
 	tx := s.db.WithContext(s.ctx).Begin()
 	if tx.Error != nil {
 		handleQueryError(c, tx.Error, "Failed to create the engagement")
@@ -102,11 +101,6 @@ func (s *Server) handleCreateEngagement(c *gin.Context) {
 		EndsAt:    ends.UTC(),
 	}
 	if err := tx.Create(&engagement).Error; err != nil {
-		tx.Rollback()
-		handleQueryError(c, err, "Failed to create the engagement")
-		return
-	}
-	if err := ensureChatChannels(tx, tenantID, engagement.ID, engagement.CreatedBy); err != nil {
 		tx.Rollback()
 		handleQueryError(c, err, "Failed to create the engagement")
 		return

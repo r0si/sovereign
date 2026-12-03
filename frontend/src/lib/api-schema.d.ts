@@ -10664,6 +10664,8 @@ export interface components {
              * @enum {string}
              */
             status?: "running" | "stopped" | "error";
+            /** @description Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile. */
+            malleable_profile?: string;
             /** Format: date-time */
             created_at?: string;
             /** Format: date-time */
@@ -10685,6 +10687,8 @@ export interface components {
              * @enum {string}
              */
             status?: "running" | "stopped" | "error";
+            /** @description Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile. */
+            malleable_profile?: string;
         };
         ListenerUpdate: {
             name?: string;

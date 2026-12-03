@@ -371,12 +371,24 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 	respond(c, data)
 }
 
-// permissionsForRole resolves the effective permission set for admin/user.
+// permissionsForRole resolves the effective permission set for a role: the
+// full set for admin, the built-in map for user, and the stored list for a
+// custom role (empty when the row is missing, so a typo grants nothing).
 func (s *Server) permissionsForRole(role string) []string {
 	if role == db.RoleAdmin {
 		return db.GetAllPermissions()
 	}
-	return db.GetPermissionsForRole(role)
+	if perms := db.GetPermissionsForRole(role); len(perms) > 0 {
+		return perms
+	}
+	if s == nil || s.db == nil || role == "" || role == db.RoleUser {
+		return []string{}
+	}
+	var custom db.CustomRole
+	if err := s.db.Select("permissions").Where("name = ?", role).First(&custom).Error; err != nil {
+		return []string{}
+	}
+	return db.ParseCustomRolePermissions(custom.Permissions)
 }
 
 // handleExtendSession re-issues the session JWT and replaces the cookie,

@@ -406,30 +406,3 @@ func strconvAtoi(raw string) (int, error) {
 	}
 	return n, nil
 }
-
-// validateCredentialStepReferences gates workflow saves: a step may carry
-// only a reference the operator can read in the caller's tenant, and never an
-// inline secret alongside it. Execution re-checks the creator's current
-// authority and re-resolves the vault row.
-func (s *Server) validateCredentialStepReferences(c *gin.Context, steps []db.WorkflowStep) bool {
-	for _, step := range steps {
-		if step.CredentialID == nil || *step.CredentialID == 0 {
-			continue
-		}
-		if !requireCredentialReferencePermission(c, step.CredentialID) {
-			respondError(c, http.StatusForbidden, "credentials.read is required to reference vault entries")
-			return false
-		}
-		if !credentialReferenceTaskTypes(step.TaskType) || step.Command != "" {
-			respondError(c, http.StatusBadRequest, "invalid credential reference in workflow step")
-			return false
-		}
-		var count int64
-		if err := s.tenantScope(s.db.Model(&db.CredentialEntry{}), c).
-			Where("id = ?", *step.CredentialID).Count(&count).Error; err != nil || count != 1 {
-			respondError(c, http.StatusNotFound, "credential not found in tenant")
-			return false
-		}
-	}
-	return true
-}

@@ -42,7 +42,6 @@ const (
 	ApprovalExpiryDuration = 24 * time.Hour
 	MaxCommandLength       = 10000            // max characters in a command string
 	MaxNotesLength         = 5000             // max characters in agent notes/tags
-	MaxChatMessageBytes    = 8 * 1024         // max bytes in a chat message
 	MaxShellcodeSize       = 10 * 1024 * 1024 // 10 MB max decoded shellcode payload
 	MaxTechniqueLength     = 64               // max characters in an injection/spawn technique name
 	MaxTargetLength        = 128              // max characters in a spawn target executable

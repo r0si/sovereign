@@ -560,7 +560,6 @@ func TestTaskPhase(t *testing.T) {
 		{"SCREEN_STREAM_STOP", "Collection"},
 		{"REG_GET", "Persistence"},
 		{"recon", "Reconnaissance"},
-		{"portscan", "Reconnaissance"},
 		{"password_spray", "Credential Access"},
 		{"token_steal", "Credential Access"},
 		{"token_make", "Credential Access"},

@@ -91,10 +91,13 @@ func (s *Server) resolvePlacements(raw, name string) []malleable.PlacementV2 {
 // unmarshalled the inline copy) per request. The key includes the file's mtime and
 // size, so a profile edited through the console - which rewrites that file - is picked
 // up immediately, and a reload that changes malleable.profile_name changes the key.
-func (s *Server) activePlacementSet() []malleable.PlacementV2 {
+func (s *Server) activePlacementSet(listenerProfile string) []malleable.PlacementV2 {
+	// The listener's own profile participates in both the resolved name and
+	// the cache key, so two listeners with different profiles never share an
+	// entry. The server-wide attempts (inline placements) are still the base.
 	s.configMu.RLock()
 	raw := s.cfg.Malleable.Placements
-	name := s.cfg.Malleable.ProfileName
+	name := s.effectiveProfileName(listenerProfile)
 	s.configMu.RUnlock()
 
 	key := placementsCacheKey{raw: raw, name: name}

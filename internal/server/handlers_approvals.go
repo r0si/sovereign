@@ -19,25 +19,6 @@ const approvalExpiredError = "approval expired without a second operator"
 // stay dormant until an operator approves them.
 const TaskStatusPendingApproval = "pending_approval"
 
-// postTaskApprovalChat writes an approval card to the task's agent
-// engagement. Chat is best-effort: a broken chat table must never undo an
-// approval or rejection that already committed.
-func (s *Server) postTaskApprovalChat(task db.Task, kind, text, metadata string) {
-	var agent db.Implant
-	if err := s.db.Select("tenant_id, engagement_id").Where("id = ?", task.AgentID).First(&agent).Error; err != nil {
-		return
-	}
-	if agent.EngagementID == nil || *agent.EngagementID == 0 {
-		return
-	}
-	taskID := task.ID
-	if err := s.postSystemChatToTenant(agent.TenantID, *agent.EngagementID, kind, text, &taskID, metadata); err != nil {
-		slog.Warn("Task approval chat card failed", "task_id", task.ID, "err", err)
-		s.LogAuditRecord(nil, "chat_system_message_failed", "agent", task.AgentID,
-			fmt.Sprintf("task #%d: %v", task.ID, err), false, err)
-	}
-}
-
 // handleApproveTask promotes a pending_approval task to "pending" so the beacon
 // can claim and execute it.
 // POST /tasks/:taskId/approve
@@ -131,9 +112,6 @@ func (s *Server) handleApproveTask(c *gin.Context) {
 		fmt.Sprintf("Approved task #%d (%s) [created_by=%s approved_by=%s args=%s]",
 			taskID, task.Type, task.CreatedBy, approver, taskArgsHash(task)), true, nil)
 	s.broadcastTaskUpdate(task.AgentID, *task)
-	s.postTaskApprovalChat(*task, "approval",
-		fmt.Sprintf("Task #%d (%s) on %s approved by %s", task.ID, task.Type, task.AgentID, approver),
-		fmt.Sprintf(`{"task_id":%d,"type":%q,"status":"approved"}`, task.ID, task.Type))
 	respond(c, gin.H{"message": "Task approved and queued for execution"})
 }
 
@@ -219,8 +197,5 @@ func (s *Server) handleRejectTask(c *gin.Context) {
 	slog.Info("Task rejected", "agent_id", task.AgentID, "task", taskID, "type", task.Type)
 	s.LogAuditRecord(c, "reject_task", "agent_id", task.AgentID, fmt.Sprintf("Rejected task #%d (%s)", taskID, task.Type), true, nil)
 	s.broadcastTaskUpdate(task.AgentID, *task)
-	s.postTaskApprovalChat(*task, "approval",
-		fmt.Sprintf("Task #%d (%s) on %s rejected by %s", task.ID, task.Type, task.AgentID, s.currentUsername(c)),
-		fmt.Sprintf(`{"task_id":%d,"type":%q,"status":"rejected"}`, task.ID, task.Type))
 	respond(c, gin.H{"message": "Task rejected"})
 }

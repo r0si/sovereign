@@ -106,17 +106,13 @@ Rules:
 | nav.infrastructure | 🏗️ | Infrastructure | 基础设施 |
 | nav.dns | 🌐 | DNS C2 | DNS C2 |
 | nav.domain_fronting | 🎭 | Domain Fronting | 域前置 |
-| nav.automation | 🤖 | Automation | 自动化 |
 | nav.macros | 🎬 | Task Macros | 任务宏 |
 | nav.bof | 📚 | BOF Library | BOF 库 |
-| nav.plugins | 🧩 | Plugins | 插件 |
 | nav.opsec | 🛡️ | OPSEC Guard | OPSEC 守卫 |
 | nav.lateral | 🔀 | Lateral Movement | 横向移动 |
 | nav.privesc | ⬆️ | Privilege Escalation | 权限提升 |
 | nav.pivoting | 🚇 | Pivoting | 跳板 |
 | nav.token_store | 🎫 | Token Store | 令牌仓库 |
-| nav.scanner | 🛰️ | Network Scanner | 网络扫描器 |
-| nav.scripting | 📜 | Script Console | 脚本控制台 |
 | nav.toolkit | 🧰 | Post-Exploitation Toolkit | 后渗透工具包 |
 | nav.loot | 💰 | Loot | 战利品 |
 | nav.credentials | 🔑 | Credentials | 凭据管理 |
@@ -129,7 +125,6 @@ Rules:
 | nav.campaign | 🎯 | Campaigns | 战役管理 |
 | nav.attack | 🗺️ | MITRE ATT&CK Coverage | MITRE ATT&CK 覆盖率 |
 | nav.bloodhound | 🐕 | BloodHound | BloodHound |
-| nav.chat | 💬 | Operator Chat | 操作员聊天 |
 | nav.phishing | 🎣 | Phishing | 钓鱼攻击 |
 | nav.circuit_breaker | 🧯 | Circuit Breaker | 断路器 |
 | nav.cloud | ☁️ | Cloud Credential Theft | 云凭据窃取 |

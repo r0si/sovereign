@@ -15,7 +15,7 @@ built with mingw-w64. No Go toolchain, no runtime, ~660KB release binary
   system management (services, reg_get/reg_set/reg_delete, killproc,
   suspend/resume, reboot/shutdown, window_list/window_close),
   persistence (persistence_add/list/remove: registry Run, scheduled task,
-  startup folder), recon extensions (**drives**, **find**, **portscan**,
+  startup folder), recon extensions (**drives**, **find**,
   **clipboard_get/clipboard_set**, **get_sleep_mode**, **usb_enum**,
   **usb_drop**, **session_recon**, **token_whoami**), traffic jitter
   camouflage, per-disguise LNK icons; unsupported types fail closed with
@@ -93,7 +93,6 @@ argument, because cmd strips quotes from command-line arguments.
 |---|---|---|
 | `drives` | `Drive`/`Type`/`Free`/`Total` tab-separated table, sizes in GB | same table as the Go agent |
 | `find` | `<path>\t<size>\t<YYYY-MM-DD HH:MM>` lines | needs `command` (the pattern) and usually `path`; the implant sends base64 and the server decodes it before storing |
-| `portscan` | one `<host>:<port> open\|closed` line per port | TCP only, 2s connect timeout; `udp` fails closed, `host:port-range`/comma lists parse like the Go agent |
 | `clipboard_get` | the clipboard text (UTF-8) | needs an interactive desktop; without one: `cannot open the clipboard` |
 | `clipboard_set` | `clipboard set` | writes `CF_UNICODETEXT`; a locked clipboard: `clipboard set failed` |
 | `get_sleep_mode` | `sleep interval N s, jitter M%` | the C implant has no adaptive sleep modes, so it reports the active interval/jitter |
@@ -122,7 +121,7 @@ powershell -NoProfile -File scripts\e2e-c-implant-local.ps1
 3. cross-builds the implant against the secret and runs it with `TEMP`/`TMP`
    redirected, so a developer's `%TEMP%\fc2c.dat` identity is never reused
 4. drives `scripts/e2e-c-implant.bat` once per task (shell, drives, find,
-   clipboard_set, clipboard_get, portscan, get_sleep_mode, usb_enum,
+   clipboard_set, clipboard_get, get_sleep_mode, usb_enum,
    session_recon, token_whoami, plus two `usb_drop` refusal cases that hold on
    any machine) and asserts the result text
 

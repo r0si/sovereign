@@ -33,7 +33,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { CheckCircle, CircleAlert, History, Key, Network, Pencil, Plus, RefreshCw, ShieldCheck, Skull, Syringe, Terminal, Trash2, Users } from "lucide-react";
+import { CheckCircle, CircleAlert, History, Key, Pencil, Plus, RefreshCw, ShieldCheck, Skull, Syringe, Terminal, Trash2, Users } from "lucide-react";
 
 interface OpsecRule {
   name: string;
@@ -140,7 +140,6 @@ export default function OpsecPage() {
     { id: "inject", label: t("opsec.tool_inject"), icon: <Syringe className="size-4" />, danger: false },
     { id: "shell", label: t("opsec.tool_shell"), icon: <Terminal className="size-4" />, danger: false },
     { id: "ldap_users", label: t("opsec.tool_ldap_users"), icon: <Users className="size-4" />, danger: false },
-    { id: "portscan", label: t("opsec.tool_portscan"), icon: <Network className="size-4" />, danger: false },
   ];
 
   const { data, loading, refresh: loadData } = useApiResource<OpsecPageData>({

@@ -639,10 +639,42 @@ func IsScopedAPIKey(c *gin.Context) bool {
 	return isKey && set != nil
 }
 
-func setCustomRolePermissions(_ *gin.Context, _ *gorm.DB, _ string) {}
+// setCustomRolePermissions loads a custom role's permission set into the
+// request context. Built-in roles resolve from the in-memory map and need no
+// lookup; an unknown or unreadable custom role loads an empty set so every
+// permission check denies (fail closed).
+func setCustomRolePermissions(c *gin.Context, database *gorm.DB, role string) {
+	if c == nil || database == nil || role == "" || role == db.RoleAdmin || role == db.RoleUser {
+		return
+	}
+	var custom db.CustomRole
+	if err := database.Select("permissions").Where("name = ?", role).First(&custom).Error; err != nil {
+		return
+	}
+	c.Set(customRolePermissionsKey, db.ParseCustomRolePermissions(custom.Permissions))
+}
 
-func hasRolePermission(_ *gin.Context, role, permission string) bool {
-	return db.RoleHasPermission(role, permission)
+// customRolePermissionsKey stores the permission slice for a custom role. It is
+// an internal context key read only by hasRolePermission.
+const customRolePermissionsKey = "custom_role_permissions"
+
+func hasRolePermission(c *gin.Context, role, permission string) bool {
+	if db.RoleHasPermission(role, permission) {
+		return true
+	}
+	if c == nil {
+		return false
+	}
+	if v, ok := c.Get(customRolePermissionsKey); ok {
+		if perms, ok := v.([]string); ok {
+			for _, p := range perms {
+				if p == permission {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func RequireRole(allowedRoles ...string) gin.HandlerFunc {

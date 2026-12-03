@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -383,6 +385,15 @@ func (s *Server) handleCreateListener(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	// A named malleable profile must exist as a file before it is recorded:
+	// otherwise every beacon on this listener silently falls back to bare
+	// cover while the row claims a profile.
+	if name, err := s.validateListenerProfileName(l.MalleableProfile); err != nil {
+		respondError(c, http.StatusBadRequest, err.Error())
+		return
+	} else {
+		l.MalleableProfile = name
+	}
 
 	l.Enabled = true
 	l.Status = "running"
@@ -447,6 +458,10 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 		ClientCAFile      *string `json:"client_ca_file"`
 		RequireClientCert *bool   `json:"require_client_cert"`
 		MinTLSVersion     *string `json:"min_tls_version"`
+		// MalleableProfile: pointer so "" explicitly clears the override and
+		// falls back to the server-wide profile. Validated against the same
+		// filename rules the profile store uses.
+		MalleableProfile *string `json:"malleable_profile"`
 	}
 	if err := c.ShouldBindJSON(&updates); err != nil {
 		respondErrorSafe(c, http.StatusBadRequest, err, "")
@@ -504,6 +519,14 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 	if updates.MinTLSVersion != nil {
 		l.MinTLSVersion = strings.TrimSpace(*updates.MinTLSVersion)
 	}
+	if updates.MalleableProfile != nil {
+		name, err := s.validateListenerProfileName(*updates.MalleableProfile)
+		if err != nil {
+			respondError(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		l.MalleableProfile = name
+	}
 	if err := s.validateListenerTLSShape(l.Scheme, listenerTLSOverridesFor(&l)); err != nil {
 		respondError(c, http.StatusBadRequest, err.Error())
 		return
@@ -560,7 +583,8 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 	// Sync extra listener state (start/stop/restart)
 	changed := updates.Host != "" || updates.Port != 0 || updates.Scheme != "" || updates.Protocol != "" || updates.Type != "" ||
 		updates.DNSDomain != "" || updates.DNSListenAddr != "" || updates.ICMPAddr != "" ||
-		updates.ClientCAFile != nil || updates.RequireClientCert != nil || updates.MinTLSVersion != nil
+		updates.ClientCAFile != nil || updates.RequireClientCert != nil || updates.MinTLSVersion != nil ||
+		updates.MalleableProfile != nil
 	if changed {
 		s.stopExtraListener(oldKey)
 	}
@@ -747,4 +771,25 @@ func (s *Server) EnsureDefaultListener(host string, port int) {
 		return
 	}
 	slog.Info("seeded default listener", "scheme", scheme, "host", host, "port", port)
+}
+
+// validateListenerProfileName normalizes and checks a per-listener malleable
+// profile. Empty means "inherit", which is always valid. A non-empty name must
+// be filesystem-safe and refer to an existing data/profiles/<name>.json.
+func (s *Server) validateListenerProfileName(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	name := sanitizeProfileName(trimmed)
+	if name == "" || name != trimmed {
+		return "", fmt.Errorf("invalid malleable profile name %q (letters, digits, _ and - only)", raw)
+	}
+	if s == nil {
+		return name, nil
+	}
+	if _, err := os.Stat(filepath.Join(s.profileDataDir(), "profiles", name+".json")); err != nil {
+		return "", fmt.Errorf("malleable profile %q does not exist", name)
+	}
+	return name, nil
 }

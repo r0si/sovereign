@@ -434,6 +434,10 @@ type Server struct {
 	// Hot-reloadable TLS server cert/key pair (mtime-checked per handshake)
 	tlsCerts *tlsCertLoader
 
+	// Multi-node/HA state: advisory-lock leadership and the cross-node
+	// WebSocket relay. nil until the constructor fills it.
+	cluster *clusterState
+
 	// Operator-plane mTLS: cached CA pool verifying operator client certs.
 	// Loaded once at startup (restart to rotate); nil until then.
 	operatorCAPool     *x509.CertPool
@@ -584,6 +588,10 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	}
 
 	s.ctx, s.ctxCancel = context.WithCancel(context.Background())
+	s.cluster = &clusterState{enabled: cfg.Cluster.Enabled, nodeID: cfg.Cluster.NodeID}
+	if s.cluster.nodeID == "" {
+		s.cluster.nodeID = defaultClusterNodeID()
+	}
 	s.aiRuns = newAIRunBroker()
 	s.initializeAIRuns()
 
@@ -810,9 +818,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	if err := s.pluginManager.LoadFromDisk(pluginDir); err != nil {
 		slog.Warn("Failed to load plugins from data directory", "dir", pluginDir, "err", err)
 	}
-	if err := s.pluginManager.LoadFromDisk("plugins"); err != nil {
-		slog.Warn("Failed to load bundled plugins", "dir", "plugins", "err", err)
-	}
 
 	// Register event handlers
 	s.eventManager.On(EventImplantCheckin, func(evt Event) {
@@ -834,9 +839,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	})
 	s.migrateAutomationRules()
 	s.registerBuiltinAutomations()
-	if err := migrateLegacyChatMessages(database); err != nil {
-		slog.Warn("Legacy chat migration failed", "err", err)
-	}
 
 	s.monitorCollector = NewMonitorCollector(s)
 	s.monitorCollector.Start()
@@ -1013,6 +1015,9 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 	auth.Use(s.operatorPlaneGuard())
 	auth.Use(middleware.AuthRequired(s.db))
 	auth.Use(middleware.CSRFProtect())
+	// A cluster follower is read-only for operator mutations; beacons are
+	// registered outside this group and are never gated.
+	auth.Use(s.clusterWriteGate())
 	// JSON routes share a small default. Multipart uploads and the raw bundle
 	// verifier enforce their own larger limits inside the handler.
 	auth.Use(func(c *gin.Context) {

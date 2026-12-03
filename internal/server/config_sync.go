@@ -43,6 +43,7 @@ func reloadGroups() []reloadGroup {
 	_ = live
 	return []reloadGroup{
 		{Token: "server.port", Mode: reloadStatic},
+		{Token: "cluster", Mode: reloadStatic},
 		{Token: "server.beacon_key", Mode: reloadHot, Apply: (*Server).syncRegSecrets},
 		{Token: "crypto.key", Mode: reloadStatic},
 		{Token: "server.jwt_secret", Mode: reloadHot, Apply: (*Server).syncJWTSecret},

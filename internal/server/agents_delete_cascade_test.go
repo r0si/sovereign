@@ -31,7 +31,6 @@ func TestDeleteAgentCascadeCoversEveryTable(t *testing.T) {
 		mustCreate(t, s.db.Create(&db.CredentialEntry{AgentID: agentID, TenantID: 1, Username: "u", Password: "p", Type: "cleartext"}))
 		mustCreate(t, s.db.Create(&db.TokenEntry{AgentID: agentID, Username: "u", Domain: "CORP", LogonType: "Network"}))
 		mustCreate(t, s.db.Create(&db.SocksSession{AgentID: agentID, ListenPort: 1080, Status: "active"}))
-		mustCreate(t, s.db.Create(&db.ScanResult{AgentID: agentID, TargetIP: "10.0.0.1", Port: 80, Protocol: "tcp", State: "open"}))
 		mustCreate(t, s.db.Create(&db.NetworkHost{AgentID: agentID, IP: "10.0.0.1", Hostname: "h", LastSeen: now}))
 		mustCreate(t, s.db.Create(&db.AgentTagAssignment{ImplantID: agentID, AgentTagID: "tag-" + agentID}))
 		mustCreate(t, s.db.Create(&db.AgentGroupAssignment{ImplantID: agentID, AgentGroupID: "group-" + agentID}))
@@ -65,7 +64,6 @@ func TestDeleteAgentCascadeCoversEveryTable(t *testing.T) {
 		{"credentials", &db.CredentialEntry{}, "agent_id"},
 		{"tokens", &db.TokenEntry{}, "agent_id"},
 		{"socks sessions", &db.SocksSession{}, "agent_id"},
-		{"scan results", &db.ScanResult{}, "agent_id"},
 		{"network hosts", &db.NetworkHost{}, "agent_id"},
 		{"tag assignments", &db.AgentTagAssignment{}, "implant_id"},
 		{"group assignments", &db.AgentGroupAssignment{}, "implant_id"},

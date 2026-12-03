@@ -77,12 +77,6 @@ var (
 		"CREATE INDEX IF NOT EXISTS idx_build_logs_status ON build_logs(status)",
 		"CREATE INDEX IF NOT EXISTS idx_build_logs_listener_id ON build_logs(listener_id)",
 	}
-	// ChatMessage.channel carries no gorm:"index" tag, so the earlier migration
-	// is the only thing that indexes it. (Its sibling migration also tries to
-	// index a session_id column the model does not have.)
-	chatBaseline = []string{
-		"CREATE INDEX IF NOT EXISTS idx_chat_messages_channel ON chat_messages(channel)",
-	}
 	// Implant carries gorm:"index" tags for last_seen and status, and the
 	// initial-schema index migration adds the single-column listener_id index.
 	// The composite probe below starts from exactly those, so its measured
@@ -145,13 +139,6 @@ func hotPathProbes() []hotPathProbe {
 			creates: []interface{}{&BuildLog{}}, pre: buildLogBaseline,
 			// handlers_build_effectiveness.go:42 — status plus a time window.
 			query:  "SELECT * FROM build_logs WHERE status = 'success' AND created_at >= '2020-01-01' ORDER BY created_at DESC LIMIT 500",
-			before: "USE TEMP B-TREE FOR ORDER BY",
-		},
-		{
-			index: "idx_chat_messages_channel_created", table: "chat_messages",
-			creates: []interface{}{&ChatMessage{}}, pre: chatBaseline,
-			// handlers_missing_api.go:264 — channel history, oldest first.
-			query:  "SELECT * FROM chat_messages WHERE channel = 'general' ORDER BY created_at ASC LIMIT 200",
 			before: "USE TEMP B-TREE FOR ORDER BY",
 		},
 		{

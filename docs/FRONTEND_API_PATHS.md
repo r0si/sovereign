@@ -50,7 +50,7 @@ Source of truth: `frontend/src/lib/api-paths.ts`.
 | Phishing / Scheduler / Scripts | `paths.phishing.*` / `paths.scheduler.*` / `paths.scripts.*` |
 | Automation / Plugins / AI | `paths.automation.*` / `paths.plugins.*` / `paths.ai.*` |
 | BOF / BloodHound | `paths.bof.*` / `paths.bloodhound.*` |
-| Chat / Circuit breaker | `paths.chat.*` / `paths.circuitBreaker.*` |
+| Circuit breaker | `paths.circuitBreaker.*` |
 | Autotag / Domain front / Mesh | `paths.autotag.*` / `paths.domainFront.*` / `paths.mesh.*` |
 | Settings mutations | `paths.settings.agent` / `server` / `malleable` / `certs*` / `sync*` / `siem*` |
 | Roles / Tags | `paths.roles.*` / `paths.tags.list` |

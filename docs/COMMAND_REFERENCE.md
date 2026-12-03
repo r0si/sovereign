@@ -3,11 +3,11 @@
 > **Generated** from `pkg/protocol/taskspec_data.go` by
 > `node scripts/gen-command-reference.mjs`. Do not edit by hand.
 
-- **Task types:** 230
-- **Constants in tasks.go:** 231
+- **Task types:** 231
+- **Constants in tasks.go:** 232
 - **Aliases:** 3
-- **Approval-gated:** 62
-- **Parameters (total):** 85
+- **Approval-gated:** 63
+- **Parameters (total):** 87
 - **Constants without specs:** shell_output (intentional: RESULT-type only, not dispatchable — see pkg/protocol/tasks.go)
 
 ## Categories
@@ -16,7 +16,7 @@
 - [Discovery](#discovery) (35)
 - [Collection](#collection) (18)
 - [Credential Access](#credential-access) (40)
-- [Defense Evasion](#defense-evasion) (30)
+- [Defense Evasion](#defense-evasion) (31)
 - [Lateral Movement](#lateral-movement) (10)
 - [Persistence](#persistence) (4)
 - [C2 / Session](#c2-session) (29)
@@ -199,6 +199,7 @@
 | `self_delete` | Self Delete | **yes** | — | — | Delete agent binary |
 | `set_sleep_mask` | Set Sleep Mask | no | — | — | Set sleep mask |
 | `set_sleep_mask_advanced` | Set Sleep Mask Advanced | no | — | — | Set advanced sleep mask |
+| `timestomp` | Timestomp | **yes** | — | command:string*, data:string | Rewrite a file's access and modification times. Use a reference file to copy its timestamps (both/atime/mtime), or supply an explicit RFC3339 time. Works on Windows, Linux and macOS through the agent's own syscall layer. |
 | `track_wipe` | Track Wipe | **yes** | — | — | Wipe tracking files |
 | `unhook_ntdll` | Unhook NTDLL | no | — | — | Unhook ntdll.dll |
 

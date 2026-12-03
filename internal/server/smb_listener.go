@@ -67,7 +67,7 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 		if kind == frameRejected {
 			// Length-prefixed resync instead of a bare close, mirroring TCP.
 			if body, ok := s.resyncResponseFor(env); ok {
-				syncBytes := s.applyMalleableWrapping(body)
+				syncBytes := s.applyMalleableWrapping(body, "")
 				if err := protocol.WriteFrame(conn, syncBytes, protocol.MaxBeaconFrameSize); err != nil {
 					return
 				}
@@ -101,7 +101,7 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 				return
 			}
 		}
-		respBytes = s.applyMalleableWrapping(respBytes)
+		respBytes = s.applyMalleableWrapping(respBytes, "")
 		s.jitterBeaconResponse()
 		if err := protocol.WriteFrame(conn, respBytes, protocol.MaxBeaconFrameSize); err != nil {
 			return

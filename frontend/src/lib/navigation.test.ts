@@ -7,7 +7,7 @@ describe("navigation single source", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     const labels = NAV_ITEMS.map((i) => i.labelKey);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(NAV_ITEMS.length).toBeGreaterThan(15);
+    expect(NAV_ITEMS.length).toBeGreaterThanOrEqual(15);
   });
 
   it("every item label key uses the nav.* namespace", () => {

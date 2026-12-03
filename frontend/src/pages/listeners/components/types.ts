@@ -29,6 +29,7 @@ export interface Listener {
   client_ca_file?: string;
   require_client_cert?: boolean;
   min_tls_version?: string;
+  malleable_profile?: string;
 }
 
 export type CreateListenerForm = {
@@ -42,6 +43,7 @@ export type CreateListenerForm = {
   client_ca_file: string;
   require_client_cert: boolean;
   min_tls_version: string;
+  malleable_profile: string;
 };
 
 export type EditListenerForm = CreateListenerForm & {
@@ -59,6 +61,7 @@ export const emptyCreateForm = (): CreateListenerForm => ({
   client_ca_file: "",
   require_client_cert: false,
   min_tls_version: "",
+  malleable_profile: "",
 });
 
 export const emptyEditForm = (): EditListenerForm => ({

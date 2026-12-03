@@ -247,6 +247,13 @@ func (s *Server) handleReadyCheck(c *gin.Context) {
 		}
 	}
 
+	// Cluster role is reported, not gating: a follower is a healthy node that
+	// simply must not be written to, and /ready must stay 200 for it or a load
+	// balancer would remove the very node that can still answer reads.
+	if cs := s.clusterStatus(); cs != nil {
+		checks["cluster"] = cs
+	}
+
 	// A bound port is not a successful update. Only a fully ready process may
 	// tell the restarter to discard the previous binary.
 	if ready {

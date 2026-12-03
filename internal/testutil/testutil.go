@@ -29,7 +29,7 @@ func SetupTestDB(t testing.TB) *gorm.DB {
 		&db.Implant{}, &db.Task{}, &db.AuditLog{}, &db.Listener{},
 		&db.TokenEntry{}, &db.SocksSession{}, &db.User{},
 		&db.CredentialEntry{}, &db.CredentialUsage{}, &db.CloudCred{},
-		&db.BuildLog{}, &db.ScanResult{}, &db.NetworkHost{}, &db.CommandTemplate{},
+		&db.BuildLog{}, &db.NetworkHost{}, &db.CommandTemplate{},
 		&db.BOFFile{}, &db.ServerConfig{}, &db.WebhookConfig{},
 		&db.Plugin{}, &db.PluginReview{}, &db.PluginDependency{}, &db.PluginUpdateStatus{},
 		&db.AutomationRule{}, &db.AlertRule{}, &db.Alert{}, &db.SystemMetric{},
@@ -37,10 +37,8 @@ func SetupTestDB(t testing.TB) *gorm.DB {
 		&db.BloodHoundResult{}, &db.Campaign{},
 		&db.OpsecHistory{}, &db.CircuitBreakerConfig{},
 		&db.CircuitBreakerEvent{}, &db.CustomRole{},
-		&db.PhishingTemplate{}, &db.PhishingCampaign{}, &db.PhishingEvent{},
 		&db.AgentTag{}, &db.AgentTagAssignment{}, &db.AutoTagRule{}, &db.Notification{},
-		&db.AgentGroup{}, &db.AgentGroupAssignment{}, &db.Workflow{}, &db.WorkflowStep{},
-		&db.ExecutionLog{}, &db.ChatMessage{}, &db.StagerToken{}, &db.Redirector{}, &db.AgentLock{},
+		&db.AgentGroup{}, &db.AgentGroupAssignment{}, &db.StagerToken{}, &db.Redirector{}, &db.AgentLock{},
 		&db.AIChatSession{}, &db.AIChatMessage{}, &db.AIAttachment{}, &db.ExtC2Channel{},
 		// Every table production migrates belongs here: a model missing from this list makes
 		// its tests fail with "no such table", which quietly kills coverage for that area
@@ -53,7 +51,7 @@ func SetupTestDB(t testing.TB) *gorm.DB {
 		&db.RegSecret{}, &db.KillSwitch{}, &db.Tenant{}, &db.AgentStatusEvent{},
 		&db.SIEMRule{}, &db.CommandMacro{}, &db.MacroRun{},
 		&db.Engagement{}, &db.PlaybookRun{}, &db.LoginGeo{},
-		&db.FileTransfer{}, &db.FileTransferChunk{}, &db.ChatChannel{}, &db.ChatChannelPreference{},
+		&db.FileTransfer{}, &db.FileTransferChunk{},
 	)
 	if err != nil {
 		t.Fatalf("migrate: %v", err)

@@ -14264,6 +14264,9 @@ components:
           type: string
           enum: [running, stopped, error]
           description: Runtime status
+        malleable_profile:
+          type: string
+          description: Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile.
         created_at:
           type: string
           format: date-time
@@ -14296,6 +14299,9 @@ components:
           type: string
           enum: [running, stopped, error]
           description: Runtime status
+        malleable_profile:
+          type: string
+          description: Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile.
 
     ListenerUpdate:
       type: object

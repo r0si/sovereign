@@ -9,15 +9,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/malleable"
 )
 
-func (s *Server) applyMalleableProfile(c *gin.Context, body []byte) {
+func (s *Server) applyMalleableProfile(c *gin.Context, body []byte, listenerProfile string) {
 	s.configMu.RLock()
 	mp := s.cfg.Malleable
 	s.configMu.RUnlock()
@@ -32,18 +34,19 @@ func (s *Server) applyMalleableProfile(c *gin.Context, body []byte) {
 		c.Header(k, v)
 	}
 	// Per-beacon response decoys fill the gaps the operator left open.
-	s.applyDecoyHeaders(c, mp.ProfileName)
+	profileName := s.effectiveProfileName(listenerProfile)
+	s.applyDecoyHeaders(c, profileName)
 
 	// Apply named profile preset if set
-	if mp.ProfileName != "" {
+	if profileName != "" {
 		presets := malleable.PredefinedProfiles()
-		if profile, ok := presets[mp.ProfileName]; ok {
+		if profile, ok := presets[profileName]; ok {
 			s.applyProfilePreset(c, body, profile)
 			return
 		}
 		// v2 file-based profile (data/profiles/<name>.json): apply its
 		// ServerOutput chain + headers so custom chains actually encode.
-		if out, ct, headers, ok := s.applyV2FileProfile(mp.ProfileName, body); ok {
+		if out, ct, headers, ok := s.applyV2FileProfile(profileName, body); ok {
 			for k, v := range headers {
 				c.Header(k, v)
 			}
@@ -62,7 +65,7 @@ func (s *Server) applyMalleableProfile(c *gin.Context, body []byte) {
 	// Agent-symmetric cover pair (never v2/preset bytes directly: the agent
 	// strips exactly the pair it learned, anything else bricks parsing).
 	wrapped := string(body)
-	prepend, appendStr := s.effectiveCoverTokens()
+	prepend, appendStr := s.effectiveCoverTokens(profileName)
 	if prepend != "" {
 		wrapped = prepend + wrapped
 	}
@@ -107,10 +110,8 @@ func filterPoolUA(ua string) (string, bool) {
 // rotation axis (agent keeps its fixed value). Entries are sanitized so a
 // hostile profile file cannot steer beacons at exfiltration targets — URIs
 // stay path-only on the already-connected C2 host.
-func (s *Server) profileBeaconPools() (uris []string, userAgents []string) {
-	s.configMu.RLock()
-	profileName := s.cfg.Malleable.ProfileName
-	s.configMu.RUnlock()
+func (s *Server) profileBeaconPools(listenerProfile string) (uris []string, userAgents []string) {
+	profileName := s.effectiveProfileName(listenerProfile)
 	if profileName == "" {
 		return nil, nil
 	}
@@ -171,10 +172,8 @@ func (s *Server) profileBeaconPools() (uris []string, userAgents []string) {
 // profile: junk-query parameter names and decoy "Name: value" headers.
 // Sources: preset JitterCfg.ParameterNames, v2 parameter_names /
 // request_header_pool. Empty pools disable that axis.
-func (s *Server) profileJitterPools() (params []string, headers []string) {
-	s.configMu.RLock()
-	profileName := s.cfg.Malleable.ProfileName
-	s.configMu.RUnlock()
+func (s *Server) profileJitterPools(listenerProfile string) (params []string, headers []string) {
+	profileName := s.effectiveProfileName(listenerProfile)
 	if profileName == "" {
 		return nil, nil
 	}
@@ -382,14 +381,14 @@ func (s *Server) noteMalleableEvent(outcome, profile string) {
 // set; otherwise the active v2 file's pair; named presets define no raw
 // bytes (cover via transform chains the agent decodes on HTTP) so they
 // resolve empty — raw transports under a preset stay bare by construction.
-func (s *Server) effectiveCoverTokens() (prepend, appendStr string) {
+func (s *Server) effectiveCoverTokens(listenerProfile string) (prepend, appendStr string) {
 	s.configMu.RLock()
-	mpPre, mpApp, profileName := s.cfg.Malleable.Prepend, s.cfg.Malleable.Append, s.cfg.Malleable.ProfileName
+	mpPre, mpApp := s.cfg.Malleable.Prepend, s.cfg.Malleable.Append
 	s.configMu.RUnlock()
 	if mpPre != "" || mpApp != "" {
 		return mpPre, mpApp
 	}
-	if v2 := s.loadV2Profile(profileName); v2 != nil {
+	if v2 := s.loadV2Profile(s.effectiveProfileName(listenerProfile)); v2 != nil {
 		return v2.Prepend, v2.Append
 	}
 	return "", ""
@@ -413,11 +412,19 @@ func (s *Server) profileDataDir() string {
 // from the server's malleable config. The operation is the inverse of the
 // agent's wrap, so the enclosed JSON envelope is recovered unchanged. When no
 // request-side transform is configured the body is returned untouched.
-func (s *Server) stripMalleableRequest(raw []byte) []byte {
+func (s *Server) stripMalleableRequest(raw []byte, listenerProfile string) []byte {
 	s.configMu.RLock()
 	prepend := s.cfg.Malleable.RequestPrepend
 	appendStr := s.cfg.Malleable.RequestAppend
 	s.configMu.RUnlock()
+	// A profile file may carry its own request pair; the listener's profile
+	// wins over the server-wide pair when it defines one, mirroring how the
+	// agent was built for that listener.
+	if v2 := s.loadV2Profile(s.effectiveProfileName(listenerProfile)); v2 != nil {
+		if v2.RequestPrepend != "" || v2.RequestAppend != "" {
+			prepend, appendStr = v2.RequestPrepend, v2.RequestAppend
+		}
+	}
 
 	switch {
 	case prepend == "" && appendStr == "":
@@ -434,8 +441,8 @@ func (s *Server) stripMalleableRequest(raw []byte) []byte {
 
 // activePlacements returns the server-side placement list: global config
 // Placements JSON first, else the active profile file's placements.
-func (s *Server) activePlacements() []malleable.PlacementV2 {
-	return s.activePlacementSet()
+func (s *Server) activePlacements(listenerProfile string) []malleable.PlacementV2 {
+	return s.activePlacementSet(listenerProfile)
 }
 
 // extractPlacedBody tries each configured placement location and returns the
@@ -444,8 +451,8 @@ func (s *Server) activePlacements() []malleable.PlacementV2 {
 // caller falls back to the request body. Cover-copy model: the placed value
 // decodes (chain reverse) to the padded+wrapped body, so strip+unpad apply
 // before the cheap '{' plausibility check — no decrypt attempted here.
-func (s *Server) extractPlacedBody(c *gin.Context) []byte {
-	pls := s.activePlacements()
+func (s *Server) extractPlacedBody(c *gin.Context, listenerProfile string) []byte {
+	pls := s.activePlacements(listenerProfile)
 	if len(pls) == 0 {
 		return nil
 	}
@@ -466,7 +473,7 @@ func (s *Server) extractPlacedBody(c *gin.Context) []byte {
 			}
 			decoded = out
 		}
-		decoded = s.stripMalleableRequest(decoded)
+		decoded = s.stripMalleableRequest(decoded, listenerProfile)
 		decoded = s.stripBodyPadding(decoded)
 		trimmed := bytes.TrimSpace(decoded)
 		if len(trimmed) > 0 && trimmed[0] == '{' {
@@ -565,7 +572,7 @@ func (s *Server) stripBodyPadding(raw []byte) []byte {
 // read via stripMalleableWrapping. The operation is a no-op when malleable is
 // disabled or no prepend/append is configured, preserving backward-compatible
 // framing for links that do not use a profile.
-func (s *Server) applyMalleableWrapping(body []byte) []byte {
+func (s *Server) applyMalleableWrapping(body []byte, listenerProfile string) []byte {
 	s.configMu.RLock()
 	enabled := s.cfg.Malleable.Enabled
 	s.configMu.RUnlock()
@@ -574,7 +581,7 @@ func (s *Server) applyMalleableWrapping(body []byte) []byte {
 	}
 	// Agent-symmetric pair: raw agents strip exactly these bytes. Never v2 or
 	// preset bytes directly — the agent never learns those strip tokens.
-	prepend, appendStr := s.effectiveCoverTokens()
+	prepend, appendStr := s.effectiveCoverTokens(listenerProfile)
 	wrapped := string(body)
 	if prepend != "" {
 		wrapped = prepend + wrapped
@@ -604,7 +611,7 @@ func (s *Server) applyV2FileProfile(name string, body []byte) ([]byte, string, m
 			// The agent cannot decode what was never encoded: count it and
 			// fall back to the symmetric cover pair instead of a raw body.
 			s.noteMalleableEvent("encode_fail", sanitizeProfileName(name))
-			prepend, appendStr := s.effectiveCoverTokens()
+			prepend, appendStr := s.effectiveCoverTokens("")
 			if prepend != "" {
 				out = append([]byte(prepend), out...)
 			}
@@ -617,7 +624,7 @@ func (s *Server) applyV2FileProfile(name string, body []byte) ([]byte, string, m
 		// exactly effectiveCoverTokens (see its doc). A v2 file whose own
 		// pair differs only takes effect when mp.* are both empty — then the
 		// helper returns the v2 pair and everything stays symmetric.
-		prepend, appendStr := s.effectiveCoverTokens()
+		prepend, appendStr := s.effectiveCoverTokens("")
 		if prepend != "" {
 			out = append([]byte(prepend), out...)
 		}
@@ -653,7 +660,7 @@ func (s *Server) applyProfilePreset(c *gin.Context, body []byte, profile *mallea
 			body = transformed
 		} else {
 			s.noteMalleableEvent("encode_fail", profile.Name)
-			prepend, appendStr := s.effectiveCoverTokens()
+			prepend, appendStr := s.effectiveCoverTokens("")
 			if prepend != "" {
 				body = append([]byte(prepend), body...)
 			}
@@ -677,4 +684,54 @@ func (s *Server) applyProfilePreset(c *gin.Context, body []byte, profile *mallea
 
 	c.Status(http.StatusOK)
 	c.Writer.WriteString(wrapped)
+}
+
+// effectiveProfileName resolves the profile actually in force for a request:
+// the listener's own malleable_profile when set, otherwise the server-wide
+// malleable.profile_name. Names are sanitized here so a DB value can never
+// escape the profiles directory.
+func (s *Server) effectiveProfileName(listenerProfile string) string {
+	if name := sanitizeProfileName(listenerProfile); name != "" {
+		return name
+	}
+	if s == nil || s.cfg == nil {
+		return ""
+	}
+	s.configMu.RLock()
+	name := s.cfg.Malleable.ProfileName
+	s.configMu.RUnlock()
+	return name
+}
+
+// listenerProfileName returns the DB-configured profile for a listener id.
+// Empty when the listener inherits the server-wide profile or the row is gone.
+func (s *Server) listenerProfileName(listenerID uint) string {
+	if s == nil || s.db == nil || listenerID == 0 {
+		return ""
+	}
+	var name string
+	if err := s.db.Model(&db.Listener{}).Where("id = ?", listenerID).Pluck("malleable_profile", &name).Error; err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
+
+// requestListenerProfile resolves the profile for an inbound HTTP beacon from
+// the X-Listener-Id header. An unauthenticated request cannot be trusted to
+// name a listener for authorisation, but the profile only shapes wire cover:
+// the wrong pick makes the body undecodable, not privileged, and the envelope
+// still authenticates itself. Absent/unknown ids fall back to the server-wide
+// profile.
+func (s *Server) requestListenerProfile(c *gin.Context) string {
+	if c == nil {
+		return ""
+	}
+	if raw := c.GetHeader("X-Listener-Id"); raw != "" {
+		if id, err := strconv.ParseUint(raw, 10, 64); err == nil {
+			if name := s.listenerProfileName(uint(id)); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }

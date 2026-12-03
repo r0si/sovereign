@@ -58,7 +58,6 @@ func lootReencryptColumns() []lootReencryptColumn {
 		{table: "redirectors", column: "ssh_password"},
 		{table: "phishing_campaigns", column: "smtp_pass"},
 		{table: "phishing_events", column: "payload"},
-		{table: "chat_messages", column: "message"},
 		{table: "ai_chat_sessions", column: "draft"},
 		{table: "ai_chat_messages", column: "content"},
 		{table: "ai_provider_profiles", column: "api_key"},

@@ -161,6 +161,19 @@ func (s *Server) handleACMECertProvision(c *gin.Context) {
 		return
 	}
 
+	// Persist the renewal record so the daily loop can re-run this order
+	// without the operator re-typing domain/email/port. A write failure is
+	// reported but does not fail the provision: the certificate is on disk.
+	if err := writeACMEState(dataDir, acmeRenewalState{
+		Domain:     req.Domain,
+		Email:      req.Email,
+		Port:       req.Port,
+		UseStaging: req.UseStaging,
+		RenewedAt:  time.Now(),
+	}); err != nil {
+		slog.Warn("ACME provision: failed to persist the renewal record", "domain", req.Domain, "err", err)
+	}
+
 	// Parse the actual certificate to report its real NotAfter expiry instead
 	// of an invented "now + 80 days" estimate.
 	expires := ""
@@ -171,6 +184,7 @@ func (s *Server) handleACMECertProvision(c *gin.Context) {
 	}
 
 	respond(c, gin.H{
+		"renewal":   "daily, 30 days before expiry",
 		"cert_file": certFile,
 		"key_file":  keyFile,
 		"expires":   expires,

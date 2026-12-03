@@ -19,7 +19,7 @@ func TestCreatorScopeQueriesUseAnIndex(t *testing.T) {
 	database := setupTestDB(t)
 	// The shared helper migrates the core models only; add the four creator-scoped tables so their
 	// indexes exist in this schema.
-	if err := database.AutoMigrate(&Script{}, &Workflow{}, &PhishingTemplate{}, &PhishingCampaign{}); err != nil {
+	if err := database.AutoMigrate(&Script{}); err != nil {
 		t.Fatalf("migrate creator-scoped tables: %v", err)
 	}
 
@@ -27,22 +27,10 @@ func TestCreatorScopeQueriesUseAnIndex(t *testing.T) {
 		"scripts": `SELECT * FROM scripts
 			WHERE created_by IN (SELECT username FROM users WHERE tenant_id = 1)
 			ORDER BY created_at DESC LIMIT 50`,
-		"phishing_templates": `SELECT * FROM phishing_templates
-			WHERE created_by IN (SELECT username FROM users WHERE tenant_id = 1)
-			ORDER BY created_at DESC LIMIT 50`,
-		"phishing_campaigns": `SELECT * FROM phishing_campaigns
-			WHERE created_by IN (SELECT username FROM users WHERE tenant_id = 1)
-			ORDER BY created_at DESC LIMIT 50`,
-		"workflows": `SELECT * FROM workflows
-			WHERE created_by IN (SELECT username FROM users WHERE tenant_id = 1)
-			ORDER BY created_at DESC LIMIT 50`,
 	}
 
 	compositeIndex := map[string]string{
-		"scripts":            "idx_scripts_creator_time",
-		"phishing_templates": "idx_phishing_templates_creator_time",
-		"phishing_campaigns": "idx_phishing_campaigns_creator_time",
-		"workflows":          "idx_workflows_creator_time",
+		"scripts": "idx_scripts_creator_time",
 	}
 
 	for table, query := range queries {

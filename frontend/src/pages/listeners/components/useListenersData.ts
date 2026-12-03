@@ -96,6 +96,9 @@ export function useListenersData() {
           scheme: form.protocol,
           tags: form.tags,
           color: form.color,
+          // Per-listener malleable profile: empty inherits the server-wide
+          // one, and the server validates that a named file exists.
+          malleable_profile: form.malleable_profile.trim(),
           // Only meaningful for https/tls listeners; the server rejects the
           // knobs on any other scheme instead of ignoring them silently.
           ...(tlsScheme
@@ -142,6 +145,7 @@ export function useListenersData() {
           notes: form.notes,
           tags: form.tags,
           color: form.color,
+          malleable_profile: form.malleable_profile.trim(),
           // Always sent explicitly: moving an https/tls listener to another
           // scheme must clear the per-listener TLS posture instead of leaving
           // a stale override the server then refuses to serve.

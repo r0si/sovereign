@@ -51,7 +51,7 @@ func TestExtractPlacedBodyBoundsTheScan(t *testing.T) {
 
 	// The normal case: one placed value, found immediately.
 	c := placementsCtx(t, s, []string{payload})
-	if got := s.extractPlacedBody(c); got == nil {
+	if got := s.extractPlacedBody(c, ""); got == nil {
 		t.Fatal("a single placed value was not found")
 	}
 
@@ -67,7 +67,7 @@ func TestExtractPlacedBodyBoundsTheScan(t *testing.T) {
 	c = placementsCtx(t, s, many)
 	// Whatever the outcome, the call must return promptly; the meaningful assertion is
 	// that the budget counter stopped the scan before the last parameter.
-	if got := s.extractPlacedBody(c); got != nil {
+	if got := s.extractPlacedBody(c, ""); got != nil {
 		t.Fatalf("the scan walked past its budget and decoded the tail of a %d-parameter request", len(many))
 	}
 }
@@ -115,7 +115,7 @@ func TestExtractPlacedBodySkipsPathologicalQuery(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/beacon?"+q, nil)
 	s.cfg.Malleable.Placements = `[{"target":"query:p0","chain":"base64"}]`
 
-	if got := s.extractPlacedBody(c); got != nil {
+	if got := s.extractPlacedBody(c, ""); got != nil {
 		t.Fatalf("an over-long query string was parsed and decoded (%d bytes of query)", len(q))
 	}
 
@@ -123,7 +123,7 @@ func TestExtractPlacedBodySkipsPathologicalQuery(t *testing.T) {
 	small := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(small)
 	c2.Request = httptest.NewRequest(http.MethodGet, "/beacon?p0="+url.QueryEscape(payload), nil)
-	if got := s.extractPlacedBody(c2); got == nil {
+	if got := s.extractPlacedBody(c2, ""); got == nil {
 		t.Fatal("a normal query string stopped resolving the placed value")
 	}
 }
