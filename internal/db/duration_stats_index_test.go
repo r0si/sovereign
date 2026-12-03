@@ -42,7 +42,7 @@ func TestDurationStatsQueryUsesAnIndex(t *testing.T) {
 	}
 
 	for name, query := range queries {
-		joined := hotPathPlan(t, database, query)
+		joined := hotPathPlanForced(t, database, query)
 		t.Logf("%s: %s", name, joined)
 
 		if strings.Contains(joined, "Seq Scan on tasks") {

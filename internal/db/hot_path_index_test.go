@@ -324,15 +324,6 @@ func hotPathPlanForced(t *testing.T, database *gorm.DB, q string) string {
 	return plan
 }
 
-func hotPathPlan(t *testing.T, database *gorm.DB, q string) string {
-	t.Helper()
-	plan, err := explainPlan(database, q)
-	if err != nil {
-		t.Fatalf("explain %q: %v", q, err)
-	}
-	return plan
-}
-
 // explainPlan is hotPathPlan without the testing handle, so it can run inside a
 // transaction callback where t.Fatalf would abort the transaction mid-way.
 func explainPlan(database *gorm.DB, q string) (string, error) {

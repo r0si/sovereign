@@ -93,7 +93,7 @@ func TestHotQueriesHaveNoUnindexedSortOrScan(t *testing.T) {
 
 	for _, q := range queries {
 		t.Run(q.name, func(t *testing.T) {
-			joined := hotPathPlan(t, database, q.sql)
+			joined := hotPathPlanForced(t, database, q.sql)
 
 			if strings.Contains(joined, "Sort") && !q.allowTempSort {
 				t.Errorf("sorts in memory for one page\nplan: %s", joined)

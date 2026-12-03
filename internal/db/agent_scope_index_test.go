@@ -29,7 +29,7 @@ func TestAgentScopeQueriesUseAnIndex(t *testing.T) {
 	}
 
 	for table, query := range queries {
-		joined := hotPathPlan(t, database, query)
+		joined := hotPathPlanForced(t, database, query)
 		t.Logf("%s: %s", table, joined)
 		if strings.Contains(joined, "Seq Scan on "+table) {
 			t.Errorf("%s: the tenant-scoped list scans the whole table: %s", table, joined)
