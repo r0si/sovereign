@@ -27,7 +27,7 @@ func TestListPageIndexesExist(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	indexes := func(table string) map[string]bool {
-		rows, err := sqlDB.Query("SELECT indexname FROM pg_indexes WHERE tablename = $1", table)
+		rows, err := sqlDB.Query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = $1", table)
 		if err != nil {
 			t.Fatalf("pg_indexes(%s): %v", table, err)
 		}

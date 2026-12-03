@@ -23,7 +23,7 @@ func TestSweepCoverIndexesExist(t *testing.T) {
 		}
 	}
 
-	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE tablename = 'tasks'").Rows()
+	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'tasks'").Rows()
 	if err != nil {
 		t.Fatalf("index list: %v", err)
 	}

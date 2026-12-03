@@ -124,7 +124,7 @@ func TestNoSuchColumnIndexMigrationsAreGone(t *testing.T) {
 func tableHasIndex(t *testing.T, database *gorm.DB, table, want string) bool {
 	t.Helper()
 	var found bool
-	if err := database.Raw("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = ? AND indexname = ?)", table, want).Scan(&found).Error; err != nil {
+	if err := database.Raw("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?)", table, want).Scan(&found).Error; err != nil {
 		t.Fatalf("pg_indexes(%s): %v", table, err)
 	}
 	return found

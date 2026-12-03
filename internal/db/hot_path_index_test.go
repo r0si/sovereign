@@ -216,7 +216,7 @@ func hotPathPlan(t *testing.T, database *gorm.DB, q string) string {
 func hasIndex(t *testing.T, database *gorm.DB, table, want string) bool {
 	t.Helper()
 	// PostgreSQL: use pg_indexes instead of PRAGMA index_list
-	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE tablename = ?", table).Rows()
+	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?", table).Rows()
 	if err != nil {
 		t.Fatalf("pg_indexes(%s): %v", table, err)
 	}

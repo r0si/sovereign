@@ -186,7 +186,7 @@ func TestEnsureAIKnowledgeTrgmIndex(t *testing.T) {
 
 	var count int64
 	if err := database.Raw(
-		"SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'ai_knowledge_chunks' AND indexname = 'idx_ai_knowledge_chunks_search_trgm'",
+		"SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'ai_knowledge_chunks' AND indexname = 'idx_ai_knowledge_chunks_search_trgm'",
 	).Scan(&count).Error; err != nil {
 		t.Fatalf("query pg_indexes: %v", err)
 	}
@@ -430,7 +430,7 @@ func TestDropRolePermissionsMigration(t *testing.T) {
 		// only because the local run skips. The exact columns do not matter to
 		// the drop migration (it removes the whole table); id/role/permission/
 		// created_at with integer PK + timestamp is valid on both drivers.
-		if err := db.Exec(`CREATE TABLE role_permissions (id integer PRIMARY KEY, role varchar(32), permission varchar(64), created_at timestamp)`).Error; err != nil {
+		if err := db.Exec(`CREATE TABLE role_permissions (id serial PRIMARY KEY, role varchar(32), permission varchar(64), created_at timestamp)`).Error; err != nil {
 			t.Fatalf("create legacy table: %v", err)
 		}
 		if err := db.Exec(`INSERT INTO role_permissions (role, permission) VALUES ('admin', 'agents.read')`).Error; err != nil {
@@ -480,7 +480,7 @@ func TestBeaconDispatchCoverIndexes(t *testing.T) {
 	}
 	for _, idx := range []string{"idx_tasks_agent_status_claimed", "idx_tasks_op_claimed", "idx_implants_parent_agent"} {
 		var n int
-		if err := db.Raw(`SELECT COUNT(*) FROM pg_indexes WHERE indexname = ?`, idx).Scan(&n).Error; err != nil {
+		if err := db.Raw(`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?`, idx).Scan(&n).Error; err != nil {
 			t.Fatalf("index check %s: %v", idx, err)
 		}
 		if n != 1 {
@@ -1317,7 +1317,9 @@ func TestAuditLogCRUD(t *testing.T) {
 		})
 
 		var adminLogs []AuditLog
-		db.Where("user = ?", "admin").Find(&adminLogs)
+		if err := db.Where(`"user" = ?`, "admin").Find(&adminLogs).Error; err != nil {
+			t.Fatalf("audit query: %v", err)
+		}
 		if len(adminLogs) < 3 {
 			t.Errorf("expected at least 3 admin logs, got %d", len(adminLogs))
 		}
@@ -1361,8 +1363,8 @@ func TestAuditLogCRUD(t *testing.T) {
 
 		var page1 []AuditLog
 		var total int64
-		db.Model(&AuditLog{}).Where("user = ?", "pagetest").Count(&total)
-		db.Where("user = ?", "pagetest").Order("created_at desc").Limit(pageSize).Offset(offset).Find(&page1)
+		db.Model(&AuditLog{}).Where(`"user" = ?`, "pagetest").Count(&total)
+		db.Where(`"user" = ?`, "pagetest").Order("created_at desc").Limit(pageSize).Offset(offset).Find(&page1)
 
 		if len(page1) != pageSize {
 			t.Errorf("expected %d results on page 1, got %d", pageSize, len(page1))
@@ -1584,8 +1586,13 @@ func TestInitDBWithDriverSQLiteDSNPragmas(t *testing.T) {
 	if _, err := InitDBWithDriver("sqlite", "", "", slog.LevelWarn, 10, 5, time.Minute); err == nil {
 		t.Error("expected unsupported driver error for sqlite")
 	}
-	if _, err := InitDBWithDriver("", "", "", slog.LevelWarn, 10, 5, time.Minute); err == nil {
-		t.Error("expected error when no postgres DSN is available")
+	// An empty DSN is documented to fall back to the default local PostgreSQL
+	// DSN, not to fail: it succeeds when that server is running (CI) and
+	// reports a connection error naming the default when it is not. Asserting
+	// an error made the test depend on whether a local server happened to
+	// exist.
+	if _, err := InitDBWithDriver("", "", "", slog.LevelWarn, 10, 5, time.Minute); err != nil && !strings.Contains(err.Error(), "default DSN") {
+		t.Errorf("empty DSN must fall back to the default local DSN, got: %v", err)
 	}
 }
 
