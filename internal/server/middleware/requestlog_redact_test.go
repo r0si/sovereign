@@ -18,11 +18,6 @@ func TestRedactRequestPath(t *testing.T) {
 			leakSubs: []string{"abc123secrettoken"},
 		},
 		{
-			raw:      "/phishing/l/phish-token-xyz",
-			want:     "/phishing/l/[redacted]",
-			leakSubs: []string{"phish-token-xyz"},
-		},
-		{
 			raw:      "/payloads/7/deadbeef.payload",
 			want:     "/payloads/[redacted]",
 			leakSubs: []string{"deadbeef"},

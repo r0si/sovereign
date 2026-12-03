@@ -12,7 +12,7 @@ import (
 
 // TestMetricsRequestDurationUsesRouteTemplate proves the request-duration
 // histogram labels the matched route template, not the raw request path.
-// Raw paths embed per-request identifiers (payload ids, phishing tokens) and
+// Raw paths embed per-request identifiers (payload ids, one-time tokens) and
 // created one time series per request on unmatched routes.
 func TestMetricsRequestDurationUsesRouteTemplate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -34,8 +34,8 @@ func TestMetricsRequestDurationUsesRouteTemplate(t *testing.T) {
 	serve("/api/v1/agents/aaa-111")
 	serve("/api/v1/agents/bbb-222")
 	// Unmatched route (NoRoute) -> constant "unmatched" bucket.
-	serve("/phishing/l/secret-token-abc")
-	serve("/phishing/l/secret-token-xyz")
+	serve("/no-such-route/token-abc")
+	serve("/no-such-route/token-xyz")
 
 	families, err := reg.Gather()
 	if err != nil {
