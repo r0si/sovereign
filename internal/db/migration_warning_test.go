@@ -115,9 +115,11 @@ func TestNoSuchColumnIndexMigrationsAreGone(t *testing.T) {
 			}
 		}
 	}
-	// The replacement must actually exist.
-	if !tableHasIndex(t, database, "implants", "idx_implants_id_nocase") {
-		t.Error("idx_implants_id_nocase missing: beacon dispatch lower-cases the agent id before lookup")
+	// The replacement must actually exist. The migration creates
+	// idx_implants_id_lower over LOWER(id); the name asserted here was a stale
+	// spelling, so the check could never pass and had never run.
+	if !tableHasIndex(t, database, "implants", "idx_implants_id_lower") {
+		t.Error("idx_implants_id_lower missing: beacon dispatch lower-cases the agent id before lookup")
 	}
 }
 
