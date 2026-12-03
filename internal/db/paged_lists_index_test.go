@@ -20,8 +20,9 @@ func TestPagedListQueriesUseAnIndex(t *testing.T) {
 			ORDER BY created_at DESC LIMIT 100`,
 		"audit_logs_tenant": `SELECT * FROM audit_logs WHERE tenant_id = 1 OR tenant_id = 0
 			ORDER BY created_at DESC LIMIT 100`,
-		// Notification bell: one user's newest unread.
-		"notifications_unread": `SELECT * FROM notifications WHERE read = 0
+		// Notification bell: one user's newest unread. `read` is a boolean, so the
+		// predicate must be read = false; the production handler binds a Go bool.
+		"notifications_unread": `SELECT * FROM notifications WHERE read = false
 			ORDER BY created_at DESC LIMIT 20`,
 		"tasks_by_tenant": `SELECT * FROM tasks WHERE tenant_id = 1
 			ORDER BY created_at DESC LIMIT 50`,
