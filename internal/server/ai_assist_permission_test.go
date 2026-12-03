@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
 func aiAssistPermissionEngine(s *Server, permissions map[string]bool) *gin.Engine {
@@ -17,7 +18,7 @@ func aiAssistPermissionEngine(s *Server, permissions map[string]bool) *gin.Engin
 		c.Set("user_role", "custom")
 		c.Set("user_id", uint(1))
 		c.Set("tenant_id", uint(1))
-		c.Set("role_permissions", permissions)
+		middleware.SetResolvedRolePermissions(c, permKeys(permissions))
 		c.Next()
 	})
 	s.registerAgentRoutes(engine.Group(""))

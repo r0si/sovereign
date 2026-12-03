@@ -651,7 +651,19 @@ func setCustomRolePermissions(c *gin.Context, database *gorm.DB, role string) {
 	if err := database.Select("permissions").Where("name = ?", role).First(&custom).Error; err != nil {
 		return
 	}
-	c.Set(customRolePermissionsKey, db.ParseCustomRolePermissions(custom.Permissions))
+	SetResolvedRolePermissions(c, db.ParseCustomRolePermissions(custom.Permissions))
+}
+
+// SetResolvedRolePermissions stores the permission set a role resolved to. It is
+// the single writer of that context key: authentication calls it for a custom
+// role, and request-building code (including tests) calls it instead of
+// inventing a key of its own, so a test cannot exercise a shape production
+// never produces.
+func SetResolvedRolePermissions(c *gin.Context, perms []string) {
+	if c == nil {
+		return
+	}
+	c.Set(customRolePermissionsKey, perms)
 }
 
 // customRolePermissionsKey stores the permission slice for a custom role. It is

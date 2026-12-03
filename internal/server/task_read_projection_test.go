@@ -139,7 +139,7 @@ func taskProjectionContext(s *Server, t *testing.T, user db.User, permissions ma
 	c.Set("user", user.Username)
 	c.Set("user_role", user.Role)
 	c.Set("user_id", user.ID)
-	c.Set("role_permissions", permissions)
+	middleware.SetResolvedRolePermissions(c, permKeys(permissions))
 	c.Set(middleware.TenantIDContextKey, user.TenantID)
 	c.Params = params
 	return c, w

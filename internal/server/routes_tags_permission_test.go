@@ -31,7 +31,7 @@ func TestBatchAgentTagsIsReadableByReadOnlyRoles(t *testing.T) {
 			c.Set(middleware.TenantIDContextKey, uint(1))
 			// The auth middleware resolves a custom role's grants once and
 			// hands them over here; the permission check reads this map.
-			c.Set("role_permissions", perms)
+			middleware.SetResolvedRolePermissions(c, permKeys(perms))
 		})
 		s.registerExtendedRoutes(auth)
 		w := httptest.NewRecorder()

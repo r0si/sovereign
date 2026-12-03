@@ -126,7 +126,7 @@ func (f filePermissionFixture) router(t *testing.T, username string) *gin.Engine
 		c.Set("user", user.Username)
 		c.Set("user_role", user.Role)
 		c.Set("user_id", user.ID)
-		c.Set("role_permissions", f.permissions[user.Role])
+		middleware.SetResolvedRolePermissions(c, permKeys(f.permissions[user.Role]))
 		c.Set(middleware.TenantIDContextKey, user.TenantID)
 	})
 	f.server.registerAgentRoutes(auth)

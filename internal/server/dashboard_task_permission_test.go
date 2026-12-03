@@ -24,7 +24,7 @@ func TestDashboardTaskChartsRequireTasksRead(t *testing.T) {
 			c.Set("user_role", "dashboard-custom")
 			c.Set("user_id", uint(2))
 			c.Set(middleware.TenantIDContextKey, uint(1))
-			c.Set("role_permissions", perms)
+			middleware.SetResolvedRolePermissions(c, permKeys(perms))
 		})
 		s.registerDashboardCharts(auth)
 		w := httptest.NewRecorder()
