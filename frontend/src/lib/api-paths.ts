@@ -293,7 +293,7 @@ export const paths = {
     buildDownload: (id: string | number) => `/generate/builds/${id}/download`,
     delivery: "/generate/delivery",
     oneLiner: "/generate/one-liner",
-    /** Binary/stager/shellcode builds: /generate/exe, /dll, /ps1, /linux ... */
+    /** Binary/shellcode builds: /generate/exe, /dll, /ps1, /linux ... */
     binary: (format: string) =>
       `/generate/${format.startsWith("/") ? format.slice(1) : format}`,
     donut: "/generate/donut",

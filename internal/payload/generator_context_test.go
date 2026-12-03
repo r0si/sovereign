@@ -17,8 +17,6 @@ func TestBuildContextExportedGeneratorsCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	cfg := ImplantConfig{Architecture: "amd64"}
-	stagerCfg := StagerConfig{Architecture: "amd64"}
-	fetch := StagerFetch{}
 	for _, tc := range []struct {
 		name string
 		call func() error
@@ -27,10 +25,6 @@ func TestBuildContextExportedGeneratorsCanceled(t *testing.T) {
 		{"windows-dll", func() error { _, err := GenerateWindowsDLL(ctx, cfg, t.TempDir()); return err }},
 		{"linux-elf", func() error { _, err := GenerateLinuxELF(ctx, cfg, t.TempDir()); return err }},
 		{"macos", func() error { _, err := GenerateMacOS(ctx, cfg, t.TempDir()); return err }},
-		{"stage2", func() error { _, err := GenerateStagerStage2(ctx, stagerCfg, t.TempDir()); return err }},
-		{"stage2-linux", func() error { _, err := GenerateStagerStage2Linux(ctx, stagerCfg, t.TempDir()); return err }},
-		{"token-stager", func() error { _, err := GenerateTokenStager(ctx, cfg, t.TempDir(), fetch); return err }},
-		{"token-stager-linux", func() error { _, err := GenerateTokenStagerLinux(ctx, cfg, t.TempDir(), fetch); return err }},
 		{"donut", func() error { _, err := GenerateDonutShellcode(ctx, DonutConfig{}); return err }},
 		{"packer-artifact", func() error {
 			_, _, err := BuildArtifact(ctx, BuildArtifactRequest{OutputType: "raw"}, t.TempDir())
@@ -64,10 +58,6 @@ func TestBuildContextInternalStepsCanceled(t *testing.T) {
 		}},
 		{"upx", func() error {
 			return maybeCompressUPX(ctx, filepathForBuildContext(t), ImplantConfig{UPX: true}, "exe")
-		}},
-		{"token-stager", func() error {
-			_, err := buildTokenStager(ctx, ImplantConfig{}, t.TempDir(), StagerFetch{}, "windows")
-			return err
 		}},
 		{"loader-exe", func() error {
 			_, err := buildLoaderEXE(ctx, t.TempDir(), nil, nil, EncodeXOR, "thread")

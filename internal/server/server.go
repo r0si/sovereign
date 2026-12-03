@@ -377,8 +377,6 @@ type Server struct {
 
 	// Serializes lazy /stage stage-2 payload builds per token so concurrent
 	// fetches for the same token do not trigger redundant toolchain builds.
-	stageBuildLocks   map[string]*sync.Mutex
-	stageBuildLocksMu sync.Mutex
 
 	// Embedded frontend static files (nil = API-only mode)
 	staticFS fs.FS

@@ -103,19 +103,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Persist the stager key under the configured data directory so stage
-	// tokens survive restarts regardless of the process working directory.
 	dataDir := cfg.Server.DataDir
 	if dataDir == "" {
 		dataDir = "data"
 	}
-	payload.SetStagerKeyFile(filepath.Join(dataDir, "stager.key"))
-	if err := payload.InitStagerKey(); err != nil {
-		slog.Error("Stager key initialization failed", "err", err)
-		os.Exit(1)
-	}
-	// OTA self_update signing key lives with the data dir (same as stager.key)
-	// so pins survive restarts regardless of the process working directory.
+	// OTA self_update signing key lives with the data dir so pins survive
+	// restarts regardless of the process working directory.
 	payload.SetUpdateSigningKeyFile(filepath.Join(dataDir, "update_signing.key"))
 
 	// Create and start server

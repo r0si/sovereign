@@ -74,7 +74,6 @@ func (s *Server) SetStaticFS(staticFS fs.FS) {
 			path == "/th" || path == "/generate_204" || path == "/collect" || path == "/health" ||
 			path == "/ready" || path == "/metrics" ||
 			strings.HasPrefix(path, "/payloads/") ||
-			strings.HasPrefix(path, "/stage/") ||
 			strings.HasPrefix(path, "/screenshots/") {
 			c.Next()
 			return

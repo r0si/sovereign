@@ -101,4 +101,4 @@ func (s *Server) registerBOFRoutes(auth *gin.RouterGroup) {
 	}
 }
 
-// registerMiscRoutes registers update check, profile rotation, and stage/payload/screenshot serving routes.
+// registerMiscRoutes registers update check, profile rotation, and payload/screenshot serving routes.

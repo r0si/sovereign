@@ -40,8 +40,7 @@ func SetupTestDB(t testing.TB) *gorm.DB {
 		&db.PhishingTemplate{}, &db.PhishingCampaign{}, &db.PhishingEvent{},
 		&db.AgentTag{}, &db.AgentTagAssignment{}, &db.AutoTagRule{}, &db.Notification{},
 		&db.AgentGroup{}, &db.AgentGroupAssignment{}, &db.Workflow{}, &db.WorkflowStep{},
-		&db.ExecutionLog{}, &db.ChatMessage{},
-		&db.StagerToken{}, &db.Redirector{}, &db.AgentLock{},
+		&db.ExecutionLog{}, &db.ChatMessage{}, &db.Redirector{}, &db.AgentLock{},
 		&db.AIChatSession{}, &db.AIChatMessage{}, &db.AIAttachment{}, &db.ExtC2Channel{},
 		// Every table production migrates belongs here: a model missing from this list makes
 		// its tests fail with "no such table", which quietly kills coverage for that area

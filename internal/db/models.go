@@ -2038,22 +2038,6 @@ func (c *AIKnowledgeChunk) AfterFind(*gorm.DB) error  { return decryptAIFields(&
 
 func (AutoTagRule) TableName() string { return "auto_tag_rules" }
 
-type StagerToken struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Token        string    `gorm:"uniqueIndex;size:512" json:"token"`
-	ListenerID   uint      `gorm:"index" json:"listener_id"`
-	Architecture string    `json:"arch"`
-	OS           string    `json:"os"`
-	Format       string    `json:"format"`
-	Used         bool      `gorm:"default:false;index" json:"used"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	CreatedBy    string    `json:"created_by"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-}
-
-func (StagerToken) TableName() string { return "stager_tokens" }
-
 type Script struct {
 	ID          uint      `gorm:"primaryKey" json:"id"`
 	Name        string    `gorm:"size:255;not null" json:"name"`

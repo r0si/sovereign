@@ -20,7 +20,7 @@ serving- and loading-layer changes.
 
 The middleware runs before route handlers and aborts the chain for static
 files; beacon routes, the malleable-profile safety net, `/api`, `/ws`,
-`/extc2`, `/admin/`, `/debug/`, `/rd/`, `/payloads/`, `/stage/` and
+`/extc2`, `/admin/`, `/debug/`, `/rd/`, `/payloads/` and
 `/screenshots/` never enter it.
 
 ## Cache contract
