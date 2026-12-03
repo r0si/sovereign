@@ -10,20 +10,6 @@ import (
 	"github.com/r0si/sovereign/internal/testutil"
 )
 
-func TestHandleAPISendChatMessage_SizeLimit(t *testing.T) {
-	f := newChatTestFixtures(t)
-	send := func(msg string) *httptest.ResponseRecorder {
-		return f.send(t, "op1", 1, "general", msg)
-	}
-
-	if w := send(strings.Repeat("a", MaxChatMessageBytes)); w.Code != http.StatusOK {
-		t.Fatalf("boundary message (exactly max) rejected: %d %s", w.Code, w.Body.String())
-	}
-	if w := send(strings.Repeat("a", MaxChatMessageBytes+1)); w.Code != http.StatusBadRequest {
-		t.Fatalf("oversized message accepted: %d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestHandleSocks_RejectsInvalidPort(t *testing.T) {
 	s := &Server{db: testutil.SetupTestDB(t)}
 

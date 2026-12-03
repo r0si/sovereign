@@ -9,7 +9,7 @@ import (
 func (s *Server) registerPublicRoutes() {
 	// Login endpoints sit on the operator plane: the IP allowlist and mTLS
 	// gates apply before any credential processing. Beacon, payload,
-	// phishing and health routes below stay world-reachable by design.
+	// health routes below stay world-reachable by design.
 	// The login rate limiter bounds request volume per IP; the failure
 	// lockout inside handleLogin still governs bad-password attempts.
 	loginRateLimiter := middleware.NewRateLimiter(s.ctx, LoginRequestRate, LoginRateWindow)
@@ -26,10 +26,6 @@ func (s *Server) registerPublicRoutes() {
 	// them) but must not be hammerable into disk/CPU exhaustion.
 	downloadRateLimiter := middleware.NewRateLimiter(s.ctx, PublicDownloadRate, time.Minute)
 	s.router.GET("/payloads/:id/:filename", downloadRateLimiter.Limit(), s.handleServePayload)
-	// Public phishing landing (credential capture) — no auth by design
-	s.router.GET("/phishing/l/:token", s.handlePhishingLanding)
-	s.router.POST("/phishing/l/:token", middleware.RequestBodyLimit(MaxJSONBodySize), s.handlePhishingLanding)
-	s.router.GET("/phishing/oauth/callback", s.handleOAuthCallback)
 
 	// WebSocket endpoints: auth handled inside the handler (via cookie/query token)
 	// to avoid redirect loops and support cookie-less connections.

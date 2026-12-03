@@ -94,7 +94,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 			Reports: []reportCapability{
 				{Path: "/api/agents", Answers: "the fleet, one row per beacon"},
 				{Path: "/api/agents/:id/timeline", Answers: "one beacon's activity, one row per entry"},
-				{Path: "/api/automation/rules", Answers: "the automation rules and what each last did"},
 				{Path: "/api/notification-routes", Answers: "where alerts go, and whether each route was tested"},
 				{Path: "/api/stats/tasks/failures", Answers: "failed tasks with their error text"},
 				{Path: "/api/stats/failures/signatures", Answers: "failures grouped by what they look like"},
@@ -169,43 +168,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 		// this document exists to solve.
 		"diagnostics": []gin.H{
 			{
-				"path":         "/api/automation/rules/:id/preview",
-				"method":       "POST",
-				"answers":      "why would THIS rule fire, or why did it not",
-				"body":         []string{"event_type", "data"},
-				"side_effects": false,
-				"notes":        []string{"executes nothing; audited as automation_preview"},
-			},
-			{
-				"path":         "/api/automation/preview",
-				"method":       "POST",
-				"answers":      "which rules of this tenant would fire for one event",
-				"body":         []string{"event_type", "data", "agent_*", "user"},
-				"side_effects": false,
-				"notes": []string{
-					"rules for other event types and other tenants are omitted rather than listed as not firing",
-					"executes nothing; audited as automation_preview_batch",
-				},
-			},
-			{
-				"path":         "/api/automation/health",
-				"method":       "GET",
-				"answers":      "which rules are unconditional, dangling or duplicated",
-				"side_effects": false,
-				"notes": []string{
-					"read-only, no event needed",
-					"target lookups include tenant-0 rows, so legacy resources are not reported missing",
-				},
-			},
-			{
-				"path":         "/api/automation/diagnose",
-				"method":       "POST",
-				"answers":      "what fires for this event AND who would be told",
-				"body":         []string{"event_type", "notification", "data", "agent_*", "user"},
-				"side_effects": false,
-				"notes":        []string{"composes the two previews; executes nothing; audited as automation_diagnose"},
-			},
-			{
 				"path":         "/api/notification-routes/preview",
 				"method":       "POST",
 				"answers":      "would this notification reach anyone, and which route rejects it",
@@ -249,20 +211,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 					"the reason for a failure is in the response, not only the status",
 				},
 			},
-			{
-				// The second entry with side effects: it runs the rule's actions. A client offering "run all diagnostics" must
-				// exclude this one too, which is why the flag is per entry rather than a property of the family.
-				"path":         "/api/automation/rules/:id/test",
-				"method":       "POST",
-				"answers":      "do this rule's actions actually work, right now",
-				"body":         []string{"confirm"},
-				"side_effects": true,
-				"notes": []string{
-					"EXECUTES the rule's actions against a synthetic event; confirm: true is mandatory",
-					"rate-limited per rule (10s, Retry-After on 429); every executed test is audited",
-					"webhook delivery is asynchronous: its result arrives after the response and is counted on the route",
-				},
-			},
 			// The read-only questions added after this section was written. Same list, because a second list of "answers something and
 			// changes nothing" is exactly how one of them goes stale while the other stays right.
 			{
@@ -271,13 +219,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 				"answers":      "can this server build a payload at all - go, the cache and the agent tree, checked as the server's own user",
 				"side_effects": false,
 				"notes":        []string{"a shell where go works proves nothing about the service account, which is why this runs in-process"},
-			},
-			{
-				"path":         "/api/automation/events",
-				"method":       "GET",
-				"answers":      "which event types a rule may listen to, and the payload fields each carries",
-				"side_effects": false,
-				"notes":        []string{"the same list a test checks against the registry and against docs/AUTOMATION_RULES.md"},
 			},
 			{
 				"path":         "/api/playbooks/runs",
@@ -313,13 +254,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 				"method":  "POST",
 				"clears":  "notification delivery counters",
 				"audited": "notification_stats_reset",
-				"params":  []string{"id (optional)"},
-			},
-			{
-				"path":    "/api/automation/action-stats/reset",
-				"method":  "POST",
-				"clears":  "automation rule action counters",
-				"audited": "automation_action_stats_reset",
 				"params":  []string{"id (optional)"},
 			},
 			{

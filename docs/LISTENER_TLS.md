@@ -109,8 +109,8 @@ the failure escalation path is unchanged.
   (the agent accepts raw PEM as a fallback when a value is not base64). An
   implant built without a certificate is refused during the handshake — a
   beacon cannot silently keep talking to a hardened listener.
-- The token stager carries the same material end to end: `POST
-  /generate/stager|stager_linux` accept `mtls_cert` / `mtls_key` / `mtls_ca`
+- The token stager carries the same material end to end: the stager builder
+  accepts `mtls_cert` / `mtls_key` / `mtls_ca`
   with the identical boundary validation, the stage-2 beacon gets them through
   the config blob, and the stage-1 stager compiles them in through a generated
   `mtls_inject.go` (never `-ldflags`: a PEM block needs real newlines and the
@@ -118,11 +118,11 @@ the failure escalation path is unchanged.
   fields also carry `skip_tls_verify` / `proxy` / `user_agent`, which the stager
   builder used to drop. A stager whose material does not parse exits before the
   fetch instead of falling back to an unauthenticated one.
-- The lazy stager-token flow (`POST /stager/register`) persists nothing between
-  register and fetch — private keys are never stored — so it cannot satisfy a
-  listener that verifies client certificates. Registration answers `400` with
-  the reason instead of handing out a URL that is dead on arrival; use the
-  generate-page stager for a client-certificate listener.
+- The lazy stager-token flow persists nothing between register and fetch —
+  private keys are never stored — so it cannot satisfy a listener that verifies
+  client certificates. It answers `400` with the reason instead of handing out
+  a URL that is dead on arrival; use a token-stager build for a
+  client-certificate listener.
 - Limits: the C implant does not carry client credentials yet, so point a
   client-certificate listener at a Go agent or token-stager build.
 - Verify a listener with any TLS client that can present a certificate:

@@ -46,25 +46,6 @@ func TestBloodHoundStatus_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	})
 }
 
-// TestPhishingLists_QueryFailureIsNotAnEmptyList covers all three phishing
-// read endpoints: an empty 200 would read as "no templates", "no campaigns"
-// and "no captures" respectively.
-func TestPhishingLists_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "phishing templates", "/api/phishing/templates", func(s *Server, c *gin.Context) {
-		s.handleAPIPhishingTemplates(c)
-	})
-	assertQueryFailureIs500(t, "phishing campaigns", "/api/phishing/campaigns", func(s *Server, c *gin.Context) {
-		s.handleAPIPhishingCampaigns(c)
-	})
-	assertQueryFailureIs500(t, "phishing captures", "/api/phishing/captures", func(s *Server, c *gin.Context) {
-		s.handleAPIPhishingCaptures(c)
-	})
-}
-
-// TestListNotifications_QueryFailureIsNotAnEmptyList proves a failed
-// notifications read answers 500: an empty 200 with total 0 reads as "no
-// notifications", which is the one state an operator must never be told
-// falsely (missed alerts).
 func TestListNotifications_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	assertQueryFailureIs500(t, "notifications", "/notifications", func(s *Server, c *gin.Context) {
 		s.handleListNotifications(c)
@@ -124,16 +105,9 @@ func TestListTemplatesJSON_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	})
 }
 
-// TestChatAndMeshReads_QueryFailureIsNotAnEmptyList covers the chat
-// history/channels and mesh route/topology endpoints: an empty 200 on each
-// would read as "quiet channel", "no channels", "no peers".
-func TestChatAndMeshReads_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "chat history", "/chat/history?engagement_id=1", func(s *Server, c *gin.Context) {
-		s.handleAPIChatHistory(c)
-	})
-	assertQueryFailureIs500(t, "chat channels", "/chat/channels?engagement_id=1", func(s *Server, c *gin.Context) {
-		s.handleAPIChatChannels(c)
-	})
+// TestMeshTopology_QueryFailureIsNotAnEmptyList proves an empty 200 on the
+// mesh route/topology read would not read as "no peers".
+func TestMeshTopology_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	assertQueryFailureIs500(t, "mesh topology", "/api/mesh/topology", func(s *Server, c *gin.Context) {
 		s.handleAPIMeshTopology(c)
 	})

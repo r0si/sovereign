@@ -129,23 +129,17 @@ const (
 	IOCScanChunk     = 500
 	// IOCScanHostLimit / IOCScanHostChunk bound the network-host half of the
 	// same sweep.
-	IOCScanHostLimit       = 10000
-	IOCScanHostChunk       = 2000
-	TopologyAgentLimit     = 5000
-	LootAgentLimit         = 5000
-	AgentQueryLimit        = 5000
-	AutoTagRuleLimit       = 200
-	AutoTagAgentLimit      = 5000
-	AutoTagAssignmentLimit = 50000
-	// AutoTagApplyBatchLimit caps how many assignments one apply call may
-	// insert in a single batched transaction.
-	AutoTagApplyBatchLimit = 20000
-	BloodHoundResultLimit  = 50000
-	CampaignTaskLimit      = 10000
-	MITRETimelineLimit     = 500
-	ClaudeMaxTokens        = 4096
-	MaxBOFResultLimit      = 100
-	AutomationRuleLimit    = 200
+	IOCScanHostLimit      = 10000
+	IOCScanHostChunk      = 2000
+	TopologyAgentLimit    = 5000
+	LootAgentLimit        = 5000
+	AgentQueryLimit       = 5000
+	BloodHoundResultLimit = 50000
+	CampaignTaskLimit     = 10000
+	MITRETimelineLimit    = 500
+	ClaudeMaxTokens       = 4096
+	MaxBOFResultLimit     = 100
+	AutomationRuleLimit   = 200
 	// AgentStatusHistoryLimit caps the newest status-history rows returned per
 	// agent; a flapping agent can accumulate tens of thousands of events in
 	// one retention window.

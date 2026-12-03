@@ -219,13 +219,6 @@ export const paths = {
     readAll: "/notifications/read-all",
   },
   /**
-   * Agent groups — /groups only.
-   */
-  groups: {
-    list: "/groups",
-    one: (id: string) => `/groups/${id}`,
-  },
-  /**
    * Paginated audit JSON is GET /audit/logs (not /api/audit/logs).
    * REST envelope also at /api/v1/audit with a different shape.
    */
@@ -245,9 +238,6 @@ export const paths = {
   builds: {
     list: (query = "") => (query ? `/builds?${query}` : "/builds"),
     download: (id: string) => `/builds/${id}/download`,
-    effectiveness: (days = 30) => `/api/builds/effectiveness?days=${days}`,
-    cacheStats: () => "/api/builds/cache/stats",
-    cacheClear: () => "/api/builds/cache/clear",
   },
   /**
    * Settings page dual-use at /settings.
@@ -316,16 +306,9 @@ export const paths = {
     runs: (limit = 50) => `/api/macro-runs?limit=${limit}`,
     stopRun: (id: string | number) => `/api/macro-runs/${id}/stop`,
   },
-  identity: {
-    deviceCode: "/api/identity/device-code",
-    deviceCodePoll: (id: string) => `/api/identity/device-code/${id}/poll`,
-    consent: "/api/identity/consent",
-    consentExchange: (id: string) => `/api/identity/consent/${id}/exchange`,
-  },
-  automation: {
-    rules: "/api/automation/rules",
-    rule: (id: string | number) => `/api/automation/rules/${id}`,
-    ruleToggle: (id: string | number) => `/api/automation/rules/${id}/toggle`,
+  // Webhook delivery and alert rules survived the automation HTTP removal;
+  // rule CRUD (the /api/automation/rules endpoints) is gone.
+  alerting: {
     webhooks: "/api/webhooks",
     webhook: (id: string | number) => `/api/webhooks/${id}`,
     webhookTest: "/api/webhooks/test",
@@ -410,12 +393,6 @@ export const paths = {
     toggle: (listenerId: string | number) =>
       `/circuit-breaker/toggle/${listenerId}`,
   },
-  autotag: {
-    rules: "/api/autotag/rules",
-    rule: (id: string | number) => `/api/autotag/rules/${id}`,
-    toggle: (id: string | number) => `/api/autotag/rules/${id}/toggle`,
-    apply: "/api/autotag/apply",
-  },
   domainFront: {
     list: "/infra/front/list",
     check: "/infra/front/check",
@@ -424,9 +401,6 @@ export const paths = {
   mesh: {
     route: (agentId: string) => `/mesh/route/${agentId}`,
   },
-  stager: {
-    one: (id: string | number) => `/stager/${id}`,
-  },
   modules: {
     list: "/api/modules",
     one: (name: string) => `/api/modules/${encodeURIComponent(name)}`,
@@ -434,34 +408,6 @@ export const paths = {
   /**
    * Report: overview is dual-use /report; section APIs under /api/report/*.
    */
-  report: {
-    overview: "/report",
-    agents: (query = "") =>
-      query ? `/api/report/agents?${query}` : "/api/report/agents",
-    tasks: (query = "") =>
-      query ? `/api/report/tasks?${query}` : "/api/report/tasks",
-    credentials: (query = "") =>
-      query ? `/api/report/credentials?${query}` : "/api/report/credentials",
-    network: (query = "") =>
-      query ? `/api/report/network?${query}` : "/api/report/network",
-    findings: (query = "") =>
-      query ? `/api/report/findings?${query}` : "/api/report/findings",
-    history: "/api/report/history",
-    generated: (id: string | number) => `/api/report/generated/${id}`,
-    // Served by handleAPIExportGeneratedReport, which applies the same bulk
-    // export scope gate as the other export endpoints. The old
-    // /report/:id/download?format= path had no backend route at all, so the
-    // Report page's download button 404'd.
-    download: (id: string | number) =>
-      `/api/report/generated/${encodeURIComponent(String(id))}/download`,
-    generate: "/api/report/generate",
-    one: (id: string) => `/api/report/${id}`,
-    exportHtml: (query: string) => `/api/report/export/html?${query}`,
-    iocs: (query = "days=30") => (query ? `/api/ioc?${query}` : "/api/ioc"),
-    iocExport: (format: "stix2" | "csv", days = 30) =>
-      `/api/ioc/export?format=${format}&days=${days}`,
-    handoverExport: (days = 30) => `/api/handover/export?days=${days}`,
-  },
   dashboard: {
     /** REST under /api/v1 group */
     v1: "/api/v1/dashboard",
@@ -489,34 +435,6 @@ export const paths = {
     mitre: (id: string) => `/campaigns/${id}/mitre`,
     killchain: (id: string) => `/campaigns/${id}/killchain`,
   },
-  // Operator chat. These three routes are registered in routes_extended.go
-  // (GET /chat/history, GET /chat/channels, POST /chat/send); the standalone
-  // chat page is gone (the AI workspace owns chat now), but the paths stay for
-  // api-paths.test.ts and for any future consumer of the still-live routes.
-  chat: {
-    history: (channel: string) =>
-      `/chat/history?channel=${encodeURIComponent(channel)}`,
-    channels: "/chat/channels",
-    send: "/chat/send",
-  },
-  engagements: {
-    list: "/api/engagements",
-    create: "/api/engagements",
-    close: (id: number | string) => `/api/engagements/${id}/close`,
-  },
-  // Engagement-scoped chat used by the standalone /chat workspace.
-  scopedChat: {
-    history: (engagementId: number | string, channelId?: number | string) =>
-      `/chat/history?engagement_id=${engagementId}` +
-      (channelId === undefined ? "" : `&channel_id=${channelId}`),
-    channels: (engagementId: number | string) =>
-      `/chat/channels?engagement_id=${engagementId}`,
-    send: "/chat/send",
-    createChannel: "/chat/channels",
-    archive: (channelId: number | string) => `/chat/channels/${channelId}/archive`,
-    mute: (channelId: number | string) => `/chat/channels/${channelId}/mute`,
-    read: (channelId: number | string) => `/chat/channels/${channelId}/read`,
-  },
   mitre: {
     templates: "/mitre/templates",
     phases: "/mitre/phases",
@@ -541,9 +459,12 @@ export const paths = {
     data: "/api/topology/data",
     network: "/api/topology/network",
   },
-  workflows: {
-    list: "/workflows",
-    one: (id: string) => `/workflows/${id}`,
+  /** Pivot control-plane lists (not agent-cmd) */
+  socks: {
+    sessions: "/socks/sessions",
+  },
+  rportfwd: {
+    status: "/rportfwd/status",
   },
   tokens: {
     list: "/tokens",
@@ -573,13 +494,6 @@ export const paths = {
     run: "/api/privesc/run",
     history: (id: string) => `/api/privesc/history/${id}`,
   },
-  scripts: {
-    list: "/api/scripts",
-    history: "/api/scripts/history",
-    execute: "/api/scripts/execute",
-    one: (id: string) => `/api/scripts/${id}`,
-  },
-
   toolkit: {
     results: "/toolkit/results",
     action: (agentId: string) => `/toolkit/agents/${agentId}/action`,
@@ -615,18 +529,20 @@ export const paths = {
   updateCheck: "/api/update-check",
   updateHotUpdate: "/api/update-check/hot-update",
   updateProgress: "/api/update-progress",
+  redirectors: {
+    list: "/redirectors",
+    one: (id: string | number) => `/redirectors/${id}`,
+    testSsh: "/redirectors/test-ssh",
+  },
+  infrastructure: {
+    acmeProvision: "/infrastructure/acme/provision",
+    profileExport: (format: string) =>
+      `/infrastructure/profile/export?format=${encodeURIComponent(format)}`,
+  },
   integrations: {
     list: "/integrations",
     one: (id: string | number) => `/integrations/${id}`,
     toggle: (id: string | number) => `/integrations/${id}/toggle`,
-  },
-  phishing: {
-    templates: "/phishing/templates",
-    template: (id: string | number) => `/phishing/templates/${id}`,
-    campaigns: "/phishing/campaigns",
-    campaign: (id: string | number) => `/phishing/campaigns/${id}`,
-    campaignStop: (id: string | number) => `/phishing/campaigns/${id}/stop`,
-    captures: "/phishing/captures",
   },
   cloud: {
     steal: "/cloud/steal",

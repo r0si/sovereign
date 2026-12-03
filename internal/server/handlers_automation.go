@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +18,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/r0si/sovereign/internal/db"
 )
 
@@ -105,170 +103,6 @@ func validateExternalURL(raw string) error {
 // cap and the timeout fallback.
 func ssrfSafeClient(base *http.Client) *http.Client {
 	return guardedClient(base, HTTPClientShortTimeout, validateExternalURL)
-}
-
-func (s *Server) handleAutomationPage(c *gin.Context) {
-	rules := s.loadAutomationRules()
-	// The page embeds rule action params (webhook URLs carry secrets):
-	// scoped operators only render their own tenant's rules.
-	if tid := s.currentTenantID(c); tid != 0 {
-		kept := make([]AutomationRule, 0, len(rules))
-		for _, r := range rules {
-			if r.TenantID == tid {
-				kept = append(kept, r)
-			}
-		}
-		rules = kept
-	}
-	var webhooks []db.WebhookConfig
-	if err := s.tenantScope(s.db, c).Limit(500).Find(&webhooks).Error; err != nil {
-		slog.Error("Failed to list webhooks for automation page", "err", err)
-	}
-	s.renderPageOrJSON(c, gin.H{
-		"Title":     "Automation",
-		"ActiveNav": "automation",
-		"Rules":     rules,
-		"Webhooks":  webhooks,
-	})
-}
-
-func (s *Server) handleListAutomationRules(c *gin.Context) {
-	p := parsePagination(c, 50, 200)
-	var total int64
-	if err := s.tenantScope(s.db.Model(&db.AutomationRule{}), c).Count(&total).Error; err != nil {
-		handleQueryError(c, err, "Failed to count automation rules")
-		return
-	}
-	var dbRules []db.AutomationRule
-	if err := s.tenantScope(s.db, c).Offset(p.Offset).Limit(p.PageSize).Find(&dbRules).Error; err != nil {
-		handleQueryError(c, err, "Failed to list automation rules")
-		return
-	}
-	var rules []AutomationRule
-	for _, dr := range dbRules {
-		var conditions []RuleCondition
-		if dr.Conditions != "" {
-			if err := json.Unmarshal([]byte(dr.Conditions), &conditions); err != nil {
-				slog.Warn("Automation: unmarshal conditions", "rule", dr.Name, "error", err)
-			}
-		}
-		var actions []RuleAction
-		if dr.Actions != "" {
-			if err := json.Unmarshal([]byte(dr.Actions), &actions); err != nil {
-				slog.Warn("Automation: unmarshal actions", "rule", dr.Name, "error", err)
-			}
-		}
-		rules = append(rules, AutomationRule{
-			ID:         dr.ID,
-			Name:       dr.Name,
-			Enabled:    dr.Enabled,
-			EventType:  dr.EventType,
-			Conditions: conditions,
-			Actions:    actions,
-			CreatedAt:  dr.CreatedAt.Format(time.RFC3339),
-			TenantID:   dr.TenantID,
-		})
-	}
-	// Keyed "rules" (not "data"): the UI reads `rules ?? data` off the unwrapped
-	// payload, and an unwrapped array has neither key — which is why this list
-	// rendered empty before.
-	respond(c, gin.H{"rules": rules, "total": total, "page": p.Page, "page_size": p.PageSize})
-}
-
-func (s *Server) handleSaveAutomationRule(c *gin.Context) {
-	var rule AutomationRule
-	if err := c.ShouldBindJSON(&rule); err != nil {
-		respondError(c, http.StatusBadRequest, sanitizeError(err, "Rule operation"))
-		return
-	}
-	if rule.ID == "" {
-		// Same clock-collision guard as the AI tool path: two operators saving a
-		// rule in the same tick must not collide on the primary key.
-		rule.ID = "rule_" + uuid.NewString()
-	}
-	// A condition with no field, no operator or an unrecognised operator would have matched every event of the rule's type: refuse the
-	// definition while the operator is looking at it, rather than letting a typo become "the rule works".
-	if err := validateRuleConditions(rule.Conditions); err != nil {
-		respondError(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	// New rules belong to the operator's tenant; the body must not set it.
-	rule.TenantID = s.currentTenantID(c)
-	if rule.CreatedAt == "" {
-		rule.CreatedAt = time.Now().Format(time.RFC3339)
-	}
-	if err := s.saveAutomationRule(rule); err != nil {
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Rule operation"))
-		return
-	}
-	respond(c, rule)
-}
-
-// loadAutomationRuleScoped reads one rule from the automation cache and
-// enforces tenant visibility: legacy operators (tid 0) see all, scoped
-// operators only their own tenant's. ok=false doubles as "not found".
-func (s *Server) loadAutomationRuleScoped(c *gin.Context, ruleID string) (AutomationRule, bool) {
-	tid := s.currentTenantID(c)
-	for _, r := range s.loadAutomationRules() {
-		if r.ID == ruleID {
-			if tid != 0 && r.TenantID != tid {
-				return AutomationRule{}, false
-			}
-			return r, true
-		}
-	}
-	return AutomationRule{}, false
-}
-
-func (s *Server) handleUpdateAutomationRule(c *gin.Context) {
-	ruleID := c.Param("id")
-	var rule AutomationRule
-	if err := c.ShouldBindJSON(&rule); err != nil {
-		respondError(c, http.StatusBadRequest, sanitizeError(err, "Rule operation"))
-		return
-	}
-	existing, ok := s.loadAutomationRuleScoped(c, ruleID)
-	if !ok {
-		respondError(c, http.StatusNotFound, "Rule not found")
-		return
-	}
-	rule.ID = ruleID
-	// Tenant is immutable from the API: keep the stored value so an
-	// omitted/zeroed body field cannot move the rule across tenants.
-	rule.TenantID = existing.TenantID
-	if err := s.saveAutomationRule(rule); err != nil {
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Rule operation"))
-		return
-	}
-	respond(c, rule)
-}
-
-func (s *Server) handleDeleteAutomationRule(c *gin.Context) {
-	ruleID := c.Param("id")
-	if _, ok := s.loadAutomationRuleScoped(c, ruleID); !ok {
-		respondError(c, http.StatusNotFound, "Rule not found")
-		return
-	}
-	if err := s.deleteAutomationRule(ruleID); err != nil {
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Rule operation"))
-		return
-	}
-	respond(c, gin.H{})
-}
-
-func (s *Server) handleToggleAutomationRule(c *gin.Context) {
-	ruleID := c.Param("id")
-	r, ok := s.loadAutomationRuleScoped(c, ruleID)
-	if !ok {
-		respondError(c, http.StatusNotFound, "rule not found")
-		return
-	}
-	r.Enabled = !r.Enabled
-	if err := s.saveAutomationRule(r); err != nil {
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Rule operation"))
-		return
-	}
-	respond(c, gin.H{})
 }
 
 func (s *Server) handleListWebhooks(c *gin.Context) {

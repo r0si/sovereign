@@ -1,42 +1,18 @@
 package server
 
 import (
-	"encoding/base64"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
 	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 )
-
-func (s *Server) handleAPIPackerTemplates(c *gin.Context) {
-	templates := payload.BuiltinTemplates()
-	respond(c, gin.H{"templates": templates})
-}
-
-func (s *Server) handleAPIPackerInfo(c *gin.Context) {
-	respond(c, gin.H{
-		// Every value advertised here maps to an implemented code path in
-		// payload.BuildArtifact. Anything not listed (dll, self-signed /
-		// authenticode certificates, tls entry point) is not implemented and
-		// must not be offered.
-		"encode_types": []string{"none", "xor", "aes", "sgn"},
-		"entry_points": []string{"direct", "thread", "callback"},
-		"timestamps":   []string{"random", "keep", "custom"},
-		"cert_options": []string{"none", "self_signed"},
-		"output_types": []string{"exe", "ps1", "raw", "shellcode"},
-	})
-}
 
 func (s *Server) handleAPISettings(c *gin.Context) {
 	// Gather DB stats
@@ -219,36 +195,6 @@ func (s *Server) handleAPITranslationsStats(c *gin.Context) {
 	})
 }
 
-func (s *Server) handleAPIPrivesc(c *gin.Context) {
-	type privescResult struct {
-		ID        uint      `json:"id"`
-		AgentID   string    `json:"agent_id"`
-		Command   string    `json:"command"`
-		Result    string    `json:"result"`
-		Status    string    `json:"status"`
-		CreatedAt time.Time `json:"created_at"`
-	}
-	// Queried into db.Task so Task.AfterFind decrypts Result/Error; scanning
-	// straight into the JSON view struct served raw FC2ENC: ciphertext to the
-	// privesc panel whenever loot encryption was on.
-	var tasks []db.Task
-	query := s.tenantScope(s.db.Table("tasks"), c).
-		Select("id, agent_id, command, result, status, created_at").
-		Where("type = ?", "privesc_check")
-	if err := query.Order("created_at DESC").Limit(100).Find(&tasks).Error; err != nil {
-		handleQueryError(c, err, "Failed to query privesc tasks")
-		return
-	}
-	results := make([]privescResult, 0, len(tasks))
-	for _, t := range tasks {
-		results = append(results, privescResult{
-			ID: t.ID, AgentID: t.AgentID, Command: t.Command,
-			Result: t.Result, Status: t.Status, CreatedAt: t.CreatedAt,
-		})
-	}
-	respond(c, gin.H{"results": results})
-}
-
 func (s *Server) handleAPITimelineData(c *gin.Context) {
 	type timelineEntry struct {
 		ID        uint      `json:"id"`
@@ -390,47 +336,6 @@ func (s *Server) handleConfigReload(c *gin.Context) {
 	s.LogAuditRecord(c, "config_reload", "system", "", "Configuration reloaded from disk", true, nil)
 	respond(c, gin.H{"message": "configuration reloaded"})
 }
-
-func (s *Server) handlePackerArtifact(c *gin.Context) {
-	var req payload.BuildArtifactRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondErrorSafe(c, http.StatusBadRequest, err, "invalid request")
-		return
-	}
-
-	if req.ShellcodeB64 == "" && req.RawEXEB64 == "" {
-		respondError(c, http.StatusBadRequest, "either shellcode_b64 or raw_exe_b64 is required")
-		return
-	}
-
-	dataDir := s.rawDataDir()
-	if !filepath.IsAbs(dataDir) {
-		if abs, err := filepath.Abs(dataDir); err == nil {
-			dataDir = abs
-		}
-	}
-
-	artifact, filename, err := payload.BuildArtifact(c.Request.Context(), req, dataDir)
-	if err != nil {
-		slog.Error("Packer artifact build failed", "err", err)
-		var verr *payload.ArtifactValidationError
-		if errors.As(err, &verr) {
-			respondError(c, http.StatusBadRequest, verr.Msg)
-			return
-		}
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Build"))
-		return
-	}
-
-	s.LogAuditRecord(c, "packer_build_artifact", "packer", "", fmt.Sprintf("Built %s artifact (%d bytes)", filename, len(artifact)), true, nil)
-	respond(c, gin.H{
-		"data":     base64.StdEncoding.EncodeToString(artifact),
-		"filename": filename,
-		"size":     len(artifact),
-	})
-}
-
-// ── Settings Maintenance Purge ────────────────────────────────────────
 
 func (s *Server) handleSettingsMaintenancePurge(c *gin.Context) {
 	if !s.requireGlobalAdmin(c) {
@@ -607,92 +512,4 @@ func (s *Server) handleMeshRoute(c *gin.Context) {
 		return
 	}
 	respond(c, gin.H{"peers": peers})
-}
-
-func (s *Server) handlePackerBundle(c *gin.Context) {
-	var req struct {
-		AgentEXEB64    string `json:"agent_exe"`
-		PESectionText  string `json:"pe_section_text"`
-		PESectionData  string `json:"pe_section_data"`
-		PESectionRdata string `json:"pe_section_rdata"`
-		PESectionReloc string `json:"pe_section_reloc"`
-		Timestamp      string `json:"timestamp"`
-		TimestampDate  string `json:"timestamp_date"`
-		ImportDLLs     string `json:"import_dlls"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondErrorSafe(c, http.StatusBadRequest, err, "invalid request")
-		return
-	}
-
-	if req.AgentEXEB64 == "" {
-		respondError(c, http.StatusBadRequest, "agent_exe is required")
-		return
-	}
-
-	artifact, err := base64.StdEncoding.DecodeString(req.AgentEXEB64)
-	if err != nil {
-		respondErrorSafe(c, http.StatusBadRequest, err, "invalid agent_exe base64")
-		return
-	}
-	if len(artifact) < 0x40 || artifact[0] != 'M' || artifact[1] != 'Z' {
-		respondError(c, http.StatusBadRequest, "agent_exe does not decode to a PE image (missing MZ header)")
-		return
-	}
-
-	sections := payload.PESectionConfig{}
-	if req.PESectionText != "" {
-		sections.Text = req.PESectionText
-	}
-	if req.PESectionData != "" {
-		sections.Data = req.PESectionData
-	}
-	if req.PESectionRdata != "" {
-		sections.Rdata = req.PESectionRdata
-	}
-	if req.PESectionReloc != "" {
-		sections.Reloc = req.PESectionReloc
-	}
-
-	if sections != (payload.PESectionConfig{}) {
-		payload.ApplyPESectionNames(artifact, sections)
-	}
-
-	// Timestamp handling: an empty value means "leave the original alone".
-	// Defaulting an empty selection to "random" would silently rewrite the
-	// binary the operator asked to keep untouched.
-	tsOpt := payload.TimestampOption(req.Timestamp)
-	if tsOpt == "" {
-		tsOpt = payload.TSKeep
-	}
-	ts, err := payload.GenerateTimestamp(tsOpt, req.TimestampDate)
-	if err != nil {
-		respondError(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	payload.ApplyTimestamp(artifact, ts)
-
-	if req.ImportDLLs != "" {
-		dlls := strings.Split(req.ImportDLLs, ",")
-		for i := range dlls {
-			dlls[i] = strings.TrimSpace(dlls[i])
-		}
-		patched, err := payload.AddBenignImports(artifact, dlls)
-		if err != nil {
-			var verr *payload.ArtifactValidationError
-			if errors.As(err, &verr) {
-				respondError(c, http.StatusBadRequest, verr.Msg)
-				return
-			}
-			respondErrorSafe(c, http.StatusBadRequest, err, "import manipulation failed")
-			return
-		}
-		artifact = patched
-	}
-
-	s.LogAuditRecord(c, "packer_bundle", "packer", "", fmt.Sprintf("Bundled payload (%d bytes)", len(artifact)), true, nil)
-	respond(c, gin.H{
-		"data": base64.StdEncoding.EncodeToString(artifact),
-		"size": len(artifact),
-	})
 }

@@ -60,7 +60,7 @@ func TestDiagnosticsDocPathsExist(t *testing.T) {
 	}
 
 	// The page's two load-bearing claims, pinned so a future edit cannot quietly drop them.
-	for _, needle := range []string{"side_effects: true", "confirm: true", "only get worse"} {
+	for _, needle := range []string{"side_effects: true", "only get worse"} {
 		if !strings.Contains(doc, needle) {
 			t.Fatalf("the diagnostics page no longer states %q", needle)
 		}
@@ -72,7 +72,7 @@ func TestDiagnosticsDocPathsExist(t *testing.T) {
 		t.Fatal("the diagnostics page has no triage table")
 	}
 	for _, needle := range []string{"Is anything broken right now?", "Why do tasks fail?",
-		"Is this one problem or many?", "Did my rule fire", "Which plugin is not loading?"} {
+		"Is this one problem or many?", "Which plugin is not loading?"} {
 		if !strings.Contains(triage, needle) {
 			t.Fatalf("the triage table no longer answers %q", needle)
 		}

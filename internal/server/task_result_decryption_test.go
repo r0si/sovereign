@@ -150,44 +150,6 @@ func TestTimelineDetailsAreDecrypted(t *testing.T) {
 	}
 }
 
-// TestPrivescResultsAreDecrypted proves /api/privesc/results serves plaintext.
-// The handler used to scan into its own JSON view struct, which bypasses
-// AfterFind, and handed the UI raw ciphertext.
-func TestPrivescResultsAreDecrypted(t *testing.T) {
-	crypto.InitLootEncryption(tenantVisibilityMasterHex)
-	s := mustTenantServer(t)
-	seedTenantAgent(t, s, "g1-privesc", 1)
-	const out = "SeImpersonatePrivilege: enabled\nCurrentUser: CORP\\svc-backup"
-	seedEncryptedTaskResult(t, s, "g1-privesc", 1, "privesc_check", "privesc_check", out)
-
-	c, w := tenantScopedAdminContext(s, t, "g1-admin", 1)
-	s.handleAPIPrivesc(c)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s, want 200", w.Code, w.Body.String())
-	}
-	var payload struct {
-		Results []struct {
-			ID     uint   `json:"id"`
-			Result string `json:"result"`
-		} `json:"results"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &payload)
-	if len(payload.Results) != 1 {
-		t.Fatalf("results length = %d, want 1", len(payload.Results))
-	}
-	if strings.Contains(payload.Results[0].Result, ciphertextMarker) {
-		t.Fatalf("privesc result served ciphertext: %q", payload.Results[0].Result)
-	}
-	if payload.Results[0].Result != out {
-		t.Fatalf("privesc result = %q, want %q", payload.Results[0].Result, out)
-	}
-}
-
-// TestExtractIOCsReadsDecryptedTaskResults is the data-loss guard: the indicator
-// regexes ran over ciphertext, so every IOC that appeared only in command
-// output was silently dropped while the response still reported success and a
-// plausible task count.
 func TestExtractIOCsReadsDecryptedTaskResults(t *testing.T) {
 	crypto.InitLootEncryption(tenantVisibilityMasterHex)
 	s := mustTenantServer(t)

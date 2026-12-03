@@ -1,9 +1,5 @@
 package server
 
-import (
-	"github.com/gin-gonic/gin"
-)
-
 // The event types a rule may listen to, published so a console does not hardcode them.
 //
 // The list is a literal slice rather than a reflection over constants on purpose: Go cannot enumerate its own const block, and a
@@ -32,28 +28,4 @@ var automationEventCatalogue = []struct {
 	{EventBuildSucceeded, "a payload build finished",
 		[]string{"build_id", "platform", "format", "filename"}},
 	{EventShellOutput, "an interactive shell produced output", []string{"shell_id", "data", "encoding"}},
-}
-
-// handleAutomationEvents lists the event types a rule may be written against.
-func (s *Server) handleAutomationEvents(c *gin.Context) {
-	out := make([]gin.H, 0, len(automationEventCatalogue))
-	for _, entry := range automationEventCatalogue {
-		fields := entry.Fields
-		if fields == nil {
-			// Not empty: an event with no payload fields still resolves agent.hostname, and a consumer that receives "" cannot tell that
-			// from "unknown".
-			fields = []string{}
-		}
-		out = append(out, gin.H{
-			"event_type": string(entry.Event),
-			"answers":    entry.Answers,
-			"fields":     fields,
-		})
-	}
-	respond(c, gin.H{
-		"events": out,
-		"count":  len(out),
-		"note": "payload fields a condition may use are documented per event in docs/AUTOMATION_RULES.md; " +
-			"condition operators are contains, equals and regex, and anything else is refused at save time",
-	})
 }

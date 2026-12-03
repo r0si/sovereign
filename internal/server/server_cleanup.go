@@ -210,30 +210,6 @@ func (s *Server) cleanupStaleMapEntries() {
 	}
 	s.extC2TaskMu.Unlock()
 
-	// Clean expired phishing landing rate-limiter windows (keyed token+IP;
-	// attackers can mint unbounded keys, so anything past the window goes).
-	s.landingLimiterMu.Lock()
-	winCutoff := time.Now().Add(-phishingLandingWindow)
-	if s.landingLimiterSince != nil {
-		for k, since := range s.landingLimiterSince {
-			if since.Before(winCutoff) {
-				delete(s.landingLimiterHits, k)
-				delete(s.landingLimiterSince, k)
-				cleaned++
-			}
-		}
-	}
-	if s.landingIPSince != nil {
-		for key, since := range s.landingIPSince {
-			if since.Before(winCutoff) {
-				delete(s.landingIPHits, key)
-				delete(s.landingIPSince, key)
-				cleaned++
-			}
-		}
-	}
-	s.landingLimiterMu.Unlock()
-
 	// Clean stale traffic-profile auto-adapt timestamps.
 	s.autoAdaptMu.Lock()
 	if s.autoAdaptLast != nil {

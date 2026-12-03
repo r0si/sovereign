@@ -3779,9 +3779,9 @@ paths:
                               diagnostics:
                                 type: array
                                 description: >-
-                                  The endpoints that answer "what would happen" and execute nothing: the automation previews, the
-                                  rule-set health report, the composed diagnosis and the notification delivery preview. Listed
-                                  here because a client author who cannot enumerate them has to read the source.
+                                  The endpoints that answer "what would happen" without executing it: the notification delivery
+                                  preview and the read-only failure/health reports. Listed here because a client author who
+                                  cannot enumerate them has to read the source.
                                 items:
                                   type: object
                                   properties:
@@ -5178,31 +5178,6 @@ paths:
         '101':
           description: Switching protocols
 
-  /phishing/l/{token}:
-    get:
-      tags: [Phishing]
-      summary: Public landing page (no auth)
-      operationId: phishingLandingGet
-      parameters:
-        - name: token
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: HTML landing form
-    post:
-      tags: [Phishing]
-      summary: Capture credentials from landing form
-      operationId: phishingLandingPost
-      parameters:
-        - name: token
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Capture accepted
   /integrations:
     get:
       tags: [Integrations]
@@ -5817,6 +5792,196 @@ paths:
       responses:
         '200':
           description: Sessions
+  /domain-fronting:
+    get:
+      tags: [Infrastructure]
+      summary: Domain fronting status
+      operationId: domainFronting
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Status
+  /infra/front/list:
+    get:
+      tags: [Infrastructure]
+      summary: Domain front list
+      operationId: infraFrontList
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infra/front/check:
+    post:
+      tags: [Infrastructure]
+      summary: Domain front check
+      operationId: infraFrontCheck
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infra/front/config:
+    post:
+      tags: [Infrastructure]
+      summary: Domain front config
+      operationId: infraFrontConfig
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /redirectors:
+    get:
+      tags: [Infrastructure]
+      summary: List redirectors
+      operationId: redirectorsList
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [Infrastructure]
+      summary: Create redirector
+      operationId: redirectorsCreate
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /redirectors/{id}:
+    put:
+      tags: [Infrastructure]
+      summary: Update redirector
+      operationId: redirectorsUpdate
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+    delete:
+      tags: [Infrastructure]
+      summary: Delete redirector
+      operationId: redirectorsDelete
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+  /redirectors/deploy-ssh:
+    post:
+      tags: [Infrastructure]
+      summary: Deploy redirector via SSH
+      operationId: redirectorsDeploySSH
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /redirectors/test-ssh:
+    post:
+      tags: [Infrastructure]
+      summary: Test redirector SSH
+      operationId: redirectorsTestSSH
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /redirectors/generate/{type}:
+    post:
+      tags: [Infrastructure]
+      summary: Generate redirector config
+      operationId: redirectorsGenerate
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+  /infrastructure/profile/export:
+    get:
+      tags: [Infrastructure]
+      summary: Export infra profile
+      operationId: infraProfileExport
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infrastructure/acme/provision:
+    post:
+      tags: [Infrastructure]
+      summary: ACME provision
+      operationId: infraAcmeProvision
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infrastructure/generate/nginx:
+    post:
+      tags: [Infrastructure]
+      summary: Generate nginx config
+      operationId: infraGenNginx
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infrastructure/generate/apache:
+    post:
+      tags: [Infrastructure]
+      summary: Generate apache config
+      operationId: infraGenApache
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+  /infrastructure/generate/haproxy:
+    post:
+      tags: [Infrastructure]
+      summary: Generate haproxy config
+      operationId: infraGenHaproxy
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+
+  /infrastructure:
+    get:
+      tags: [Infrastructure]
+      summary: Infrastructure SPA
+      operationId: get_infrastructure
+      responses:
+        '200':
+          description: OK
+  /pivoting:
+    get:
+      tags: [SOCKS]
+      summary: Pivoting SPA
+      operationId: get_pivoting
+      responses:
+        '200':
+          description: OK
   /timeline/events:
     get:
       tags: [Timeline]
@@ -6572,22 +6737,6 @@ paths:
       responses:
         '200':
           description: Base64 delivery artifact
-  /phishing/oauth/callback:
-    get:
-      tags: [Campaigns]
-      summary: Public OAuth redirect capture (no auth)
-      operationId: phishingOAuthCallback
-      parameters:
-        - name: code
-          in: query
-          schema: { type: string }
-        - name: state
-          in: query
-          schema: { type: string }
-      responses:
-        '200':
-          description: HTML captured page
-
   /api/generate/profile/import:
     post:
       tags: [Generate]

@@ -1,12 +1,10 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	forgecrypto "github.com/r0si/sovereign/internal/crypto"
@@ -36,46 +34,7 @@ func seedMissingAPIAdmin(t *testing.T, s *Server) {
 	}
 }
 
-func TestAPIPackerEndpoints(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-
-	c, w := missingAPICtx(http.MethodGet, "/api/packer/templates", "", nil)
-	s.handleAPIPackerTemplates(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("templates = %d", w.Code)
-	}
-	var templates struct {
-		Templates []struct {
-			Name string `json:"name"`
-		} `json:"templates"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &templates)
-	if len(templates.Templates) == 0 {
-		t.Fatal("no builtin packer templates advertised")
-	}
-
-	c, w = missingAPICtx(http.MethodGet, "/api/packer/info", "", nil)
-	s.handleAPIPackerInfo(c)
-	var info struct {
-		EncodeTypes []string `json:"encode_types"`
-		EntryPoints []string `json:"entry_points"`
-		OutputTypes []string `json:"output_types"`
-		CertOptions []string `json:"cert_options"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &info)
-	if len(info.EncodeTypes) == 0 || len(info.EntryPoints) == 0 || len(info.OutputTypes) == 0 {
-		t.Fatalf("packer info incomplete: %+v", info)
-	}
-	// The endpoint advertises only implemented paths; "dll" is not one of them.
-	for _, out := range info.OutputTypes {
-		if out == "dll" {
-			t.Fatalf("unimplemented output type advertised: %+v", info.OutputTypes)
-		}
-	}
-}
-
-func TestAPIPrivescTimelineChat(t *testing.T) {
+func TestAPITimelineDataDecryptsSensitiveCommands(t *testing.T) {
 	s := mustTenantServer(t)
 	seedMissingAPIAdmin(t, s)
 	// Sensitive task commands are encrypted at rest; without a loot key the
@@ -136,80 +95,6 @@ func TestAPIPrivescTimelineChat(t *testing.T) {
 		t.Fatal("decrypted command missing from the timeline")
 	}
 
-	// The privesc panel reads its own slice, decrypted the same way.
-	c, w = missingAPICtx(http.MethodGet, "/api/privesc", "", nil)
-	s.handleAPIPrivesc(c)
-	var privesc struct {
-		Results []struct {
-			Command string `json:"command"`
-			Result  string `json:"result"`
-			Status  string `json:"status"`
-		} `json:"results"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &privesc)
-	if len(privesc.Results) != 1 || privesc.Results[0].Result != "SeDebugPrivilege enabled" {
-		t.Fatalf("privesc results = %+v", privesc.Results)
-	}
-
-	// Chat: engagement-scoped send and history in the general room.
-	eng := db.Engagement{TenantID: 1, Name: "chat-flow", CreatedBy: "admin",
-		StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(time.Hour)}
-	if err := s.db.Create(&eng).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := ensureChatChannels(s.db, 1, eng.ID, "admin"); err != nil {
-		t.Fatal(err)
-	}
-	var channel db.ChatChannel
-	if err := s.db.Where("tenant_id = ? AND engagement_id = ? AND slug = ?", 1, eng.ID, "general").First(&channel).Error; err != nil {
-		t.Fatal(err)
-	}
-	chatPath := fmt.Sprintf("/api/chat/send?engagement_id=%d&channel_id=%d", eng.ID, channel.ID)
-	sendBody := fmt.Sprintf(`{"engagement_id":%d,"channel_id":%d,"message":"hello team"}`, eng.ID, channel.ID)
-	c, w = missingAPICtx(http.MethodPost, chatPath, sendBody, nil)
-	s.handleAPISendChatMessage(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("send chat = %d %s", w.Code, w.Body.String())
-	}
-	c, w = missingAPICtx(http.MethodPost, chatPath, `{"message":""}`, nil)
-	s.handleAPISendChatMessage(c)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("empty message = %d", w.Code)
-	}
-	historyPath := fmt.Sprintf("/api/chat/history?engagement_id=%d&channel_id=%d", eng.ID, channel.ID)
-	c, w = missingAPICtx(http.MethodGet, historyPath, "", nil)
-	s.handleAPIChatHistory(c)
-	var history struct {
-		Messages []struct {
-			Message string `json:"message"`
-			Kind    string `json:"kind"`
-		} `json:"messages"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &history)
-	if len(history.Messages) != 1 || history.Messages[0].Message != "hello team" || history.Messages[0].Kind != "user" {
-		t.Fatalf("history = %+v", history.Messages)
-	}
-
-	c, w = missingAPICtx(http.MethodGet, fmt.Sprintf("/api/chat/channels?engagement_id=%d", eng.ID), "", nil)
-	s.handleAPIChatChannels(c)
-	var channels struct {
-		Channels []struct {
-			Slug string `json:"slug"`
-		} `json:"channels"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &channels)
-	if len(channels.Channels) != 3 {
-		t.Fatalf("channels = %+v", channels.Channels)
-	}
-	found := false
-	for _, ch := range channels.Channels {
-		if ch.Slug == "general" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("general channel missing: %+v", channels.Channels)
-	}
 }
 
 func TestAgentChainGraphAndCRUD(t *testing.T) {
@@ -288,23 +173,6 @@ func TestAgentChainGraphAndCRUD(t *testing.T) {
 	}
 }
 
-func TestAPISendChatMessageTooLong(t *testing.T) {
-	f := newChatTestFixtures(t)
-	w := f.send(t, "op1", 1, "general", strings.Repeat("x", MaxChatMessageBytes+1))
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "too long") {
-		t.Fatalf("oversize message = %d %s", w.Code, w.Body.String())
-	}
-	var count int64
-	f.s.db.Model(&db.ChatMessage{}).Count(&count)
-	if count != 0 {
-		t.Fatalf("oversize message was stored: %d", count)
-	}
-}
-
-// TestMissingAPISurfacesAreTenantScoped exercises the relationship-backed
-// reads together: tasks/audits by tenant, mesh edges only when both endpoints
-// are visible, chain implants by tenant, and chain/mesh parent writes only to
-// visible agents.
 func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
 	forgecrypto.InitLootEncryption(tenantVisibilityMasterHex)
 	s := mustTenantServer(t)
@@ -335,26 +203,7 @@ func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
 		}
 	}
 
-	c, w := missingAPICtx(http.MethodGet, "/api/privesc", "", nil)
-	s.handleAPIPrivesc(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("privesc status=%d body=%s", w.Code, w.Body.String())
-	}
-	var privesc struct {
-		Results []struct {
-			AgentID string `json:"agent_id"`
-			Result  string `json:"result"`
-		} `json:"results"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &privesc)
-	if len(privesc.Results) != 1 || privesc.Results[0].AgentID != "scope-own-a" || privesc.Results[0].Result != "OWN-PRIVESC-RESULT" {
-		t.Fatalf("tenant privesc results = %+v", privesc.Results)
-	}
-	if strings.Contains(w.Body.String(), "FOREIGN-PRIVESC") {
-		t.Fatalf("foreign privesc task leaked: %s", w.Body.String())
-	}
-
-	c, w = missingAPICtx(http.MethodGet, "/api/timeline", "", nil)
+	c, w := missingAPICtx(http.MethodGet, "/api/timeline", "", nil)
 	s.handleAPITimelineData(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("timeline status=%d body=%s", w.Code, w.Body.String())
@@ -472,17 +321,5 @@ func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
 	unmarshalData(t, w.Body.Bytes(), &route)
 	if len(route.Peers) != 1 || route.Peers[0].AgentID != "scope-own-a" || route.Peers[0].PeerID != "scope-own-b" {
 		t.Fatalf("mesh route peers = %+v", route.Peers)
-	}
-}
-
-func TestPrivescQueryFailureIs500(t *testing.T) {
-	s := closedDBServer(t)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/privesc", nil)
-	c.Set(tenantIDContextKey, tenantResolution{tid: 1, ok: true})
-	s.handleAPIPrivesc(c)
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("privesc query failure status=%d body=%s", w.Code, w.Body.String())
 	}
 }

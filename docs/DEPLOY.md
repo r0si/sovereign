@@ -377,7 +377,7 @@ and *when* it was fixed. A row per poll would bury the trail in its own alarm, w
 transitions rather than to the probe.
 
 A counter that has been fixed can be cleared, which is what removes the warning: `POST /api/notification-routes/stats/reset`
-and `POST /api/automation/action-stats/reset` (both audited), discoverable at runtime in `/api/exports/capabilities`.
+discoverable at runtime in `/api/exports/capabilities`.
 
 ## Troubleshooting
 

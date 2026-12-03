@@ -3,12 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 )
 
@@ -224,16 +222,5 @@ func TestExecuteActionTypes(t *testing.T) {
 	execMust(schedAction(t, ActionNotify, map[string]string{"message": "hello \"quoted\""}))
 	if err := execErr(schedAction(t, ActionWebhook, map[string]string{"url": "http://127.0.0.1:9/hook"})); err == nil {
 		t.Fatal("blocked webhook target was not reported")
-	}
-}
-
-func TestHandleDeleteAutomationRuleNotFound(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-	c, w := missingAPICtx(http.MethodDelete, "/api/automation/rules/x", "",
-		gin.Params{{Key: "id", Value: "missing"}})
-	s.handleDeleteAutomationRule(c)
-	if w.Code != http.StatusNotFound && w.Code != http.StatusOK {
-		t.Fatalf("delete missing rule = %d %s", w.Code, w.Body.String())
 	}
 }

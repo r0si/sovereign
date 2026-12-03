@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PageSpinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
-import { BinaryPanel, UnixPanel, StagerPanel, PS1Panel, ShellcodePanel, DonutPanel } from "./BuildPanels";
+import { BinaryPanel, UnixPanel, PS1Panel, ShellcodePanel, DonutPanel } from "./BuildPanels";
 import { canGenerateFromListener, canGeneratePayload } from "./generate-gate";
 import { defaultPayloadFormat, PAYLOAD_FORMATS, PAYLOAD_FORMAT_LABEL, type PayloadFormat } from "@/lib/generate-format";
 import { parseGenerateQuery } from "@/lib/generate-query";
@@ -299,18 +299,6 @@ export default function GeneratePayloadWorkspace() {
             </Button>
             {showDelivery && (
               <div className="mt-3 animate-fade-slide-up space-y-4">
-                <div>
-                  <SectionHeading
-                    icon={<PackageOpen className="size-4" />}
-                    tint="bg-chart-6/violet text-chart-6"
-                    title={t("generate.artifact_kit")}
-                    desc={t("generate.artifact_kit_desc")}
-                  />
-                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                    <StagerPanel variant="windows" form={g.forms.stager} setForm={makeDispatch("stager")} busy={g.states.stager.busy} result={g.states.stager.result} hint={g.states.stager.hint} onGenerate={g.handlerMap.stager} canGenerate={canGenerate} />
-                    <StagerPanel variant="linux" form={g.forms.stager_linux} setForm={makeDispatch("stager_linux")} busy={g.states.stager_linux.busy} result={g.states.stager_linux.result} hint={g.states.stager_linux.hint} onGenerate={g.handlerMap.stager_linux} canGenerate={canGenerate} />
-                  </div>
-                </div>
                 <div>
                   <SectionHeading
                     icon={<Cpu className="size-4" />}

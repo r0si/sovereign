@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
 )
 
 func TestMergeC2URLList(t *testing.T) {
@@ -191,36 +190,5 @@ func TestParseBinaryFormRejectsTooManyFailoverEndpoints(t *testing.T) {
 	}
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
-	}
-}
-
-func TestBindStagerFormPreservesFailover(t *testing.T) {
-	s := mustTenantServer(t)
-	l := db.Listener{
-		Name:    "stager-primary",
-		Scheme:  "https",
-		Host:    "primary.example.com",
-		Port:    8443,
-		Enabled: true,
-	}
-	if err := s.db.Create(&l).Error; err != nil {
-		t.Fatalf("create listener: %v", err)
-	}
-
-	body := url.Values{
-		"listener_id": {strconv.FormatUint(uint64(l.ID), 10)},
-		"c2_url":      {"https://primary.example.com:8443,https://backup.example.com:9443"},
-	}
-	c, _ := tenantCtx(http.MethodPost, "/api/generate/stager", "failover-op", body.Encode())
-	form, err := s.bindStagerForm(c)
-	if err != nil {
-		t.Fatalf("bindStagerForm rejected valid failover list: %v", err)
-	}
-	want := "https://primary.example.com:8443,https://backup.example.com:9443"
-	if form.C2URL != want {
-		t.Fatalf("C2URL = %q, want %q", form.C2URL, want)
-	}
-	if got := payload.OriginFromC2URL(form.C2URL); got != "https://primary.example.com:8443" {
-		t.Fatalf("stage fetch origin = %q, want primary", got)
 	}
 }

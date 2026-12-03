@@ -378,6 +378,7 @@ func (s *Server) permissionsForRole(role string) []string {
 	}
 	return db.GetPermissionsForRole(role)
 }
+
 // handleExtendSession re-issues the session JWT and replaces the cookie,
 // sliding the expiry forward. remember-me semantics are preserved from the
 // original session row (long-lived sessions stay long-lived). Force-logout

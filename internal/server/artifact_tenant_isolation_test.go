@@ -71,12 +71,6 @@ func TestStoredArtifactsAreTenantScoped(t *testing.T) {
 		t.Fatalf("foreign bloodhound delete = %d, want 404", w.Code)
 	}
 
-	c, w = tenantScopedAdminContext(s, t, "artifact-admin", 1)
-	s.handleAutomationPage(c)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "https://example.com/mine") || strings.Contains(w.Body.String(), "https://example.com/theirs") || strings.Contains(w.Body.String(), "other-token") {
-		t.Fatalf("automation page leaked or lost webhooks: %d %s", w.Code, w.Body.String())
-	}
-
 	var count int64
 	if err := s.db.Model(&db.BloodHoundResult{}).Where("id = ?", foreignBH.ID).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("foreign bloodhound row changed: count=%d err=%v", count, err)

@@ -235,56 +235,6 @@ func seedScopedRule(t *testing.T, s *Server, id, name string, tenantID uint, ena
 	s.invalidateAutomationCache()
 }
 
-// TestAutomationRuleUpdateCannotMoveTenant proves a body-supplied tenant on an
-// update cannot migrate the rule, and that the tenant is left untouched when the
-// body omits it.
-func TestAutomationRuleUpdateCannotMoveTenant(t *testing.T) {
-	s := mustTenantServer(t)
-	seedScopedRule(t, s, "rule-keep", "keep", 6, false)
-
-	body := `{"name":"renamed","event_type":"file_exfil","tenant_id":42,"conditions":[],"actions":[]}`
-	c, w := automationRuleCtx(s, t, "rule-op6", 6, http.MethodPut, body, "rule-keep")
-	s.handleUpdateAutomationRule(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
-	}
-	var stored db.AutomationRule
-	if err := s.db.First(&stored, "id = ?", "rule-keep").Error; err != nil {
-		t.Fatalf("reload: %v", err)
-	}
-	if stored.TenantID != 6 {
-		t.Fatalf("TenantID = %d, want the original 6 (body said 42)", stored.TenantID)
-	}
-	if stored.Name != "renamed" {
-		t.Fatalf("Name = %q, want the update applied", stored.Name)
-	}
-}
-
-// TestLoadAutomationRuleScoped proves the cache-level tenant gate used by the
-// update/delete/toggle paths, including that a legacy (tenant 0) operator keeps
-// visibility.
-func TestLoadAutomationRuleScoped(t *testing.T) {
-	s := mustTenantServer(t)
-	seedScopedRule(t, s, "rule-scoped", "scoped", 5, false)
-
-	own, _ := tenantScopedAdminContext(s, t, "scoped-op", 5)
-	if _, ok := s.loadAutomationRuleScoped(own, "rule-scoped"); !ok {
-		t.Fatal("owner cannot load their own rule")
-	}
-	foreign, _ := tenantScopedAdminContext(s, t, "scoped-other", 4)
-	if _, ok := s.loadAutomationRuleScoped(foreign, "rule-scoped"); ok {
-		t.Fatal("another tenant loaded a rule it does not own")
-	}
-	global, _ := tenantScopedAdminContext(s, t, "scoped-global", 0)
-	if _, ok := s.loadAutomationRuleScoped(global, "rule-scoped"); !ok {
-		t.Fatal("unscoped operator lost access to a rule")
-	}
-	unknown, _ := tenantScopedAdminContext(s, t, "scoped-op", 5)
-	if _, ok := s.loadAutomationRuleScoped(unknown, "no-such-rule"); ok {
-		t.Fatal("unknown rule id resolved")
-	}
-}
-
 // ── Webhook SSRF ────────────────────────────────────────────────────────────
 
 // TestWebhookCreateRejectsInternalTargets proves a stored webhook can never

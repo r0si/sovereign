@@ -56,22 +56,12 @@ match", and a definition that would have relied on that default is refused befor
 
 ## Finding a rule that cannot fire
 
-A rule can become unfirable **after** it was accepted: validation arrives later than some stored rules. Three surfaces catch it:
-
-| Surface | What it tells you |
-|---|---|
-| `GET /api/automation/health` | `invalid_condition` (severity **error**) naming the operator and the allowed set |
-| `POST /api/automation/preview` | *"this condition can never match, so the rule cannot fire"*, distinct from *"did not match"* |
-| `GET /api/automation/rules/{id}/preview` | the same distinction for one rule |
-
-`invalid_condition` is an **error**, not a warning: a rule that cannot fire is broken, not merely quiet.
+A rule is validated when it is saved: a condition naming an unknown operator or an empty field is refused, so a rule stored through
+the console or the assistant cannot be unfirable from the start. There is no post-hoc health/preview endpoint: the automation HTTP
+surface publishes rule execution only, and the diagnostics a client would have called were removed rather than left pointing at
+missing routes.
 
 ## Trying a rule before trusting it
 
-In order of increasing commitment:
-
-1. `POST /api/automation/preview` — every rule of the tenant against a synthetic event; executes nothing.
-2. `POST /api/automation/diagnose` — what fires **and** who would be told; executes nothing.
-3. `POST /api/automation/rules/{id}/test` — **runs the rule's actions** (`confirm: true`, 10 s per-rule cooldown, audited).
-
-The first two answer "would this happen". The third is the only one that does anything, which is why it costs a confirmation.
+Automation rules fire on real events. To exercise one without waiting for its event, use the **create_automation_rule** assistant tool
+(or save a disabled rule) and enable it once its conditions read correctly — there is no synthetic-event test endpoint.

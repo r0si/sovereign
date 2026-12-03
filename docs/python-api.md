@@ -52,7 +52,6 @@ session.post("http://localhost:8000/login", data={
 - `POST /generate/ps1` — Generate PowerShell script
 - `POST /generate/linux` — Generate Linux binary
 - `POST /generate/macos` — Generate macOS binary
-- `POST /generate/stager` — Generate stager
 - `GET /api/generate/profiles` — List malleable profiles
 
 ### Dashboard
@@ -64,15 +63,6 @@ session.post("http://localhost:8000/login", data={
 
 ### Audit
 - `GET /audit/logs` — List audit logs
-
-### Workflows
-- `GET /workflows` — List workflows
-- `GET /workflows/:id` — Get workflow detail
-- `POST /workflows` — Create workflow
-- `PUT /workflows/:id` — Update workflow
-- `DELETE /workflows/:id` — Delete workflow
-- `POST /workflows/:id/toggle` — Toggle workflow enabled/disabled
-- `POST /workflows/:id/execute` — Execute workflow
 
 ### Plugins
 - `GET /api/plugins` — List plugins

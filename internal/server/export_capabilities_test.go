@@ -204,9 +204,10 @@ func TestExportCapabilities(t *testing.T) {
 	// The maintenance endpoints are listed apart from the diagnostics: every diagnostic answers a question, while these
 	// change what the report will say next. Both must name the audit action they write, because "the counter was cleared"
 	// is a change someone will look for later.
-	if len(resp.Data.Maintenance) != 3 {
-		// Three: the two counter resets and the signature rerun, which changes what the reports say next in the same way.
-		t.Fatalf("maintenance entries = %d, want three", len(resp.Data.Maintenance))
+	if len(resp.Data.Maintenance) != 2 {
+		// Two: the notification counter reset and the signature rerun (the
+		// automation action-stats reset was removed with its HTTP surface).
+		t.Fatalf("maintenance entries = %d, want two", len(resp.Data.Maintenance))
 	}
 	for _, entry := range resp.Data.Maintenance {
 		if entry.Path == "" || entry.Method != "POST" || entry.Clears == "" || entry.Audited == "" {
@@ -220,13 +221,13 @@ func TestExportCapabilities(t *testing.T) {
 
 	// Exactly one diagnostic delivers something real, and it is the route test. More than one would make a batch runner
 	// dangerous; none would mean the flag is decoration.
-	for _, want := range []string{"/api/notification-routes/:id/test", "/api/automation/rules/:id/test"} {
-		if !sideEffecting[want] {
-			t.Fatalf("%s is not listed as side-effecting (got %v)", want, sideEffecting)
-		}
+	// Only the notification-route test remains: the automation rule-test
+	// endpoint was removed with the unrouted automation HTTP surface.
+	if !sideEffecting["/api/notification-routes/:id/test"] {
+		t.Fatalf("the notification route test is not listed as side-effecting (got %v)", sideEffecting)
 	}
-	if len(sideEffecting) != 2 {
-		t.Fatalf("side-effecting diagnostics = %v, want exactly the two test endpoints", sideEffecting)
+	if len(sideEffecting) != 1 {
+		t.Fatalf("side-effecting diagnostics = %v, want exactly the notification route test", sideEffecting)
 	}
 
 	// 7c. The diagnostics budget is published from the same constants the limiter uses: a client that knows the ceiling
@@ -241,15 +242,6 @@ func TestExportCapabilities(t *testing.T) {
 	}
 	if resp.Data.DiagnosticRateLimit.Scope == "" || len(resp.Data.DiagnosticRateLimit.Notes) == 0 {
 		t.Fatalf("the rate limit is not explained: %+v", resp.Data.DiagnosticRateLimit)
-	}
-
-	// 7d. The rule-set health report advertises what it now returns, so a client can read the action state without
-	// parsing the description.
-	specText := string(spec)
-	for _, field := range []string{"action_state", "actions_ok", "actions_failed", "last_action_error", "action_failing"} {
-		if !strings.Contains(specText, field) {
-			t.Fatalf("api/openapi.yaml does not document %q in the rule-set health report", field)
-		}
 	}
 
 	// 8. With a key configured the same entry reports it, so an operator can hand the expected key to the receiver.
@@ -347,7 +339,6 @@ func TestCapabilitiesListEveryCSVReport(t *testing.T) {
 	expected := []string{
 		"/api/agents",
 		"/api/agents/:id/timeline",
-		"/api/automation/rules",
 		"/api/notification-routes",
 		"/api/stats/tasks/failures",
 		"/api/stats/failures/signatures",
@@ -405,7 +396,7 @@ func TestDiagnosticsListTheReadOnlyQuestions(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &decoded); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(decoded.Data.Diagnostics) < 10 {
+	if len(decoded.Data.Diagnostics) < 6 {
 		t.Fatalf("diagnostics = %d entries, want the whole set", len(decoded.Data.Diagnostics))
 	}
 
@@ -426,7 +417,6 @@ func TestDiagnosticsListTheReadOnlyQuestions(t *testing.T) {
 	// enough for a client to call them all.
 	for _, path := range []string{
 		"/api/generate/toolchain",
-		"/api/automation/events",
 		"/api/playbooks/runs",
 		"/api/playbooks/runs/:id/history",
 		"/api/stats/builds/failures",

@@ -49,9 +49,7 @@ func TestSuccessEnvelope(t *testing.T) {
 	// and delivery builders return the base64 bytes under exactly that key,
 	// and the console reads res.data. The ratchet freezes the count — a new
 	// double-wrap fails, and removing one must lower the number.
-	dataFieldAllowlist := map[string]int{
-		"handlers_missing_api.go": 2,
-	}
+	dataFieldAllowlist := map[string]int{}
 
 	files, err := filepath.Glob("*.go")
 	if err != nil {

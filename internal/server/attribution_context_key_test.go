@@ -99,24 +99,3 @@ func TestBOFUploadRecordsUploader(t *testing.T) {
 		t.Fatalf("CreatedBy = %q, want the uploader", bof.CreatedBy)
 	}
 }
-
-// TestScriptSaveRecordsAuthor pins the same fix for the script editor.
-func TestScriptSaveRecordsAuthor(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-
-	c, w := missingAPICtx(http.MethodPost, "/api/scripts",
-		`{"name":"attribution-probe","description":"d","code":"return 1;"}`, nil)
-	s.handleAPISaveScript(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("save script = %d %s", w.Code, w.Body.String())
-	}
-
-	var row db.Script
-	if err := s.db.Where("name = ?", "attribution-probe").First(&row).Error; err != nil {
-		t.Fatalf("script not persisted: %v", err)
-	}
-	if row.CreatedBy != "admin" {
-		t.Fatalf("CreatedBy = %q, want the author", row.CreatedBy)
-	}
-}

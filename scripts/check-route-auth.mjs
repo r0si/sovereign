@@ -32,7 +32,6 @@ const ALLOWLIST = new Map([
   ["POST /api/auth/extend", "self-service session renewal for the caller's own session"],
   ["POST /logout", "self-service logout; AuthRequired protects it"],
   ["POST /lang/set", "public language preference; value must be in the supported-language list"],
-  ["POST /phishing/l/:token", "phishing landing is deliberately public; per-token+IP rate limited"],
   // Implant-facing endpoints. They authenticate the BEACON (registration secret / per-agent
   // key / ExtC2 token inside the request), not an operator session, so a permission
   // middleware would make them unusable. Each one rate-limits and body-limits before the

@@ -65,12 +65,6 @@ func TestBOFRecentResults_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	})
 }
 
-func TestScriptList_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "scripts", "/api/scripts", func(s *Server, c *gin.Context) {
-		s.handleAPIGetScripts(c)
-	})
-}
-
 func TestOpsecRulesList_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	assertQueryFailureIs500(t, "opsec rules", "/api/opsec/rules", func(s *Server, c *gin.Context) {
 		s.handleOpsecRulesList(c)
@@ -80,12 +74,6 @@ func TestOpsecRulesList_QueryFailureIsNotAnEmptyList(t *testing.T) {
 func TestOpsecHistory_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	assertQueryFailureIs500(t, "opsec history", "/opsec/history", func(s *Server, c *gin.Context) {
 		s.handleOpsecHistory(c)
-	})
-}
-
-func TestAutomationRules_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "automation rules", "/api/automation/rules", func(s *Server, c *gin.Context) {
-		s.handleListAutomationRules(c)
 	})
 }
 

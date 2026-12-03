@@ -190,8 +190,11 @@ func TestReadySnapshotCanBeDownloaded(t *testing.T) {
 	}
 }
 
-// TestClearingCountersClearsTheReadyWarning closes the loop between the reset endpoints and the probe: the whole point of
-// clearing a counter is that a fixed route stops looking broken, and the probe must agree.
+// TestClearingCountersClearsTheReadyWarning closes the loop between the reset
+// endpoint and the probe: the whole point of clearing a counter is that a fixed
+// route stops looking broken, and the probe must agree. (The automation
+// action-stats reset endpoint was removed with the unrouted automation HTTP
+// surface; only the notification-route reset remains.)
 func TestClearingCountersClearsTheReadyWarning(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := mustTenantServer(t)
@@ -205,42 +208,26 @@ func TestClearingCountersClearsTheReadyWarning(t *testing.T) {
 	recordNotificationDelivery(11, errors.New("post: 500"))
 	recordRuleActionOutcome("rule-x", false, errors.New("run_command: no target agent"))
 
-	// 1. The probe is warning.
+	// 1. The probe is warning about both.
 	if warnings := readyWarnings(t, s); len(warnings) != 2 {
 		t.Fatalf("warnings = %v, want two", warnings)
 	}
 
-	// 2. Clearing both counters clears both warnings.
-	for _, target := range []struct {
-		path  string
-		route string
-	}{
-		{"/api/notification-routes/stats/reset", "notification_stats_reset"},
-		{"/api/automation/action-stats/reset", "automation_action_stats_reset"},
-	} {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodPost, target.path, nil)
-		c.Set("user", "op")
-		c.Set("user_role", db.RoleAdmin)
-		c.Set("user_id", uint(1))
-		c.Set(middleware.TenantIDContextKey, uint(1))
-		if target.route == "notification_stats_reset" {
-			s.handleResetNotificationRouteStats(c)
-		} else {
-			// The rule exists so the endpoint's existence check passes.
-			if err := s.db.Create(&db.AutomationRule{
-				ID: "rule-x", Name: "rule-x", Enabled: true, EventType: string(EventImplantCheckin), TenantID: 1,
-			}).Error; err != nil {
-				t.Fatalf("seed rule: %v", err)
-			}
-			c.Request = httptest.NewRequest(http.MethodPost, target.path+"?id=rule-x", nil)
-			s.handleResetAutomationActionStats(c)
-		}
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s = %d", target.path, w.Code)
-		}
+	// 2. Clearing the notification counters clears that warning.
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/notification-routes/stats/reset", nil)
+	c.Set("user", "op")
+	c.Set("user_role", db.RoleAdmin)
+	c.Set("user_id", uint(1))
+	c.Set(middleware.TenantIDContextKey, uint(1))
+	s.handleResetNotificationRouteStats(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("notification reset = %d", w.Code)
 	}
+	// The rule-action counter has no reset endpoint any more; reset it directly
+	// so the assertion below is about the notification warning disappearing.
+	resetRuleActionStats()
 
 	if warnings := readyWarnings(t, s); len(warnings) != 0 {
 		t.Fatalf("clearing the counters left warnings behind: %v", warnings)

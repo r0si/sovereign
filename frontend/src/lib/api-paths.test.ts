@@ -30,7 +30,6 @@ describe("api paths", () => {
     expect(paths.agents.socksRelayStatus("x")).toBe("/agents/x/socks_relay/status");
     expect(paths.agents.cookieProxyStart("x")).toBe("/agents/x/cookie_proxy/start");
       expect(paths.agents.tunStart("x")).toBe("/agents/x/tun/start");
-      expect(paths.identity.consent).toBe("/api/identity/consent");
   });
   it("loot is dual-use under /loot not /api/loot", () => {
     expect(paths.loot.page).toBe("/loot");
@@ -39,7 +38,6 @@ describe("api paths", () => {
   });
   it("dual-use list pages are not under /api", () => {
     expect(paths.notifications.list()).toMatch(/^\/notifications\?/);
-    expect(paths.groups.list).toBe("/groups");
     expect(paths.users.list).toBe("/users");
     expect(paths.users.sessions("1")).toBe("/users/1/sessions");
     expect(paths.users.revokeSession("1", 7)).toBe("/users/1/sessions/7/revoke");
@@ -59,16 +57,6 @@ describe("api paths", () => {
   it("dashboard stats live under /api/v1", () => {
     expect(paths.dashboard.v1).toBe("/api/v1/dashboard");
   });
-  it("report paths mix dual-use overview and /api/report sections", () => {
-    expect(paths.report.overview).toBe("/report");
-    expect(paths.report.history).toBe("/api/report/history");
-    expect(paths.report.agents("start=1")).toBe("/api/report/agents?start=1");
-  });
-  it("report download targets the served endpoint, not the never-routed path", () => {
-    // Served by handleAPIExportGeneratedReport. The old value,
-    // /report/:id/download?format=, matched no route and 404'd the button.
-    expect(paths.report.download(42)).toBe("/api/report/generated/42/download");
-  });
   it("profile-rotate keeps the /api prefix its only registration uses", () => {
     // Registered as POST /api/agents/:id/profile-rotate (routes_misc.go) and
     // documented that way in api/openapi.yaml — unlike the bare
@@ -87,16 +75,16 @@ describe("api paths", () => {
     expect(paths.listeners.enable("1")).toBe("/api/listeners/1/enable");
     expect(paths.listeners.disable("1")).toBe("/api/listeners/1/disable");
   });
-  it("phishing and automation paths are centralized", () => {
-    expect(paths.phishing.campaigns).toBe("/phishing/campaigns");
-    expect(paths.automation.rules).toBe("/api/automation/rules");
+  it("lab paths are centralized", () => {
+    expect(paths.socks.sessions).toBe("/socks/sessions");
+    expect(paths.rportfwd.status).toBe("/rportfwd/status");
+    expect(paths.opsec.rules).toBe("/opsec/rules");
   });
   it("ai/plugins/bof helpers", () => {
     expect(paths.ai.sessionMessages("s1")).toBe("/ai/sessions/s1/messages");
     expect(paths.plugins.install("p")).toBe("/api/plugins/p/install");
     expect(paths.bof.upload).toContain("/api/bof/upload");
     expect(paths.bloodhound.list).toBe("/bloodhound/list");
-    expect(paths.chat.history("ops")).toBe("/chat/history?channel=ops");
     expect(paths.mitre.phases).toBe("/mitre/phases");
     expect(paths.mitre.navigator).toBe("/api/mitre/navigator");
   });

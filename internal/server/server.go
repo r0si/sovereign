@@ -329,11 +329,6 @@ type Server struct {
 	resultDedupeHead  int
 
 	// Phishing landing page rate limiting keyed by token+IP
-	landingLimiterMu    sync.Mutex
-	landingLimiterHits  map[string]int
-	landingLimiterSince map[string]time.Time
-	landingIPHits       map[string]int
-	landingIPSince      map[string]time.Time
 
 	// External C2 channels (WebSocket relay, Discord, Slack)
 	extC2Channels map[string]*extC2WSChannel
@@ -546,10 +541,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 		agentPendingTasks:     make(map[string]int),
 		beaconDedupCache:      make(map[string]time.Time),
 		seqLockout:            make(map[string]time.Time),
-		landingLimiterHits:    make(map[string]int),
-		landingLimiterSince:   make(map[string]time.Time),
-		landingIPHits:         make(map[string]int),
-		landingIPSince:        make(map[string]time.Time),
 		agentStatusCooldown:   make(map[string]time.Time),
 		ntlmRelays:            newNTLMRelayStore(),
 		backlogAgents:         make(map[string]struct{}),

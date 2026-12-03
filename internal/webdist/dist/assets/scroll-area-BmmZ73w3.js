@@ -1,0 +1,1 @@
+import"./rolldown-runtime-XKyaHtl9.js";import{Gn as e,qn as t}from"./vendor-baseui-DRJknryQ.js";import{t as n}from"./utils-V6Q-wg5P.js";t();var r=e();function i({className:e,children:t,...i}){return(0,r.jsx)(`div`,{"data-slot":`scroll-area`,className:n(`relative overflow-y-auto overflow-x-hidden`,e),...i,children:t})}export{i as t};

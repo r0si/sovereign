@@ -264,13 +264,6 @@ func TestPluginUpdateExportAndAutomationPage(t *testing.T) {
 	if w.Code == http.StatusOK && w.Body.Len() == 0 {
 		t.Fatal("export returned an empty 200")
 	}
-
-	// The automation page is rendered like every other page route.
-	c, w = pluginCtx(http.MethodGet, "/automation", "", nil)
-	s.handleAutomationPage(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("automation page = %d %s", w.Code, w.Body.String())
-	}
 }
 
 func TestBOFRepoRateValidation(t *testing.T) {

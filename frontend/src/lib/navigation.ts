@@ -6,7 +6,8 @@ import type { PermissionKey } from "./permission-keys";
 import {
   Activity, Bot, Shield, Bug, Clock,
   Boxes,
-  Radio, Key, Archive,
+  Radio, Server, Key, Archive,
+  Route,
   FileCode,
   Users, Settings,
 } from "lucide-react";
@@ -62,6 +63,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     titleKey: "build-deploy",
     items: [
       { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
+      { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
     ],
   },
   {
@@ -69,6 +71,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
+      { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
     ],
   },
   {

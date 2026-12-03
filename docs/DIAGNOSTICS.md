@@ -12,53 +12,26 @@ The fastest path through this page, for the question you actually have:
 | "Is anything broken right now?" | `GET /ready` | a warning names its feature; a 503 names `database` or `listeners` |
 | "Why do tasks fail?" | `GET /api/stats/tasks/failures` | the reason table below turns a code into a cause |
 | "Is this one problem or many?" | `GET /api/stats/failures/signatures` | one row per shape; the answer carries the rerun request |
-| "Did my rule fire, and if not why?" | `GET /api/automation/health` | the code table below; `never_fired` is the usual answer |
 | "Which plugin is not loading?" | `GET /api/plugins/failures` | the hint table below names the next command |
-| "Would this rule fire at all?" | `POST /api/automation/rules/{id}/preview` | executes nothing |
+| "Which build failed, and why?" | `GET /api/stats/builds/failures` | an environment problem or a code problem, grouped by cause |
 
 ## Preview: what would happen
 
 | Endpoint | The question it answers |
 |---|---|
-| `POST /api/automation/rules/{id}/preview` | Why would **this** rule fire, or why did it not? |
-| `POST /api/automation/preview` | Which rules of this tenant would fire for one event? |
-| `POST /api/automation/diagnose` | What fires for this event **and** who would be told? |
 | `POST /api/notification-routes/preview` | Would this notification reach anyone, and which route rejects it? |
 
-All four **execute nothing**. Each is audited, and using one costs no side effect beyond the audit row.
+It **executes nothing**. The call is audited, and costs no side effect beyond the audit row.
 
 ## Inspect: what is happening
 
 | Endpoint | The question it answers |
 |---|---|
-| `GET /api/automation/health` | Which rules are unconditional, dangling, duplicated, never fired, or firing into a void? |
 | `GET /api/stats/tasks/failures` | Why do tasks fail, grouped by reason, type, agent or engagement? |
 | `GET /api/stats/failures/signatures` | What **shape** of failure dominates — four 401s or one expired token? |
 | `GET /api/plugins/failures` | Which packages are on disk but were rejected at load, and why? |
 | `GET /api/exports/capabilities` | What does the download and diagnostics surface accept? |
 | `GET /ready` | Is the process healthy — and are delivery, actions, retries, plugins? |
-
-### What the rule-health codes mean
-
-`GET /api/automation/health` returns findings with a stable `code`, so an operator can filter them without parsing prose. The
-codes are the vocabulary of the whole rule feature — a rule that "looks fine" and never fires is the failure this report
-exists to catch.
-
-| Code | Severity | Means |
-|---|---|---|
-| `invalid_condition` | error | a condition names a field that is empty, or an operator the matcher does not implement — the rule **can never fire**, and it fails silently |
-| `unconditional_mutating_action` | error | the rule has **no conditions** but performs an action that changes something: every event of its type runs it |
-| `missing_agent` | error | an action targets an agent id that **does not exist** here |
-| `missing_script` | error | an action targets a script id that does not exist here |
-| `missing_macro` | error | an action targets a macro id that does not exist here |
-| `target_unavailable` | warning | the agent exists but **cannot accept tasks** — past its deadline, its engagement closed, or its window ended |
-| `duplicate_rule` | warning | two enabled rules fire on the same event with the same conditions; the second is usually an accident |
-| `action_failing` | error | the rule's actions have been dispatched and **never landed**; the last error is reported beside it |
-| `never_fired` | warning | enabled, and no event has matched it in the grace period — usually a mistyped condition |
-| `firing_often` | warning | it fires far more than a human-scaled rule should; a loop or an over-broad matcher |
-
-Severity is about **what to do first**, not about correctness: `never_fired` and `firing_often` are warnings even though they
-are the two most common ways a rule quietly does nothing.
 
 ### What the failure reasons mean
 
@@ -120,12 +93,11 @@ never a filter that quietly selects everything.
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/automation/rules/{id}/test` | **Runs the rule's actions** against a synthetic event (`confirm: true` required, 10 s cooldown) |
 | `POST /api/notification-routes/{id}/test` | **Delivers a real message** to the configured target (disabled route: 409, 10 s cooldown) |
 | `POST /tasks/rerun-by-signature` | **Re-dispatches** the failed tasks that share one shape (bounded to 100) |
 
-`/api/exports/capabilities` marks the first two with `side_effects: true`, so a client offering "run all diagnostics" can exclude
-them without guessing — and the test that enforces that requires **exactly** that set.
+`/api/exports/capabilities` marks the delivery test with `side_effects: true`, so a client offering "run all diagnostics" can
+exclude it without guessing — and the test that enforces that requires **exactly** that set.
 
 ### Reruns are idempotent, and that is why a double click is safe
 
@@ -143,7 +115,6 @@ can create, not how many times a client may ask.
 | Endpoint | What it clears |
 |---|---|
 | `POST /api/notification-routes/stats/reset` | Delivery counters for one route, or all |
-| `POST /api/automation/action-stats/reset` | Action counters for one rule, or all |
 
 Both are audited. An indicator that can only get worse is one operators learn to ignore.
 

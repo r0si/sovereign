@@ -41,7 +41,7 @@ the worst of them: it names **four** different objects in this system.
 | **reason** | `/api/stats/tasks/failures` vs `/api/plugins/failures` | a **failure classification code** versus the **loader's rejection text** |
 | **scope** | `?engagement=`, `X-Task-Export-Scope` | which rows a **report** covers; it is not authorisation |
 | **state** | `automation/health` `action_state` vs a task's `status` | whether a rule's **actions are landing** versus where a **task** is in its lifecycle |
-| **health** | `/ready` vs `/api/automation/health` | **this process** serving traffic versus **a feature** doing its job |
+| **health** | `/ready` | **this process** serving traffic and its delivery/action counters, versus **a feature** doing its job |
 
 Two rules follow. **Never write "signature" without saying which of the four**, and never let `health` stand alone when the
 rule-health report is meant. The failure-shape signature is the one that surprises readers: it is a string deliberately built

@@ -18,6 +18,13 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 		extRead.GET("/timeline/events", s.handleAPITimelineData)
 		extRead.GET("/chain/graph", s.handleAPIChainGraph)
 		extRead.GET("/chain", s.handleAPIChainList)
+		extRead.GET("/domain-fronting", s.handleAPIDomainFronting)
+		// The front list only returns in-memory config; requiring agents.write
+		// here answered 403 for every read-only role (the demo observer) even
+		// though the page grants agents.read. It is a GET because it has no
+		// body and does not mutate; mutations (config/check) stay in extWrite
+		// and front/check stays a POST because it probes every domain.
+		extRead.GET("/infra/front/list", s.handleAPIInfraFrontList)
 		extRead.GET("/rportfwd/sessions", s.handleAPIRPortFwdStatus)
 		extRead.GET("/api/container/status", s.handleContainerStatus)
 		extRead.GET("/api/container/agents", s.handleContainerAgents)
@@ -28,6 +35,8 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 	extWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{
 		extWrite.POST("/mesh/route/:agentId", s.handleMeshRoute)
+		extWrite.POST("/infra/front/check", s.handleAPIInfraFrontCheck)
+		extWrite.POST("/infra/front/config", s.handleAPIInfraFrontConfig)
 		extWrite.POST("/token/revert", s.handleAPITokenRevert)
 		extWrite.POST("/extc2/discord", s.handleConfigureDiscordC2)
 		extWrite.POST("/extc2/slack", s.handleConfigureSlackC2)

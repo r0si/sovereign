@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,46 +61,6 @@ func TestFailStaleAcknowledgedTasks(t *testing.T) {
 	}
 	if got := reload(pending); got.Status != "pending" {
 		t.Errorf("pending task must stay pending, got %q", got.Status)
-	}
-}
-
-func TestPhishingLandingEscapesAttackerValues(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	s := &Server{db: newContractDB(t), cfg: config.DefaultConfig()}
-
-	// The token and email are both attacker-controlled (embedded in the lure).
-	token := `tok"><script>alert(1)</script>`
-	email := `<script>alert(document.cookie)</script>@example.com`
-	if err := s.db.Create(&db.PhishingEvent{
-		CampaignID: 1,
-		Token:      token,
-		Email:      email,
-		EventType:  "sent",
-		CreatedAt:  time.Now(),
-	}).Error; err != nil {
-		t.Fatalf("create phishing event: %v", err)
-	}
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	escaped := url.PathEscape(token)
-	c.Request, _ = http.NewRequest(http.MethodGet, "/phishing/l/"+escaped, nil)
-	c.Params = gin.Params{{Key: "token", Value: token}}
-
-	s.handlePhishingLanding(c)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("landing page: got %d, want 200; body=%s", w.Code, w.Body.String())
-	}
-	body := w.Body.String()
-	if strings.Contains(body, `<script>alert`) {
-		t.Fatalf("raw attacker markup present in landing page:\n%s", body)
-	}
-	if !strings.Contains(body, "&lt;script&gt;") {
-		t.Errorf("email value not HTML-escaped:\n%s", body)
-	}
-	if !strings.Contains(body, "&#34;") {
-		t.Errorf("token not HTML-escaped (quote should become &#34;):\n%s", body)
 	}
 }
 

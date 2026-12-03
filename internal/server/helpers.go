@@ -711,3 +711,32 @@ func decryptCredNotes(s string) string {
 	}
 	return plain
 }
+
+// atoiDefault parses a decimal integer query parameter, falling back to def on
+// empty or malformed input. It lives here because the handlers that first used
+// it (build effectiveness) are gone, while audit/handover/IOC still call it.
+func atoiDefault(s string, def int) int {
+	if s == "" {
+		return def
+	}
+	n := 0
+	neg := false
+	i := 0
+	if len(s) > 0 && (s[0] == '-' || s[0] == '+') {
+		neg = s[0] == '-'
+		i++
+	}
+	for ; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return def
+		}
+		n = n*10 + int(s[i]-'0')
+		if n > 1<<30 {
+			return def
+		}
+	}
+	if neg {
+		return -n
+	}
+	return n
+}

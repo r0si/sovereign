@@ -46,33 +46,11 @@ func TestTagsAndGroupsAreTenantScoped(t *testing.T) {
 	if storedTag.CreatedBy != "op" {
 		t.Fatalf("tag created_by = %q, want the calling operator %q", storedTag.CreatedBy, "op")
 	}
-	groupBody, _ := json.Marshal(map[string]string{"name": "sekrit-group"})
-	c, w = ctxFor(http.MethodPost, "/api/groups", groupBody, 1)
-	c.Params = gin.Params{}
-	s.handleAPICreateGroup(c)
-	if w.Code != http.StatusOK && w.Code != http.StatusCreated {
-		t.Fatalf("tenant 1 group create = %d (%s)", w.Code, w.Body.String())
-	}
-
-	// The group records which operator created it, for attribution.
-	var stored db.AgentGroup
-	if err := s.db.Where("name = ?", "sekrit-group").First(&stored).Error; err != nil {
-		t.Fatalf("load created group: %v", err)
-	}
-	if stored.CreatedBy != "op" {
-		t.Fatalf("group created_by = %q, want the calling operator %q", stored.CreatedBy, "op")
-	}
-
 	// Tenant 2 does not see either.
 	c, w = ctxFor(http.MethodGet, "/api/tags", nil, 2)
 	s.handleAPITagList(c)
 	if bytes.Contains(w.Body.Bytes(), []byte("critical")) {
 		t.Fatalf("tenant 2 listed tenant 1's tag: %s", w.Body.String())
-	}
-	c, w = ctxFor(http.MethodGet, "/api/groups", nil, 2)
-	s.handleAPIGroups(c)
-	if bytes.Contains(w.Body.Bytes(), []byte("sekrit-group")) {
-		t.Fatalf("tenant 2 listed tenant 1's group: %s", w.Body.String())
 	}
 
 	// Tenant 2 CAN create a tag with the same name: uniqueness is per tenant now.

@@ -60,6 +60,21 @@ func (s *Server) registerCampaignRoutes(auth *gin.RouterGroup) {
 		}
 	}
 
+	redirectorRead := auth.Group("/")
+	redirectorRead.Use(middleware.RequirePermission(db.PermSettingsRead))
+	{
+		redirectorRead.GET("/redirectors", s.handleRedirectorList)
+	}
+	redirectorWrite := auth.Group("/")
+	redirectorWrite.Use(middleware.RequirePermission(db.PermSettingsWrite))
+	{
+		redirectorWrite.POST("/redirectors", s.handleRedirectorCreate)
+		redirectorWrite.PUT("/redirectors/:id", s.handleRedirectorUpdate)
+		redirectorWrite.DELETE("/redirectors/:id", s.handleRedirectorDelete)
+		redirectorWrite.POST("/redirectors/test-ssh", s.handleRedirectorTestSSH)
+		redirectorWrite.POST("/redirectors/generate/:type", s.handleRedirectorGenerate)
+		redirectorWrite.POST("/redirectors/deploy-ssh", s.handleRedirectorDeploySSH)
+	}
 
 	collabRead := auth.Group("/")
 	collabRead.Use(middleware.RequirePermission(db.PermAgentsRead))

@@ -143,7 +143,6 @@ func TestContract_Envelope_ConvertedRoutes(t *testing.T) {
 	cases := []endpoint{
 		{"timeline-data", s.handleTimelineData, "/api/timeline/data", false},
 		{"timeline-export", s.handleTimelineExport, "/api/timeline/export", true},
-		{"automation-rules", s.handleListAutomationRules, "/api/automation/rules", false},
 		{"webhooks", s.handleListWebhooks, "/api/webhooks", false},
 	}
 	for _, tc := range cases {
