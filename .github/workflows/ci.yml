@@ -891,6 +891,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database role' }
           & $createdb -h 127.0.0.1 -p 5432 -U postgres --owner=sovereign sovereign
           if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database' }
+      # The same gitignored amalgamation the Linux gate verifies. Without it
+      # scripts/e2e-c-implant-local.ps1 aborts at "sqlite3.c: No such file or
+      # directory", so the job could never reach the implant.
+      - name: Fetch the vendored SQLite amalgamation (3.46.1)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'sqlite-amalgamation.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'sqlite'
+          Invoke-WebRequest -Uri 'https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip' -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $src = Join-Path $dir 'sqlite-amalgamation-3460100'
+          Copy-Item -LiteralPath (Join-Path $src 'sqlite3.c') -Destination 'proto/c-implant/sqlite3.c' -Force
+          Copy-Item -LiteralPath (Join-Path $src 'sqlite3.h') -Destination 'proto/c-implant/sqlite3.h' -Force
+          $want = '6c35bc5f7f85eac9c49928bacbb02bb694b547aabf69197e058cca245ad80e83'
+          $got = (Get-FileHash -Algorithm SHA256 -LiteralPath 'proto/c-implant/sqlite3.c').Hash.ToLowerInvariant()
+          if ($got -ne $want) { throw "sqlite3.c sha256 $got != $want" }
+          if (-not (Select-String -LiteralPath 'proto/c-implant/sqlite3.c' -Pattern '#define SQLITE_VERSION +"3\.46\.1"' -Quiet)) {
+            throw 'unexpected SQLite version macro in sqlite3.c'
+          }
       - name: Run C implant E2E
         shell: pwsh
         run: ./scripts/e2e-c-implant-local.ps1
