@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -302,6 +301,18 @@ func p2pDrainChildFrames() []protocol.RelayedFrame {
 
 // p2pRequeueChildFrames restores a drained relay batch after transport or
 // server persistence failure. The same per-child bounds as the live queue
+// p2pChildKnownLocked reports whether the child is already tracked. It is the
+// go1.20-clean replacement for slices.Contains: the Win7 build uses a legacy
+// toolchain that predates the slices package.
+func p2pChildKnownLocked(agentID string) bool {
+	for _, known := range p2pChildUUIDs {
+		if known == agentID {
+			return true
+		}
+	}
+	return false
+}
+
 // apply; requeue order preserves the original wire order.
 func p2pRequeueChildFrames(frames []protocol.RelayedFrame) {
 	if len(frames) == 0 {
@@ -313,7 +324,7 @@ func p2pRequeueChildFrames(frames []protocol.RelayedFrame) {
 		if frame.AgentID == "" || len(frame.Envelope) == 0 {
 			continue
 		}
-		if !slices.Contains(p2pChildUUIDs, frame.AgentID) {
+		if !p2pChildKnownLocked(frame.AgentID) {
 			p2pChildUUIDs = append(p2pChildUUIDs, frame.AgentID)
 		}
 		queue := p2pChildFrames[frame.AgentID]

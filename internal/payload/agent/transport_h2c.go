@@ -5,33 +5,13 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
 )
 
 var h2cTransport = h2cTransportNew()
-
-// h2cTransportNew builds a net/http transport that speaks HTTP/2 prior
-// knowledge ("h2c") over plain TCP for http:// URLs — the wire format the
-// server's h2c listener expects — without reaching for the deprecated
-// http2.Transport family (net/http gained first-class unencrypted HTTP/2
-// via Transport.Protocols in Go 1.24). The 30s dialer cap keeps the old
-// net.DialTimeout bound so a stalled SYN is not retried forever.
-func h2cTransportNew() *http.Transport {
-	// Protocols starts nil (defaults); construct it and allow exactly the
-	// unencrypted-HTTP/2 protocol — no HTTP/1 fallback, like the old
-	// AllowHTTP-only transport.
-	tr := &http.Transport{Protocols: new(http.Protocols)}
-	tr.Protocols.SetUnencryptedHTTP2(true)
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 30 * time.Second}).DialContext(ctx, network, addr)
-	}
-	return tr
-}
 
 var h2cClient = &http.Client{
 	Transport: h2cTransport,
