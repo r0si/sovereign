@@ -41,7 +41,7 @@ func openTestDB(t *testing.T) *gorm.DB {
 	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
 		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
 	}
-	dsn := testPostgresDSN + " search_path=" + schema
+	dsn := testPostgresDSN + " search_path=" + schema + ",public"
 	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated schema %s: %v", schema, err)
@@ -82,7 +82,7 @@ func isolatedTestDSN(t *testing.T) string {
 			_ = sqlDB.Close()
 		}
 	})
-	return testPostgresDSN + " search_path=" + schema
+	return testPostgresDSN + " search_path=" + schema + ",public"
 }
 
 // schemaSeq distinguishes the schemas one test binary creates.
@@ -184,6 +184,12 @@ func TestCredentialTenantInheritanceAndBackfill(t *testing.T) {
 // without the index every query is a sequential scan over all chunks.
 func TestEnsureAIKnowledgeTrgmIndex(t *testing.T) {
 	database := setupTestDB(t)
+	// The extension is database-wide; its functions and operator classes live
+	// in the schema CREATE EXTENSION put them in. Setup installs it in public,
+	// which the isolated search_path reaches through its trailing entry.
+	if err := database.Exec("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public").Error; err != nil {
+		t.Skipf("pg_trgm unavailable: %v", err)
+	}
 	// setupTestDB does not run the production InitDB advisory step, so the
 	// index only exists if this test is the one to create it.
 	if err := database.AutoMigrate(&AIKnowledgeChunk{}); err != nil {
