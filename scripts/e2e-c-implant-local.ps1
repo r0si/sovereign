@@ -190,7 +190,11 @@ x86_64-w64-mingw32-gcc -O2 -Wall -o "$WorkDir/cbeacon-e2e.exe" beacon.c crypto_c
     $agentId = $null
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Seconds 1
-        try { $agents = @((Get-AgentList).data) } catch { continue }
+        $agents = @()
+        try {
+            $parsed = Get-AgentList
+            if ($parsed -and $parsed.data -and $parsed.data.agents) { $agents = @($parsed.data.agents) }
+        } catch { continue }
         if ($agents.Count -gt 0) { $agentId = $agents[0].id; $status = $agents[0].status; break }
     }
     if (-not $agentId) { throw 'the implant never registered' }
