@@ -12,7 +12,6 @@ const (
 	BeaconRateWindow = 1 * time.Minute
 
 	LoginRateWindow      = 1 * time.Minute
-	RateLimiterCleanup   = 5 * time.Minute
 	DefaultPageSize      = 20
 	MaxPageSize          = 100
 	DefaultTaskPageSize  = 50
@@ -52,7 +51,6 @@ const (
 	MaxWSConnections     = 256              // max concurrent WebSocket dashboard clients
 	MaxOperatorWSConns   = 64               // max concurrent operator /ws/operator sockets
 	MaxExtC2QueuePerChan = 200              // max queued tasks per ext C2 channel before dropping
-	MaxBuildJobs         = 50               // max concurrent build jobs
 	MaxScreenMonitors    = 100              // max screen monitor registrations
 	MaxRPortFwdListeners = 100              // max reverse port forward listeners
 	MaxExtraListeners    = 64               // max dynamically created listeners
@@ -94,7 +92,6 @@ const (
 
 	// SOCKS Relay
 	SocksMaxFrameSize   = 64 * 1024       // 64 KB per relay frame
-	SocksFastInterval   = 500             // ms – agent fast-poll when relay active
 	SocksCleanupTimeout = 5 * time.Minute // clean dead connections after 5 min
 	SocksMaxConns       = 256             // max concurrent connections per relay session
 	// Low-MTU transports (udp/icmp/dns) ride single datagrams: tunnel data
@@ -201,7 +198,6 @@ const (
 	AIAPITimeout              = 120 * time.Second
 	AITaskWaitMax             = 60 * time.Second
 	AITaskPollMinInterval     = 250 * time.Millisecond
-	WebhookHTTPTimeout        = 10 * time.Second
 	AutomationDownloadTimeout = 60 * time.Second
 	// GeoIPLookupTimeout bounds one asynchronous agent-IP lookup. It must cover
 	// the whole provider chain (3 providers x 4s), or the first provider being
@@ -210,14 +206,12 @@ const (
 	GeoIPLookupTimeout       = 12 * time.Second
 	ReachabilityDialTimeout  = 5 * time.Second
 	DomainHealthCheckTimeout = 8 * time.Second
-	WebhookDeliveryTimeout   = 15 * time.Second
 	UpdateCheckInitialDelay  = 10 * time.Second
 	UpdateCheckInterval      = 1 * time.Hour
 	// UpdateCheckJitter spreads the background checks so a fleet of servers
 	// that booted together does not hit api.github.com in lockstep.
 	UpdateCheckJitter       = 5 * time.Minute
 	GitHubAPITimeout        = 15 * time.Second
-	GracefulShutdownDelay   = 500 * time.Millisecond
 	UpdateDownloadTimeout   = 5 * time.Minute
 	ChecksumDownloadTimeout = 30 * time.Second
 	// updateRestartDeadlineSeconds bounds how long the generated restarter
@@ -245,7 +239,6 @@ const (
 	GhostAgentCutoff        = 1 * time.Hour
 	PayloadCleanupInterval  = 30 * time.Minute
 	ListenerActiveThreshold = 5 * time.Minute
-	MaxReportDateRange      = 365 * 24 * time.Hour
 
 	// ─── Beacon Processing ───
 	CallbackHTTPTimeout      = 30 * time.Second
@@ -328,7 +321,6 @@ const (
 	DefaultRedirectorPort = 443
 	DefaultSSHPort        = 22
 	CertFileName          = "fullchain.pem"
-	KeyFileName           = "privkey.pem"
 	AnthropicAPIVersion   = "2023-06-01"
 
 	// ─── Beacon Dedup ───
@@ -348,8 +340,6 @@ const (
 	MaxBulkCancelLimit   = 100
 	PasswordHistoryMax   = 10
 	DefaultBOFLimit      = 20
-	TopoRecencyMinutes   = 30
-	TopoAgentLimit       = 30
 
 	// ─── Plugin / Callback Timeouts ───
 	PluginHookTimeout = 30 * time.Second
@@ -394,10 +384,4 @@ const (
 
 	// ─── Audit / SIEM ───
 	AuditAlertCheckInterval = 10 * time.Minute
-	LockoutEntryMaxEntries  = 10000
-	LockoutCleanupInterval  = 10 * time.Minute
-	LockoutStaleGrace       = 5 * time.Minute
-	SIEMBatchSize           = 100
-	SIEMBatchInterval       = 10 * time.Second
-	SIEMHTTPTimeout         = 10 * time.Second
 )
