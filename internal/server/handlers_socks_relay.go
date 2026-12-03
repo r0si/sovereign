@@ -1106,12 +1106,6 @@ func (e *socksRelayEngine) collectPendingFramesLimitedLocked(agentID string, fra
 	return frames, oversize
 }
 
-func (e *socksRelayEngine) requeuePendingFrames(agentID string, frames []socksFrame) {
-	guard := e.lockTunnelAgent(agentID)
-	defer guard.unlock()
-	e.requeuePendingFramesLocked(agentID, frames)
-}
-
 func (e *socksRelayEngine) requeuePendingFramesLocked(agentID string, frames []socksFrame) {
 	var control, rportfwd, lportfwd []socksFrame
 	var connOrder []uint64
@@ -2053,12 +2047,6 @@ func (s *Server) collectSocksFramesLocked(agentID string, frameSize, budget int,
 		used += len(f.Data)
 	}
 	return out
-}
-
-func (s *Server) drainTunnelFrames(agentID string, budget, maxFrames int) []socksFrame {
-	guard := s.socksEngine.lockTunnelAgent(agentID)
-	defer guard.unlock()
-	return s.drainTunnelFramesLocked(agentID, budget, maxFrames)
 }
 
 func (s *Server) drainTunnelFramesLocked(agentID string, budget, maxFrames int) []socksFrame {

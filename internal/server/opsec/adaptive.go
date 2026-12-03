@@ -16,14 +16,13 @@ const (
 )
 
 type AgentThreatState struct {
-	AgentID         string
-	Level           ThreatLevel
-	IntegrityCount  int
-	FirstFailureAt  time.Time
-	LastFailureAt   time.Time
-	ActiveChecks    []string
-	BlockedActions  []string
-	EnvironmentInfo map[string]string
+	AgentID        string
+	Level          ThreatLevel
+	IntegrityCount int
+	FirstFailureAt time.Time
+	LastFailureAt  time.Time
+	ActiveChecks   []string
+	BlockedActions []string
 }
 
 type AdaptiveManager struct {
@@ -54,9 +53,8 @@ func (am *AdaptiveManager) RecordIntegrityFailure(agentID string) ThreatLevel {
 	state, exists := am.states[agentID]
 	if !exists {
 		state = &AgentThreatState{
-			AgentID:         agentID,
-			EnvironmentInfo: make(map[string]string),
-			FirstFailureAt:  time.Now(),
+			AgentID:        agentID,
+			FirstFailureAt: time.Now(),
 		}
 		am.states[agentID] = state
 	}
@@ -145,21 +143,6 @@ func (am *AdaptiveManager) ShouldBlockAction(agentID string, action string) bool
 		}
 	}
 	return false
-}
-
-func (am *AdaptiveManager) RecordEnvironmentCheck(agentID, checkName, result string) {
-	am.mu.Lock()
-	defer am.mu.Unlock()
-
-	state, exists := am.states[agentID]
-	if !exists {
-		state = &AgentThreatState{
-			AgentID:         agentID,
-			EnvironmentInfo: make(map[string]string),
-		}
-		am.states[agentID] = state
-	}
-	state.EnvironmentInfo[checkName] = result
 }
 
 func (am *AdaptiveManager) DecayThreatLevel(agentID string) {

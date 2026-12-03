@@ -72,12 +72,6 @@ type TestServer struct {
 	G  *gin.Engine
 }
 
-func NewGinTestServer(t *testing.T, db *gorm.DB) *TestServer {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	return &TestServer{DB: db}
-}
-
 func AssertValidJSON(t *testing.T, body []byte, label string) {
 	t.Helper()
 	if len(body) == 0 {

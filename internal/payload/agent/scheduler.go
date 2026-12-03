@@ -47,7 +47,6 @@ type BeaconScheduler struct {
 	beaconCount      int
 	consecutiveFast  int
 	consecutiveSlow  int
-	pendingTasks     atomic.Bool
 	tasksSinceBeacon int
 }
 
@@ -106,10 +105,6 @@ func (bs *BeaconScheduler) AddTrigger(name string, condition func() bool, oneSho
 		Condition: condition,
 		OneShot:   oneShot,
 	})
-}
-
-func (bs *BeaconScheduler) MarkPendingTasks() {
-	bs.pendingTasks.Store(true)
 }
 
 func (bs *BeaconScheduler) TriggerImmediate() {
