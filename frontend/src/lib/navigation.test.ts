@@ -32,8 +32,6 @@ describe("navigation single source", () => {
   it("sections are non-empty and follow the operator workstream order", () => {
     expect(NAV_SECTIONS.map((s) => s.titleKey)).toEqual([
       "operations",
-      "logs",
-      "build-deploy",
       "toolbox",
       "intelligence",
       "administration",
@@ -112,10 +110,16 @@ describe("navigation single source", () => {
         "/beacons",
         "/listeners",
       ]);
-      const logs = NAV_SECTIONS.find((s) => s.titleKey === "logs");
-      expect(logs?.items.map((i) => i.href)).toEqual(["/events", "/audit"]);
-      // The notification count remains visible on the unified log entry.
-      expect(logs?.items.some((i) => i.badge === "notifications")).toBe(true);
+      const intel = NAV_SECTIONS.find((s) => s.titleKey === "intelligence");
+      expect(intel?.items.map((i) => i.href)).toEqual([
+        "/events",
+        "/loot",
+        "/credentials",
+        "/ai",
+        "/audit",
+      ]);
+      // The notification count remains visible on the unified events entry.
+      expect(intel?.items.some((i) => i.badge === "notifications")).toBe(true);
     });
 
   it("keeps administration destinations grouped instead of palette-only", () => {

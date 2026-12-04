@@ -27,7 +27,9 @@ function Breadcrumb() {
   if (!pathname || pathname === "/dashboard" || pathname === "/login") return null;
 
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length === 0) return null;
+  // Top-level single-segment pages already render their own h1 title;
+  // reserve the breadcrumb trail for nested detail and sub-routes.
+  if (segments.length <= 1) return null;
 
   const items: { label: string; href?: string }[] = [
     { label: t("nav.dashboard"), href: "/dashboard" },

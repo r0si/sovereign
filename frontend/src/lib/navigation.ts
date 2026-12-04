@@ -41,7 +41,7 @@ interface NavSectionDef {
   items: NavItemDef[];
 }
 
-/** Ink-wash console navigation: operator workstreams with every route discoverable. */
+/** Ink-wash console navigation: 4 balanced operator workstreams with every route discoverable. */
 export const NAV_SECTIONS: NavSectionDef[] = [
   {
     titleKey: "operations",
@@ -53,22 +53,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     ],
   },
   {
-    titleKey: "logs",
-    items: [
-      { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
-      { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
-    ],
-  },
-  {
-    titleKey: "build-deploy",
+    titleKey: "toolbox",
     items: [
       { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
       { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
-    ],
-  },
-  {
-    titleKey: "toolbox",
-    items: [
       { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
       { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
       { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
@@ -77,9 +65,11 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   {
     titleKey: "intelligence",
     items: [
+      { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
       { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
       { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
       { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
+      { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
     ],
   },
   {
@@ -131,6 +121,11 @@ export const ROUTE_PERMISSION_OVERRIDES: ReadonlyArray<{
 /** href -> labelKey for every top-level page. */
 export const NAV_BY_HREF: Record<string, string> = Object.fromEntries(
   NAV_ITEMS.map((i) => [i.href, i.labelKey]),
+);
+
+/** href -> icon component for automatic PageHeader icon resolution. */
+export const NAV_ICON_BY_HREF: Record<string, LucideIcon> = Object.fromEntries(
+  NAV_ITEMS.map((i) => [i.href, i.icon]),
 );
 
 export const NAV_LAYOUT_BY_HREF: Record<string, "standard" | "wide" | "workspace"> = Object.fromEntries(

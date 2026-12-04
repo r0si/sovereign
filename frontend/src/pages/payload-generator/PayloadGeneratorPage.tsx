@@ -37,7 +37,7 @@ export default function GeneratePage() {
           }
         }}
       >
-        <TabsList>
+        <TabsList sticky>
           <TabsTrigger value="payload">{t("generate.tab_payload")}</TabsTrigger>
           <TabsTrigger value="profiles">{t("generate.tab_profiles")}</TabsTrigger>
         </TabsList>

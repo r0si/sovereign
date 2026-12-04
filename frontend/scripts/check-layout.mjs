@@ -82,6 +82,16 @@ function check(file) {
     if (/space-y-\(--/.test(line)) {
       report(file, i + 1, "space-y.custom-property", "space-y-(--…)", "Tailwind v4 emits no rule for space-y with a custom property - use gap-(--page-gap) on a flex column");
     }
+    // Rule 4: page-level TabsList must use the shared pill rail instead of
+    // hand-rolled underline overrides (rounded-none + bg-transparent).
+    if (
+      rel !== "pages/beacons/components/AgentInteractDock.tsx" &&
+      line.includes("<TabsList") &&
+      line.includes("rounded-none") &&
+      line.includes("bg-transparent")
+    ) {
+      report(file, i + 1, "tabs.override", "rounded-none bg-transparent", "use <TabsList sticky> instead of a hand-rolled underline override");
+    }
   });
 
   // Rule 5: the four agent workspaces use the shared container + toolbar.

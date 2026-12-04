@@ -150,14 +150,13 @@ export default function InfrastructurePage() {
   ];
 
   return (
-    <PageContainer title={t("infra.title")} icon={<Server className="size-4" />} subtitle={t("infra.subtitle")}>
+    <PageContainer title={t("infra.title")} icon={<Server className="size-5" />} subtitle={t("infra.subtitle")}>
 
       <DataState loading={loading} error={error} onRetry={() => { loadListeners(); if (activeSection === "redirectors") loadRedirectors(); }} loadingSkeleton={<PageSkeleton />}>
       <Tabs value={activeSection} onValueChange={setActiveSection}>
-        <TabsList className="flex w-full justify-start rounded-none border-b border-border bg-transparent p-0 h-auto">
+        <TabsList sticky>
           {sections.map(s => (
-            <TabsTrigger key={s.key} value={s.key}
-              className="flex items-center gap-x-2 px-5 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[selected]:border-primary data-[selected]:text-primary text-muted-foreground hover:text-foreground transition-colors">
+            <TabsTrigger key={s.key} value={s.key}>
               {s.icon}
               <span>{s.label}</span>
             </TabsTrigger>

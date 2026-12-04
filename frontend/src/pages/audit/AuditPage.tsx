@@ -254,7 +254,7 @@ export default function AuditPage() {
     >
 
       <Tabs value={tab} onValueChange={handleTabChange}>
-        <TabsList>
+        <TabsList sticky>
           <TabsTrigger value="events">{t("audit.tab_events")}</TabsTrigger>
           <TabsTrigger value="operations">{t("audit.tab_operations")}</TabsTrigger>
           <TabsTrigger value="logins">{t("audit.tab_logins")}</TabsTrigger>

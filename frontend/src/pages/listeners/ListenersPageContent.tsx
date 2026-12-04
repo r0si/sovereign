@@ -288,19 +288,13 @@ export default function ListenersPageContent() {
       }
     >
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="mb-4 flex w-full justify-start rounded-none border-b border-border bg-transparent p-0 h-auto">
-          <TabsTrigger
-            value="listeners"
-            className="flex items-center gap-x-2 px-5 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[selected]:border-primary data-[selected]:text-primary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Radio className="size-4" />
+        <TabsList sticky>
+          <TabsTrigger value="listeners">
+            <Radio className="size-3.5" />
             <span>{t("nav.listeners")}</span>
           </TabsTrigger>
-          <TabsTrigger
-            value="dns"
-            className="flex items-center gap-x-2 px-5 py-3 text-sm font-medium rounded-none border-b-2 border-transparent data-[selected]:border-primary data-[selected]:text-primary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Network className="size-4" />
+          <TabsTrigger value="dns">
+            <Network className="size-3.5" />
             <span>{t("nav.dns")}</span>
           </TabsTrigger>
         </TabsList>

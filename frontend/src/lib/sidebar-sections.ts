@@ -1,16 +1,12 @@
 export const defaultSidebarSections: Record<string, boolean> = {
   operations: true,
-  logs: true,
-  "build-deploy": true,
-  toolbox: false,
+  toolbox: true,
   intelligence: true,
-  reporting: false,
   administration: false,
-  lab: false,
 };
 
 /** Bump when default open/closed sections change so operators pick up new defaults. */
-export const SIDEBAR_SECTIONS_KEY = "sovereign_sidebar_sections_v5";
+export const SIDEBAR_SECTIONS_KEY = "sovereign_sidebar_sections_v6";
 
 /** Merge saved prefs with current defaults so new section keys inherit defaults. */
 export function mergeSidebarSections(

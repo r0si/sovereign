@@ -253,7 +253,7 @@ export default function OpsecPage() {
       </>}>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="mb-4">
+          <TabsList sticky>
             <TabsTrigger value="guard">{t("opsec.title")}</TabsTrigger>
             <TabsTrigger value="circuit-breaker">{t("nav.circuit_breaker")}</TabsTrigger>
           </TabsList>

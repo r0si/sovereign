@@ -348,7 +348,7 @@ export default function AgentsPageContent() {
       /> : undefined}
     >
       <Tabs value={surfaceTab} onValueChange={(v) => setSurfaceTab(v === "topology" ? "topology" : "list")}>
-        <TabsList className="mb-4">
+        <TabsList sticky>
           <TabsTrigger value="list">{t("nav.beacons")}</TabsTrigger>
           <TabsTrigger value="topology">{t("nav.topology")}</TabsTrigger>
         </TabsList>

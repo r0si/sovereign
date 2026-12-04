@@ -7,10 +7,10 @@ describe("mergeSidebarSections", () => {
   });
 
   it("preserves known boolean prefs", () => {
-    const merged = mergeSidebarSections({ lab: true, operations: false });
-    expect(merged.lab).toBe(true);
+    const merged = mergeSidebarSections({ administration: true, operations: false });
+    expect(merged.administration).toBe(true);
     expect(merged.operations).toBe(false);
-    expect(merged["intelligence"]).toBe(true);
+    expect(merged.intelligence).toBe(true);
   });
 
   it("ignores unknown keys from legacy storage", () => {
@@ -23,12 +23,11 @@ describe("mergeSidebarSections", () => {
   });
 
   it("fills new default keys missing from old saved object", () => {
-    const old = { operations: false, "build-deploy": true };
+    const old = { operations: false, toolbox: false };
     const merged = mergeSidebarSections(old);
     expect(merged.operations).toBe(false);
-    expect(merged.logs).toBe(true);
-    expect(merged.lab).toBe(false);
+    expect(merged.toolbox).toBe(false);
+    expect(merged.intelligence).toBe(true);
     expect(merged.administration).toBe(false);
-    expect(merged["build-deploy"]).toBe(true);
   });
 });

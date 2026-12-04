@@ -397,11 +397,11 @@ export default function UsersPage() {
 
   return (
     <Permission perms={["users.read"]} fallback={
-      <PageContainer title={t("users.title")} icon={<Users className="size-4" />} subtitle={t("users.subtitle")}>
+      <PageContainer title={t("users.title")} icon={<Users className="size-5" />} subtitle={t("users.subtitle")}>
         <ErrorState title={t("common.denied_title")} message={t("common.denied_desc")} />
       </PageContainer>
     }>
-      <PageContainer title={t("users.title")} icon={<Users className="size-4" />} subtitle={t("users.subtitle")} actions={canManageUsers ? (
+      <PageContainer title={t("users.title")} icon={<Users className="size-5" />} subtitle={t("users.subtitle")} actions={canManageUsers ? (
           <Button onClick={() => setShowAdd(true)}>
             <Plus className="size-4" /> {t("users.add_user")}
           </Button>

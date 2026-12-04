@@ -8,6 +8,7 @@ import { PageSpinner } from "@/components/ui/spinner";
 import { DataError } from "@/components/ui/data-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isFlushPath } from "@/lib/layout";
+import { NAV_ICON_BY_HREF } from "@/lib/navigation";
 import { useI18n } from "@/lib/i18n";
 
 interface PageContainerProps {
@@ -107,6 +108,8 @@ export function PageContainer({
   );
 
   const hasHeader = title !== undefined;
+  const NavIcon = !embedded && icon === undefined && pathname ? NAV_ICON_BY_HREF[pathname] : undefined;
+  const resolvedIcon = icon ?? (NavIcon ? <NavIcon className="size-5" /> : undefined);
   const content = body;
   return (
     <div
@@ -122,7 +125,7 @@ export function PageContainer({
       )}
     >
       {hasHeader ? (
-        <PageHeader title={title} subtitle={subtitle} eyebrow={eyebrow} icon={icon} meta={meta} breadcrumb={breadcrumb}>
+        <PageHeader title={title} subtitle={subtitle} eyebrow={eyebrow} icon={resolvedIcon} meta={meta} breadcrumb={breadcrumb}>
           {actions}
         </PageHeader>
       ) : breadcrumb ? (
