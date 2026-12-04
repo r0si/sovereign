@@ -31,8 +31,8 @@ export function EmptyState({ icon, title, message, action, className, compact = 
     // (min-h-40 + md:py-20), which turned every empty panel into a wall of
     // whitespace on the dashboard and in card bodies.
     <div role="status" className={cn("flex min-h-28 flex-col items-center justify-center whitespace-normal py-8 text-center animate-fade-in sm:py-10 md:py-12", className)}>
-      <div className="mb-3 flex size-11 items-center justify-center rounded-lg bg-muted/80 shadow-sm ring-1 ring-border/50" aria-hidden="true">
-        <IconComponent className="size-6 text-muted-foreground/85" aria-hidden="true" />
+      <div className="mb-3 flex size-11 items-center justify-center rounded-xl border border-border/70 bg-card shadow-xs" aria-hidden="true">
+        <IconComponent className="size-5 text-muted-foreground/85" aria-hidden="true" />
       </div>
       <p className="mb-1 text-sm font-semibold text-foreground">{title}</p>
       {message && <p className="mb-3 max-w-sm text-balance text-compact leading-relaxed text-muted-foreground">{message}</p>}

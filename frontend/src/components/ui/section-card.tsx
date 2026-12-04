@@ -63,7 +63,7 @@ export function SectionCard({
   const headerAction = (
     <>
       {action}
-      {collapsible && <ChevronDown className="size-3.5 text-muted-foreground" />}
+      {collapsible && <ChevronDown className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-[panel-open]/trigger:rotate-180" />}
       {href && linkLabel && (
         // `-my-2 py-2` grows the hit area to 32px without changing the
         // header height; a 16px-tall link is not a viable touch target.
@@ -99,7 +99,7 @@ export function SectionCard({
     return (
       <Card className={cn("gap-0 overflow-hidden py-0", className)}>
         <Collapsible {...collapsibleProps}>
-          <CollapsibleTrigger className="w-full text-left">{header}</CollapsibleTrigger>
+          <CollapsibleTrigger className="group/trigger w-full text-left transition-colors hover:bg-muted/25">{header}</CollapsibleTrigger>
           <CollapsibleContent>{children}</CollapsibleContent>
         </Collapsible>
       </Card>

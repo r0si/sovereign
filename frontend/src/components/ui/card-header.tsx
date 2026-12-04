@@ -56,7 +56,7 @@ export function CardHeader({
       )}
     >
       {Icon && (
-        <IconBadge icon={Icon} color={tone} size="sm" className="bg-muted/70 shadow-none" />
+        <IconBadge icon={Icon} color={tone} size="sm" className="bg-card ring-1 ring-border/70 shadow-xs" />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-2">
