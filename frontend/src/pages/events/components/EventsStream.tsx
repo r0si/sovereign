@@ -1,9 +1,5 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "@/lib/api";
-import { paths } from "@/lib/api-paths";
-import { firstArray } from "@/lib/envelope";
 import { useI18n } from "@/lib/i18n";
 import { useApiResource } from "@/lib/hooks/useApiResource";
 import { POLL } from "@/lib/polling";
@@ -11,44 +7,80 @@ import { useWS } from "@/lib/wsContext";
 import { subscribeTyped } from "@/lib/typed-ws";
 import { TIMELINE_EVENTS } from "@/lib/ws-events";
 import { formatTime } from "@/lib/utils";
+import { downloadText } from "@/lib/download";
 import { DataState } from "@/components/ui/data-state";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PageToolbar } from "@/components/ui/page-toolbar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SearchInput } from "@/components/SearchInput";
 import { StatusBadge } from "@/components/ui/status-indicator";
-import { RefreshCw, Activity, AlertTriangle, ListTodo, Zap, Radio } from "lucide-react";
-import type { Task } from "@/types/task";
-import type { TimelineEvent, UnifiedEvent } from "./types";
-import { countEventSources, filterUnified, mergeEvents, type AlertLike } from "./merge-events";
+import {
+  AlertTriangle,
+  Download,
+  Pause,
+  Play,
+  Radio,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import {
+  EVENT_TIME_WINDOWS,
+  type EventTimeWindow,
+  type UnifiedEvent,
+  type UnifiedSource,
+} from "./types";
+import {
+  EVENT_SOURCES,
+  fetchRegisteredEventSources,
+  getEventSource,
+  serializeEventsToCsv,
+  serializeEventsToJson,
+  type FetchedEventStream,
+} from "./event-registry";
+import { countEventSources, filterUnified } from "./merge-events";
 import { mergePolledWithLive, unifiedFromWS, upsertLiveEvent } from "./ws-to-event";
+import EventDetailDialog from "./EventDetailDialog";
 import { useInteractStore } from "@/lib/interact-store";
-
-const SOURCE_ICONS: Record<string, React.ReactNode> = {
-  timeline: <Zap className="size-3.5" />,
-  task: <ListTodo className="size-3.5" />,
-  alert: <AlertTriangle className="size-3.5" />,
-};
 
 // How many event rows are rendered before the operator has to ask for more.
 const PAGE_SIZE = 80;
 
-const SOURCE_STYLES: Record<string, { border: string; iconBg: string; iconText: string; bg: string }> = {
-  timeline: { border: "border-l-info", iconBg: "bg-info/15", iconText: "text-info-ink", bg: "" },
-  task: { border: "border-l-chart-6", iconBg: "bg-chart-6/15", iconText: "text-chart-6", bg: "bg-chart-6/[0.03]" },
-  alert: { border: "border-l-destructive", iconBg: "bg-destructive/15", iconText: "text-destructive-ink", bg: "bg-destructive/[0.03]" },
+const WINDOW_LABEL_KEYS: Record<EventTimeWindow, string> = {
+  all: "events.window_all",
+  "15m": "events.window_15m",
+  "1h": "events.window_1h",
+  "24h": "events.window_24h",
 };
 
 export default function EventsStream() {
   const { t } = useI18n();
   const { connected } = useWS();
   const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<UnifiedSource | "all">("all");
+  const [timeWindow, setTimeWindow] = useState<EventTimeWindow>("all");
+  const [paused, setPaused] = useState(false);
+  const [pausedQueueCount, setPausedQueueCount] = useState(0);
+  const [inspected, setInspected] = useState<UnifiedEvent | null>(null);
   const [live, setLive] = useState<UnifiedEvent[]>([]);
   const dockAgentId = useInteractStore((s) => s.agentId);
   const [followSession, setFollowSession] = useState(true);
 
   const liveBuffer = useRef<UnifiedEvent[]>([]);
+  const pausedBuffer = useRef<UnifiedEvent[]>([]);
+  const pausedRef = useRef(false);
   const rafId = useRef<number | null>(null);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
   const flushLive = useCallback(() => {
     rafId.current = null;
     const incoming = liveBuffer.current;
@@ -57,37 +89,37 @@ export default function EventsStream() {
     setLive((prev) => incoming.reduce((next, ev) => upsertLiveEvent(next, ev), prev));
   }, []);
 
-  const { data, loading, error, refresh } = useApiResource<{ timeline: TimelineEvent[]; tasks: Task[]; alerts: AlertLike[]; partialFailures: string[] }>({
-    fetcher: async () => {
-      const [tl, tk, nt] = await Promise.allSettled([
-        api.get(paths.timeline.data("page=1")),
-        api.get(paths.tasks.list("page=1&pageSize=50")),
-        api.get(paths.notifications.list("page=1&pageSize=50")),
-      ]);
-      const failures = [tl, tk, nt].filter((r) => r.status === "rejected").length;
-      if (failures === 3) throw new Error(t("events.load_failed"));
-      // A source that failed contributes an empty list; name it so the counts
-      // below read as "unknown" instead of "zero events".
-      const partialFailures: string[] = [];
-      if (tl.status === "rejected") partialFailures.push(t("events.failed_source_ops"));
-      if (tk.status === "rejected") partialFailures.push(t("events.failed_source_tasks"));
-      if (nt.status === "rejected") partialFailures.push(t("events.failed_source_notifications"));
-      return {
-        timeline: tl.status === "fulfilled" ? firstArray(tl.value, ["events", "data", "Events"]) as TimelineEvent[] : [],
-        tasks: tk.status === "fulfilled" ? firstArray(tk.value, ["tasks", "data", "Tasks"]) as Task[] : [],
-        alerts: nt.status === "fulfilled" ? firstArray(nt.value, ["notifications", "data"]) as AlertLike[] : [],
-        partialFailures,
-      };
-    },
-    pollMs: connected ? POLL.events : POLL.eventsFallback,
+  const togglePaused = useCallback(() => {
+    setPaused((prev) => {
+      const next = !prev;
+      if (!next && pausedBuffer.current.length > 0) {
+        const queued = pausedBuffer.current;
+        pausedBuffer.current = [];
+        setPausedQueueCount(0);
+        setLive((cur) => queued.reduce((acc, ev) => upsertLiveEvent(acc, ev), cur));
+      }
+      return next;
+    });
+  }, []);
+
+  const { data, loading, error, refresh } = useApiResource<FetchedEventStream>({
+    fetcher: () => fetchRegisteredEventSources(EVENT_SOURCES, t),
+    pollMs: paused ? 0 : (connected ? POLL.events : POLL.eventsFallback),
     errorMessage: t("events.load_failed"),
   });
-  const partialFailures = data?.partialFailures ?? [];
+
+  const failedSourceIds = useMemo(() => new Set(data?.failedSourceIds ?? []), [data?.failedSourceIds]);
+  const partialFailureLabels = data?.partialFailureLabels ?? [];
 
   useEffect(() => {
     const unsub = subscribeTyped(TIMELINE_EVENTS, (msg) => {
       const ev = unifiedFromWS(msg);
       if (!ev) return;
+      if (pausedRef.current) {
+        pausedBuffer.current.push(ev);
+        setPausedQueueCount(pausedBuffer.current.length);
+        return;
+      }
       liveBuffer.current.push(ev);
       if (rafId.current === null) {
         rafId.current = requestAnimationFrame(flushLive);
@@ -102,41 +134,98 @@ export default function EventsStream() {
     };
   }, [flushLive]);
 
-  const allRows = useMemo(
-    () => mergeEvents(data?.timeline ?? [], data?.tasks ?? [], data?.alerts ?? []),
-    [data],
-  );
-
   const mergedRows = useMemo(
-    () => mergePolledWithLive(allRows, live),
-    [allRows, live],
+    () => mergePolledWithLive(data?.events ?? [], live),
+    [data?.events, live],
   );
 
   const rows = useMemo(
-    () => filterUnified(
-      mergedRows,
-      "all",
-      query,
-      followSession ? dockAgentId : null,
-    ),
-    [mergedRows, query, followSession, dockAgentId],
+    () =>
+      filterUnified(
+        mergedRows,
+        sourceFilter,
+        query,
+        followSession ? dockAgentId : null,
+        timeWindow,
+      ),
+    [mergedRows, sourceFilter, query, followSession, dockAgentId, timeWindow],
   );
 
-  // The feed is unbounded (three merged sources plus the live socket), so only
+  // The feed is unbounded (registered sources plus the live socket), so only
   // the first PAGE_SIZE rows are rendered. visibleCount is deliberately NOT
-  // reset when rows changes: a 5s poll that replaced it would collapse a feed
-  // the operator had expanded, which is the same silent-truncation problem in
-  // a different disguise.
+  // reset when rows changes so polling never collapses an expanded feed.
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const visible = useMemo(() => rows.slice(0, visibleCount), [rows, visibleCount]);
   const hidden = rows.length - visible.length;
 
   const counts = useMemo(() => countEventSources(mergedRows), [mergedRows]);
+  const hasActiveFilters = sourceFilter !== "all" || query.trim().length > 0 || timeWindow !== "all";
+
+  const clearFilters = () => {
+    setSourceFilter("all");
+    setQuery("");
+    setTimeWindow("all");
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <PageToolbar
+        primary={
+          <>
+            <Button
+              type="button"
+              variant={paused ? "default" : "outline"}
+              size="sm"
+              onClick={togglePaused}
+              className="gap-1.5"
+            >
+              {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+              {paused ? t("events.resume") : t("events.pause")}
+              {paused && pausedQueueCount > 0 && (
+                <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 font-mono text-micro-sm">
+                  +{pausedQueueCount}
+                </Badge>
+              )}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length === 0}
+                    className="gap-1.5"
+                  >
+                    <Download className="size-3.5" />
+                    {t("events.export")}
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => downloadText(serializeEventsToJson(rows), "events.json")}
+                >
+                  {t("events.export_json")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => downloadText(serializeEventsToCsv(rows), "events.csv")}
+                >
+                  {t("events.export_csv")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Badge variant={connected && !paused ? "success" : "secondary"} className="font-mono text-micro-sm">
+              <Radio className="mr-1 size-3" />
+              {paused ? t("events.paused") : connected ? t("events.live") : t("events.polling")}
+            </Badge>
+            <Button variant="outline" size="sm" onClick={() => void refresh()} className="gap-1.5">
+              <RefreshCw className="size-3.5" />
+              {t("events.refresh")}
+            </Button>
+          </>
+        }
+      >
         <SearchInput
           value={query}
           onChange={setQuery}
@@ -144,6 +233,21 @@ export default function EventsStream() {
           className="min-w-[200px] flex-1"
           label={t("events.search_placeholder")}
         />
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/45 p-0.5">
+          {EVENT_TIME_WINDOWS.map((win) => (
+            <Button
+              key={win}
+              type="button"
+              size="xs"
+              variant={timeWindow === win ? "secondary" : "ghost"}
+              aria-pressed={timeWindow === win}
+              onClick={() => setTimeWindow(win)}
+              className="px-2 font-mono text-xs"
+            >
+              {t(WINDOW_LABEL_KEYS[win])}
+            </Button>
+          ))}
+        </div>
         {dockAgentId && (
           <Button
             type="button"
@@ -154,43 +258,68 @@ export default function EventsStream() {
             {followSession ? t("events.follow_session") : t("events.follow_all")}
           </Button>
         )}
-        <Badge variant={connected ? "success" : "secondary"} className="font-mono text-micro-sm">
-          <Radio className="size-3 mr-1" />
-          {connected ? t("events.live") : t("events.polling")}
-        </Badge>
-        <Button variant="outline" size="sm" onClick={() => void refresh()} className="gap-1.5">
-          <RefreshCw className="size-3.5" />
-          {t("events.refresh")}
-        </Button>
-      </div>
+      </PageToolbar>
 
-      {partialFailures.length > 0 && (
+      {partialFailureLabels.length > 0 && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1">{t("events.partial_load_failed", { sources: partialFailures.join(", ") })}</span>
+          <span className="min-w-0 flex-1">{t("events.partial_load_failed", { sources: partialFailureLabels.join(", ") })}</span>
         </div>
       )}
 
-      {/* Source summary chips */}
-      <div className="flex items-center gap-3">
-        {(["timeline", "task", "alert"] as const).map((src) => {
-          const s = SOURCE_STYLES[src];
-          const labelKey = src === "timeline" ? "events.source_timeline" : src === "task" ? "events.source_task" : "events.source_alert";
-          // A failed source shows "?", not 0: the count is unknown, not empty.
-          const failed = partialFailures.includes(
-            src === "timeline" ? t("events.failed_source_ops") : src === "task" ? t("events.failed_source_tasks") : t("events.failed_source_notifications"),
-          );
+      {/* Interactive source filter chips */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSourceFilter("all")}
+          aria-pressed={sourceFilter === "all"}
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+            sourceFilter === "all"
+              ? "border-primary/40 bg-primary/10 font-medium text-foreground shadow-xs"
+              : "border-border/70 bg-card text-muted-foreground hover:border-border hover:text-foreground"
+          }`}
+        >
+          <span>{t("events.source_all")}</span>
+          <span className="font-mono font-semibold text-foreground">{mergedRows.length}</span>
+        </button>
+
+        {EVENT_SOURCES.map((src) => {
+          const Icon = src.icon;
+          const failed = failedSourceIds.has(src.id);
+          const active = sourceFilter === src.id;
           return (
-            <div key={src} className={`flex items-center gap-1.5 rounded-md border border-border/50 bg-background px-2.5 py-1 text-xs${failed ? " border-warning/40" : ""}`}>
-              <span className={`flex size-5 items-center justify-center rounded ${s.iconBg} ${s.iconText}`}>
-                {SOURCE_ICONS[src]}
+            <button
+              key={src.id}
+              type="button"
+              onClick={() => setSourceFilter(active ? "all" : src.id)}
+              aria-pressed={active}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                active
+                  ? "border-primary/40 bg-primary/10 font-medium text-foreground shadow-xs"
+                  : failed
+                    ? "border-warning/40 bg-card text-muted-foreground hover:text-foreground"
+                    : "border-border/70 bg-card text-muted-foreground hover:border-border hover:text-foreground"
+              }`}
+            >
+              <span className={`flex size-5 items-center justify-center rounded-md ${src.style.iconBg} ${src.style.iconText}`}>
+                <Icon className="size-3.5" />
               </span>
-              <span className="text-muted-foreground">{t(labelKey)}</span>
-              <span className={`font-mono font-semibold ${failed ? "text-warning-ink" : "text-foreground"}`}>{failed ? "?" : counts[src]}</span>
-            </div>
+              <span>{t(src.labelKey)}</span>
+              <span className={`font-mono font-semibold ${failed ? "text-warning-ink" : "text-foreground"}`}>
+                {failed ? "?" : counts[src.id]}
+              </span>
+            </button>
           );
         })}
-        <div className="ml-auto text-xs text-muted-foreground font-mono">
+
+        {hasActiveFilters && (
+          <Button type="button" variant="ghost" size="xs" onClick={clearFilters} className="gap-1 text-xs">
+            <X className="size-3" />
+            {t("events.clear_filters")}
+          </Button>
+        )}
+
+        <div className="ml-auto font-mono text-xs text-muted-foreground">
           {visible.length === rows.length
             ? t("events.total_count", { count: rows.length })
             : t("events.shown_of_total", { shown: visible.length, total: rows.length })}
@@ -198,7 +327,7 @@ export default function EventsStream() {
       </div>
 
       {/* Event list */}
-      <Card className="overflow-hidden divide-y divide-border/50">
+      <Card className="divide-y divide-border/50 overflow-hidden py-0">
         <DataState
           loading={loading}
           error={error}
@@ -206,18 +335,36 @@ export default function EventsStream() {
           empty={!loading && !error && rows.length === 0}
           emptyTitle={t("events.empty")}
           emptyMessage={t("events.empty_hint")}
+          emptyAction={
+            hasActiveFilters ? (
+              <Button variant="outline" size="sm" onClick={clearFilters}>
+                <X className="size-3.5" />
+                {t("events.clear_filters")}
+              </Button>
+            ) : undefined
+          }
         >
           <ul>
             {visible.map((ev) => {
-              const s = SOURCE_STYLES[ev.source] ?? SOURCE_STYLES.timeline;
+              const src = getEventSource(ev.source);
+              const Icon = src.icon;
               return (
                 <li
                   key={ev.id}
-                  className={`group flex items-start gap-3 border-l-2 ${s.border} ${s.bg} px-4 py-3 text-sm transition-colors hover:bg-muted/30`}
+                  onClick={() => setInspected(ev)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setInspected(ev);
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  className={`group flex cursor-pointer items-start gap-3 border-l-2 ${src.style.border} ${src.style.bg} px-4 py-3 text-sm transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40`}
                 >
                   {/* Source icon */}
-                  <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md ${s.iconBg} ${s.iconText}`}>
-                    {SOURCE_ICONS[ev.source] ?? <Activity className="size-3.5" />}
+                  <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md ${src.style.iconBg} ${src.style.iconText}`}>
+                    <Icon className="size-3.5" />
                   </span>
 
                   {/* Time */}
@@ -227,18 +374,31 @@ export default function EventsStream() {
 
                   {/* Content */}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium leading-snug">{ev.title}</span>
                       {ev.source === "task" && ev.kind && ev.kind !== ev.title && (
-                        <Badge variant="outline" className="border-dashed text-[10px] px-1.5 py-0 font-mono">{ev.kind}</Badge>
+                        <Badge variant="outline" className="border-dashed px-1.5 py-0 font-mono text-[10px]">
+                          {ev.kind}
+                        </Badge>
                       )}
                       {ev.source === "alert" && ev.kind && (
-                        <Badge variant={ev.kind === "critical" || ev.kind === "error" ? "destructive" : ev.kind === "warning" ? "warning" : "secondary"} className="text-[10px] px-1.5 py-0">{ev.kind}</Badge>
+                        <Badge
+                          variant={
+                            ev.kind === "critical" || ev.kind === "error"
+                              ? "destructive"
+                              : ev.kind === "warning"
+                                ? "warning"
+                                : "secondary"
+                          }
+                          className="px-1.5 py-0 text-[10px]"
+                        >
+                          {ev.kind}
+                        </Badge>
                       )}
                       {ev.status && <StatusBadge status={ev.status} />}
                     </div>
                     {ev.detail && (
-                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground/80">
+                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground/85">
                         {ev.detail}
                       </div>
                     )}
@@ -248,7 +408,8 @@ export default function EventsStream() {
                   {ev.agentId && (
                     <Link
                       to={`/beacons/${ev.agentId}`}
-                      className="shrink-0 rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary transition-colors hover:bg-primary/15"
+                      onClick={(e) => e.stopPropagation()}
+                      className="shrink-0 rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 font-mono text-micro-sm text-primary transition-colors hover:border-primary/40 hover:bg-primary/10"
                     >
                       {ev.agentId.slice(0, 8)}
                     </Link>
@@ -258,21 +419,27 @@ export default function EventsStream() {
             })}
           </ul>
           {hidden > 0 && (
-            // Rendering used to stop at 80 rows while the header kept counting
-            // every event, so a feed of 500 said "500 events" and showed 80 with
-            // no indication that 420 were hidden. The count is now split into
-            // shown/total and the remainder is one click away.
-            <div className="flex items-center justify-center gap-3 border-t border-border/50 px-4 py-3">
-              <span className="text-xs text-muted-foreground">
-                {t("events.showing_of", { shown: visible.length, total: rows.length })}
-              </span>
-              <Button variant="outline" size="sm" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
-                {t("events.show_more", { count: hidden })}
+            <div className="flex justify-center border-t border-border/60 bg-muted/20 p-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+              >
+                {t("events.load_more", { count: hidden })}
               </Button>
             </div>
           )}
         </DataState>
       </Card>
+
+      <EventDetailDialog
+        t={t}
+        event={inspected}
+        onClose={() => setInspected(null)}
+        onFilterSource={(src) => setSourceFilter(src)}
+        onFilterQuery={(q) => setQuery(q)}
+      />
     </div>
   );
 }

@@ -33,6 +33,21 @@ describe("filterUnified", () => {
     expect(filterUnified(events, "all", "", "bbb")[0].source).toBe("task");
     expect(filterUnified(events, "all", "")).toHaveLength(2);
   });
+  it("filters by time window relative to nowMs", () => {
+    const nowMs = Date.parse("2026-01-01T12:00:00Z");
+    const events = mergeEvents(
+      [
+        { id: "1", timestamp: "2026-01-01T11:55:00Z", type: "agent_online", title: "recent" },
+        { id: "2", timestamp: "2026-01-01T11:20:00Z", type: "agent_online", title: "within-hour" },
+        { id: "3", timestamp: "2025-12-30T00:00:00Z", type: "agent_online", title: "old" },
+      ],
+      [],
+      [],
+    );
+    expect(filterUnified(events, "all", "", null, "15m", nowMs).map((e) => e.title)).toEqual(["recent"]);
+    expect(filterUnified(events, "all", "", null, "1h", nowMs).map((e) => e.title)).toEqual(["recent", "within-hour"]);
+    expect(filterUnified(events, "all", "", null, "all", nowMs)).toHaveLength(3);
+  });
 });
 
 describe("countEventSources", () => {

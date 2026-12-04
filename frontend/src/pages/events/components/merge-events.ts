@@ -1,5 +1,11 @@
-import type { TimelineEvent, UnifiedEvent, UnifiedSource } from "./types";
+import type { EventTimeWindow, TimelineEvent, UnifiedEvent, UnifiedSource } from "./types";
 import type { Task } from "@/types/task";
+
+const WINDOW_MS: Record<Exclude<EventTimeWindow, "all">, number> = {
+  "15m": 15 * 60 * 1000,
+  "1h": 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+};
 
 export interface AlertLike {
   id: number;
@@ -81,11 +87,18 @@ export function filterUnified(
   source: UnifiedSource | "all",
   query: string,
   agentId?: string | null,
+  window: EventTimeWindow = "all",
+  nowMs = Date.now(),
 ): UnifiedEvent[] {
   const q = query.trim().toLowerCase();
+  const cutoff = window === "all" ? null : nowMs - WINDOW_MS[window];
   return events.filter((e) => {
     if (source !== "all" && e.source !== source) return false;
     if (agentId && (e.agentId || "") !== agentId) return false;
+    if (cutoff !== null) {
+      const ts = e.at ? new Date(e.at).getTime() : 0;
+      if (!Number.isFinite(ts) || ts < cutoff) return false;
+    }
     if (!q) return true;
     return (
       e.title.toLowerCase().includes(q) ||
