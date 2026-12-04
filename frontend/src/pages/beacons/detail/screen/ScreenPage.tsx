@@ -11,6 +11,7 @@ import ScreenViewer from "./components/ScreenViewer";
 import ScreenControls from "./components/ScreenControls";
 import ScreenGallery from "./components/ScreenGallery";
 import ScreenLightbox from "./components/ScreenLightbox";
+import type { ScreenZoom } from "@/components/ui/screen-stage";
 
 export default function ScreenPage() {
   const { t } = useI18n();
@@ -22,6 +23,9 @@ export default function ScreenPage() {
   const [triggerMatch, setTriggerMatch] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [videoMode, setVideoMode] = useState(true);
+  // Shared by the inline viewer and the fullscreen lightbox so switching size
+  // in one place keeps the other consistent.
+  const [zoom, setZoom] = useState<ScreenZoom>("fit");
 
   const monitor = useScreenMonitor(id, { interval, quality, autoRefresh, t });
 
@@ -57,6 +61,8 @@ export default function ScreenPage() {
             resolution={monitor.resolution}
             onOpenModal={monitor.openModal}
             onActivatePreview={monitor.activatePreview}
+            zoom={zoom}
+            onZoomChange={setZoom}
           />
 
           <div className="flex min-h-0 flex-col gap-3 lg:content-auto lg:overscroll-contain lg:overflow-y-auto lg:scrollbar-thin">
@@ -98,6 +104,9 @@ export default function ScreenPage() {
         t={t}
         open={monitor.showModal}
         image={monitor.modalImage}
+        resolution={monitor.resolution}
+        zoom={zoom}
+        onZoomChange={setZoom}
         onClose={monitor.closeModal}
         onDownload={() => monitor.downloadScreenshot(monitor.modalImage)}
       />

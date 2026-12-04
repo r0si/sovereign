@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { downloadBlob, downloadText, downloadJSON } from "@/lib/download";
 import { useI18n } from "@/lib/i18n";
 import { formatTime } from "@/lib/utils";
-import { safeHref, safeImageSrc } from "@/lib/safeUrl";
+import { safeHref } from "@/lib/safeUrl";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageToolbar } from "@/components/ui/page-toolbar";
@@ -31,7 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { SafeImg } from "@/components/ui/safe-img";
+import { ScreenStage, type ScreenZoom } from "@/components/ui/screen-stage";
 import { Download, FileUp, Images, Keyboard, Terminal, Trash2, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Accordion, AccordionItem, AccordionHeader, AccordionTrigger, AccordionPanel } from "@/components/ui/accordion";
 import { LootScreenshotCard } from "./components/LootScreenshotCard";
@@ -48,6 +48,7 @@ export default function LootPage() {
   const initialTab = (searchParams.get("tab") as LootTab) || "screenshots";
   const { data, loading, error, loadLoot } = useLootData();
   const [lbIndex, setLbIndex] = useState(-1);
+  const [lbZoom, setLbZoom] = useState<ScreenZoom>("fit");
   const [activeTab, setActiveTab] = useState<LootTab | null>(initialTab);
   const [agentFilter, setAgentFilter] = useState(searchParams.get("agent_id") || "");
   const { confirm, modal } = useConfirm();
@@ -502,7 +503,18 @@ export default function LootPage() {
             <div className="text-center text-xs text-white/80 bg-black/60 rounded-lg px-3 py-1.5 mb-2">
               {lbIndex + 1} / {lbScreenshots.length} · {lbCurrent.filename} · {formatTime(lbCurrent.created_at)}
             </div>
-            <SafeImg src={safeImageSrc(lbUrl)} alt={`${t("agents.screen_alt_full")}: ${lbCurrent.filename}`} className="max-w-[95vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" loading="lazy" />
+            <div className="h-[82vh] w-[92vw]">
+              <ScreenStage
+                src={lbUrl}
+                alt={`${t("agents.screen_alt_full")}: ${lbCurrent.filename}`}
+                t={t}
+                zoom={lbZoom}
+                onZoomChange={setLbZoom}
+                controls
+                loading="lazy"
+                className="rounded-lg shadow-2xl"
+              />
+            </div>
           </DialogContent>
         </Dialog>
       )}

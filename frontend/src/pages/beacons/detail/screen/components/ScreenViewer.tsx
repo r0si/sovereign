@@ -1,13 +1,12 @@
 import { memo } from "react";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SafeImg } from "@/components/ui/safe-img";
 import { Spinner } from "@/components/ui/spinner";
 import { StageStatus } from "@/components/ui/stage-status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Clock, Monitor, TriangleAlert, Zap } from "lucide-react";
 import { ScreenVideoPlayer } from "@/components/ScreenVideoPlayer";
-import { safeImageSrc } from "@/lib/safeUrl";
+import { ScreenStage, type ScreenZoom } from "@/components/ui/screen-stage";
 import type { BusyAction, CaptureStatus, MonitorStatus } from "./useScreenMonitor";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
@@ -26,13 +25,15 @@ interface ScreenViewerProps {
   resolution: { width: number; height: number } | null;
   onOpenModal: (image: string) => void;
   onActivatePreview: (event: React.KeyboardEvent<HTMLDivElement>, image: string) => void;
+  zoom: ScreenZoom;
+  onZoomChange: (zoom: ScreenZoom) => void;
 }
 
 /** Live view card: status strip + video/still frame + capture overlay. */
 export default memo(function ScreenViewer({
   t, screenshot, videoMode, wsLive, interval, status,
   monitoring, monitoringStatus, busyAction, lastUpdate, resolution,
-  onOpenModal, onActivatePreview,
+  onOpenModal, onActivatePreview, zoom, onZoomChange,
 }: ScreenViewerProps) {
   const indicator = (() => {
     if (status === "capturing") return { tone: "warning" as const, label: t("screen.capturing"), icon: <Spinner size="xs" /> };
@@ -79,15 +80,15 @@ export default memo(function ScreenViewer({
         {videoMode ? (
           <ScreenVideoPlayer src={screenshot} wsLive={wsLive} fps={Math.round(1000 / Math.max(1000, interval * 1000)) || 1} className="h-full w-full" onFullscreen={() => screenshot && onOpenModal(screenshot)} />
         ) : screenshot ? (
-          <SafeImg
-            src={safeImageSrc(screenshot)}
+          <ScreenStage
+            src={screenshot}
             alt={t("agents.screenshot")}
-            width={resolution?.width || undefined}
-            height={resolution?.height || undefined}
-            style={{ aspectRatio: resolution ? `${resolution.width} / ${resolution.height}` : undefined }}
-            className="max-h-full max-w-full object-contain"
-            loading="eager"
-            decoding="async"
+            t={t}
+            resolution={resolution}
+            zoom={zoom}
+            onZoomChange={onZoomChange}
+            controls
+            onFullscreen={() => onOpenModal(screenshot)}
           />
         ) : (
           <EmptyState icon={Monitor} title={t("agents.screen_no_screenshots")} message={`${t("agents.screen_start")} / ${t("agents.screen_capture")}`} />

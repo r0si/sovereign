@@ -1,9 +1,10 @@
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SafeImg } from "@/components/ui/safe-img";
+import { ScreenStage, type ScreenZoom } from "@/components/ui/screen-stage";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Link } from "react-router-dom";
 import { Camera, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
@@ -25,6 +26,7 @@ export default memo(function AgentScreenshots({
   onCloseLightbox, onPrevLightbox, onNextLightbox,
 }: AgentScreenshotsProps) {
   const { t } = useI18n();
+  const [zoom, setZoom] = useState<ScreenZoom>("fit");
   if (screenshots.length === 0) return null;
 
   const lightboxOpen = lightboxIdx !== null;
@@ -66,7 +68,17 @@ export default memo(function AgentScreenshots({
           <DialogContent size="full" className="bg-transparent border-0 p-0 shadow-none" showCloseButton={false}>
             <div className="relative mx-auto max-w-[92vw] max-h-[88vh]">
               <Button variant="ghost" size="icon-lg" onClick={onPrevLightbox} className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 hover:bg-black/70 text-white backdrop-blur-sm" disabled={lightboxIdx === 0} aria-label={t("agents.screenshots_prev")}><ChevronLeft className="size-4" /></Button>
-              <SafeImg src={`/screenshots/${agentId}/${screenshots[lightboxIdx!]}`} alt={`${t("agents.screen_alt_full")} ${lightboxIdx! + 1}/${screenshots.length}`} className="max-w-full max-h-[82vh] object-contain rounded-2xl border border-white/10 shadow-2xl" loading="lazy" />
+              <div className="h-[82vh] w-[92vw]">
+                <ScreenStage
+                  src={`/screenshots/${agentId}/${screenshots[lightboxIdx!]}`}
+                  alt={`${t("agents.screen_alt_full")} ${lightboxIdx! + 1}/${screenshots.length}`}
+                  t={t}
+                  zoom={zoom}
+                  onZoomChange={setZoom}
+                  controls
+                  loading="lazy"
+                />
+              </div>
               <div className="absolute left-1/2 bottom-3 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs-sm text-white/80 backdrop-blur-sm">
                 {lightboxIdx! + 1} / {screenshots.length}
               </div>

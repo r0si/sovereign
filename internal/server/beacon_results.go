@@ -634,13 +634,21 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		}
 		// Per-task decryption fails closed: ciphertext and plaintext fallbacks
 		// are never persisted or broadcast as a successful task result.
+		//
+		// A failure here must NOT abort the whole batch. Returning left every
+		// later result in the same beacon frame unprocessed (their tasks stayed
+		// "running" and their slots stayed claimed), and the failing task itself
+		// was never marked failed because the loop exited before its update.
+		// decryptTaskResultKey has already cleared the ciphertext and set the
+		// error, so the normal path below records it as a failed task.
 		if r.EncryptedWithTaskKey {
 			key := ""
 			if t, ok := taskMap[r.TaskID]; ok {
 				key = t.TaskKey
 			}
 			if err := decryptTaskResultKey(key, &r); err != nil {
-				return fmt.Errorf("decrypt task %d result: %w", r.TaskID, err)
+				slog.Warn("Task result decryption failed; failing the task closed",
+					"agent_id", uuid, "task_id", r.TaskID, "error", err)
 			}
 		}
 		if r.Type == "screen_frame" && r.Output != "" {
