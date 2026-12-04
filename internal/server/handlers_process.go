@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -54,6 +55,30 @@ func (s *Server) handleGetProcesses(c *gin.Context) {
 	})
 }
 
+// processCollectMinInterval is the shortest gap between operator-triggered
+// process snapshots for one agent. The process panel polls; a shorter floor
+// would queue a process_tree task per tick and wake the beacon for nothing.
+const processCollectMinInterval = 10 * time.Second
+
+// reserveProcessCollect reports whether a collect is allowed now. It returns
+// the remaining wait when the caller is inside the throttle window, so the
+// handler can answer "snapshot is fresh" instead of silently dropping the
+// request. An elapsed reservation is overwritten.
+func (s *Server) reserveProcessCollect(agentID string) (time.Duration, bool) {
+	s.processCollectMu.Lock()
+	defer s.processCollectMu.Unlock()
+	if s.processCollectAt == nil {
+		s.processCollectAt = make(map[string]time.Time)
+	}
+	if last, ok := s.processCollectAt[agentID]; ok {
+		if elapsed := time.Since(last); elapsed < processCollectMinInterval {
+			return processCollectMinInterval - elapsed, false
+		}
+	}
+	s.processCollectAt[agentID] = time.Now()
+	return 0, true
+}
+
 // handleCollectProcesses queues a process_tree task and records the operator
 // action. Used by POST /api/agents/:id/processes; the legacy GET queue route
 // stays read-permission compatible for older clients.
@@ -62,6 +87,22 @@ func (s *Server) handleCollectProcesses(c *gin.Context) {
 		return
 	}
 	agentID := c.Param("id")
+
+	// Keep the panel's interval refresh from queueing a task every tick. This
+	// is a throttle, not a snapshot source: the caller still reads the last
+	// completed snapshot from GET /process-tree, which is what the panel shows.
+	if wait, ok := s.reserveProcessCollect(agentID); !ok {
+		c.Header("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		respond(c, gin.H{
+			"task_id":     "",
+			"source":      "process_tree",
+			"live":        false,
+			"throttled":   true,
+			"retry_after": int(wait.Seconds()) + 1,
+			"message":     "A process snapshot was collected recently; showing the current one.",
+		})
+		return
+	}
 
 	task := s.issueAgentTask(c, agentID, TaskSpec{Type: "process_tree"})
 	if task == nil {

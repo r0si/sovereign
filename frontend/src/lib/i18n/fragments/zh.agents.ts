@@ -753,6 +753,8 @@ export const zhAgents: Record<string, string> = {
   "agents.proc_collect_failed": "采集最新进程快照失败",
   "agents.proc_collected": "采集于 {time}",
   "agents.proc_collecting": "采集中…",
+  "agents.proc_live": "实时",
+  "agents.proc_live_hint": "标签页可见时每 5 秒重新读取最新快照；不会排入新任务。",
   "agents.proc_command": "命令行",
   "agents.proc_count": "{count} 个进程",
   "agents.proc_details": "进程详情",

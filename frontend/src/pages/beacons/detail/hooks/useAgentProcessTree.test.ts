@@ -144,3 +144,28 @@ describe("useAgentProcessTree", () => {
     expect(result.current.collecting).toBe(false);
   });
 });
+
+describe("useAgentProcessTree live mode", () => {
+  it("defaults to off and exposes a toggle", () => {
+    const { result } = setup("live1");
+    expect(result.current.live).toBe(false);
+    expect(typeof result.current.setLive).toBe("function");
+  });
+
+  it("re-reads the snapshot on an interval instead of queueing a task", async () => {
+    vi.useFakeTimers();
+    mocks.get.mockResolvedValue({ processes: "PID PPID COMMAND\n1 0 init", source: "process_tree", live: false });
+    const { result } = setup("live2");
+
+    act(() => result.current.setLive(true));
+    expect(result.current.live).toBe(true);
+
+    const before = mocks.get.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+
+    // The poll must read the snapshot endpoint and must never queue a task.
+    expect(mocks.get.mock.calls.length).toBeGreaterThan(before);
+    expect(mocks.runTask).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});

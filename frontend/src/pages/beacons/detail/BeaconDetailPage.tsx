@@ -226,7 +226,7 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   const [avFetched, setAvFetched] = useState(false);
   const [avStatus, setAvStatus] = useState<"unknown" | "empty" | "products">("unknown");
 
-  const { snapshot: processSnapshot, loading: processLoading, collecting: processCollecting, loadFailed, expanded: processExpanded, setExpanded: setProcessExpanded, load: loadProcessList, refresh: refreshProcessList } = useAgentProcessTree(
+  const { snapshot: processSnapshot, loading: processLoading, collecting: processCollecting, loadFailed, expanded: processExpanded, setExpanded: setProcessExpanded, load: loadProcessList, refresh: refreshProcessList, live: processLive, setLive: setProcessLive } = useAgentProcessTree(
     id,
     `agents.detail.${id}.process`,
   );
@@ -627,6 +627,8 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
                   onToggle={handleToggleProcess}
                   onRetry={() => { void loadProcessList(); }}
                   onRefresh={refreshProcessList}
+                  live={processLive}
+                  onLiveChange={setProcessLive}
                 />
               </Suspense>
             </TabsContent>

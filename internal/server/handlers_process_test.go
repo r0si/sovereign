@@ -156,3 +156,32 @@ func TestHandleGetProcessTreeRequiresCompletedSnapshot(t *testing.T) {
 		t.Fatalf("expected 404, got %d; body=%s", w.Code, w.Body.String())
 	}
 }
+
+// TestReserveProcessCollectThrottles pins the panel's interval refresh to one
+// queued task per window per agent: without it a 5-second poll queues a
+// process_tree task every tick and wakes the beacon each time.
+func TestReserveProcessCollectThrottles(t *testing.T) {
+	s := &Server{}
+
+	if wait, ok := s.reserveProcessCollect("a1"); !ok || wait != 0 {
+		t.Fatalf("first reserve = %v,%v; want allowed", wait, ok)
+	}
+	if wait, ok := s.reserveProcessCollect("a1"); ok {
+		t.Fatalf("immediate second reserve allowed; want throttled (wait=%v)", wait)
+	} else if wait <= 0 || wait > processCollectMinInterval {
+		t.Fatalf("retry wait = %v, want (0, %v]", wait, processCollectMinInterval)
+	}
+
+	// A different agent has its own budget.
+	if _, ok := s.reserveProcessCollect("a2"); !ok {
+		t.Fatal("a second agent must not inherit another agent's throttle")
+	}
+
+	// An aged reservation is replaced.
+	s.processCollectMu.Lock()
+	s.processCollectAt["a1"] = time.Now().Add(-processCollectMinInterval - time.Second)
+	s.processCollectMu.Unlock()
+	if _, ok := s.reserveProcessCollect("a1"); !ok {
+		t.Fatal("an expired reservation must allow a new collect")
+	}
+}

@@ -6,6 +6,7 @@ import {
   type ProcessSnapshotMeta,
 } from "@/lib/process-snapshot";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
+import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 
 /**
  * Load the last completed process snapshot and collect fresh ones on demand.
@@ -27,6 +28,7 @@ export function useAgentProcessTree(agentId: string, persistKey?: string) {
   const loadedRef = useRef(false);
   const generationRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const collectingRef = useRef(false);
 
   const cancelInFlight = useCallback(() => {
     abortRef.current?.abort();
@@ -42,6 +44,7 @@ export function useAgentProcessTree(agentId: string, persistKey?: string) {
     setSnapshot(null);
     setLoading(false);
     setCollecting(false);
+    collectingRef.current = false;
     setLoadFailed(false);
     setLoadError(null);
     return () => {
@@ -102,6 +105,7 @@ export function useAgentProcessTree(agentId: string, persistKey?: string) {
     const controller = new AbortController();
     abortRef.current = controller;
     setCollecting(true);
+    collectingRef.current = true;
     setLoadFailed(false);
     setLoadError(null);
     try {
@@ -148,10 +152,37 @@ export function useAgentProcessTree(agentId: string, persistKey?: string) {
     } finally {
       if (gen === generationRef.current) {
         setCollecting(false);
+        collectingRef.current = false;
         if (abortRef.current === controller) abortRef.current = null;
       }
     }
   }, [agentId, applySnapshot]);
+
+  // Live mode re-reads the last snapshot on an interval. It deliberately does
+  // NOT call refresh(): refresh queues a new process_tree task, which wakes the
+  // beacon. A poll that queued a task every tick would turn a passive view into
+  // a beacon wake-up loop. New data still arrives whenever a collection
+  // completes (operator-triggered or the server-side throttle allows one).
+  const [live, setLive] = usePersistedState(`${persistKey ?? `agents.detail.${agentId}.process`}.live`, false);
+
+  const pollSnapshot = useCallback(async () => {
+    if (!agentId) return;
+    // Skip while a collection is in flight: its completion updates the
+    // snapshot and overlapping reads would only race it.
+    if (collectingRef.current) return;
+    try {
+      const response = await api.get(paths.agents.processTree(agentId)) as Record<string, unknown>;
+      applySnapshot(describeProcessSnapshot(response));
+    } catch (error) {
+      // A 404 means no snapshot yet; keep the last good one visible rather than
+      // blanking the panel on every tick. Any other error is silent too: the
+      // manual collect path already reports failures.
+      if (error instanceof ApiError && error.status === 404) return;
+      return;
+    }
+  }, [agentId, applySnapshot]);
+
+  useVisibleInterval(pollSnapshot, live ? 5000 : 0);
 
   useEffect(() => cancelInFlight, [cancelInFlight]);
 
@@ -163,6 +194,8 @@ export function useAgentProcessTree(agentId: string, persistKey?: string) {
     loadError,
     expanded,
     setExpanded,
+    live,
+    setLive,
     load,
     refresh,
   };

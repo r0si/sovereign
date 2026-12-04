@@ -791,6 +791,8 @@ export const enAgents: Record<string, string> = {
   "agents.proc_collect_failed": "Failed to collect a fresh process snapshot",
   "agents.proc_collected": "collected {time}",
   "agents.proc_collecting": "Collecting…",
+  "agents.proc_live": "Live",
+  "agents.proc_live_hint": "Re-read the latest snapshot every 5s while this tab is visible. Does not queue tasks.",
   "agents.proc_command": "Command line",
   "agents.proc_count": "{count} processes",
   "agents.proc_details": "Process details",

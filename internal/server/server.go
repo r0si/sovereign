@@ -92,6 +92,12 @@ type Server struct {
 	screenMonitorOps map[string]screenMonitorOp
 	screenFrames     map[string]cachedScreenFrame
 	screenFrameMu    sync.RWMutex
+	// processCollectAt throttles operator-triggered process snapshots per agent.
+	// The process panel refreshes on an interval; without this a 5-second
+	// interval queues a process_tree task every 5 seconds, and each one wakes
+	// the beacon. A guard here keeps the UI live without flooding the queue.
+	processCollectMu sync.Mutex
+	processCollectAt map[string]time.Time
 	// Chunked screenshots arrive as several `screenshot_chunk` results carrying
 	// the capture task id; the server assembles them before the final result is
 	// allowed to complete the task. A bare test server lazily creates the map.
@@ -531,6 +537,7 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 		screenMonitorImplants: make(map[string]time.Time),
 		screenMonitorOps:      make(map[string]screenMonitorOp),
 		screenFrames:          make(map[string]cachedScreenFrame),
+		processCollectAt:      make(map[string]time.Time),
 		rportfwdListeners:     make(map[string]*rportfwdRelay),
 		lportfwdTargets:       make(map[string]*lportfwdTarget),
 		lportfwdDeclared:      make(map[string]map[string]bool),

@@ -25,6 +25,7 @@ import {
   Info,
   Pause,
   Play,
+  Radio,
   RefreshCw,
   Skull,
   Terminal,
@@ -60,6 +61,9 @@ interface ProcessSectionProps {
   onRetry?: () => void;
   /** Queue a fresh process snapshot and wait for the agent. */
   onRefresh?: () => Promise<void> | void;
+  /** Live mode re-reads the snapshot on an interval without queueing tasks. */
+  live?: boolean;
+  onLiveChange?: (live: boolean) => void;
 }
 
 const EMPTY_COLLAPSED: ReadonlySet<string> = new Set();
@@ -75,6 +79,8 @@ export default memo(function ProcessSection({
   onToggle,
   onRetry,
   onRefresh,
+  live = false,
+  onLiveChange,
 }: ProcessSectionProps) {
   const { t } = useI18n();
   const { confirm, modal } = useConfirm();
@@ -334,6 +340,19 @@ export default memo(function ProcessSection({
       action={
         expanded ? (
           <span className="flex items-center gap-1">
+            {onLiveChange && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={live ? "text-xs h-auto p-0 text-success hover:bg-transparent hover:underline" : "text-xs h-auto p-0 text-muted-foreground hover:bg-transparent hover:underline"}
+                onClick={() => onLiveChange(!live)}
+                title={t("agents.proc_live_hint")}
+                aria-pressed={live}
+              >
+                {live ? <Radio className="size-3 animate-pulse" /> : <Radio className="size-3" />}
+                {t("agents.proc_live")}
+              </Button>
+            )}
             {onRefresh && (
               <Button
                 variant="ghost"

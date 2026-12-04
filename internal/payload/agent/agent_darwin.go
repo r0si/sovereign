@@ -1013,7 +1013,11 @@ func remoteInputDispatch(payload string) (string, error) {
 		}
 		return fmt.Sprintf("remote_input: key %s injected (mods=%v)", ev.Key, mods), nil
 	case "key_up":
-		return fmt.Sprintf("remote_input: key %s released (no injection on macOS)", ev.Key), nil
+		// System Events has no "release a key" primitive: keystroke/key code
+		// press and release in one call and leave no held state behind. Reporting
+		// a release that never happened is the "success with no effect" defect,
+		// so this answers with an explicit refusal instead.
+		return "", fmt.Errorf("remote_input: key_up is not supported on macOS (System Events releases each keystroke immediately; key_down/key already leave no held key)")
 	default:
 		return "", fmt.Errorf("remote_input: unknown type: %s", ev.Type)
 	}
