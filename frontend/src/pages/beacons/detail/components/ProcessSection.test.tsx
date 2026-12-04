@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
@@ -75,6 +75,8 @@ function renderSection(
     loadFailed?: boolean;
     collecting?: boolean;
     online?: boolean;
+    live?: boolean;
+    onLiveChange?: (live: boolean) => void;
   } = {},
 ) {
   const onToggle = vi.fn();
@@ -92,6 +94,8 @@ function renderSection(
       onToggle={onToggle}
       onRetry={onRetry}
       onRefresh={onRefresh}
+      live={overrides.live}
+      onLiveChange={overrides.onLiveChange}
     />,
   );
   return { ...utils, onToggle, onRefresh, onRetry };
@@ -292,5 +296,27 @@ describe("ProcessSection", () => {
     expect(screen.getAllByText("agents.proc_collecting").length).toBeGreaterThan(0);
     expect(processRow()).toBeDefined();
     expect((screen.getByRole("button", { name: "agents.proc_collecting" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("ProcessSection live toggle", () => {
+  it("renders a Live control only when the parent can change it", () => {
+    renderSection("a-live-1");
+    expect(document.querySelector("[data-testid=process-live-toggle]")).toBeNull();
+    cleanup();
+
+    const onLiveChange = vi.fn();
+    renderSection("a-live-2", { live: false, onLiveChange });
+    const toggle = document.querySelector("[data-testid=process-live-toggle]") as HTMLElement;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(onLiveChange).toHaveBeenCalledTimes(1);
+    expect(onLiveChange).toHaveBeenCalledWith(true);
+  });
+
+  it("reflects an active live state", () => {
+    renderSection("a-live-3", { live: true, onLiveChange: vi.fn() });
+    const toggle = document.querySelector("[data-testid=process-live-toggle]") as HTMLElement;
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
   });
 });

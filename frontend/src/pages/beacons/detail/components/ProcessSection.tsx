@@ -347,6 +347,7 @@ export default memo(function ProcessSection({
                 className={live ? "text-xs h-auto p-0 text-success hover:bg-transparent hover:underline" : "text-xs h-auto p-0 text-muted-foreground hover:bg-transparent hover:underline"}
                 onClick={() => onLiveChange(!live)}
                 title={t("agents.proc_live_hint")}
+                data-testid="process-live-toggle"
                 aria-pressed={live}
               >
                 {live ? <Radio className="size-3 animate-pulse" /> : <Radio className="size-3" />}
