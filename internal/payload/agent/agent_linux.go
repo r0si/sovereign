@@ -35,43 +35,105 @@ func setDPIAware() {
 }
 
 // captureScreenRGBA takes a screenshot using /dev/fb0 when available, then
-// falls back to import/gnome-screenshot/scrot.
+// falls back to the capture tools the session actually has.
+//
+// Session detection matters: under Wayland the X11 tools (import, scrot) do
+// not see the compositor's windows, so they either fail or capture a black
+// frame. Wayland's own tools (grim, gnome-screenshot) are tried first there.
+// The previous chain was X11-only and reported "no screenshot tool available"
+// even when grim was installed.
+//
+// The output file goes to os.TempDir() with a unique name: a hardcoded
+// /tmp/_fc_screen.png breaks when /tmp is not writable (hardened systemd units,
+// some containers) and lets two concurrent captures clobber each other.
 func captureScreenRGBA() (*image.RGBA, error) {
 	if img, err := captureFramebuffer(); err == nil {
 		return img, nil
 	}
-	cmds := []string{
-		"import -window root /tmp/_fc_screen.png",
-		"gnome-screenshot -f /tmp/_fc_screen.png",
-		"scrot /tmp/_fc_screen.png",
-	}
-	for _, cmd := range cmds {
+	outPath := filepath.Join(os.TempDir(), fmt.Sprintf("%s_capture_%d.png", persistencePrefix, time.Now().UnixNano()))
+	defer os.Remove(outPath)
+
+	for _, cmd := range linuxCaptureCommands(outPath) {
 		parts := strings.Fields(cmd)
 		if len(parts) == 0 {
 			continue
 		}
+		if _, err := exec.LookPath(parts[0]); err != nil {
+			continue
+		}
 		c := exec.Command(parts[0], parts[1:]...)
-		if err := c.Run(); err == nil {
-			data, err := os.ReadFile("/tmp/_fc_screen.png")
-			if err == nil {
-				img, err := png.Decode(bytes.NewReader(data))
-				if err == nil {
-					os.Remove("/tmp/_fc_screen.png")
-					rgba, ok := img.(*image.RGBA)
-					if ok {
-						return rgba, nil
-					}
-					// Convert to RGBA
-					b := img.Bounds()
-					rgba = image.NewRGBA(b)
-					draw.Draw(rgba, b, img, b.Min, draw.Src)
-					return rgba, nil
-				}
-			}
-			os.Remove("/tmp/_fc_screen.png")
+		if err := c.Run(); err != nil {
+			continue
+		}
+		data, err := os.ReadFile(outPath)
+		if err != nil {
+			continue
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			continue
+		}
+		return toRGBA(img), nil
+	}
+	return nil, fmt.Errorf("no screenshot tool available (%s)", linuxSessionHint())
+}
+
+// linuxCaptureCommands returns the capture commands to try, most appropriate
+// for the session first. Every entry writes a PNG to outPath.
+func linuxCaptureCommands(outPath string) []string {
+	if linuxSessionIsWayland() {
+		return []string{
+			"grim " + outPath,
+			"gnome-screenshot -f " + outPath,
+			// XWayland compatibility: these only work for X11 clients, but a
+			// broken grim is worth one more attempt rather than a hard failure.
+			"import -window root " + outPath,
+			"scrot " + outPath,
 		}
 	}
-	return nil, errors.New("no screenshot tool available")
+	return []string{
+		"import -window root " + outPath,
+		"gnome-screenshot -f " + outPath,
+		"scrot " + outPath,
+		"grim " + outPath,
+	}
+}
+
+// linuxSessionIsWayland reports whether the agent is running inside a Wayland
+// session. XDG_SESSION_TYPE is the authoritative answer; WAYLAND_DISPLAY is the
+// fallback when a unit or a shell did not export the type.
+func linuxSessionIsWayland() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("XDG_SESSION_TYPE"))) {
+	case "wayland":
+		return true
+	case "x11":
+		return false
+	}
+	return strings.TrimSpace(os.Getenv("WAYLAND_DISPLAY")) != ""
+}
+
+// linuxSessionHint names the session kind for error messages, so an operator
+// reading a failed task knows which capture/injection mechanism is missing.
+func linuxSessionHint() string {
+	if linuxSessionIsWayland() {
+		return "Wayland session: install grim for capture; pointer/keyboard injection needs ydotool"
+	}
+	if os.Getenv("DISPLAY") == "" {
+		return "no DISPLAY set: run inside a graphical session"
+	}
+	return "X11 session: install imagemagick/scrot for capture, xdotool for input"
+}
+
+// toRGBA normalises any decoded image to *image.RGBA without copying when it
+// already is one.
+func toRGBA(img image.Image) *image.RGBA {
+	if rgba, ok := img.(*image.RGBA); ok {
+		return rgba
+	}
+	b := img.Bounds()
+	rgba := image.NewRGBA(b)
+	draw.Draw(rgba, b, img, b.Min, draw.Src)
+	return rgba
 }
 
 func captureFramebuffer() (*image.RGBA, error) {
@@ -1473,20 +1535,34 @@ func exportVpnCreds() string {
 	return strings.Join(results, "\n")
 }
 
-// remoteInputDispatch injects one operator input event on Linux through
-// xdotool (X11). The payload is the SAME JSON contract as every other
-// platform: the previous implementation ran `xdotool type <payload>`, which
-// typed the JSON string into whatever window had focus instead of moving the
-// pointer or pressing a key.
+// remoteInputDispatch injects one operator input event from the shared JSON
+// contract. The backend follows the session: ydotool drives both Wayland and
+// X11 sessions through uinput (no X server needed), xdotool only exists on
+// X11. Choosing the wrong one was invisible before - under Wayland the old
+// code ran xdotool, which either is not installed or cannot reach the
+// compositor, and the operator saw a generic "xdotool failed".
 func remoteInputDispatch(payload string) (string, error) {
 	ev, err := parseRemoteInputEvent(payload)
 	if err != nil {
 		return "", err
 	}
+	mods := normalizeRemoteInputMods(ev.Mods)
+
+	// ydotool is preferred when present: it works in both session types.
+	if _, err := exec.LookPath("ydotool"); err == nil {
+		return dispatchYdotool(ev, mods)
+	}
+	if linuxSessionIsWayland() {
+		return "", fmt.Errorf("remote_input: Wayland session has no ydotool; xdotool cannot inject into a compositor (install ydotool and its ydotoold daemon)")
+	}
 	if _, err := exec.LookPath("xdotool"); err != nil {
 		return "", fmt.Errorf("remote_input: xdotool is required for pointer/keyboard injection on X11 (%v)", err)
 	}
-	mods := normalizeRemoteInputMods(ev.Mods)
+	return dispatchXdotool(ev, mods)
+}
+
+// dispatchXdotool is the X11 path.
+func dispatchXdotool(ev remoteInputEvent, mods []string) (string, error) {
 
 	switch ev.Type {
 	case "move":
@@ -1589,6 +1665,249 @@ func runXdotool(args ...string) error {
 		return fmt.Errorf("remote_input: xdotool %s failed: %v (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// dispatchYdotool injects through ydotool, which drives the kernel uinput device
+// and therefore works in both Wayland and X11 sessions.
+//
+// ydotool's grammar is not xdotool's: coordinates are absolute only with
+// `mousemove --absolute`, buttons are named `left`/`right`/`middle`, and keys
+// are Linux keycodes (`KEY_*` names accepted via `key`). Splitting the two
+// backends keeps each command line correct instead of translating through a
+// shared abstraction that fits neither.
+func dispatchYdotool(ev remoteInputEvent, mods []string) (string, error) {
+	move := func() error {
+		return runYdotool("mousemove", "--absolute", "-x", strconv.Itoa(ev.X), "-y", strconv.Itoa(ev.Y))
+	}
+	button, ok := ydotoolButton(ev.Button)
+	if !ok {
+		return "", fmt.Errorf("remote_input: unknown mouse button: %s", ev.Button)
+	}
+	clickButton, okClick := ydotoolButton(map[string]string{"click": "left", "click_right": "right", "click_middle": "middle"}[ev.Type])
+	if !okClick {
+		clickButton = "left"
+	}
+
+	switch ev.Type {
+	case "move":
+		if err := move(); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: move to (%d,%d)", ev.X, ev.Y), nil
+	case "click", "click_right", "click_middle":
+		if err := move(); err != nil {
+			return "", err
+		}
+		count := ev.Count
+		if count < 1 {
+			count = 1
+		}
+		args := []string{"click", "--repeat", strconv.Itoa(count)}
+		if len(mods) > 0 {
+			args = append(args, "--clearmodifiers")
+		}
+		args = append(args, clickButton)
+		if err := runYdotool(args...); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: %s x%d at (%d,%d) injected", ev.Type, count, ev.X, ev.Y), nil
+	case "mouse_down", "mouse_up":
+		if err := move(); err != nil {
+			return "", err
+		}
+		operation := "mousedown"
+		if ev.Type == "mouse_up" {
+			operation = "mouseup"
+		}
+		args := []string{operation}
+		if len(mods) > 0 {
+			args = append(args, "--clearmodifiers")
+		}
+		args = append(args, button)
+		if err := runYdotool(args...); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: %s %s at (%d,%d) injected", operation, ev.Button, ev.X, ev.Y), nil
+	case "wheel":
+		if err := move(); err != nil {
+			return "", err
+		}
+		// ydotool's `click` takes KEY_* codes; wheel notches are KEY_UP (103)
+		// and KEY_DOWN (108) in the Linux input keycode table.
+		repeat := ev.Delta
+		if repeat < 0 {
+			repeat = -repeat
+		}
+		if repeat < 1 {
+			repeat = 1
+		}
+		clickArgs := []string{"click", "--repeat", strconv.Itoa(repeat), "KEY_DOWN"}
+		if ev.Delta < 0 {
+			clickArgs = []string{"click", "--repeat", strconv.Itoa(repeat), "KEY_UP"}
+		}
+		if err := runYdotool(clickArgs...); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: wheel %d at (%d,%d)", ev.Delta, ev.X, ev.Y), nil
+	case "key":
+		spec, ok := ydotoolKeySpec(ev.Key, mods)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
+		}
+		if err := runYdotool("key", spec); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: key %s injected (mods=%v)", ev.Key, mods), nil
+	case "key_down":
+		spec, ok := ydotoolKeySpec(ev.Key, mods)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
+		}
+		if err := runYdotool("key", spec+":1"); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: keydown %s injected", ev.Key), nil
+	case "key_up":
+		spec, ok := ydotoolKeySpec(ev.Key, mods)
+		if !ok {
+			return "", fmt.Errorf("remote_input: unknown key: %s", ev.Key)
+		}
+		if err := runYdotool("key", spec+":0"); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("remote_input: keyup %s injected", ev.Key), nil
+	default:
+		return "", fmt.Errorf("remote_input: unknown type: %s", ev.Type)
+	}
+}
+
+func runYdotool(args ...string) error {
+	if out, err := exec.Command("ydotool", args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("remote_input: ydotool %s failed: %v (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// ydotoolButton maps the shared button names onto ydotool's.
+func ydotoolButton(button string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(button)) {
+	case "", "left":
+		return "left", true
+	case "right":
+		return "right", true
+	case "middle":
+		return "middle", true
+	default:
+		return "", false
+	}
+}
+
+// ydotoolKeySpec builds the `key` argument for one key press. Modifiers are
+// emitted as a sequence (ctrl down, key press, ctrl up) which ydotool accepts as
+// "key:1,x:1,x:0,key:0".
+func ydotoolKeySpec(key string, mods []string) (string, bool) {
+	base, ok := ydotoolKeyCode(key)
+	if !ok {
+		return "", false
+	}
+	modCodes := make([]string, 0, len(mods))
+	for _, m := range mods {
+		code, ok := ydotoolModifierCode(m)
+		if !ok {
+			return "", false
+		}
+		modCodes = append(modCodes, code)
+	}
+	parts := make([]string, 0, len(modCodes)*2+1)
+	for _, code := range modCodes {
+		parts = append(parts, code+":1")
+	}
+	parts = append(parts, base+":1", base+":0")
+	for i := len(modCodes) - 1; i >= 0; i-- {
+		parts = append(parts, modCodes[i]+":0")
+	}
+	return strings.Join(parts, ","), true
+}
+
+func ydotoolModifierCode(mod string) (string, bool) {
+	switch mod {
+	case "ctrl":
+		return "29", true // KEY_LEFTCTRL
+	case "alt":
+		return "56", true // KEY_LEFTALT
+	case "shift":
+		return "42", true // KEY_LEFTSHIFT
+	case "meta":
+		return "125", true // KEY_LEFTMETA
+	default:
+		return "", false
+	}
+}
+
+// ydotoolKeyCode maps the shared key names onto Linux input keycodes. Letters
+// and digits are accepted by name; the rest use the KEY_* symbols.
+func ydotoolKeyCode(key string) (string, bool) {
+	named := map[string]string{
+		"enter": "28", "return": "28", "tab": "15", "space": "57",
+		"backspace": "14", "escape": "1", "esc": "1",
+		"left": "105", "up": "103", "right": "106", "down": "108",
+		"delete": "111", "insert": "110", "home": "102", "end": "107",
+		"pageup": "104", "pagedown": "109",
+		"capslock": "58", "numlock": "69", "scrolllock": "70",
+		"printscreen": "99", "pause": "119",
+		"minus": "12", "equal": "13", "plus": "13",
+		"comma": "51", "period": "52", "dot": "52", "slash": "53",
+		"semicolon": "39", "quote": "40", "backtick": "41",
+		"leftbracket": "26", "rightbracket": "27", "backslash": "43",
+		"f1": "59", "f2": "60", "f3": "61", "f4": "62", "f5": "63", "f6": "64",
+		"f7": "65", "f8": "66", "f9": "67", "f10": "68", "f11": "87", "f12": "88",
+	}
+	if code, ok := named[strings.ToLower(strings.TrimSpace(key))]; ok {
+		return code, true
+	}
+	// Letters a-z use Linux keycodes 30..48, 16..25 for q-p etc. The mapping is
+	// contiguous per row; computing it avoids a 26-entry table that can drift.
+	if code, ok := ydotoolLetterCode(key); ok {
+		return code, true
+	}
+	if code, ok := ydotoolDigitCode(key); ok {
+		return code, true
+	}
+	return "", false
+}
+
+// Linux input keycodes are laid out by physical keyboard row, not by ASCII
+// order: the letters q..p are keycodes 16..25 even though their character
+// codes are not consecutive (q=113, w=119, e=101). An "offset = letter - first"
+// lookup therefore returns the wrong key - it typed the wrong character. The
+// table is explicit for that reason.
+var ydotoolLetters = map[string]string{
+	"q": "16", "w": "17", "e": "18", "r": "19", "t": "20",
+	"y": "21", "u": "22", "i": "23", "o": "24", "p": "25",
+	"a": "30", "s": "31", "d": "32", "f": "33", "g": "34",
+	"h": "35", "j": "36", "k": "37", "l": "38",
+	"z": "44", "x": "45", "c": "46", "v": "47", "b": "48",
+	"n": "49", "m": "50",
+}
+
+func ydotoolLetterCode(key string) (string, bool) {
+	code, ok := ydotoolLetters[strings.ToLower(strings.TrimSpace(key))]
+	return code, ok
+}
+
+// ydotoolDigitCode covers the number row: 1..0 are keycodes 2..11.
+func ydotoolDigitCode(key string) (string, bool) {
+	k := strings.TrimSpace(key)
+	if len(k) != 1 {
+		return "", false
+	}
+	if k[0] >= '1' && k[0] <= '9' {
+		return strconv.Itoa(int(k[0]-'1') + 2), true
+	}
+	if k[0] == '0' {
+		return "11", true
+	}
+	return "", false
 }
 
 func xdotoolMouseButton(button string) (string, bool) {
