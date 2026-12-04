@@ -1,0 +1,1 @@
+import{r as e,t}from"./agents-EyP-3H5n.js";import{n}from"./useCachedData-NQ4USVn-.js";import{h as r}from"./utils-D1yqa9Yc.js";function i(i={}){let{t:a}=r(),{data:o,loading:s,error:c,refresh:l}=n(t,{fetcher:e,enabled:i.enabled,ttlMs:6e4});return{agents:o??[],loading:s,error:c?a(`error.agents_load_failed`):null,refresh:l}}export{i as t};
