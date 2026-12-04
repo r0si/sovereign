@@ -1,4 +1,4 @@
-import { memo, type RefObject } from "react";
+import { memo, type RefObject, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -6,7 +6,7 @@ import { SafeImg } from "@/components/ui/safe-img";
 import { Spinner } from "@/components/ui/spinner";
 import { StageStatus } from "@/components/ui/stage-status";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Clock, Compass, Keyboard, Mouse, Square, TriangleAlert, Users, Zap } from "lucide-react";
+import { Clock, Compass, Keyboard, Minus, Mouse, Plus, Square, TriangleAlert, Users, Zap } from "lucide-react";
 import { safeImageSrc } from "@/lib/safeUrl";
 import type { RdpStatus } from "./useRemoteDesktop";
 import RegionCanvas from "./RegionCanvas";
@@ -78,6 +78,11 @@ export default memo(function RdpStage({
   };
   const indicator = statusConfig[status];
   const inputNotice = liveInputError || qualityError;
+  // The static (non-video) frame can be zoomed: operators needed to read a
+  // small dialog without downloading the PNG. Wheel is deliberately not used
+  // here - the wheel drives scroll, and the stage forwards wheel to the
+  // remote screen for scrolling inside the target. Zoom is explicit.
+  const [frameScale, setFrameScale] = useState(1);
   const viewOnly = (live || !!screenData) && !inputEnabled && status !== "waiting" && status !== "error";
 
   return (
@@ -171,18 +176,25 @@ export default memo(function RdpStage({
           <EmptyState icon={Users} title={t("agents.rdp_standby")} message={t("agents.rdp_start_hint")} />
         ) : screenData ? (
           <>
-            <SafeImg
-              ref={imgRef}
-              src={safeImageSrc(screenData)}
-              alt={t("nav.beacon_rdp")}
-              className="max-w-full max-h-full object-contain"
-              draggable={false}
-              loading="lazy"
-              onLoad={(e) => {
-                const img = e.currentTarget;
-                onImageLoad(img.naturalWidth || nativeWidth, img.naturalHeight || nativeHeight);
-              }}
-            />
+            <div
+              className={frameScale > 1 ? "absolute inset-0 overflow-auto" : "contents"}
+            >
+              <SafeImg
+                ref={imgRef}
+                src={safeImageSrc(screenData)}
+                alt={t("nav.beacon_rdp")}
+                className={frameScale > 1
+                  ? "block object-contain"
+                  : "max-w-full max-h-full object-contain"}
+                style={frameScale > 1 ? { width: `${frameScale * 100}%`, height: `${frameScale * 100}%` } : undefined}
+                draggable={false}
+                loading="lazy"
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  onImageLoad(img.naturalWidth || nativeWidth, img.naturalHeight || nativeHeight);
+                }}
+              />
+            </div>
             {showCursor && inputEnabled && (
               <div className="absolute pointer-events-none" style={{ left: mouseX, top: mouseY, width: 16, height: 16, transform: "translate(-2px, -2px)" }}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="drop-shadow-lg">
@@ -190,6 +202,21 @@ export default memo(function RdpStage({
                 </svg>
               </div>
             )}
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full bg-black/55 px-1 py-1 backdrop-blur-sm">
+              <Button variant="ghost" size="icon" className="size-6 rounded-full text-white hover:bg-white/20"
+                onClick={(e) => { e.stopPropagation(); setFrameScale((v) => Math.max(0.5, Math.round((v - 0.25) * 100) / 100)); }}
+                aria-label={t("agents.screen_zoom_out")} data-testid="rdp-zoom-out">
+                <Minus className="size-3.5" />
+              </Button>
+              <span className="min-w-9 text-center text-micro-sm tabular-nums text-white/80" data-testid="rdp-zoom-readout">
+                {Math.round(frameScale * 100)}%
+              </span>
+              <Button variant="ghost" size="icon" className="size-6 rounded-full text-white hover:bg-white/20"
+                onClick={(e) => { e.stopPropagation(); setFrameScale((v) => Math.min(4, Math.round((v + 0.25) * 100) / 100)); }}
+                aria-label={t("agents.screen_zoom_in")} data-testid="rdp-zoom-in">
+                <Plus className="size-3.5" />
+              </Button>
+            </div>
             {inputEnabled && (
               <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg pointer-events-none">
                 <Mouse className="size-4" />{t("agents.rdp_click_to_interact")}

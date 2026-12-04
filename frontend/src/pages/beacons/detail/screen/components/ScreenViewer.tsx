@@ -26,14 +26,16 @@ interface ScreenViewerProps {
   onOpenModal: (image: string) => void;
   onActivatePreview: (event: React.KeyboardEvent<HTMLDivElement>, image: string) => void;
   zoom: ScreenZoom;
+  scale: number;
   onZoomChange: (zoom: ScreenZoom) => void;
+  onScaleChange: (scale: number) => void;
 }
 
 /** Live view card: status strip + video/still frame + capture overlay. */
 export default memo(function ScreenViewer({
   t, screenshot, videoMode, wsLive, interval, status,
   monitoring, monitoringStatus, busyAction, lastUpdate, resolution,
-  onOpenModal, onActivatePreview, zoom, onZoomChange,
+  onOpenModal, onActivatePreview, zoom, scale, onZoomChange, onScaleChange,
 }: ScreenViewerProps) {
   const indicator = (() => {
     if (status === "capturing") return { tone: "warning" as const, label: t("screen.capturing"), icon: <Spinner size="xs" /> };
@@ -86,6 +88,8 @@ export default memo(function ScreenViewer({
             t={t}
             resolution={resolution}
             zoom={zoom}
+            scale={scale}
+            onScaleChange={onScaleChange}
             onZoomChange={onZoomChange}
             controls
             onFullscreen={() => onOpenModal(screenshot)}

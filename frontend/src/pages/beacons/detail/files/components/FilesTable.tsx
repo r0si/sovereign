@@ -1,13 +1,33 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Permission } from "@/components/ui/permission";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowDown, ArrowUp, Download, Eye, File, FilePenLine, Folder, ImageIcon, Lock, Pencil, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  File,
+  FileArchive,
+  FileCode2,
+  FilePenLine,
+  FileText,
+  FileVideo,
+  Folder,
+  ImageIcon,
+  Lock,
+  Pencil,
+  SearchX,
+  Trash2,
+  X,
+} from "lucide-react";
 import { EDITOR_MAX_BYTES } from "@/lib/agent-files/file-task";
-import { formatBytes, formatTimestamp, isImageFile, type FileEntry } from "@/lib/agent-files/types";
+import { classifyFile, formatBytes, formatTimestamp, type FileEntry } from "@/lib/agent-files/types";
 import type { FileSortKey } from "./useFilesView";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
@@ -16,6 +36,7 @@ interface FilesTableProps {
   t: TKey;
   sortedEntries: FileEntry[];
   selected: Set<string>;
+  selectedSize?: number;
   allSelected: boolean;
   toggleSelect: (name: string) => void;
   selectAll: (on: boolean) => void;
@@ -26,7 +47,10 @@ interface FilesTableProps {
   selectedFile: string | null;
   batchBusy: boolean;
   pullName: string | null;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
   onFileClick: (entry: FileEntry) => void;
+  onCopyPath?: (name: string) => void;
   onEdit: (name: string) => void;
   onPreview: (name: string) => void;
   onDownload: (name: string) => void;
@@ -42,17 +66,47 @@ interface FilesTableProps {
   onDrop: (e: React.DragEvent) => void;
 }
 
+function renderEntryIcon(entry: FileEntry) {
+  switch (classifyFile(entry)) {
+    case "dir":
+      return <Folder className="mx-auto size-4 text-primary" />;
+    case "image":
+      return <ImageIcon className="mx-auto size-4 text-info-ink" />;
+    case "code":
+      return <FileCode2 className="mx-auto size-4 text-success-ink" />;
+    case "archive":
+      return <FileArchive className="mx-auto size-4 text-warning-ink" />;
+    case "document":
+      return <FileText className="mx-auto size-4 text-info-ink" />;
+    case "media":
+      return <FileVideo className="mx-auto size-4 text-foreground/75" />;
+    default:
+      return <File className="mx-auto size-4 text-muted-foreground" />;
+  }
+}
+
 /** Multi-select bar + sortable directory listing. */
 export default memo(function FilesTable(props: FilesTableProps) {
   const {
-    t, sortedEntries, selected, allSelected, toggleSelect, selectAll, clearSelection,
+    t, sortedEntries, selected, selectedSize = 0, allSelected, toggleSelect, selectAll, clearSelection,
     sortKey, sortDir, toggleSort, selectedFile, batchBusy, pullName,
-    onFileClick, onEdit, onPreview, onDownload, onRename, onChmod, onDelete,
+    hasActiveFilters = false, onClearFilters,
+    onFileClick, onCopyPath, onEdit, onPreview, onDownload, onRename, onChmod, onDelete,
     onBatchPull, onBatchDelete, onCancelBatch,
     dragOver, onDragOver, onDragLeave, onDrop,
   } = props;
   const { can } = usePermissions();
   const canWrite = can("files.write");
+  const [copiedName, setCopiedName] = useState<string | null>(null);
+
+  const handleRowCopy = (name: string) => {
+    if (!onCopyPath) return;
+    onCopyPath(name);
+    setCopiedName(name);
+    window.setTimeout(() => {
+      setCopiedName((prev) => (prev === name ? null : prev));
+    }, 1500);
+  };
 
   const sortHead = (key: FileSortKey, labelKey: string, className?: string) => (
     <TableHead className={className}>
@@ -68,7 +122,10 @@ export default memo(function FilesTable(props: FilesTableProps) {
       <>
       {selected.size > 0 && (
         <Card className="flex flex-wrap items-center gap-2 p-(--card-spacing)">
-          <span className="text-xs text-muted-foreground">{t("agents.files_selected", { n: selected.size })}</span>
+          <span className="text-xs text-muted-foreground">
+            {t("agents.files_selected", { n: selected.size })}
+            {selectedSize > 0 ? ` (${formatBytes(selectedSize)})` : ""}
+          </span>
           <Permission perms="files.write">
           <Button variant="secondary" size="sm" disabled={batchBusy} onClick={onBatchPull}>
             <Download className="size-4" /> {t("agents.files_pull_selected")}
@@ -101,6 +158,17 @@ export default memo(function FilesTable(props: FilesTableProps) {
             {t("agents.files_drop_hint")}
           </div>
         )}
+        {sortedEntries.length === 0 && hasActiveFilters ? (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <SearchX className="size-6 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">{t("agents.files_filter_empty")}</p>
+            {onClearFilters && (
+              <Button variant="outline" size="sm" onClick={onClearFilters}>
+                <X className="size-4" /> {t("agents.files_filter_reset")}
+              </Button>
+            )}
+          </div>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50">
@@ -115,7 +183,7 @@ export default memo(function FilesTable(props: FilesTableProps) {
               {sortHead("name", "agents.files_col_name")}
               {sortHead("size", "agents.files_col_size", "w-24")}
               {sortHead("mod_time", "agents.files_col_modified", "w-40")}
-              <TableHead className="w-64 text-right">{t("common.actions")}</TableHead>
+              <TableHead className="w-72 text-right">{t("common.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -133,13 +201,7 @@ export default memo(function FilesTable(props: FilesTableProps) {
                   />
                 </TableCell>
                 <TableCell className="text-center">
-                  {entry.is_dir ? (
-                    <Folder className="mx-auto size-4 text-primary" />
-                  ) : isImageFile(entry.name) ? (
-                    <ImageIcon className="mx-auto size-4 text-muted-foreground" />
-                  ) : (
-                    <File className="mx-auto size-4 text-muted-foreground" />
-                  )}
+                  {renderEntryIcon(entry)}
                 </TableCell>
                 <TableCell>
                   <span className={`font-mono text-sm ${entry.is_dir ? "font-medium text-primary" : ""}`}>
@@ -176,6 +238,20 @@ export default memo(function FilesTable(props: FilesTableProps) {
                         </Button>
                       </>
                     )}
+                    {onCopyPath && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => handleRowCopy(entry.name)}
+                        aria-label={t("agents.files_copy_path")}
+                      >
+                        {copiedName === entry.name ? (
+                          <Check className="size-4 text-success-ink" />
+                        ) : (
+                          <Copy className="size-4" />
+                        )}
+                      </Button>
+                    )}
                     <Permission perms="files.write">
                       <Button
                         variant="ghost"
@@ -209,6 +285,7 @@ export default memo(function FilesTable(props: FilesTableProps) {
             ))}
           </TableBody>
         </Table>
+        )}
       </Card>
       </>
     </Permission>

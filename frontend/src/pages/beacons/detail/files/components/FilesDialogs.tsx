@@ -1,4 +1,4 @@
-import { memo, type RefObject } from "react";
+import { memo, useMemo, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Permission } from "@/components/ui/permission";
@@ -8,10 +8,25 @@ import { Progress } from "@/components/ui/progress";
 import { SafeImg } from "@/components/ui/safe-img";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
-import { CloudUpload, Download, FileText, FolderPlus, HardDrive, ImageIcon, Lock, Pencil, Usb, X } from "lucide-react";
+import {
+  Check,
+  CloudUpload,
+  Copy,
+  Download,
+  FileText,
+  FolderPlus,
+  HardDrive,
+  ImageIcon,
+  ListOrdered,
+  Lock,
+  Pencil,
+  Usb,
+  WrapText,
+  X,
+} from "lucide-react";
 import { downloadText } from "@/lib/download";
 import { safeImageSrc } from "@/lib/safeUrl";
-import { joinPath } from "@/lib/agent-files/types";
+import { formatBytes, joinPath } from "@/lib/agent-files/types";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 
@@ -75,6 +90,28 @@ export default memo(function FilesDialogs(props: FilesDialogsProps) {
     chmodTarget, setChmodTarget, chmodMode, setChmodMode, onChmodSubmit,
     showPreview, setShowPreview, previewContent, previewIsImage, selectedFile,
   } = props;
+  const [previewWrap, setPreviewWrap] = useState(true);
+  const [previewLineNumbers, setPreviewLineNumbers] = useState(true);
+  const [previewCopied, setPreviewCopied] = useState(false);
+
+  const previewLines = useMemo(
+    () => (previewIsImage ? [] : previewContent.split("\n")),
+    [previewContent, previewIsImage],
+  );
+  const previewBytes = useMemo(
+    () => (previewIsImage ? 0 : new TextEncoder().encode(previewContent).length),
+    [previewContent, previewIsImage],
+  );
+
+  const handleCopyPreview = async () => {
+    try {
+      await navigator.clipboard?.writeText(previewContent);
+      setPreviewCopied(true);
+      window.setTimeout(() => setPreviewCopied(false), 1500);
+    } catch {
+      // Clipboard API may be unavailable in non-HTTPS or test environments.
+    }
+  };
 
   return (
     <Permission perms="files.read">
@@ -289,21 +326,73 @@ export default memo(function FilesDialogs(props: FilesDialogsProps) {
                 )}
               </span>
               {!previewIsImage && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => downloadText(previewContent, selectedFile || "preview.txt")}
-                        aria-label={t("agents.files_download")}
-                      >
-                        <Download className="size-4" />
-                      </Button>
-                    }
-                  />
-                  <TooltipContent>{t("agents.files_download_content")}</TooltipContent>
-                </Tooltip>
+                <div className="flex items-center gap-1 pr-6">
+                  <span className="mr-2 font-mono text-xs font-normal text-muted-foreground">
+                    {t("agents.files_preview_meta", { lines: previewLines.length, size: formatBytes(previewBytes) })}
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant={previewLineNumbers ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          onClick={() => setPreviewLineNumbers((v) => !v)}
+                          aria-label={t("agents.files_preview_line_numbers")}
+                          aria-pressed={previewLineNumbers}
+                        >
+                          <ListOrdered className="size-4" />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{t("agents.files_preview_line_numbers")}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant={previewWrap ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          onClick={() => setPreviewWrap((v) => !v)}
+                          aria-label={t("agents.files_preview_wrap")}
+                          aria-pressed={previewWrap}
+                        >
+                          <WrapText className="size-4" />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{t("agents.files_preview_wrap")}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => void handleCopyPreview()}
+                          aria-label={t("agents.files_preview_copy")}
+                        >
+                          {previewCopied ? <Check className="size-4 text-success-ink" /> : <Copy className="size-4" />}
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{previewCopied ? t("agents.files_copied") : t("agents.files_preview_copy")}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => downloadText(previewContent, selectedFile || "preview.txt")}
+                          aria-label={t("agents.files_download")}
+                        >
+                          <Download className="size-4" />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{t("agents.files_download_content")}</TooltipContent>
+                  </Tooltip>
+                </div>
               )}
             </DialogTitle>
           </DialogHeader>
@@ -316,8 +405,29 @@ export default memo(function FilesDialogs(props: FilesDialogsProps) {
                 loading="lazy"
               />
             </div>
+          ) : previewLineNumbers ? (
+            <div className="flex-1 overflow-auto rounded-lg border border-border bg-muted/50 font-mono text-xs">
+              <table className="w-full border-collapse">
+                <tbody>
+                  {previewLines.map((line, i) => (
+                    <tr key={i} className="hover:bg-muted/70">
+                      <td className="w-12 select-none border-r border-border/60 px-2.5 py-0.5 text-right align-top text-muted-foreground">
+                        {i + 1}
+                      </td>
+                      <td className={`px-3 py-0.5 align-top ${previewWrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"}`}>
+                        {line || "\u00A0"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <pre className="flex-1 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/50 p-4 font-mono text-sm">
+            <pre
+              className={`flex-1 overflow-auto rounded-lg border border-border bg-muted/50 p-4 font-mono text-sm ${
+                previewWrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+              }`}
+            >
               {previewContent}
             </pre>
           )}

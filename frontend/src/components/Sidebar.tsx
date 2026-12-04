@@ -60,7 +60,7 @@ const SidebarLogo = memo(function SidebarLogo({
         className={`flex items-center gap-x-2.5 hover:bg-muted/60 transition-colors duration-200 ${collapsed ? 'justify-center w-full' : ''}`}
         aria-label={collapsed ? expandLabel : collapseLabel}
         aria-expanded={!collapsed}>
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-none ring-1 ring-primary/20">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-sm ring-1 ring-primary/25">
           <Shield className="size-4 text-primary-foreground" />
         </div>
         {!collapsed && (
@@ -118,7 +118,7 @@ const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection
               onClick={() => { if (!section.pinned) toggleSection(section.titleKey); }}
               disabled={section.pinned}
               aria-expanded={section.pinned ? undefined : (searching ? true : !!sections[section.titleKey])}
-              className={`w-full min-h-8 flex items-center gap-x-1.5 px-2 py-1 cursor-pointer select-none justify-start text-muted-foreground transition-colors hover:text-foreground aria-expanded:bg-transparent disabled:opacity-100 disabled:cursor-default ${idx > 0 ? 'mt-2 border-t-border/50 pt-2' : ''}`}
+              className={`w-full min-h-8 flex items-center gap-x-1.5 px-2 py-1 cursor-pointer select-none justify-start text-muted-foreground transition-colors hover:text-foreground aria-expanded:bg-transparent disabled:opacity-100 disabled:cursor-default ${idx > 0 ? 'mt-2.5 border-t border-border/50 pt-2.5' : ''}`}
             >
               {!section.pinned && (
                 <ChevronDown className={`size-3 text-muted-foreground transition-transform duration-200 ${(searching || sections[section.titleKey]) ? '' : '-rotate-90'}`} />
@@ -144,8 +144,8 @@ const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection
                 className={`flex items-center gap-x-2.5 rounded-lg transition-colors duration-150 ${collapsed ? 'group relative' : ''}
                   ${collapsed ? 'justify-center px-0 py-2 mx-auto size-10' : 'min-h-9 px-2 py-1.5'}
                   ${isActive(item.href)
-                    ? 'nav-item-active bg-primary/10 font-medium text-primary'
-                    : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
+                    ? 'nav-item-active bg-primary/10 font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-sidebar-accent/80 hover:text-sidebar-accent-foreground'}`}
               >
                 <span className="relative inline-flex">
                   <Icon className={collapsed ? 'size-5' : 'size-4'} />

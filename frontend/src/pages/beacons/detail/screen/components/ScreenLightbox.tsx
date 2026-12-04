@@ -12,7 +12,9 @@ interface ScreenLightboxProps {
   image: string;
   resolution?: { width: number; height: number } | null;
   zoom: ScreenZoom;
+  scale: number;
   onZoomChange: (zoom: ScreenZoom) => void;
+  onScaleChange: (scale: number) => void;
   onClose: () => void;
   onDownload: () => void;
 }
@@ -20,7 +22,7 @@ interface ScreenLightboxProps {
 /** Fullscreen capture viewer. Shares the page's size mode, so Fit/Fill/1:1
  * keeps working at fullscreen instead of snapping back to a frozen frame. */
 export default memo(function ScreenLightbox({
-  t, open, image, resolution, zoom, onZoomChange, onClose, onDownload,
+  t, open, image, resolution, zoom, scale, onZoomChange, onScaleChange, onClose, onDownload,
 }: ScreenLightboxProps) {
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -40,6 +42,8 @@ export default memo(function ScreenLightbox({
             t={t}
             resolution={resolution}
             zoom={zoom}
+            scale={scale}
+            onScaleChange={onScaleChange}
             onZoomChange={onZoomChange}
             controls
             loading="eager"

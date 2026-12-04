@@ -49,6 +49,7 @@ export default function LootPage() {
   const { data, loading, error, loadLoot } = useLootData();
   const [lbIndex, setLbIndex] = useState(-1);
   const [lbZoom, setLbZoom] = useState<ScreenZoom>("fit");
+  const [lbScale, setLbScale] = useState(1);
   const [activeTab, setActiveTab] = useState<LootTab | null>(initialTab);
   const [agentFilter, setAgentFilter] = useState(searchParams.get("agent_id") || "");
   const { confirm, modal } = useConfirm();
@@ -509,6 +510,8 @@ export default function LootPage() {
                 alt={`${t("agents.screen_alt_full")}: ${lbCurrent.filename}`}
                 t={t}
                 zoom={lbZoom}
+                scale={lbScale}
+                onScaleChange={setLbScale}
                 onZoomChange={setLbZoom}
                 controls
                 loading="lazy"

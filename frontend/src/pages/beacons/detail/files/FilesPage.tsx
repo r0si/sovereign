@@ -1,7 +1,7 @@
 import { registerFragment } from "@/lib/i18n";
 import { enAgents } from "@/lib/i18n/fragments/en.agents";
 registerFragment(enAgents);
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Permission } from "@/components/ui/permission";
@@ -19,8 +19,10 @@ import type { FileSearchHit } from "@/lib/agent-files/file-search";
 import { transferPercent } from "@/lib/agent-files/file-task";
 import { useAgentFiles } from "./components/useAgentFiles";
 import { useFilesView } from "./components/useFilesView";
+import { useFilesNavigation } from "./components/useFilesNavigation";
 import FilesToolbar from "./components/FilesToolbar";
 import FilesPathBar from "./components/FilesPathBar";
+import FilesFilterBar from "./components/FilesFilterBar";
 import FilesFindPanel from "./components/FilesFindPanel";
 import FilesMediaPanel from "./components/FilesMediaPanel";
 import FilesScanPanel from "./components/FilesScanPanel";
@@ -38,6 +40,7 @@ function FilesPageContent() {
   const urlParams = useParams<{ id: string }>();
   const id = Array.isArray(urlParams?.id) ? urlParams.id[0] : urlParams?.id || "";
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [uploadName, setUploadName] = useState("");
   const [showFind, setShowFind] = useState(false);
@@ -119,8 +122,87 @@ function FilesPageContent() {
   const {
     selected, setSelected,
     sortKey, sortDir, toggleSelect, toggleSort,
-    sortedEntries, allSelected,
+    filterQuery, setFilterQuery,
+    typeFilter, setTypeFilter,
+    showHidden, setShowHidden,
+    clearFilters, hasActiveFilters,
+    sortedEntries, stats, allSelected,
   } = useFilesView(entries, currentPath);
+
+  const {
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
+    bookmarks,
+    isBookmarked,
+    toggleBookmark,
+    removeBookmark,
+  } = useFilesNavigation(id, currentPath, navigateTo);
+
+  const handleCopyEntryPath = useCallback(
+    (name: string) => {
+      const fullPath = joinPath(currentPath, name, osType);
+      void navigator.clipboard?.writeText(fullPath).catch(() => {});
+    },
+    [currentPath, osType],
+  );
+
+  // Keyboard shortcuts for browsing:
+  // / -> focus directory filter, Alt+Left/Right -> history back/forward,
+  // Backspace -> up directory, r -> refresh, Escape -> clear selection/filter.
+  const anyDialogOpen =
+    showUpload || showMkdir || renameTarget !== null || chmodTarget !== null ||
+    showPreview || showUsb || showDrives || editTarget !== null;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (anyDialogOpen || view !== "browse") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isEditable =
+        tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable;
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        goBack();
+        return;
+      }
+      if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        goForward();
+        return;
+      }
+      if (isEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        filterInputRef.current?.focus();
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        navigateTo(parentPath(currentPath, osType));
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        void loadDirectory(currentPath, { refresh: true });
+      } else if (e.key === "Escape") {
+        if (selected.size > 0) setSelected(new Set());
+        else if (hasActiveFilters) clearFilters();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    anyDialogOpen,
+    view,
+    goBack,
+    goForward,
+    navigateTo,
+    currentPath,
+    osType,
+    loadDirectory,
+    selected.size,
+    setSelected,
+    hasActiveFilters,
+    clearFilters,
+  ]);
 
   const sep = osType === "linux" ? "/" : "\\";
 
@@ -218,6 +300,14 @@ function FilesPageContent() {
         setCurrentPathInput={setCurrentPathInput}
         navigateTo={navigateTo}
         quickPaths={quickPaths}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onGoBack={goBack}
+        onGoForward={goForward}
+        bookmarks={bookmarks}
+        isBookmarked={isBookmarked}
+        onToggleBookmark={toggleBookmark}
+        onRemoveBookmark={removeBookmark}
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -373,13 +463,28 @@ function FilesPageContent() {
           )}
 
           {!loading && entries.length > 0 && (
+            <>
+            <FilesFilterBar
+              t={t}
+              inputRef={filterInputRef}
+              filterQuery={filterQuery}
+              setFilterQuery={setFilterQuery}
+              typeFilter={typeFilter}
+              setTypeFilter={setTypeFilter}
+              showHidden={showHidden}
+              setShowHidden={setShowHidden}
+              hasActiveFilters={hasActiveFilters}
+              clearFilters={clearFilters}
+              stats={stats}
+            />
             <FilesTable
               t={t}
               sortedEntries={sortedEntries}
               selected={selected}
+              selectedSize={stats.selectedSize}
               allSelected={allSelected}
               toggleSelect={toggleSelect}
-              selectAll={(on) => setSelected(on ? new Set(entries.map((e) => e.name)) : new Set())}
+              selectAll={(on) => setSelected(on ? new Set(sortedEntries.map((e) => e.name)) : new Set())}
               clearSelection={() => setSelected(new Set())}
               sortKey={sortKey}
               sortDir={sortDir}
@@ -387,7 +492,10 @@ function FilesPageContent() {
               selectedFile={selectedFile}
               batchBusy={batchBusy}
               pullName={pullName}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={clearFilters}
               onFileClick={handleFileClick}
+              onCopyPath={handleCopyEntryPath}
               onEdit={(name) => setEditTarget(name)}
               onPreview={(name) => void readFile(name)}
               onDownload={(name) => void downloadFile(name)}
@@ -402,6 +510,7 @@ function FilesPageContent() {
               onDragLeave={() => setDragOver(false)}
               onDrop={handleDrop}
             />
+            </>
           )}
         </>
       )}

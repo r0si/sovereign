@@ -21,7 +21,7 @@ export function PageHeader({ title, subtitle, eyebrow, icon, meta, breadcrumb, c
       )}
     >
       <div className="flex min-w-0 max-w-full items-center gap-x-3.5">
-        {icon && <div className="icon-well size-10 border border-border/80 bg-muted/45 text-foreground">{icon}</div>}
+        {icon && <div className="icon-well size-10 border border-border/80 bg-card text-foreground">{icon}</div>}
         <div className="min-w-0">
           {breadcrumb && <div className="mb-1.5 min-w-0">{breadcrumb}</div>}
           {eyebrow !== undefined && eyebrow !== null && (

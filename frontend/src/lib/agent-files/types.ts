@@ -30,9 +30,38 @@ type RawDrive =
       free_space?: number;
     };
 
+export type FileKind = "dir" | "image" | "code" | "archive" | "document" | "media" | "file";
+
+const CODE_EXTS = new Set([
+  "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "rs", "c", "cpp", "cc", "h", "hpp",
+  "java", "kt", "rb", "php", "sh", "bash", "zsh", "ps1", "bat", "cmd", "cs", "swift",
+  "json", "yaml", "yml", "toml", "xml", "ini", "conf", "cfg", "env", "sql", "graphql",
+  "html", "htm", "css", "scss", "less", "md", "txt", "log", "dockerfile", "makefile",
+]);
+const ARCHIVE_EXTS = new Set(["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "cab", "iso"]);
+const DOCUMENT_EXTS = new Set(["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "rtf", "odt"]);
+const MEDIA_EXTS = new Set(["mp3", "wav", "flac", "ogg", "m4a", "mp4", "mkv", "avi", "mov", "webm", "wmv"]);
+
 export function isImageFile(name: string): boolean {
   const ext = name.split(".").pop()?.toLowerCase() || "";
   return ["jpg", "jpeg", "png", "gif", "bmp", "ico", "svg", "webp", "tiff"].includes(ext);
+}
+
+export function isHiddenFile(name: string): boolean {
+  return name.startsWith(".");
+}
+
+export function classifyFile(entry: Pick<FileEntry, "name" | "is_dir">): FileKind {
+  if (entry.is_dir) return "dir";
+  if (isImageFile(entry.name)) return "image";
+  const lower = entry.name.toLowerCase();
+  const dot = lower.lastIndexOf(".");
+  const ext = dot > 0 ? lower.slice(dot + 1) : lower;
+  if (CODE_EXTS.has(ext)) return "code";
+  if (ARCHIVE_EXTS.has(ext)) return "archive";
+  if (DOCUMENT_EXTS.has(ext)) return "document";
+  if (MEDIA_EXTS.has(ext)) return "media";
+  return "file";
 }
 
 export function formatTimestamp(ts: string): string {

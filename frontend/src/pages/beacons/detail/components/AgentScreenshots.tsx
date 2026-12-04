@@ -27,6 +27,7 @@ export default memo(function AgentScreenshots({
 }: AgentScreenshotsProps) {
   const { t } = useI18n();
   const [zoom, setZoom] = useState<ScreenZoom>("fit");
+  const [scale, setScale] = useState(1);
   if (screenshots.length === 0) return null;
 
   const lightboxOpen = lightboxIdx !== null;
@@ -74,6 +75,8 @@ export default memo(function AgentScreenshots({
                   alt={`${t("agents.screen_alt_full")} ${lightboxIdx! + 1}/${screenshots.length}`}
                   t={t}
                   zoom={zoom}
+                  scale={scale}
+                  onScaleChange={setScale}
                   onZoomChange={setZoom}
                   controls
                   loading="lazy"

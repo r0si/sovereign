@@ -26,6 +26,7 @@ export default function ScreenPage() {
   // Shared by the inline viewer and the fullscreen lightbox so switching size
   // in one place keeps the other consistent.
   const [zoom, setZoom] = useState<ScreenZoom>("fit");
+  const [scale, setScale] = useState(1);
 
   const monitor = useScreenMonitor(id, { interval, quality, autoRefresh, t });
 
@@ -62,6 +63,8 @@ export default function ScreenPage() {
             onOpenModal={monitor.openModal}
             onActivatePreview={monitor.activatePreview}
             zoom={zoom}
+            scale={scale}
+            onScaleChange={setScale}
             onZoomChange={setZoom}
           />
 
@@ -106,6 +109,8 @@ export default function ScreenPage() {
         image={monitor.modalImage}
         resolution={monitor.resolution}
         zoom={zoom}
+        scale={scale}
+        onScaleChange={setScale}
         onZoomChange={setZoom}
         onClose={monitor.closeModal}
         onDownload={() => monitor.downloadScreenshot(monitor.modalImage)}

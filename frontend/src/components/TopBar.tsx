@@ -26,7 +26,7 @@ export default function TopBar({ onMenuToggle }: { onMenuToggle?: () => void }) 
   return (
     <>
     <header
-      className="fixed top-0 right-0 z-30 flex h-(--shell-topbar-height) items-center justify-between border-b border-border/80 bg-card/95 px-3 shadow-sm backdrop-blur-xl transition-[left] duration-200 ease-in-out sm:px-4"
+      className="fixed top-0 right-0 z-30 flex h-(--shell-topbar-height) items-center justify-between border-b border-border/80 bg-card/85 px-3 shadow-xs backdrop-blur-xl transition-[left] duration-200 ease-in-out sm:px-4"
       style={{ left: focusMode ? 0 : storeSidebarWidth }}
     >
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -38,7 +38,7 @@ export default function TopBar({ onMenuToggle }: { onMenuToggle?: () => void }) 
           type="button"
           variant="outline"
           onClick={() => setCommandPaletteOpen(true)}
-          className="hidden h-9 min-w-0 max-w-sm flex-1 justify-start gap-2 bg-muted/45 px-3 text-muted-foreground shadow-none hover:border-primary/25 hover:bg-muted lg:flex"
+          className="hidden h-9 min-w-0 max-w-sm flex-1 justify-start gap-2 rounded-lg border-border/75 bg-muted/45 px-3 text-muted-foreground shadow-none transition-colors hover:border-primary/30 hover:bg-muted/80 hover:text-foreground lg:flex"
           aria-label={t("palette.placeholder")}
         >
           <Search className="size-4 shrink-0" />
@@ -66,7 +66,7 @@ export default function TopBar({ onMenuToggle }: { onMenuToggle?: () => void }) 
             `hidden lg:inline`, leaving a bare colour dot on phones, which
             fails WCAG 1.4.1 use-of-colour) and the pill reserves a minimum
             width so switching Live/Reconnecting/Offline cannot shift the row. */}
-        <div className="mr-1 flex min-w-0 shrink-0 items-center gap-2 rounded-lg border border-border/70 bg-secondary/70 px-2.5 py-1 shadow-sm sm:mr-2">
+        <div className="mr-1 flex min-w-0 shrink-0 items-center gap-2 rounded-lg border border-border/75 bg-secondary/65 px-2.5 py-1 shadow-xs sm:mr-2">
           <Tooltip>
             <TooltipTrigger render={<button type="button" className="flex min-h-8 min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60" />}>
               <span role="status" aria-live="polite" className="flex min-w-0 items-center gap-2">
