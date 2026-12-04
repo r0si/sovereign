@@ -99,14 +99,6 @@ function ScreenStageInner({
     if (node?.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
   }, []);
 
-  const aspectRatio = resolution ? `${resolution.width} / ${resolution.height}` : undefined;
-  const imgClass =
-    zoom === "fit"
-      ? "max-h-full max-w-full object-contain"
-      : zoom === "fill"
-        ? "h-full w-full object-cover"
-        : "block max-w-none"; // actual: native pixels, the stage scrolls
-
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
       <div
@@ -123,24 +115,33 @@ function ScreenStageInner({
         data-testid="screen-stage"
         data-zoom={zoom}
       >
-        <div
-          className={cn(
-            "flex h-full w-full items-center justify-center",
-            zoom === "actual" && "h-auto w-auto",
-          )}
-          style={zoom === "actual" ? undefined : { aspectRatio }}
-        >
+        {/* 1:1 renders the img directly at native pixels inside the scroll
+            box: wrapping it in a sized div left the img as a flex item with no
+            height, so it collapsed to a text line. fit/fill use the absolute
+            contain/cover box, which is the reliable fill for any aspect. */}
+        {zoom === "actual" ? (
           <SafeImg
             src={safeImageSrc(src)}
             alt={alt}
-            width={zoom === "actual" ? resolution?.width || undefined : undefined}
-            height={zoom === "actual" ? resolution?.height || undefined : undefined}
-            className={cn(imgClass, className)}
+            width={resolution?.width || undefined}
+            height={resolution?.height || undefined}
+            className={cn("block max-w-none", className)}
             loading={loading}
             decoding="async"
             draggable={false}
           />
-        </div>
+        ) : (
+          <div className="relative h-full w-full">
+            <SafeImg
+              src={safeImageSrc(src)}
+              alt={alt}
+              className={cn("absolute inset-0 h-full w-full", zoom === "fill" ? "object-cover" : "object-contain", className)}
+              loading={loading}
+              decoding="async"
+              draggable={false}
+            />
+          </div>
+        )}
       </div>
 
       {controls && (
