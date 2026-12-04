@@ -109,13 +109,13 @@ export function useListenersData() {
               }
             : {}),
         });
-        if (data.success) {
-          await loadListeners();
-          toast.success(t("listeners.toast_created"));
-          return true;
+        if (data && data.success === false) {
+          toast.error((data.error as string) || t("listeners.toast_unknown_error"));
+          return false;
         }
-        toast.error((data.error as string) || t("listeners.toast_unknown_error"));
-        return false;
+        await loadListeners();
+        toast.success(t("listeners.toast_created"));
+        return true;
       } catch (e) {
         // 4xx validation messages (e.g. "require_client_cert needs a client
         // CA") are more useful than the generic failure toast.

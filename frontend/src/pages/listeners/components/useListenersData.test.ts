@@ -178,6 +178,26 @@ describe("useListenersData TLS posture payloads", () => {
     );
   });
 
+  it("create treats unwrapped { listener } response from api.postJson as success", async () => {
+    postJsonMock.mockResolvedValueOnce({ listener: { id: 9, name: "http-8443", scheme: "http", port: 8443 } });
+    const result = await mountHook();
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.createListener({
+        ...emptyCreateForm(),
+        name: "http-8443",
+        type: "http",
+        protocol: "http",
+        host: "0.0.0.0",
+        port: "8443",
+      });
+    });
+
+    expect(ok).toBe(true);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it("create surfaces the server's validation message instead of a generic toast", async () => {
     postJsonMock.mockRejectedValueOnce(
       new Error("require_client_cert needs a client CA (set client_ca_file or server.client_ca_file)"),
