@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { PageContainer } from "@/components/ui/page-container";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -56,7 +57,6 @@ const WindowSection = lazy(() => import("./components/WindowSection"));
 const KeyloggerSection = lazy(() => import("./components/KeyloggerSection"));
 const ClipboardSection = lazy(() => import("./components/ClipboardSection"));
 const ScreenTriggerSection = lazy(() => import("./components/ScreenTriggerSection"));
-const RegistrySection = lazy(() => import("./components/RegistrySection"));
 const ReconSection = lazy(() => import("./components/ReconSection"));
 const HostInfoCard = lazy(() => import("./components/HostInfoCard").then((m) => ({ default: m.HostInfoCard })));
 import {
@@ -554,10 +554,7 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
         agent={agent as Partial<AgentDetailExt>}
         agentId={id}
         status={status}
-        actionLoading={actionLoading}
         onQuickAction={quickAction}
-        credCount={credCount}
-        mimikatzReady={mimikatzReady}
         avProducts={avProducts}
         avStatus={avStatus}
         onKill={handleKill}
@@ -639,6 +636,32 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
             </TabsContent>
 
             <TabsContent value="collect">
+              {can("agents.write") && (
+                <Card className="mb-(--page-gap) p-(--card-spacing)">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="mr-auto text-sm font-semibold text-foreground">
+                      {t("agents.collect_actions")}
+                    </h3>
+                    {[
+                      { action: "screenshot", label: t("agents.header_screenshot") },
+                      { action: "hashdump", label: t("agents.header_hashdump") },
+                      { action: "creds_dump", label: credCount && credCount > 0 ? `${t("agents.header_creds_dump")} (${credCount})` : t("agents.header_creds_dump") },
+                      { action: "mimikatz", label: t("agents.header_mimikatz") },
+                    ].map((item) => (
+                      <Button
+                        key={item.action}
+                        size="sm"
+                        variant="outline"
+                        disabled={status !== "online" || actionLoading !== null}
+                        onClick={() => void quickAction(item.action, item.label)}
+                      >
+                        {actionLoading === item.action ? <Spinner size="xs" /> : null}
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
+                </Card>
+              )}
               {sectionSupported("screenshots", { isCImplant: isC }) && (
               <AgentScreenshots
                 screenshots={screenshots}
@@ -654,7 +677,6 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
 
               {sectionSupported("screentrigger", { isCImplant: isC }) && (<Suspense fallback={null}><ScreenTriggerSection agentId={id} online={status === "online"} /></Suspense>)}
 
-              {sectionSupported("registry", { isCImplant: isC }) && (<Suspense fallback={null}><RegistrySection agentId={id} online={status === "online"} /></Suspense>)}
 
               {sectionSupported("keylogger", { isCImplant: isC }) && (<Suspense fallback={null}><KeyloggerSection agentId={id} online={status === "online"} /></Suspense>)}
 

@@ -12,7 +12,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertTriangle, Bell, BellOff } from "lucide-react";
 
 interface Notification {
@@ -203,23 +202,27 @@ export function NotificationDropdown() {
 
   return (
     <DropdownMenu onOpenChange={(next) => { if (next) loadNotifications(); }}>
+      {/* The trigger must be the button itself: a Tooltip passed as `render`
+          swallowed the click handler, so the bell never opened the menu. */}
       <DropdownMenuTrigger render={
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon" className="relative" aria-label={t("topbar.notifications")} />}>
-            <Bell className="size-5 text-muted-foreground" />
-            {!unreadKnown ? (
-              <Badge variant="outline" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center" title={loadError ? t("topbar.notif_count_unreadable") : undefined}>
-                ?
-              </Badge>
-            ) : unreadCount > 0 && (
-              <Badge variant="destructive" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center animate-scale-in">
-                {unreadCount > 99 ? "99+" : String(unreadCount)}
-              </Badge>
-            )}
-          </TooltipTrigger>
-          <TooltipContent>{t("topbar.notifications")}</TooltipContent>
-        </Tooltip>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={t("topbar.notifications")}
+          title={t("topbar.notifications")}
+        />
       }>
+        <Bell className="size-5 text-muted-foreground" />
+        {!unreadKnown ? (
+          <Badge variant="outline" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center" title={loadError ? t("topbar.notif_count_unreadable") : undefined}>
+            ?
+          </Badge>
+        ) : unreadCount > 0 && (
+          <Badge variant="destructive" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center animate-scale-in">
+            {unreadCount > 99 ? "99+" : String(unreadCount)}
+          </Badge>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <div className="px-3 py-2 border-b border-border text-sm font-medium">

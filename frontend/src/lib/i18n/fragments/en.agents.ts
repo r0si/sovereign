@@ -751,6 +751,12 @@ export const enAgents: Record<string, string> = {
   "agents.clipboard_empty_hint":
     "Get pulls the current beacon clipboard into the history below.",
   "agents.clipboard_empty_text": "(empty)",
+  "agents.collect_actions": "Manual collection",
+  "agents.clipboard_live": "Live",
+  "agents.clipboard_live_on": "Live",
+  "agents.clipboard_current": "Current clipboard",
+  "agents.clipboard_history": "Earlier copies",
+  "agents.clipboard_live_waiting": "Waiting for the first clipboard read…",
   "agents.wallpaper_title": "Desktop Wallpaper",
   "agents.wallpaper_image_ph": "Image URL or path on the target host…",
   "agents.wallpaper_style": "Style",

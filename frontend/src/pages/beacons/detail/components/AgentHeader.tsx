@@ -1,22 +1,19 @@
 
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { CopyButton } from "@/components/ui/copy-button";
 import { MetaChip } from "@/components/ui/meta-chip";
 import { StatusBadge } from "@/components/ui/status-indicator";
-import { Spinner } from "@/components/ui/spinner";
 import type { AgentDetail, AgentStatus } from "@/types/agent";
-import { Activity, Apple, Bot, Camera, Clipboard, Crown, Database, FolderOpen, Key, Keyboard, Link as LinkIcon, ListChecks, MapPin, Monitor, MoreHorizontal, PictureInPicture2, Radio, RefreshCw, ScrollText, Shield, Skull, SlidersHorizontal, Terminal, Trash2 } from "lucide-react";
+import { Activity, Apple, Bot, Crown, FolderOpen, Key, Link as LinkIcon, MapPin, Monitor, MoreHorizontal, PictureInPicture2, Radio, RefreshCw, ScrollText, Shield, Skull, SlidersHorizontal, Terminal, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/lib/i18n";
 import { usePermissions } from "@/lib/hooks/usePermissions";
-import type { ModuleAvailability } from "@/lib/cred-quality";
-import { isExperimentalDesktop, sessionActionQuality, type SessionActionQuality } from "./session-quality";
-import { implantBlocksDest, knownImplantVersion } from "@/lib/implant-version";
+import { isExperimentalDesktop, type SessionActionQuality } from "./session-quality";
+import { knownImplantVersion } from "@/lib/implant-version";
 import { rebuildPayloadHref } from "@/lib/generate-query";
 
 function QualityMark({ quality }: { quality: SessionActionQuality }) {
@@ -41,10 +38,7 @@ interface AgentHeaderProps {
   agent: Partial<AgentDetail>;
   agentId: string;
   status: AgentStatus;
-  actionLoading: string | null;
   onQuickAction: (action: string, label: string) => void;
-  credCount: number | null;
-  mimikatzReady?: ModuleAvailability;
   avProducts?: string[];
   avStatus?: "unknown" | "empty" | "products";
   onKill: () => void;
@@ -55,7 +49,7 @@ interface AgentHeaderProps {
 
 export default memo(function AgentHeader({
   agent, agentId, status,
-  actionLoading, onQuickAction, credCount, mimikatzReady = null, avProducts = [], avStatus = "unknown", onKill, onUninstall, onMigrate, onPopOut,
+  onQuickAction, avProducts = [], avStatus = "unknown", onKill, onUninstall, onMigrate, onPopOut,
 }: AgentHeaderProps) {
   const { t } = useI18n();
   const { can, permissions } = usePermissions();
@@ -72,22 +66,6 @@ export default memo(function AgentHeader({
   const country = agent.country || "";
   const city = agent.city || "";
   const version = knownImplantVersion(agent.version);
-
-  const quickActions = useMemo(
-    () => [
-      { action: "screenshot", label: t("agents.header_screenshot"), icon: <Camera className="size-5" /> },
-      { action: "ps", label: t("agents.header_processes"), icon: <ListChecks className="size-5" /> },
-      { action: "hashdump", label: t("agents.header_hashdump"), icon: <Database className="size-5" />, quality: "scripted" as const },
-      { action: "creds_dump", label: t("agents.header_creds_dump"), icon: <Database className="size-5" />, badge: credCount, quality: "scripted" as const },
-      { action: "mimikatz", label: t("agents.header_mimikatz"), icon: <Key className="size-5" />, quality: "scripted" as const, needsModule: true },
-      { action: "clipboard_get", label: t("agents.header_clipboard"), icon: <Clipboard className="size-5" /> },
-      { action: "privesc_check", label: t("agents.header_privesc"), icon: <Shield className="size-5" /> },
-      { action: "keylogger_start", label: t("agents.header_key_start"), icon: <Terminal className="size-5" /> },
-      { action: "keylogger_stop", label: t("agents.header_key_stop"), icon: <Keyboard className="size-5" /> },
-      { action: "keylogger_dump", label: t("agents.header_key_dump"), icon: <Database className="size-5" /> },
-    ],
-    [t, credCount],
-  );
 
   return (
     <>
@@ -158,18 +136,18 @@ export default memo(function AgentHeader({
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:w-[34rem]">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:w-[34rem]">
               <Button variant="outline" size="sm" render={<Link to={`/beacons/${agentId}/shell`} />}><Terminal className="size-4" /> {t("nav.beacon_shell_title")} <kbd className="text-micro-sm opacity-50 ml-1">S</kbd></Button>
               <Button variant="outline" size="sm" render={<Link to={`/ai?agent=${encodeURIComponent(agentId)}`} />}><Bot className="size-4" /> {t("ai.open_for_agent")}</Button>
               <Button variant="outline" size="sm" render={<Link to={rebuildPayloadHref(agent)} />}><RefreshCw className="size-4" /> {t("agents.rebuild_payload")}</Button>
               {canReadFiles && <Button variant="outline" size="sm" render={<Link to={`/beacons/${agentId}/files`} />}><FolderOpen className="size-4" /> {t("agents.files_title")} <kbd className="text-micro-sm opacity-50 ml-1">F</kbd></Button>}
               <Button variant="outline" size="sm" render={<Link to={`/beacons/${agentId}/screen`} />}><Monitor className="size-4" /> {t("nav.beacon_screen")} <span className="text-micro opacity-70"><QualityMark quality="hardened" /></span> <kbd className="text-micro-sm opacity-50 ml-1">D</kbd></Button>
-              <Button variant="outline" size="sm" onClick={onPopOut} aria-label={t("agents.popout_console")}>
-                <PictureInPicture2 className="size-4" /> {t("agents.popout_console")}
-              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="secondary" size="sm" className="gap-1.5"><MoreHorizontal className="size-4" /> {t("agents.header_more")}</Button>} />
                 <DropdownMenuContent className="w-48">
+                  <DropdownMenuItem onClick={onPopOut}>
+                    <PictureInPicture2 className="size-4" /> {t("agents.popout_console")}
+                  </DropdownMenuItem>
                   <DropdownMenuItem render={<Link to={`/beacons/${agentId}/token`} />}>
                     <Key className="size-4" /> {t("nav.beacon_token")}
                     <span className="ml-auto text-micro text-muted-foreground"><QualityMark quality="hardened" /></span>
@@ -213,55 +191,6 @@ export default memo(function AgentHeader({
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-4">
-        {quickActions.filter(() => can("agents.write")).map((item) => {
-          const needsModule = "needsModule" in item && item.needsModule;
-          // mimikatzReady === null means the module list could not be read.
-          // Stay disabled (never act on unverified state) but do not claim the
-          // module is missing.
-          const moduleUnknown = !!needsModule && mimikatzReady === null;
-          const blocked = !!needsModule && mimikatzReady === false;
-          const quality = sessionActionQuality(item.action);
-          const versionBlocked = implantBlocksDest(agent.version, quality);
-          const disabled = status !== "online" || actionLoading !== null || blocked || moduleUnknown || versionBlocked;
-          return (
-          <Tooltip key={item.action}>
-            <TooltipTrigger render={
-              <Button
-                variant="ghost"
-                disabled={disabled}
-                onClick={() => onQuickAction(item.action, item.label)}
-                className={`group relative overflow-hidden rounded-lg border border-border/70 bg-card/90 p-3.5 flex flex-col items-center gap-2.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:border-primary/20 ${disabled ? "opacity-40" : ""}`}
-              />
-            }>
-              <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform group-hover:scale-105">
-                {actionLoading === item.action ? <Spinner size="sm" /> : item.icon}
-              </span>
-              <span className="text-micro-sm font-medium text-foreground leading-tight text-center">{item.label}</span>
-              {quality && quality !== "core" && (
-                <span className={quality === "scripted" || quality === "experimental" ? "text-micro text-warning-ink" : "text-micro text-muted-foreground"}>
-                  <QualityMark quality={quality} />
-                </span>
-              )}
-              {"badge" in item && item.badge != null && (item.badge as number) > 0 && (
-                <Badge className="absolute top-1 right-1 min-w-[16px] h-4 px-1 text-micro-sm">{(item.badge as number) > 99 ? "99+" : (item.badge as number)}</Badge>
-              )}
-            </TooltipTrigger>
-            <TooltipContent>
-              {moduleUnknown
-                ? t("cred.module_status_unknown")
-                : blocked
-                  ? t("cred.missing_module")
-                : versionBlocked
-                  ? t("agents.version_unknown_dest")
-                : item.action === "privesc_check"
-                  ? t("agents.header_privesc_hint")
-                  : item.label}
-            </TooltipContent>
-          </Tooltip>
-          );
-        })}
-      </div>
     </>
   );
 })
