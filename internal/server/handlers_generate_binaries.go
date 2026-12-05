@@ -755,37 +755,3 @@ func (s *Server) handleGenerateLinux(c *gin.Context) {
 
 	respond(c, gin.H{"build_id": job.ID, "status": "building"})
 }
-
-func (s *Server) handleGenerateMacOS(c *gin.Context) {
-	if !s.requireOperator(c) {
-		return
-	}
-	form, ok := s.parseBinaryForm(c)
-	if !ok {
-		return
-	}
-	if err := s.validateBinaryBuild(form, "darwin", "macho"); err != nil {
-		respondError(c, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	cfg, err := s.buildImplantConfig(form)
-	if err != nil {
-		// Keep the raw error in the log: it names key material and paths, which
-		// must not travel to the client even for an authenticated operator.
-		slog.Error("Implant build setup failed", "err", err)
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Implant build"))
-		return
-	}
-	agentsDir := s.extractAgentsDir()
-	job := s.startBuildJobWithProfile("macos", "binary", form.C2URL, form.ListenerID, form.Filename, form.Profile, profileAuditHash(cfg), implantCacheKey(&cfg, "macos", "binary"), s.currentTenantID(c))
-
-	if !s.submitBuild(job, func(ctx context.Context) (string, error) {
-		return payload.GenerateMacOS(ctx, cfg, agentsDir)
-	}, "macos", "binary", form.C2URL, form.ListenerID, form.Filename) {
-		s.abandonBuildJob(job)
-		c.JSON(http.StatusTooManyRequests, gin.H{"success": false, "error": "build queue is full, retry shortly"})
-		return
-	}
-
-	respond(c, gin.H{"build_id": job.ID, "status": "building"})
-}

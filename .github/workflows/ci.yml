@@ -493,8 +493,9 @@ jobs:
         # assertion cannot prove this build still works.
         run: FORGEC2_SMOKE_WIN7=1 go test ./internal/payload/... -count=1 -timeout 15m -run 'TestSmokeWin7WindowsEXE' -v
       - name: Cross-compile agent for darwin (link-only gate)
-        # darwin has no smoke test; keep a pure-Go link check so stub
-        # regressions fail CI before a macOS generate is attempted.
+        # darwin is still a built agent target (macOS tasks run there) even
+        # though the console no longer generates macOS payloads; the pure-Go
+        # link check keeps stub regressions out of that source tree.
         run: |
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/agent-darwin" ./internal/payload/agent/
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/agent-darwin-arm64" ./internal/payload/agent/

@@ -6,7 +6,8 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
     # Agent compiles for windows/amd64, linux/amd64, and darwin/amd64
-    # (platform files + !windows stubs). Verify all three link targets.
+    # (platform files + !windows stubs). All three must keep linking even
+    # though the console only generates Windows and Linux payloads.
     # agent_stager is windows-only by build tag — verify that separately.
     $targets = @(
         @{ GOOS="windows"; GOARCH="amd64"; dir="internal/payload/agent"; out="sovereign-agent.exe" },

@@ -1,14 +1,33 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+/**
+ * One row from GET /api/timeline/data.
+ *
+ * The server sends `action` / `details` / `user` / `ip` / `agent_name` /
+ * `success`; this shape previously declared only `title`/`description`, which
+ * the endpoint never emits - so every timeline row rendered as a bare "audit"
+ * with an empty payload and the operator could not see who did what.
+ */
 export interface TimelineEvent {
-  id?: string;
+  id?: string | number;
   timestamp?: string;
   type?: string;
+  /** What happened, e.g. "[OK] shell whoami" or "login". */
+  action?: string;
+  /** Free-form body: task output, audit details. */
+  details?: string;
+  /** Operator or account that performed the action. */
+  user?: string;
+  /** Source address of the request. */
+  ip?: string;
+  agent_id?: string;
+  agent_name?: string;
+  success?: boolean;
+  /** Legacy/alternate field names kept for backwards compatibility. */
   title?: string;
   description?: string;
   username?: string;
-  agent_id?: string;
   url?: string;
 }
 
@@ -28,8 +47,16 @@ export interface UnifiedEvent {
   title: string;
   detail: string;
   agentId?: string;
+  /** Hostname resolved by the server; falls back to the id in the UI. */
+  agentName?: string;
   href?: string;
   status?: string;
+  /** Operator/account that caused the event. */
+  user?: string;
+  /** Client address the server recorded. */
+  ip?: string;
+  /** Whether the action succeeded; undefined when the source has no verdict. */
+  success?: boolean;
 }
 
 export interface EventSourceStyle {

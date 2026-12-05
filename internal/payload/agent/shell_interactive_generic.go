@@ -20,10 +20,20 @@ func startInteractiveShell(shellType string) (*InteractiveShell, error) {
 		switch shellType {
 		case "powershell", "pwsh":
 			shellPath = "powershell.exe"
-			shellArgs = []string{"-NoLogo", "-NoProfile", "-NonInteractive"}
+			// -NoExit is required: a bare -Command runs the one-liner and exits,
+			// which would end the persistent session the operator is typing into.
+			// chcp switches the console code page (what the child process writes),
+			// because the raw bytes reach a browser that decodes UTF-8: without it
+			// every Chinese path printed as mojibake on a zh-CN host.
+			shellArgs = []string{
+				"-NoLogo", "-NoProfile", "-NoExit",
+				"-Command", "chcp 65001 > $null",
+			}
 		default:
 			shellPath = "cmd.exe"
-			shellArgs = []string{"/Q"}
+			// /K chcp 65001 with the output codepage applied in one round trip;
+			// /Q keeps the banner quiet.
+			shellArgs = []string{"/Q", "/K", "chcp 65001>nul"}
 		}
 	default:
 		switch shellType {

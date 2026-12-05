@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { paths } from "./api-paths";
+import { builtinCompletionWords } from "./shell-builtins";
 
 const WINDOWS_COMMANDS = [
   "whoami", "hostname", "ipconfig", "ipconfig /all", "systeminfo",
@@ -95,6 +96,16 @@ export async function fetchTaskSpecs(): Promise<TaskSpecInfo[]> {
 export function getCompletions(input: string, osType: string, specs: TaskSpecInfo[] = []): string[] {
   const staticCommands = osType === "linux" ? LINUX_COMMANDS : WINDOWS_COMMANDS;
   const known = new Set<string>(staticCommands);
+  // The terminal's C2 built-ins are appended AFTER the shell catalogue: they must
+  // be completable (`el<TAB>` → `elevate`) without changing what an empty prompt
+  // offers, which stays the familiar first 20 shell commands.
+  const builtins: string[] = [];
+  for (const verb of builtinCompletionWords()) {
+    if (!known.has(verb)) {
+      known.add(verb);
+      builtins.push(verb);
+    }
+  }
   const extraCommands: string[] = [];
   for (const spec of specs) {
     if (typeof spec.type === "string" && spec.type.length > 0 && !known.has(spec.type)) {
@@ -102,7 +113,7 @@ export function getCompletions(input: string, osType: string, specs: TaskSpecInf
       extraCommands.push(spec.type);
     }
   }
-  const commands = [...staticCommands, ...extraCommands];
+  const commands = [...staticCommands, ...builtins, ...extraCommands];
   const trimmed = input.trim().toLowerCase();
 
   if (!trimmed) return commands.slice(0, 20);

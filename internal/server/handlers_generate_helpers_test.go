@@ -83,6 +83,41 @@ func TestParseArchitecture_Whitespace(t *testing.T) {
 	}
 }
 
+func TestBuildOneLiners_PowerShellDownloadExecExpandsTemp(t *testing.T) {
+	// $env:TEMP inside single quotes is a LITERAL in PowerShell: the old
+	// command created a file named "$env:TEMP\svc.exe" in the current
+	// directory and then failed in Start-Process, so the paste-able one-liner
+	// never came online. The path must be built with Join-Path inside the
+	// double-quoted -c body (where $env:TEMP actually expands).
+	for _, variant := range []struct {
+		name string
+		hash string
+	}{
+		{"PowerShell Download + Exec", ""},
+		{"PowerShell Download + Verify (SHA256 + retry)", "abc123"},
+	} {
+		items := buildOneLiners("exe", "", "http://x/p", "/tmp/p", "", variant.hash)
+		cmd := findOneLiner(items, variant.name)
+		if cmd == "" {
+			t.Fatalf("%q variant missing", variant.name)
+		}
+		if !strings.Contains(cmd, "Join-Path $env:TEMP") {
+			t.Errorf("%q must resolve the temp dir at runtime: %s", variant.name, cmd)
+		}
+		// The single-quoted literal "$env:TEMP..." is exactly the defect.
+		if strings.Contains(cmd, "'$env:TEMP") {
+			t.Errorf("%q must not single-quote $env:TEMP (no expansion there): %s", variant.name, cmd)
+		}
+		// cmd.exe/PowerShell parsing of the generated line: a doubled
+		// backslash inside the double-quoted body reaches PowerShell as two
+		// literal backslashes and a quoted path stops matching the file that
+		// was written.
+		if strings.Contains(cmd, `\\\\svc.exe`) || strings.Contains(cmd, `\\svc.exe`) {
+			t.Errorf("%q must not emit a doubled backslash path: %s", variant.name, cmd)
+		}
+	}
+}
+
 func TestBuildOneLiners_VerifiedVariants(t *testing.T) {
 	// Without a hash only the base variants are emitted.
 	base := buildOneLiners("exe", "", "http://x/p", "/tmp/p", "", "")

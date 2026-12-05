@@ -15,8 +15,7 @@ func TestResolveBuildArch(t *testing.T) {
 		{"windows", "x86", "", true},
 		{"linux", "arm", "arm", false},
 		{"linux", "386", "", true},
-		{"darwin", "arm64", "arm64", false},
-		{"darwin", "386", "", true},
+		{"darwin", "arm64", "", true}, // macOS builds are not produced
 		{"windows", "riscv64", "", true},
 	}
 	for _, c := range cases {

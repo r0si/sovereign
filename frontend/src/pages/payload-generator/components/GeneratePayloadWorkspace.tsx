@@ -46,7 +46,6 @@ const FORMAT_META: Record<PayloadFormat, { icon: ReactNode; desc: string; iconTi
   dll: { icon: <PackageOpen className="size-4" />, desc: "generate.format_desc_dll", iconTint: "bg-destructive/10 text-destructive-ink", activeRing: "border-destructive/30 bg-destructive/5" },
   ps1: { icon: <Cpu className="size-4" />, desc: "generate.format_desc_ps1", iconTint: "bg-info/10 text-info-ink", activeRing: "border-info/30 bg-info/5" },
   linux: { icon: <Cpu className="size-4" />, desc: "generate.format_desc_linux", iconTint: "bg-success/10 text-success-ink", activeRing: "border-success/30 bg-success/5" },
-  macos: { icon: <AppWindow className="size-4" />, desc: "generate.format_desc_macos", iconTint: "bg-chart-6/violet text-chart-6", activeRing: "border-chart-6/30 bg-chart-6/5" },
   oneliner: { icon: <PackageOpen className="size-4" />, desc: "generate.format_desc_oneliner", iconTint: "bg-muted text-muted-foreground", activeRing: "border-primary/30 bg-primary/5" },
 };
 
@@ -157,8 +156,6 @@ export default function GeneratePayloadWorkspace() {
         return <PS1Panel form={g.forms.ps1} setForm={makeDispatch("ps1")} busy={g.states.ps1.busy} result={g.states.ps1.result} code={g.extras.ps1?.code} originalLen={g.extras.ps1?.original_length} obfuscatedLen={g.extras.ps1?.obfuscated_len} hint={g.states.ps1.hint} onGenerate={g.handlerMap.ps1} canGenerate={canGenerate} />;
       case "linux":
         return <UnixPanel variant="linux" form={g.forms.linux} setForm={makeDispatch("linux")} busy={g.states.linux.busy} result={g.states.linux.result} hint={g.states.linux.hint} onGenerate={g.handlerMap.linux} canGenerate={canGenerate} agentModules={g.agentModules} />;
-      case "macos":
-        return <UnixPanel variant="macos" form={g.forms.macos} setForm={makeDispatch("macos")} busy={g.states.macos.busy} result={g.states.macos.result} hint={g.states.macos.hint} onGenerate={g.handlerMap.macos} canGenerate={canGenerate} agentModules={g.agentModules} />;
       case "oneliner":
         return (
           <Suspense fallback={null}>

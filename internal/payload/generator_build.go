@@ -26,7 +26,7 @@ func CheckGoToolchain() error {
 // registration secret, staging a full agent tree, and running module resolution
 // only to fail on an unsupported architecture or an option conflict.
 //
-// format is the requested artifact format ("exe", "dll", "elf", "macho", ...).
+// format is the requested artifact format ("exe", "dll", "elf", ...).
 func ValidateImplantBuild(goos, format string, cfg *ImplantConfig) error {
 	if cfg == nil {
 		return fmt.Errorf("nil implant config")
@@ -38,7 +38,7 @@ func ValidateImplantBuild(goos, format string, cfg *ImplantConfig) error {
 		return err
 	}
 	switch goos {
-	case "windows", "linux", "darwin":
+	case "windows", "linux":
 	default:
 		return fmt.Errorf("unsupported target OS %q", goos)
 	}
@@ -170,43 +170,6 @@ func validateELF(path, goarch string) error {
 	}
 	if len(data) < headerSize {
 		return fmt.Errorf("truncated ELF header (need %d bytes, have %d)", headerSize, len(data))
-	}
-	return nil
-}
-
-// validateMachO performs the same output check for macOS builds. Go emits a
-// thin little-endian Mach-O for both amd64 and arm64; fat binaries are not
-// produced by the generator.
-func validateMachO(path, goarch string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if len(data) < 32 {
-		return fmt.Errorf("truncated Mach-O header")
-	}
-	magic := binary.LittleEndian.Uint32(data[:4])
-	if magic != 0xfeedface && magic != 0xfeedfacf {
-		// A fat binary starts with 0xcafebabe in big-endian form. The
-		// generator does not create one, but accept it as a valid artifact
-		// rather than rejecting an otherwise usable cross-build.
-		if binary.BigEndian.Uint32(data[:4]) != 0xcafebabe {
-			return fmt.Errorf("not a Mach-O file (magic 0x%08x)", magic)
-		}
-		return nil
-	}
-	cputype := binary.LittleEndian.Uint32(data[4:8])
-	want := uint32(0)
-	switch normalizeArch(goarch) {
-	case "amd64":
-		want = 0x01000007 // CPU_TYPE_X86_64
-	case "arm64":
-		want = 0x0100000c // CPU_TYPE_ARM64
-	default:
-		return fmt.Errorf("no Mach-O validator for architecture %q", goarch)
-	}
-	if cputype != want {
-		return fmt.Errorf("unexpected Mach-O CPU type 0x%08x for %s (wanted 0x%08x)", cputype, goarch, want)
 	}
 	return nil
 }

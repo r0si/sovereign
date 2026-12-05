@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DataError } from "@/components/ui/data-state";
-import { AppWindow, Apple, Binary, CheckCircle2, ChevronDown, Disc, Download, HardDrive, History, PackageOpen, Puzzle, RefreshCw, Terminal, XCircle } from "lucide-react";
+import { AppWindow, Binary, CheckCircle2, ChevronDown, Disc, Download, HardDrive, History, PackageOpen, Puzzle, RefreshCw, Terminal, XCircle } from "lucide-react";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { BuildHistoryEntry } from "@/types/generate";
@@ -22,7 +22,7 @@ import { isPayloadFormat } from "@/lib/generate-format";
 
 const FORMAT_ICONS: Record<string, React.ReactNode> = {
   exe: <AppWindow className="size-4" />, dll: <Puzzle className="size-4" />, ps1: <Terminal className="size-4" />,
-  linux: <HardDrive className="size-4" />, macos: <Apple className="size-4" />,
+  linux: <HardDrive className="size-4" />,
   stager: <PackageOpen className="size-4" />, shellcode: <Binary className="size-4" />, donut: <Disc className="size-4" />,
 };
 

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CopyButton } from "@/components/ui/copy-button";
 import type { BinaryForm, UnixForm, PS1Form, StagerForm, ShellcodeForm, DonutForm, BinaryVariant, UnixVariant, StagerVariant, AgentModuleInfo, BuildSignature } from "@/types/generate";
-import { AppWindow, Apple, Binary, CheckCircle2, Disc, Download, HardDrive, Info, Package, PackageOpen, Puzzle, Terminal, Wand2 } from "lucide-react";
+import { AppWindow, Binary, CheckCircle2, Disc, Download, HardDrive, Info, Package, PackageOpen, Puzzle, Terminal, Wand2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
@@ -467,7 +467,7 @@ export const BinaryPanel = React.memo(function BinaryPanel({ variant, form, setF
   );
 });
 
-// ─── UnixPanel (linux / macos) ─────────────────────────────────
+// ─── UnixPanel (linux) ─────────────────────────────────────────
 
 interface UnixPanelProps {
   variant: UnixVariant;
@@ -483,7 +483,6 @@ interface UnixPanelProps {
 
 const UNIX_CONFIG: Record<UnixVariant, { tint: string; icon: ReactNode; titleKey: string; subtitleKey: string; btnKey: string }> = {
   linux: { tint: "bg-success/10 text-success-ink", icon: <HardDrive className="size-5" />, titleKey: "generate.panel.elf_title", subtitleKey: "generate.panel.unix_subtitle", btnKey: "generate.panel.generate_elf" },
-  macos: { tint: "bg-primary/10 text-primary", icon: <Apple className="size-5" />, titleKey: "generate.panel.macos_title", subtitleKey: "generate.panel.unix_subtitle", btnKey: "generate.panel.generate_macos" },
 };
 
 export const UnixPanel = React.memo(function UnixPanel({ variant, form, setForm, busy, result, hint, onGenerate, canGenerate = true, agentModules }: UnixPanelProps) {
@@ -519,7 +518,7 @@ export const UnixPanel = React.memo(function UnixPanel({ variant, form, setForm,
           <SelectContent>
             <SelectItem value="amd64">x64 (amd64)</SelectItem>
             <SelectItem value="arm64">ARM64</SelectItem>
-            {variant === "linux" && <SelectItem value="arm">ARM (armv7)</SelectItem>}
+            <SelectItem value="arm">ARM (armv7)</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -535,15 +534,11 @@ export const UnixPanel = React.memo(function UnixPanel({ variant, form, setForm,
         <Checkbox
           id={`${id}-upx`}
           aria-label={t("generate.panel.upx_aria")}
-          checked={variant === "macos" ? false : form.upx}
-          disabled={variant === "macos"}
+          checked={form.upx}
           onCheckedChange={(checked) => setForm({ ...form, upx: checked === true })}
           className="ml-3"
         />
-        <Label htmlFor={`${id}-upx`} className="text-sm">
-          {t("generate.panel.upx")}
-          {variant === "macos" && <span className="ml-1 text-xs text-muted-foreground/80">— {t("generate.panel.upx_unsupported_macos")}</span>}
-        </Label>
+        <Label htmlFor={`${id}-upx`} className="text-sm">{t("generate.panel.upx")}</Label>
       </div>
       <ModuleSelector id={id} catalog={agentModules ?? []} value={form.modules} onChange={(next) => setForm({ ...form, modules: next })} slimLocked={form.slim} />
       <div>

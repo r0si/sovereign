@@ -8,10 +8,6 @@ export function formatFromOs(os?: string | null): PayloadFormat | undefined {
       return "exe";
     case "linux":
       return "linux";
-    case "darwin":
-    case "macos":
-    case "osx":
-      return "macos";
     default:
       return undefined;
   }

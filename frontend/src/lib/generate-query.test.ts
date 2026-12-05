@@ -5,7 +5,7 @@ describe("formatFromOs", () => {
   it("maps os names to generate tabs", () => {
     expect(formatFromOs("windows")).toBe("exe");
     expect(formatFromOs("Linux")).toBe("linux");
-    expect(formatFromOs("darwin")).toBe("macos");
+    expect(formatFromOs("darwin")).toBeUndefined();
     expect(formatFromOs("unknown")).toBeUndefined();
   });
 });

@@ -91,16 +91,40 @@ export default memo(function EventDetailDialog({
                   onClick={onClose}
                   className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
                 >
-                  {event.agentId}
+                  {event.agentName || event.agentId}
                   <ExternalLink className="size-3" />
                 </Link>
+                {event.agentName && (
+                  <span className="truncate font-mono text-micro-sm text-muted-foreground" title={event.agentId}>
+                    {event.agentId}
+                  </span>
+                )}
               </div>
+            </div>
+          )}
+          {event.user && (
+            <div className="space-y-0.5">
+              <div className="text-muted-foreground">{t("events.detail_user")}</div>
+              <div className="truncate font-medium text-foreground">{event.user}</div>
+            </div>
+          )}
+          {event.ip && (
+            <div className="space-y-0.5">
+              <div className="text-muted-foreground">{t("events.detail_ip")}</div>
+              <div className="font-mono text-foreground">{event.ip}</div>
             </div>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-xs font-medium text-muted-foreground">{t("events.detail_payload")}</div>
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-medium text-muted-foreground">{t("events.detail_payload")}</div>
+            {event.success !== undefined && (
+              <span className={`text-micro-sm font-medium ${event.success ? "text-success-ink" : "text-destructive-ink"}`}>
+                {event.success ? t("events.detail_success") : t("events.detail_failed")}
+              </span>
+            )}
+          </div>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border/75 bg-muted/40 p-3.5 font-mono text-xs leading-relaxed text-foreground scrollbar-thin">
             {event.detail || "—"}
           </pre>

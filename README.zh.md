@@ -39,7 +39,7 @@ make build && ./sovereign-server -config config.yaml
 | | |
 |---|---|
 | 🚀 **一个二进制、一个端口** | React 控制台、REST/WS API 与 Beacon 端点在同一个进程；生产环境仅支持 PostgreSQL。 |
-| 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF / macOS、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
+| 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
 | 📡 **传输** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，另有 SMB/TCP P2P 与外部 C2。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude、Command Code 或任意 OpenAI 兼容网关，支持工具调用。 |
 | 🛡️ **OPSEC** | 预检规则引擎、Malleable 流量配置、AMSI/ETW 规避与 sleep mask。 |

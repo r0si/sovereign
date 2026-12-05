@@ -369,5 +369,4 @@ const utlsCredsMarker = "// utlsCreds implements"
 var supportedArchByOS = map[string][]string{
 	"windows": {"amd64", "arm64"},
 	"linux":   {"amd64", "arm64", "arm"},
-	"darwin":  {"amd64", "arm64"},
 }

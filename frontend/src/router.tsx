@@ -83,6 +83,7 @@ function zhNamespacesFor(pathname: string): string[] {
   if (pathname === "/ai") return ["ai"];
   if (pathname === "/credentials") return ["cred"];
   if (pathname === "/beacons") return ["agents", "generate", "topology"];
+  if (pathname === "/post-exploitation") return ["agents"];
   if (pathname.startsWith("/beacons/")) {
     const rest = pathname.slice("/beacons/".length).split("/");
     if (rest.length >= 2) {

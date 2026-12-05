@@ -179,7 +179,7 @@ export interface OneLinerForm {
 }
 
 export type BinaryVariant = "exe" | "dll";
-export type UnixVariant = "linux" | "macos";
+export type UnixVariant = "linux";
 export type StagerVariant = "windows" | "linux";
 
 export type BuildSignatureStatus = "valid" | "untrusted_root" | "invalid" | "unsigned";
@@ -220,7 +220,6 @@ export interface PayloadForms {
   dll: BinaryForm;
   ps1: PS1Form;
   linux: UnixForm;
-  macos: UnixForm;
   stager: StagerForm;
   stager_linux: StagerForm;
   shellcode: ShellcodeForm;
@@ -233,7 +232,6 @@ export interface PayloadStates {
   dll: GenerateState;
   ps1: GenerateState;
   linux: GenerateState;
-  macos: GenerateState;
   stager: GenerateState;
   stager_linux: GenerateState;
   shellcode: GenerateState;
@@ -277,7 +275,6 @@ export function createDefaultForms(): PayloadForms {
     dll: { ...DEFAULT_BINARY_FORM, filename: "forge_agent.dll" },
     ps1: { ...DEFAULT_PS1_FORM },
     linux: { ...DEFAULT_UNIX_FORM },
-    macos: { ...DEFAULT_UNIX_FORM },
     stager: { ...DEFAULT_STAGER_FORM, filename: "stager.exe" },
     stager_linux: { ...DEFAULT_STAGER_FORM, filename: "stager" },
     shellcode: { ...DEFAULT_SHELLCODE_FORM },
@@ -287,7 +284,7 @@ export function createDefaultForms(): PayloadForms {
 }
 
 export function createDefaultStates(): PayloadStates {
-  const keys: PayloadKey[] = ["exe", "dll", "ps1", "linux", "macos", "stager", "stager_linux", "shellcode", "donut", "oneliner"];
+  const keys: PayloadKey[] = ["exe", "dll", "ps1", "linux", "stager", "stager_linux", "shellcode", "donut", "oneliner"];
   const states = {} as PayloadStates;
   for (const k of keys) states[k] = { busy: false, result: "", hint: undefined };
   return states;

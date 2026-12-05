@@ -38,7 +38,6 @@ export const zhTasks: Record<string, string> = {
   "tasks.empty_message": "选择一个 Beacon 并下发任务即可在此查看。",
   "tasks.empty_title": "暂无任务",
   "tasks.expand": "展开",
-  "tasks.export_csv": "导出 CSV",
   "tasks.failed": "失败",
   "tasks.full_view": "完整查看",
   "tasks.loading": "加载中...",

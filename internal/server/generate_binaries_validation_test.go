@@ -211,7 +211,6 @@ func TestGenerateHandlersRejectMissingForm(t *testing.T) {
 	}{
 		{"exe", s.handleGenerateEXE},
 		{"linux", s.handleGenerateLinux},
-		{"macos", s.handleGenerateMacOS},
 		{"dll", s.handleGenerateDLL},
 	}
 	for _, tc := range cases {

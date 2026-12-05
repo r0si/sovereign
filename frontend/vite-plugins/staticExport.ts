@@ -29,6 +29,7 @@ export const STATIC_ROUTES: string[] = [
   "loot",
   "opsec",
   "payload-generator",
+  "post-exploitation",
   "pivoting",
   "settings",
   "users",

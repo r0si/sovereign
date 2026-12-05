@@ -10884,16 +10884,6 @@ paths:
       responses:
         '200':
           description: OK
-  /generate/macos:
-    post:
-      tags: [Generate]
-      summary: Generate macOS binary
-      operationId: post__generate_macos
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
   /generate/ps1:
     post:
       tags: [Generate]

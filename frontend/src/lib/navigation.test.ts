@@ -40,7 +40,7 @@ describe("navigation single source", () => {
 
   it("surfaces every routed page in the sidebar or the palette", () => {
     const sidebarHrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
-    for (const href of ["/dashboard", "/beacons", "/listeners", "/events", "/loot", "/credentials", "/ai", "/audit"]) {
+    for (const href of ["/dashboard", "/beacons", "/post-exploitation", "/listeners", "/events", "/loot", "/credentials", "/ai", "/audit"]) {
       expect(sidebarHrefs).toContain(href);
     }
     // Palette-only pages stay addressable and labelled.
@@ -98,11 +98,12 @@ describe("navigation single source", () => {
       }
     });
 
-  it("pins the eight daily operator destinations in order", () => {
+  it("pins the daily operator destinations in order", () => {
     const rail = sidebarNavSections()[0];
     expect(rail.items.map((i) => i.href)).toEqual([
       "/dashboard",
       "/beacons",
+      "/post-exploitation",
       "/listeners",
       "/events",
       "/loot",

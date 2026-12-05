@@ -203,8 +203,8 @@ func TestMaybeCompressUPXSkipPaths(t *testing.T) {
 		t.Fatalf("disabled upx must no-op: %v", err)
 	}
 	// Unsupported format: skipped even when enabled.
-	if err := maybeCompressUPX(context.Background(), f, ImplantConfig{UPX: true}, "macho"); err != nil {
-		t.Fatalf("macho upx must skip: %v", err)
+	if err := maybeCompressUPX(context.Background(), f, ImplantConfig{UPX: true}, "dll"); err != nil {
+		t.Fatalf("dll upx must skip: %v", err)
 	}
 	// Missing upx binary: skipped, file untouched. (If upx IS installed,
 	// it rejects the fake input, restores the backup and returns an

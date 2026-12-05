@@ -37,15 +37,25 @@ export function mergeEvents(
   const out: UnifiedEvent[] = [];
 
   for (const e of timeline) {
+    // The endpoint sends `action`/`details`, not `title`/`description`: reading
+    // only the latter emptied every row. Keep the legacy names as a fallback so
+    // an older server still renders.
     out.push({
       id: `tl-${e.id || e.timestamp || out.length}`,
       at: e.timestamp || "",
       source: "timeline",
       kind: (e.type || "system").toLowerCase(),
-      title: e.title || e.type || "event",
-      detail: e.description || "",
+      title: e.action || e.title || e.type || "event",
+      detail: e.details || e.description || "",
       agentId: e.agent_id,
+      agentName: e.agent_name,
       href: e.url,
+      user: e.user || e.username,
+      ip: e.ip,
+      // success is a real bool on the wire; an absent field means "no verdict"
+      // (alerts), which must not be shown as a failure.
+      success: typeof e.success === "boolean" ? e.success : undefined,
+      status: typeof e.success === "boolean" ? (e.success ? "success" : "failed") : undefined,
     });
   }
 
@@ -55,8 +65,8 @@ export function mergeEvents(
       at: task.created_at || task.updated_at || "",
       source: "task",
       kind: task.type || "task",
-      title: task.type || "task",
-      detail: task.command || task.result || "",
+      title: task.command || task.type || "task",
+      detail: task.result || task.error || "",
       agentId: task.agent_id,
       status: task.status,
     });

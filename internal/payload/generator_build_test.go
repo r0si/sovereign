@@ -20,7 +20,7 @@ func TestValidateImplantBuildPreflight(t *testing.T) {
 	}{
 		{name: "windows exe", goos: "windows", format: "exe"},
 		{name: "linux arm", goos: "linux", format: "elf", mutate: func(c *ImplantConfig) { c.Architecture = "arm" }},
-		{name: "darwin arm64", goos: "darwin", format: "macho", mutate: func(c *ImplantConfig) { c.Architecture = "arm64" }},
+		{name: "darwin unsupported", goos: "darwin", format: "macho", mutate: func(c *ImplantConfig) { c.Architecture = "arm64" }, wantErr: true},
 		{name: "unsupported os", goos: "freebsd", format: "elf", wantErr: true},
 		{name: "windows 386 unsupported", goos: "windows", format: "exe", mutate: func(c *ImplantConfig) { c.Architecture = "386" }, wantErr: true},
 		{name: "win7 non-windows", goos: "linux", format: "elf", mutate: func(c *ImplantConfig) { c.Win7Compat = true }, wantErr: true},
@@ -45,7 +45,7 @@ func TestValidateImplantBuildPreflight(t *testing.T) {
 			c.BeaconTransport = "grpc"
 		}, wantErr: true},
 		{name: "upx dll unsupported", goos: "windows", format: "dll", mutate: func(c *ImplantConfig) { c.UPX = true }, wantErr: true},
-		{name: "upx macho unsupported", goos: "darwin", format: "macho", mutate: func(c *ImplantConfig) { c.UPX = true }, wantErr: true},
+		{name: "upx ps1 unsupported", goos: "windows", format: "ps1", mutate: func(c *ImplantConfig) { c.UPX = true }, wantErr: true},
 		{name: "dll garble unsupported", goos: "windows", format: "dll", mutate: func(c *ImplantConfig) { c.Obfuscate = true }, wantErr: true},
 	}
 	for _, tc := range tests {
@@ -128,41 +128,6 @@ func TestValidateELF(t *testing.T) {
 			err := validateELF(path, tc.goarch)
 			if tc.ok && err != nil {
 				t.Fatalf("validateELF: %v", err)
-			}
-			if !tc.ok && err == nil {
-				t.Fatal("expected validation error")
-			}
-		})
-	}
-}
-
-func TestValidateMachO(t *testing.T) {
-	makeMachO := func(cputype uint32) []byte {
-		buf := make([]byte, 32)
-		binary.LittleEndian.PutUint32(buf[:4], 0xfeedfacf)
-		binary.LittleEndian.PutUint32(buf[4:8], cputype)
-		return buf
-	}
-	tests := []struct {
-		name   string
-		data   []byte
-		goarch string
-		ok     bool
-	}{
-		{name: "amd64", data: makeMachO(0x01000007), goarch: "amd64", ok: true},
-		{name: "arm64", data: makeMachO(0x0100000c), goarch: "arm64", ok: true},
-		{name: "wrong cpu", data: makeMachO(0x0100000c), goarch: "amd64"},
-		{name: "not macho", data: []byte("not a mach-o...................."), goarch: "amd64"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "artifact")
-			if err := os.WriteFile(path, tc.data, 0644); err != nil {
-				t.Fatal(err)
-			}
-			err := validateMachO(path, tc.goarch)
-			if tc.ok && err != nil {
-				t.Fatalf("validateMachO: %v", err)
 			}
 			if !tc.ok && err == nil {
 				t.Fatal("expected validation error")

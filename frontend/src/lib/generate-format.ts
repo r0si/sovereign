@@ -1,4 +1,4 @@
-export const PAYLOAD_FORMATS = ["exe", "dll", "ps1", "linux", "macos", "oneliner"] as const;
+export const PAYLOAD_FORMATS = ["exe", "dll", "ps1", "linux", "oneliner"] as const;
 export type PayloadFormat = (typeof PAYLOAD_FORMATS)[number];
 
 export const PAYLOAD_FORMAT_LABEL: Record<PayloadFormat, string> = {
@@ -6,7 +6,6 @@ export const PAYLOAD_FORMAT_LABEL: Record<PayloadFormat, string> = {
   dll: "generate.format_dll",
   ps1: "generate.format_ps1",
   linux: "generate.format_linux",
-  macos: "generate.format_macos",
   oneliner: "generate.format_oneliner",
 };
 

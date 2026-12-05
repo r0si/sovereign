@@ -159,6 +159,11 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 		P2PListenAddr   string `form:"p2p_listen_addr"`
 		DNSDomain       string `form:"dns_domain"`
 		DNSServer       string `form:"dns_server"`
+		// Architecture is the GOARCH for exe/linux variants. It has to be
+		// parsed here: ValidateImplantBuild rejects an empty architecture, so
+		// leaving it out made every /generate/one-liner exe/linux request fail
+		// with 500 "architecture \"\" is not supported" instead of building.
+		Architecture string `form:"architecture"`
 		// Obfuscation selects the PowerShell one-liner preset for the
 		// self-contained Base64 variant: ""/none (legacy), light, standard, heavy.
 		Obfuscation   string `form:"obfuscation"` // preset applies to the self-contained Base64 variant
@@ -253,25 +258,29 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 		C2URL:           form.C2URL,
 		Protocol:        form.Protocol,
 		BeaconTransport: form.BeaconTransport,
-		Interval:        interval,
-		Jitter:          form.Jitter,
-		UserAgent:       form.UserAgent,
-		Persist:         form.Persist,
-		SkipTLSVerify:   form.SkipTLSVerify,
-		Filename:        "sovereign_beacon",
-		Debug:           false,
-		Profile:         form.Profile,
-		ListenerID:      form.ListenerID,
-		P2PMode:         p2pMode,
-		P2PParent:       p2pParent,
-		P2PListenAddr:   p2pListenAddr,
-		DNSDomain:       form.DNSDomain,
-		DNSServer:       form.DNSServer,
-		Proxy:           form.Proxy,
-		CryptoKey:       form.CryptoKey,
-		BeaconKey:       beaconKey,
-		RegSecretID:     regSecretID,
-		RegSecret:       regSecretB64,
+		// parseArchitecture defaults "" to amd64, which is what the binary
+		// generate endpoints do through buildImplantConfig. Without it the
+		// exe/linux branches died in ValidateImplantBuild.
+		Architecture:  parseArchitecture(form.Architecture),
+		Interval:      interval,
+		Jitter:        form.Jitter,
+		UserAgent:     form.UserAgent,
+		Persist:       form.Persist,
+		SkipTLSVerify: form.SkipTLSVerify,
+		Filename:      "sovereign_beacon",
+		Debug:         false,
+		Profile:       form.Profile,
+		ListenerID:    form.ListenerID,
+		P2PMode:       p2pMode,
+		P2PParent:     p2pParent,
+		P2PListenAddr: p2pListenAddr,
+		DNSDomain:     form.DNSDomain,
+		DNSServer:     form.DNSServer,
+		Proxy:         form.Proxy,
+		CryptoKey:     form.CryptoKey,
+		BeaconKey:     beaconKey,
+		RegSecretID:   regSecretID,
+		RegSecret:     regSecretB64,
 	}
 
 	agentsDir := filepath.Join(s.rawDataDir(), "agents")
@@ -308,6 +317,11 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 	}
 
 	if genErr != nil {
+		// The 5xx body is sanitized, so this log line is the ONLY place the
+		// real cause (missing toolchain, ldflags conflict, ...) is visible.
+		// Without it /generate/one-liner answered a bare "Payload generation
+		// failed" and the operator had nothing to act on.
+		slog.Error("One-liner payload generation failed", "format", format, "payload_type", payloadType, "err", genErr)
 		s.logBuild(tenantID, format, "oneliner", form.C2URL, form.ListenerID, filename, "failed", "build error", "")
 		respondError(c, http.StatusInternalServerError, sanitizeError(genErr, "Payload generation"))
 		return

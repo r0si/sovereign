@@ -12,6 +12,20 @@ describe("interactive shell wire helpers", () => {
     expect(decodeShellOutput("not base64!", "base64")).toBe("not base64!");
   });
 
+  it("falls back to GBK for a legacy Windows code page", () => {
+    // Real bytes a zh-CN cmd.exe writes for 中文:\xd6\xd0\xce\xc4 — not valid
+    // UTF-8, and the exact shape that rendered as U+FFFD before the fallback.
+    const gbk = Uint8Array.from([0xd6, 0xd0, 0xce, 0xc4]);
+    const encoded = btoa(String.fromCharCode(...gbk));
+    expect(decodeShellOutput(encoded, "base64")).toBe("中文");
+  });
+
+  it("keeps UTF-8 output that happens to decode as GBK readable", () => {
+    // UTF-8 must win: a strict first pass prevents GBK from mangling it.
+    const encoded = btoa(String.fromCharCode(...new TextEncoder().encode("张剑飞")));
+    expect(decodeShellOutput(encoded, "base64")).toBe("张剑飞");
+  });
+
   it("binds input to the shell session while preserving colons in data", () => {
     expect(shellWriteCommand("sh_7", "echo https://example.test\r")).toBe("sh_7:echo https://example.test\r");
   });

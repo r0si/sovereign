@@ -9,6 +9,7 @@
  */
 export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   beacons: () => import("@/pages/beacons/BeaconsPageContent"),
+  "post-exploitation": () => import("@/pages/post-exploitation/PostExploitationPage"),
   ai: () => import("@/pages/ai/AIPageContent"),
   audit: () => import("@/pages/audit/AuditPage"),
   bof: () => import("@/pages/bof/BOFPage"),

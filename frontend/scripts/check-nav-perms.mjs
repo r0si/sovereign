@@ -84,6 +84,7 @@ for (const line of nav.split("\n")) {
 // for mutations: that is exactly what check:nav-perms exists to catch.
 const PAGE_DATA_ROUTES = {
   "/beacons": ["/agents"], // GET agents list, agents.read
+  "/post-exploitation": ["/agents"], // host picker (GET agents list), agents.read; task ops are write-gated in the panels
   "/dashboard": ["/dashboard"], // main dashboard stats, agents.read; task charts are separately tasks.read
   "/bof": ["/api/bof/list"], // BOF inventory read, agents.read
   "/ai": ["/api/ai/runs"], // AI run history, ai.use

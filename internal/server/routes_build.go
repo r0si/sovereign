@@ -33,7 +33,6 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 		genWrite.POST("/generate/dll", s.handleGenerateDLL)
 		genWrite.POST("/generate/ps1", s.handleGeneratePS1)
 		genWrite.POST("/generate/linux", s.handleGenerateLinux)
-		genWrite.POST("/generate/macos", s.handleGenerateMacOS)
 		genWrite.POST("/generate/one-liner", s.handleGenerateOneLiner)
 		genWrite.POST("/generate/donut", s.handleGenerateDonut)
 		genWrite.POST("/generate/shellcode", s.handleGenerateShellcode)

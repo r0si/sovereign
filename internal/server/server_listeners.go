@@ -126,13 +126,16 @@ func (s *Server) listenerReadinessFailures(listeners []db.Listener) []listenerRe
 			continue
 		}
 		var reasons []string
-		if l.Status == "error" {
-			reasons = append(reasons, "database status is error")
-			if h := health[l.ID]; h.Error != "" {
-				reasons = append(reasons, "listener health: "+h.Error)
-			}
-		}
-		if !s.listenerServedByMain(l) {
+		// Confirm against this process, not against the persisted row:
+		// status="error" is written when a bind or probe failed, and used to
+		// survive restarts (the startup restore path now clears it). A row
+		// that says "error" while the socket is actually serving must neither
+		// fail /ready nor keep lying, so the stale value is corrected here.
+		servedByMain := s.listenerServedByMain(l)
+		running := false
+		if servedByMain {
+			running = true
+		} else {
 			key := listenerKey(l)
 			live, exists := runtime.running[key]
 			switch {
@@ -142,6 +145,23 @@ func (s *Server) listenerReadinessFailures(listeners []db.Listener) []listenerRe
 				reasons = append(reasons, "configured listener is enabled but not running in this process")
 			case !live:
 				reasons = append(reasons, "listener runtime reports stopped")
+			default:
+				running = true
+			}
+		}
+		if running {
+			if l.Status == "error" {
+				if uerr := s.db.Model(&db.Listener{}).Where("id = ? AND status = ?", l.ID, "error").
+					Update("status", "running").Error; uerr != nil {
+					slog.Error("Readiness: failed to clear stale listener error status", "listener_id", l.ID, "err", uerr)
+				}
+			}
+			continue
+		}
+		if l.Status == "error" {
+			reasons = append(reasons, "database status is error")
+			if h, ok := health[l.ID]; ok && h.Error != "" {
+				reasons = append(reasons, "listener health: "+h.Error)
 			}
 		}
 		if len(reasons) == 0 {
@@ -213,6 +233,17 @@ func (s *Server) startExtraListenersFromDB() {
 			if uerr := s.db.Model(&db.Listener{}).Where("id = ?", l.ID).
 				Updates(map[string]interface{}{"status": "error"}).Error; uerr != nil {
 				slog.Error("Failed to persist listener error status", "listener_id", l.ID, "err", uerr)
+			}
+			continue
+		}
+		// The bind succeeded, so the row is running now. Without this write a
+		// listener that failed once kept status="error" across every restart
+		// (only failures were persisted here), which made /ready report the
+		// listener as broken even though the socket was serving traffic.
+		if l.Status != "running" {
+			if uerr := s.db.Model(&db.Listener{}).Where("id = ?", l.ID).
+				Update("status", "running").Error; uerr != nil {
+				slog.Error("Failed to persist listener running status", "listener_id", l.ID, "err", uerr)
 			}
 		}
 	}

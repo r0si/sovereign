@@ -28,7 +28,6 @@ import { useAppStore } from "@/lib/store";
 import { paths } from "@/lib/api-paths";
 import { firstArray, firstNumber } from "@/lib/envelope";
 import { errorText } from "@/lib/errors";
-import { csvCell } from "@/lib/csv";
 import { enumLabel, formatTime } from "@/lib/utils";
 import { useVirtualWindow } from "@/lib/hooks/useVirtualWindow";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
@@ -60,7 +59,7 @@ import {
 } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Ban, Check, ChevronDown, ChevronUp, Download, FileSpreadsheet, Hand, Inbox, Maximize2, RotateCw, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Ban, Check, ChevronDown, ChevronUp, Download, Hand, Inbox, Maximize2, RotateCw, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import type { Task } from "@/types/task";
 import { getTaskRenderer } from "@/lib/taskRenderers";
 import AIAnalysisButton from "./components/AIAnalysisPanel";
@@ -260,21 +259,6 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
     toast.error(errorText(t, e, () => fallback));
   }, [t]);
 
-  const handleExportCSV = () => {
-    const headers = ["Time", "Agent", "Type", "Command", "Status", "Result", "Duration"].map(csvCell);
-    const rows = tasks.map((t) => [
-      t.created_at || "",
-      getAgentName(t.agent_id) || t.agent_id || String(t.id).substring(0, 8) || "",
-      t.type || "",
-      t.command || "",
-      t.status || "",
-      (t.result || "").replace(/\n/g, " "),
-      calcDuration(t.created_at, t.updated_at),
-    ].map(csvCell));
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    downloadText(csv, `tasks_export_${Date.now()}.csv`, "text/csv");
-  };
-
   const toggleRow = useCallback((id: number) => {
     setExpandedRows((prev) => {
       const next = new Set(prev);
@@ -467,17 +451,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
   return (
     <PageContainer embedded={embedded} title={!embedded ? t("tasks.title") : undefined} subtitle={!embedded ? `${t("tasks.subtitle_prefix")} \u00b7 ${total} total` : undefined} actions={<>
         <NLQueryDialog />
-        <Button onClick={handleExportCSV} variant="secondary">
-          <FileSpreadsheet className="size-4" /> {t("tasks.export_csv")}
-        </Button>
       </>}>
-      {embedded && (
-        <div className="mb-4 flex justify-end">
-          <Button onClick={handleExportCSV} variant="secondary" size="sm">
-            <FileSpreadsheet className="size-4" /> {t("tasks.export_csv")}
-          </Button>
-        </div>
-      )}
 
       {/* Embedded in the Events page, whose tab rail is already sticky: a
           second sticky layer would slide under the rail. */}

@@ -361,7 +361,7 @@ export function usePayloadGenerator() {
     });
   }, [subscribe]);
 
-  // Core generate request — for binary builds (exe/dll/linux/macos) this uses
+  // Core generate request — for binary builds (exe/dll/linux) this uses
   // the async build system: POST returns a build_id, then we poll until done
   // and download the result.  Non-binary endpoints (ps1, stager, etc.) still
   // use the synchronous flow where the response body IS the result.
@@ -552,8 +552,8 @@ export function usePayloadGenerator() {
     }
   }, [forms.ps1, handleGenerate, t]);
 
-  const handleGenerateUnix = useCallback(async (key: "linux" | "macos") => {
-    await generateStandard(key, `/${key}`, "forge_implant", unixExtra(forms[key]), t("generate.toast.key_generated", { key: key === "linux" ? "Linux ELF" : "macOS" }), true);
+  const handleGenerateUnix = useCallback(async (key: "linux") => {
+    await generateStandard(key, `/${key}`, "forge_implant", unixExtra(forms[key]), t("generate.toast.key_generated", { key: "Linux ELF" }), true);
   }, [forms, generateStandard, unixExtra, t]);
 
   const handleGenerateStager = useCallback(async (key: "stager" | "stager_linux") => {
@@ -797,7 +797,6 @@ export function usePayloadGenerator() {
     dll: () => handleGenerateBinary("dll"),
     ps1: handleGeneratePS1,
     linux: () => handleGenerateUnix("linux"),
-    macos: () => handleGenerateUnix("macos"),
     stager: () => handleGenerateStager("stager"),
     stager_linux: () => handleGenerateStager("stager_linux"),
     shellcode: handleGenerateShellcode,

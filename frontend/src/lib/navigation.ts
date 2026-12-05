@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
 import {
-  Activity, Bot, Shield, Bug, Clock,
+  Activity, Bot, Shield, Bug, Clock, Crosshair,
   Boxes,
   Radio, Server, Key, Archive,
   Route,
@@ -48,6 +48,7 @@ interface NavSectionDef {
 export const NAV_ITEMS: NavItemDef[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: Activity, perms: ["agents.read"] },
   { href: "/beacons", labelKey: "nav.beacons", icon: Bug, badge: "agents", perms: ["agents.read"] },
+  { href: "/post-exploitation", labelKey: "nav.post_exploitation", icon: Crosshair, perms: ["agents.read"] },
   { href: "/listeners", labelKey: "nav.listeners", icon: Radio, badge: "listeners", perms: ["listeners.read"] },
   { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
   { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },

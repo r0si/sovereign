@@ -141,6 +141,7 @@ export const enBootstrap: Record<string, string> = {
   "nav.opsec": "OPSEC Guard",
   "nav.phishing": "Phishing",
   "nav.pivoting": "Pivoting",
+  "nav.post_exploitation": "Post-Exploitation",
   "nav.privesc": "Privilege Escalation",
   "nav.asset_organization": "Asset Management",
   "nav.settings": "Settings",

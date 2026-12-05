@@ -39,7 +39,7 @@ Bare binaries need an external PostgreSQL DSN in `config.yaml`.
 | | |
 |---|---|
 | 🚀 **One binary, one port** | React console, REST/WS API and beacon endpoints in a single process; PostgreSQL is the only production database. |
-| 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF / macOS, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
+| 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |

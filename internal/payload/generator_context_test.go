@@ -24,7 +24,6 @@ func TestBuildContextExportedGeneratorsCanceled(t *testing.T) {
 		{"windows-exe", func() error { _, err := GenerateWindowsEXE(ctx, cfg, t.TempDir()); return err }},
 		{"windows-dll", func() error { _, err := GenerateWindowsDLL(ctx, cfg, t.TempDir()); return err }},
 		{"linux-elf", func() error { _, err := GenerateLinuxELF(ctx, cfg, t.TempDir()); return err }},
-		{"macos", func() error { _, err := GenerateMacOS(ctx, cfg, t.TempDir()); return err }},
 		{"donut", func() error { _, err := GenerateDonutShellcode(ctx, DonutConfig{}); return err }},
 		{"packer-artifact", func() error {
 			_, _, err := BuildArtifact(ctx, BuildArtifactRequest{OutputType: "raw"}, t.TempDir())

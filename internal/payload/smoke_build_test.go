@@ -123,39 +123,6 @@ func TestSmokeLinuxELFSmoke(t *testing.T) {
 	}
 }
 
-// TestSmokeMacOSMachO verifies the macOS cross-build path and the Mach-O
-// output validator for both supported CPU types.
-func TestSmokeMacOSMachO(t *testing.T) {
-	if os.Getenv("FORGEC2_SMOKE_BUILD") != "1" {
-		t.Skip("set FORGEC2_SMOKE_BUILD=1 to run the real agent build")
-	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		t.Run("darwin-"+arch, func(t *testing.T) {
-			outDir := t.TempDir()
-			cfg := ImplantConfig{
-				C2URL:           "http://127.0.0.1:8080",
-				Protocol:        "http",
-				Interval:        15,
-				Jitter:          25,
-				UserAgent:       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-				BeaconKey:       "112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00",
-				ListenerID:      1,
-				Filename:        "smoketest-macos",
-				BeaconTransport: "http",
-				Architecture:    arch,
-			}
-			path, err := GenerateMacOS(context.Background(), cfg, outDir)
-			if err != nil {
-				t.Fatalf("GenerateMacOS(%s) failed: %v", arch, err)
-			}
-			if err := validateMachO(path, arch); err != nil {
-				t.Fatalf("Mach-O validation failed: %v", err)
-			}
-			t.Logf("built %s size=%d", filepath.Base(path), fileSize(path))
-		})
-	}
-}
-
 // TestSmokeWindowsPEOptions exercises the PE post-processing stages whose
 // failures were previously swallowed (strip, random timestamp, section names,
 // benign imports). A build must either succeed with a valid PE or fail loudly.

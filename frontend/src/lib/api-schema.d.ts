@@ -8352,23 +8352,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/generate/macos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate macOS binary */
-        post: operations["post__generate_macos"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/generate/ps1": {
         parameters: {
             query?: never;
@@ -23099,24 +23082,6 @@ export interface operations {
         };
     };
     post__generate_linux: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    post__generate_macos: {
         parameters: {
             query?: never;
             header?: never;

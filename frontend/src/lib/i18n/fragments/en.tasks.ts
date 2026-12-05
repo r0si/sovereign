@@ -38,7 +38,6 @@ export const enTasks: Record<string, string> = {
   "tasks.empty_message": "Select a beacon and dispatch a task to see it here.",
   "tasks.empty_title": "No tasks yet",
   "tasks.expand": "Expand",
-  "tasks.export_csv": "Export CSV",
   "tasks.failed": "Failed",
   "tasks.full_view": "Full View",
   "tasks.loading": "Loading...",

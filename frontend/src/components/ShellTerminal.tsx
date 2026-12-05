@@ -20,6 +20,7 @@ import {
   operatorErrorText,
   sessionPromptSeq,
 } from "@/lib/shell-ui";
+import { builtinHelpLines, parseBuiltin, SHELL_BUILTINS } from "@/lib/shell-builtins";
 
 let taskSpecsPromise: Promise<TaskSpecInfo[]> | null = null;
 function loadTaskSpecs(): Promise<TaskSpecInfo[]> {
@@ -215,9 +216,72 @@ export default function ShellTerminal({
   });
 
   useEffect(() => { shellInputRef.current = sendShellInput; }, [sendShellInput]);
+
+  // CS-style built-ins: a leading verb the C2 owns (`whoami`, `elevate`,
+  // `steal_token 1234`, `help`) becomes a TASK instead of keystrokes. The agent's
+  // shell cannot run these — they are C2 operations — so without this an
+  // operator typing `elevate` just got "command not found" from cmd.exe.
+  const runBuiltin = useCallback(
+    async (line: string): Promise<boolean> => {
+      const trimmed = line.trim();
+      const verb = trimmed.replace(/^\/+/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (verb === "help" || verb === "?") {
+        writeln(t("shell.builtin_help_title"), "36");
+        for (const row of builtinHelpLines()) writeln(row, "37");
+        writeln(t("shell.builtin_help_footer"), "90");
+        writePrompt();
+        return true;
+      }
+      const parsed = parseBuiltin(
+        trimmed,
+        (type) => specsRef.current.find((spec) => spec.type === type),
+      );
+      if (!parsed) return false;
+      if ("error" in parsed) {
+        writeln(parsed.error.startsWith("✕") ? parsed.error : `✕ ${parsed.error}`, "33");
+        writePrompt();
+        return true;
+      }
+      const { task } = parsed;
+      const mutates = SHELL_BUILTINS.find((meta) => meta.verb === task.label)?.mutates;
+      writeln(
+        mutates
+          ? t("shell.builtin_running_state", { verb: task.label, type: task.type })
+          : t("shell.builtin_running", { verb: task.label }),
+        "90",
+      );
+      loadingRef.current = true;
+      try {
+        const queued = await api.postJson<{ id?: number }>(paths.tasks.create, {
+          agent_id: agentId,
+          type: task.type,
+          command: task.command,
+        });
+        if (!queued.id) throw new Error(t("shell.builtin_queue_failed"));
+        const result = await pollTask(agentId, queued.id, {
+          timeoutMs: TASK_HARD_TIMEOUT_MS,
+          onSoftTimeout: () => writeln(t("shell.still_running"), "90"),
+        });
+        const output = (result.result ?? "").trim();
+        const error = (result.error ?? "").trim();
+        if (output) writeln(output, "37");
+        if (error) writeln(`✕ ${operatorErrorText(error, t("shell.command_failed"))}`, "31");
+        if (!output && !error) writeln(t("shell.builtin_no_output", { verb: task.label }), "90");
+      } catch (error) {
+        writeln(`✕ ${operatorErrorText(formatThrownError(error), t("shell.command_failed"))}`, "31");
+      } finally {
+        loadingRef.current = false;
+        writePrompt();
+      }
+      return true;
+    },
+    [agentId, t, writeln, writePrompt],
+  );
+
   const executeCommand = useCallback(
     async (cmd: string) => {
       if (!cmd.trim() || loadingRef.current || !agentId) return;
+      if (await runBuiltin(cmd)) return;
       const stNow = statusRef.current;
       if (stNow && stNow !== "online") {
         writeln(`✕ ${tRef.current("shell.not_online_hint", {
@@ -242,7 +306,7 @@ export default function ShellTerminal({
         loadingRef.current = false;
       }
     },
-    [agentId, ensureShellSession, sendShellInput, writeln, writePrompt],
+    [agentId, ensureShellSession, runBuiltin, sendShellInput, writeln, writePrompt],
   );
 
   useEffect(() => { execRef.current = executeCommand; }, [executeCommand]);

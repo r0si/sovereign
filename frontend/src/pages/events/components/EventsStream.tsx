@@ -402,6 +402,12 @@ export default function EventsStream() {
                         {ev.detail}
                       </div>
                     )}
+                    {(ev.user || ev.ip) && (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro-sm text-muted-foreground/70">
+                        {ev.user && <span>{ev.user}</span>}
+                        {ev.ip && <span className="font-mono">{ev.ip}</span>}
+                      </div>
+                    )}
                   </div>
 
                   {/* Agent link */}
@@ -411,7 +417,7 @@ export default function EventsStream() {
                       onClick={(e) => e.stopPropagation()}
                       className="shrink-0 rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 font-mono text-micro-sm text-primary transition-colors hover:border-primary/40 hover:bg-primary/10"
                     >
-                      {ev.agentId.slice(0, 8)}
+                      {ev.agentName || ev.agentId.slice(0, 8)}
                     </Link>
                   )}
                 </li>

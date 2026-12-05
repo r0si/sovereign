@@ -90,7 +90,12 @@ func TestReadyRejectsUnavailableEnabledListeners(t *testing.T) {
 		runtime    string
 		wantReason string
 	}{
-		{name: "enabled error even with runtime handle", status: "error", runtime: "running", wantReason: "database status is error"},
+		// A persisted error with a live socket must NOT fail /ready: the
+		// status is history (written when a bind or probe failed) and the
+		// restore path used to leave it behind across restarts. The stale
+		// row is corrected instead, which TestReadyClearsStaleErrorStatus
+		// pins.
+		{name: "enabled error with stopped runtime", status: "error", runtime: "stopped", wantReason: "database status is error"},
 		{name: "enabled but absent from registry", status: "running", runtime: "missing", wantReason: "not running in this process"},
 		{name: "registry unavailable", status: "running", runtime: "unavailable", wantReason: "registry is unavailable"},
 		{name: "runtime reports stopped", status: "running", runtime: "stopped", wantReason: "runtime reports stopped"},
@@ -127,6 +132,32 @@ func TestReadyRejectsUnavailableEnabledListeners(t *testing.T) {
 				t.Fatalf("failure reason=%q, want it to contain %q", failure.Reason, tc.wantReason)
 			}
 		})
+	}
+}
+
+// TestReadyClearsStaleErrorStatus pins the defect that kept the console
+// unready after a listener recovered: only failures were persisted at
+// startup, so a single bind error stayed status="error" forever while the
+// socket was serving. Readiness now decides from the live registry and
+// repairs the row.
+func TestReadyClearsStaleErrorStatus(t *testing.T) {
+	s := newListenerReadyServer(t)
+	row := createListenerReadyRow(t, s, "stale-8443", true, "error")
+	s.extraListeners[listenerKey(&row)] = &readinessTestCloser{running: true}
+
+	code, payload := probeListenerReady(t, s)
+	if code != http.StatusOK {
+		t.Fatalf("status=%d, want 200 for a listener that is actually serving; payload=%+v", code, payload)
+	}
+	if len(payload.Checks.ListenerFailures) != 0 {
+		t.Fatalf("live listener reported as failing: %+v", payload.Checks.ListenerFailures)
+	}
+	var reloaded db.Listener
+	if err := s.db.First(&reloaded, row.ID).Error; err != nil {
+		t.Fatalf("reload listener: %v", err)
+	}
+	if reloaded.Status != "running" {
+		t.Fatalf("stale status=%q, want it corrected to running", reloaded.Status)
 	}
 }
 
