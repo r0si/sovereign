@@ -9,7 +9,7 @@ registerFragment(enCred);
 registerFragment(enGenerate);
 
 import { useCallback, useEffect, useState, useMemo, useRef, memo, type ReactNode, lazy, Suspense } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { api, ApiError, pollTask } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
@@ -17,12 +17,10 @@ import { downloadText } from "@/lib/download";
 import { copyText } from "@/lib/clipboard";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import { PageContainer } from "@/components/ui/page-container";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -38,33 +36,13 @@ import { AgentStatus, AgentDetail as AgentDetailExt } from "@/types/agent";
 import AgentHeader from "./components/AgentHeader";
 import AgentDetailChrome from "./components/AgentDetailChrome";
 import AgentStatsGrid from "./components/AgentStatsGrid";
-import AgentTaskList from "./components/AgentTaskList";
-import AgentScreenshots from "./components/AgentScreenshots";
 import AgentChildList from "./components/AgentChildList";
 import AgentStatusBar from "./components/AgentStatusBar";
 import QuickShellSection from "./components/QuickShellSection";
 import { AISuggestCard } from "./components/AISuggestCard";
 import NotesTagsSection from "./components/NotesTagsSection";
-import BeaconOperationsSection from "./components/BeaconOperationsSection";
-import TransportMigrateCard from "./components/TransportMigrateCard";
 // Below-fold sections load on demand so the detail chunk parses faster.
-const ProcessSection = lazy(() => import("./components/ProcessSection"));
 const ConnectionLogSection = lazy(() => import("./components/ConnectionLogSection"));
-const EvasionSection = lazy(() => import("./components/EvasionSection"));
-const InjectSection = lazy(() => import("./components/InjectSection"));
-const TimelineSection = lazy(() => import("./components/TimelineSection"));
-const WindowSection = lazy(() => import("./components/WindowSection"));
-const KeyloggerSection = lazy(() => import("./components/KeyloggerSection"));
-const ClipboardSection = lazy(() => import("./components/ClipboardSection"));
-const ScreenTriggerSection = lazy(() => import("./components/ScreenTriggerSection"));
-const ReconSection = lazy(() => import("./components/ReconSection"));
-const HostInfoCard = lazy(() => import("./components/HostInfoCard").then((m) => ({ default: m.HostInfoCard })));
-import {
-  AGENT_DETAIL_TABS,
-  isAgentDetailTabId,
-  sectionSupported,
-  type AgentDetailTabId,
-} from "./components/agent-detail-tabs";
 import {
   buildAgentCopyText,
   buildAgentMarkdown,
@@ -72,12 +50,9 @@ import {
   type AgentDetailModel,
   type AgentDetailResponse,
   type LogEntry,
-  type TaskEntry,
 } from "./components/agent-detail-utils";
 import { useAgentDetail } from "./hooks/useAgentDetail";
-import { useAgentScreenshots } from "./hooks/useAgentScreenshots";
 import { useAgentQuickShell } from "./hooks/useAgentQuickShell";
-import { useAgentProcessTree } from "./hooks/useAgentProcessTree";
 import { useAgentNotes } from "./hooks/useAgentNotes";
 import { useAgentDangerActions } from "./hooks/useAgentDangerActions";
 import { useAgentTaskSync } from "./hooks/useAgentTaskSync";
@@ -86,7 +61,7 @@ import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { credActionBlockReason, credActionEndpoint, hasMimikatzModule, parseModuleNames, type ModuleAvailability } from "@/lib/cred-quality";
 import { sessionActionQuality } from "./components/session-quality";
-import { implantBlocksDest, isCImplant } from "@/lib/implant-version";
+import { implantBlocksDest } from "@/lib/implant-version";
 
 interface BeaconDetailPageProps {
   agentId?: string;
@@ -111,39 +86,13 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   const [confirmClearKillDate, setConfirmClearKillDate] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
   const [migratePath, setMigratePath] = useState("");
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [expandedTask, setExpandedTask] = useState<string | number | null>(null);
-  const [lbOpen, setLbOpen] = useState(false);
-  const [lbIndex, setLbIndex] = useState(0);
-  const lbOpenRef = useRef(false);
-  lbOpenRef.current = lbOpen;
   const confirmOpen = confirmUninstall || confirmKill || confirmKillDate || confirmClearKillDate || confirmMigrate;
   const confirmOpenRef = useRef(confirmOpen);
   confirmOpenRef.current = confirmOpen;
   const [childrenExpanded, setChildrenExpanded] = usePersistedState(`agents.detail.${id}.children`, false);
 
-  // Tab state: ?tab= deep link wins, otherwise the per-agent remembered tab.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [persistedTab, setPersistedTab] = usePersistedState<AgentDetailTabId>(`agents.detail.${id}.tab`, "overview");
-  const urlTab = searchParams.get("tab");
-  const activeTab: AgentDetailTabId = isAgentDetailTabId(urlTab)
-    ? urlTab
-    : (isAgentDetailTabId(persistedTab) ? persistedTab : "overview");
-  const handleTabChange = useCallback((v: string) => {
-    if (!isAgentDetailTabId(v)) return;
-    setPersistedTab(v);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set("tab", v);
-      return next;
-    }, { replace: true });
-  }, [setPersistedTab, setSearchParams]);
-  const handleTabChangeRef = useRef(handleTabChange);
-  handleTabChangeRef.current = handleTabChange;
-
   const { data, setData, loading, loadError, reload: loadDetail, reloadThrottled } = useAgentDetail<AgentDetailResponse>(id);
   const status = (data?.agent?.status || "offline") as AgentStatus;
-  const { screenshots, newScreenshots } = useAgentScreenshots(id, status === "online");
   useAgentTaskSync(id, status === "online", setData, reloadThrottled);
 
   const {
@@ -180,56 +129,20 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
     },
     onError: (e) => toastError(e, "agents.sleep_failed"),
   });
-  const {
-    mutate: runDiagnose,
-    isPending: diagnosing,
-    reset: resetDiagnose,
-  } = useMutation({
-    fn: async () => {
-      const res = await api.post(paths.agents.diagnose(id), {}) as { count?: number };
-      return res;
-    },
-    onSuccess: (res) => {
-      toast.success(t("agents.detail_diagnose_queued").replace("{count}", String(res.count ?? 5)));
-    },
-    onError: (e) => toastError(e, "agents.detail_diagnose_failed"),
-  });
-
   // Route reuse: /beacons/[id] keeps the same component instance when
   // navigating parent → child, so per-agent editor state (dirty flag,
   // expanded task, etc.) must reset on id change — otherwise agent A's
   // unsent sleep edits get POSTed to agent B.
   useEffect(() => {
     sleepDirtyRef.current = false;
-    setExpandedTask(null);
     resetSleep();
-    resetDiagnose();
-  }, [id, resetSleep, resetDiagnose]);
+  }, [id, resetSleep]);
 
-  // Lightbox index clamp: screenshots refresh (WS push / deletion) can
-  // shrink the array while the viewer is open — without this, lbIndex
-  // pointed past the end and rendered a blank stage with a wrong counter.
-  useEffect(() => {
-    if (!lbOpen || lbIndex === null) return;
-    if (!lbOpen) return;
-    const count = screenshots.length;
-    if (count === 0) {
-      setLbOpen(false);
-    } else if (lbIndex > count - 1) {
-      setLbIndex(count - 1);
-    }
-  }, [lbOpen, lbIndex, screenshots.length]);
-
-  const [credCount, setCredCount] = useState<number | null>(null);
   const [mimikatzReady, setMimikatzReady] = useState<ModuleAvailability>(null);
   const [avProducts, setAvProducts] = useState<string[]>([]);
   const [avFetched, setAvFetched] = useState(false);
   const [avStatus, setAvStatus] = useState<"unknown" | "empty" | "products">("unknown");
 
-  const { snapshot: processSnapshot, loading: processLoading, collecting: processCollecting, loadFailed, expanded: processExpanded, setExpanded: setProcessExpanded, load: loadProcessList, refresh: refreshProcessList, live: processLive, setLive: setProcessLive } = useAgentProcessTree(
-    id,
-    `agents.detail.${id}.process`,
-  );
   const {
     editing: editingNote,
     tags: editTags,
@@ -244,50 +157,19 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   const { busy: dangerBusy, killAgent: runKillAgent, uninstallAgent: runUninstallAgent, migrateAgent: runMigrateAgent, setKillDate: runSetKillDate, clearKillDate: runClearKillDate } = useAgentDangerActions(id, loadDetail);
 
   useEffect(() => {
-    if (!lbOpen) return;
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLbOpen(false);
-      else if (e.key === "ArrowLeft") setLbIndex((i) => Math.max(0, i - 1));
-      else if (e.key === "ArrowRight") setLbIndex((i) => Math.min(screenshots.length - 1, i + 1));
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [lbOpen, screenshots.length]);
-
-  useEffect(() => {
     const handleKeydown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (lbOpenRef.current) return;
       if (confirmOpenRef.current) return;
       if (onCloseRef.current && e.key === "Escape") { onCloseRef.current(); return; }
       if (e.key === "s") navigate(`/beacons/${id}/shell`);
       else if (e.key === "f" && canReadFiles) navigate(`/beacons/${id}/files`);
       else if (e.key === "d") navigate(`/beacons/${id}/screen`);
       else if (e.key === "Escape") navigate("/beacons");
-      else if (e.key >= "1" && e.key <= String(AGENT_DETAIL_TABS.length)) {
-        const tab = AGENT_DETAIL_TABS[Number(e.key) - 1];
-        if (tab) handleTabChangeRef.current(tab.id);
-      }
     };
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [canReadFiles, navigate, id]);
-
-  // t only appears in this effect's catch toast, so keep the effect stable
-  // on [id] via a ref. Named tRef so the i18n checker's ref-usage pattern
-  // sees the lookup.
-  const tRef = useRef(t);
-  tRef.current = t;
-
-  useEffect(() => {
-    if (!id) return;
-    const controller = new AbortController();
-    api.get(paths.credentials.byAgent(id, 1), { signal: controller.signal })
-      .then((r: { total?: number }) => { if (r && typeof r.total === "number") setCredCount(r.total); })
-      .catch((e) => { if (e.name !== 'AbortError') toast.error(tRef.current("agents.detail_creds_load_failed")); });
-    return () => controller.abort();
-  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -343,22 +225,12 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   }, [data?.agent?.current_interval, data?.agent?.current_jitter]);
 
   const agent = data?.agent || ({} as AgentDetailModel);
-  const isC = isCImplant((agent as { version?: string; Version?: string }).version ?? (agent as { Version?: string }).Version);
-  const tasks: TaskEntry[] = useMemo(() => data?.tasks || [], [data?.tasks]);
   const rawTags = agent.tags || "";
   const tagsList = useMemo(() => (rawTags ? rawTags.split(",").map((tag) => tag.trim()).filter(Boolean) : []), [rawTags]);
   const note = agent.note || "";
   const handleStartEditNotes = useCallback(() => startEditNotes(rawTags, note), [startEditNotes, rawTags, note]);
   const childAgents: AgentDetailModel[] = data?.children || [];
   const logs: LogEntry[] = data?.logs || [];
-  const totalTasks = data?.total_tasks ?? tasks.length;
-  const completedTasks = data?.completed_tasks ?? 0;
-  const pendingTasks = data?.pending_tasks ?? 0;
-  const failedTasks = data?.failed_tasks ?? 0;
-
-  const handleDiagnose = useCallback(() => {
-    void runDiagnose();
-  }, [runDiagnose]);
 
   const quickAction = useCallback(
     async (action: string, label: string) => {
@@ -375,7 +247,6 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
         toast.error(t("agents.version_unknown_dest"));
         return;
       }
-      setActionLoading(action);
       try {
         const suffix = credActionEndpoint(action) || (action === "beacon_now" ? "beacon_now" : "");
         const data = suffix
@@ -401,8 +272,6 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
           logger.error("quickAction failed", err);
           toastError(err, "agents.detail_action_failed", { label });
         }
-      } finally {
-        setActionLoading(null);
       }
     },
     [id, t, mimikatzReady, agent.version, toastError, warnError],
@@ -441,22 +310,6 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
     }
   }, [data, t]);
 
-  const onToggleExpand = useCallback((taskId: string | number) => {
-    setExpandedTask((cur) => (String(cur ?? "") === String(taskId) ? null : taskId));
-  }, []);
-
-  const onOpenLightbox = useCallback((idx: number) => {
-    setLbIndex(idx);
-    setLbOpen(true);
-  }, []);
-
-  const onCloseLightbox = useCallback(() => setLbOpen(false), []);
-  const onPrevLightbox = useCallback(() => setLbIndex((i) => Math.max(0, i - 1)), []);
-  const onNextLightbox = useCallback(
-    () => setLbIndex((i) => Math.min(screenshots.length - 1, i + 1)),
-    [screenshots.length],
-  );
-
   const handleToggleChildren = useCallback(() => setChildrenExpanded((v) => !v), [setChildrenExpanded]);
 
   const handleSetKillDate = useCallback(() => {
@@ -473,14 +326,6 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   }, [agent?.kill_date]);
 
   const handleClearKillDate = useCallback(() => setConfirmClearKillDate(true), []);
-
-  const handleToggleProcess = useCallback(
-    (open: boolean) => {
-      setProcessExpanded(open);
-      if (open && !processLoading) loadProcessList();
-    },
-    [processLoading, loadProcessList, setProcessExpanded],
-  );
 
   const handleKill = useCallback(() => setConfirmKill(true), []);
   const handleUninstall = useCallback(() => setConfirmUninstall(true), []);
@@ -570,127 +415,8 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
             if (days < 0) return <Banner tone="destructive">{t("agents.detail_kill_date_expired")}</Banner>;
             return null;
           })()}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* ── Main column: tabbed live sections ── */}
+      <div className="grid grid-cols-1 items-start gap-y-0 lg:grid-cols-2 lg:gap-x-6">
         <div className="min-w-0">
-          <Tabs value={activeTab} onValueChange={handleTabChange}>
-            <TabsList sticky aria-label={t("agents.detail_tabs_aria")}>
-              {AGENT_DETAIL_TABS.map((tab, i) => (
-                <TabsTrigger key={tab.id} value={tab.id} title={`${i + 1}`}>
-                  {t(tab.labelKey)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-
-            <TabsContent value="overview">
-              <TransportMigrateCard agentId={id} online={status === "online"} />
-              <div className="flex gap-2 mb-4">
-                <Button size="sm" variant="outline" onClick={handleDiagnose} disabled={diagnosing || status !== "online"}>{diagnosing ? t("agents.detail_diagnosing") : t("agents.detail_diagnose")}</Button>
-                <span className="text-xs text-muted-foreground self-center">{t("agents.detail_diagnose_hint")}</span>
-              </div>
-              {isC && (
-                <Banner tone="warning" className="mb-4">{t("agents.detail_c_implant_notice")}</Banner>
-              )}
-              <Suspense fallback={null}><HostInfoCard agentId={id} online={status === "online"} /></Suspense>
-              <BeaconOperationsSection agentId={id} />
-            </TabsContent>
-
-            <TabsContent value="tasks">
-              <AgentTaskList
-                tasks={tasks}
-                tasksRedacted={data?.tasks_redacted === true}
-                agentId={id}
-                expandedTaskId={expandedTask}
-                onToggleExpand={onToggleExpand}
-                totalTasks={totalTasks}
-                completedTasks={completedTasks}
-                pendingTasks={pendingTasks}
-                failedTasks={failedTasks}
-              />
-            </TabsContent>
-
-            <TabsContent value="recon">
-              {sectionSupported("recon", { isCImplant: isC }) && (<Suspense fallback={null}><ReconSection agentId={id} online={status === "online"} /></Suspense>)}
-              {sectionSupported("windows", { isCImplant: isC }) && (<Suspense fallback={null}><WindowSection agentId={id} online={status === "online"} /></Suspense>)}
-              <Suspense fallback={null}>
-                <ProcessSection
-                  agentId={id}
-                  online={status === "online"}
-                  snapshot={processSnapshot}
-                  loading={processLoading}
-                  collecting={processCollecting}
-                  loadFailed={loadFailed}
-                  expanded={processExpanded}
-                  onToggle={handleToggleProcess}
-                  onRetry={() => { void loadProcessList(); }}
-                  onRefresh={refreshProcessList}
-                  live={processLive}
-                  onLiveChange={setProcessLive}
-                />
-              </Suspense>
-            </TabsContent>
-
-            <TabsContent value="evasion">
-              {sectionSupported("evasion", { isCImplant: isC }) && (<Suspense fallback={null}><EvasionSection agentId={id} online={status === "online"} /></Suspense>)}
-              {sectionSupported("inject", { isCImplant: isC }) && (<Suspense fallback={null}><InjectSection agentId={id} online={status === "online"} osType={agent.os} /></Suspense>)}
-            </TabsContent>
-
-            <TabsContent value="collect">
-              {can("agents.write") && (
-                <Card className="mb-(--page-gap) p-(--card-spacing)">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="mr-auto text-sm font-semibold text-foreground">
-                      {t("agents.collect_actions")}
-                    </h3>
-                    {[
-                      { action: "screenshot", label: t("agents.header_screenshot") },
-                      { action: "hashdump", label: t("agents.header_hashdump") },
-                      { action: "creds_dump", label: credCount && credCount > 0 ? `${t("agents.header_creds_dump")} (${credCount})` : t("agents.header_creds_dump") },
-                      { action: "mimikatz", label: t("agents.header_mimikatz") },
-                    ].map((item) => (
-                      <Button
-                        key={item.action}
-                        size="sm"
-                        variant="outline"
-                        disabled={status !== "online" || actionLoading !== null}
-                        onClick={() => void quickAction(item.action, item.label)}
-                      >
-                        {actionLoading === item.action ? <Spinner size="xs" /> : null}
-                        {item.label}
-                      </Button>
-                    ))}
-                  </div>
-                </Card>
-              )}
-              {sectionSupported("screenshots", { isCImplant: isC }) && (
-              <AgentScreenshots
-                screenshots={screenshots}
-                newScreenshots={newScreenshots}
-                agentId={id}
-                lightboxIdx={lbOpen ? lbIndex : null}
-                onOpenLightbox={onOpenLightbox}
-                onCloseLightbox={onCloseLightbox}
-                onPrevLightbox={onPrevLightbox}
-                onNextLightbox={onNextLightbox}
-              />
-              )}
-
-              {sectionSupported("screentrigger", { isCImplant: isC }) && (<Suspense fallback={null}><ScreenTriggerSection agentId={id} online={status === "online"} /></Suspense>)}
-
-
-              {sectionSupported("keylogger", { isCImplant: isC }) && (<Suspense fallback={null}><KeyloggerSection agentId={id} online={status === "online"} /></Suspense>)}
-
-              {sectionSupported("clipboard", { isCImplant: isC }) && (<Suspense fallback={null}><ClipboardSection agentId={id} online={status === "online"} /></Suspense>)}
-            </TabsContent>
-
-            <TabsContent value="timeline">
-              <Suspense fallback={null}><TimelineSection agentId={id} online={status === "online"} /></Suspense>
-            </TabsContent>
-          </Tabs>
-        </div>
-
-        {/* ── Right rail: reference + quick controls ── */}
-        <div className="min-w-0 lg:sticky lg:top-2 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pr-0.5">
           <AISuggestCard agentId={id} online={status === "online"} />
           <AgentStatsGrid
             agent={agent as Partial<AgentDetailExt>}
@@ -721,7 +447,9 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
               <AgentChildList childAgents={childAgents} />
             </CollapsibleContent>
           </Collapsible>
+        </div>
 
+        <div className="min-w-0">
           {status === "online" && (
             <QuickShellSection
               expanded={shellExpanded}
