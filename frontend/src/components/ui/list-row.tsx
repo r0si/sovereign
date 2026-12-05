@@ -52,7 +52,7 @@ export function ListRow({
     </>
   );
   const classes = cn(
-    "flex items-center justify-between gap-2 px-(--card-spacing) py-2 transition-colors hover:bg-(--surface-hover)",
+    "flex min-h-11 items-center justify-between gap-2 px-(--card-spacing) py-2 transition-colors hover:bg-(--surface-hover)",
     className,
   );
   if (to) {

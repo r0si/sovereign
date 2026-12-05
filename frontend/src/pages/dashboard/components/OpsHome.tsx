@@ -58,18 +58,19 @@ function QuickLaunch() {
   ];
   return (
     <SectionCard title={t("dashboard.quick_actions")}>
-      <div className="grid grid-cols-2 gap-3 p-(--card-spacing) sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 p-(--card-spacing) sm:grid-cols-3">
         {actions.map((a) => (
           <Button key={a.href} variant="outline" render={<Link to={a.href} />}
-            className="h-auto flex-col gap-2 py-4 hover:border-primary hover:bg-primary/5">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">{a.icon}</span>
-            <span className="text-sm font-medium text-foreground">{a.label}</span>
+            className="group h-11 justify-start gap-2.5 rounded-md px-3 hover:border-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring/60 sm:h-10">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">{a.icon}</span>
+            <span className="truncate text-sm font-medium text-foreground">{a.label}</span>
           </Button>
         ))}
       </div>
     </SectionCard>
   );
 }
+ 
 
 export default memo(function OpsHome() {
   const { t } = useI18n();
@@ -89,7 +90,7 @@ export default memo(function OpsHome() {
       {error && <DataError message={error} onRetry={refresh} className="mb-2" />}
 
       {partialFailures.length > 0 && (
-        <div role="alert" className="mb-2 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("dashboard.partial_load_failed", { sources: partialFailures.join(", ") })}</span>
           <Button onClick={refresh} size="sm" variant="outline" className="min-h-11 px-4 sm:min-h-7 sm:px-2.5">{t("common.try_again")}</Button>
@@ -102,16 +103,16 @@ export default memo(function OpsHome() {
 
       <QuickLaunch />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-(--page-gap) lg:grid-cols-2">
         <Panel title={t("dashboard.sessions")} href="/beacons" linkLabel={t("dashboard.view_all")} count={agents.length}>
           {loading ? (
             <div className="space-y-2 p-(--card-spacing)"><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
           ) : agents.length === 0 ? (
-            <div className="p-(--card-spacing)"><EmptyState icon={Bug} title={t("dashboard.no_sessions")} /></div>
+            <div className="p-(--card-spacing)"><EmptyState compact icon={Bug} title={t("dashboard.no_sessions")} /></div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border">
               <div>
-                <div className="px-4 py-1.5 text-micro-sm uppercase tracking-wider text-muted-foreground">{t("dashboard.sessions_online")}</div>
+                <div className="px-4 py-1.5 text-micro-sm font-medium text-muted-foreground">{t("dashboard.sessions_online")}</div>
                 {sessions.online.length === 0 ? (
                   <p className="px-4 py-3 text-xs text-muted-foreground">{t("dashboard.no_sessions")}</p>
                 ) : sessions.online.map((a) => (
@@ -126,7 +127,7 @@ export default memo(function OpsHome() {
                 ))}
               </div>
               <div>
-                <div className="px-4 py-1.5 text-micro-sm uppercase tracking-wider text-muted-foreground">{t("dashboard.sessions_dropped")}</div>
+                <div className="px-4 py-1.5 text-micro-sm font-medium text-muted-foreground">{t("dashboard.sessions_dropped")}</div>
                 {sessions.dropped.length === 0 ? (
                   <p className="px-4 py-3 text-xs text-muted-foreground">{t("dashboard.no_sessions")}</p>
                 ) : sessions.dropped.map((a) => (
@@ -148,9 +149,9 @@ export default memo(function OpsHome() {
           {loading ? (
             <div className="space-y-2 p-(--card-spacing)"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
           ) : healthUnknown ? (
-            <div className="p-(--card-spacing)"><EmptyState icon={AlertTriangle} title={t("dashboard.health_unknown")} message={t("dashboard.health_unknown_hint")} /></div>
+            <div className="p-(--card-spacing)"><EmptyState compact icon={AlertTriangle} title={t("dashboard.health_unknown")} message={t("dashboard.health_unknown_hint")} /></div>
           ) : unhealthy.length === 0 ? (
-            <div className="p-(--card-spacing)"><EmptyState icon={Radio} title={t("dashboard.no_unhealthy_listeners")} /></div>
+            <div className="p-(--card-spacing)"><EmptyState compact icon={Radio} title={t("dashboard.no_unhealthy_listeners")} /></div>
           ) : (
             <div className="divide-y divide-border">
               {unhealthy.map((h) => (
@@ -178,7 +179,7 @@ export default memo(function OpsHome() {
           {loading ? (
             <div className="space-y-2 p-(--card-spacing)"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
           ) : attention.length === 0 ? (
-            <div className="p-(--card-spacing)"><EmptyState icon={ListChecks} title={t("dashboard.no_attention")} /></div>
+            <div className="p-(--card-spacing)"><EmptyState compact icon={ListChecks} title={t("dashboard.no_attention")} /></div>
           ) : (
             <div className="divide-y divide-border">
               {attention.map((task) => (
@@ -211,7 +212,7 @@ export default memo(function OpsHome() {
           {loading ? (
             <div className="space-y-2 p-(--card-spacing)"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
           ) : lootItems.length === 0 ? (
-            <div className="p-(--card-spacing)"><EmptyState icon={Archive} title={t("dashboard.no_loot")} /></div>
+            <div className="p-(--card-spacing)"><EmptyState compact icon={Archive} title={t("dashboard.no_loot")} /></div>
           ) : (
             <div className="divide-y divide-border">
               {lootItems.map((item) => (

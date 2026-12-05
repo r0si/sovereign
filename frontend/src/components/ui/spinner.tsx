@@ -30,7 +30,7 @@ export function Spinner({ size = "md", color = "indigo", className = "", label }
 
 export function PageSpinner({ size = "md" }: { size?: SpinnerSize }) {
   return (
-    <div className="flex items-center justify-center py-20">
+    <div className="flex items-center justify-center py-8">
       <Spinner size={size} />
     </div>
   );

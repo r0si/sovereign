@@ -402,6 +402,8 @@ body::before {
 /* Shared surface treatment: quiet depth in light mode, clear separation in
    dark mode. Interactive cards opt into a slightly stronger hover affordance
    while data cards stay stable for scanning. */
+/* Shared surface treatment: a quiet paper plane for scanning; only
+   interactive cards receive a stronger hover affordance. */
 [data-slot="card"] {
   box-shadow: var(--elevation-1);
   border-color: color-mix(in oklch, var(--border) 88%, transparent);
@@ -414,18 +416,18 @@ body::before {
   border-color: color-mix(in oklch, var(--ring) 42%, var(--border));
 }
 
-/* Tables use their own visual plane so sticky headers and horizontal scrolling
-   remain legible against the page background. */
+/* Tables use an opaque working plane so sticky headers and horizontal
+   scrolling remain legible against the warm page background. */
 [data-slot="table-container"] {
   border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 4%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 3%, transparent);
   overscroll-behavior-x: contain;
 }
 [data-slot="table-header"] {
-  background: color-mix(in oklch, var(--table-header) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--table-header);
   box-shadow: 0 1px 0 color-mix(in oklch, var(--border) 82%, transparent);
 }
+
 [data-slot="table-body"] > [data-slot="table-row"]:nth-child(even) {
   background: var(--table-stripe);
 }

@@ -74,6 +74,15 @@ func ApplyEnvOverrides(cfg *Config) {
 	if envAIKey := os.Getenv("FORGEC2_AI_API_KEY"); envAIKey != "" {
 		cfg.AI.APIKey = envAIKey
 	}
+	// Provider/model overrides so a deployment can switch gateways without
+	// editing (or committing) config.yaml. Values are validated at startup like
+	// their file counterparts.
+	if envProvider := os.Getenv("FORGEC2_AI_PROVIDER"); envProvider != "" {
+		cfg.AI.Provider = NormalizeAIProvider(envProvider)
+	}
+	if envModel := os.Getenv("FORGEC2_AI_MODEL"); envModel != "" {
+		cfg.AI.Model = envModel
+	}
 
 	// Plugin trust via env: comma-separated hex Ed25519 public keys, a boolean
 	// strictness switch, the concurrency ceiling, and the CPU-time budget.

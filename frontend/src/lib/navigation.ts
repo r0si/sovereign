@@ -41,47 +41,35 @@ interface NavSectionDef {
   items: NavItemDef[];
 }
 
-/** Ink-wash console navigation: 4 balanced operator workstreams with every route discoverable. */
-export const NAV_SECTIONS: NavSectionDef[] = [
-  {
-    titleKey: "operations",
-    pinned: true,
-    items: [
-      { href: "/dashboard", labelKey: "nav.dashboard", icon: Activity, perms: ["agents.read"] },
-      { href: "/beacons", labelKey: "nav.beacons", icon: Bug, badge: "agents", perms: ["agents.read"] },
-      { href: "/listeners", labelKey: "nav.listeners", icon: Radio, badge: "listeners", perms: ["listeners.read"] },
-    ],
-  },
-  {
-    titleKey: "toolbox",
-    items: [
-      { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
-      { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
-      { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
-      { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
-      { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"] },
-    ],
-  },
-  {
-    titleKey: "intelligence",
-    items: [
-      { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
-      { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
-      { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
-      { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
-      { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
-    ],
-  },
-  {
-    titleKey: "administration",
-    items: [
-      { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"] },
-      { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"] },
-    ],
-  },
+/** Ink-wash console navigation: one flat rail, no collapsible sections.
+ *
+ *  `sidebar: false` items stay routed, searchable in Ctrl+K and labelled in
+ *  breadcrumbs, but the rail only carries the operator's daily destinations. */
+export const NAV_ITEMS: NavItemDef[] = [
+  { href: "/dashboard", labelKey: "nav.dashboard", icon: Activity, perms: ["agents.read"] },
+  { href: "/beacons", labelKey: "nav.beacons", icon: Bug, badge: "agents", perms: ["agents.read"] },
+  { href: "/listeners", labelKey: "nav.listeners", icon: Radio, badge: "listeners", perms: ["listeners.read"] },
+  { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
+  { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
+  { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
+  { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
+  { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
+  // Palette-only pages: reachable from Ctrl+K and direct links.
+  { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"], sidebar: false },
+  { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server, sidebar: false },
+  { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"], sidebar: false },
+  { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"], sidebar: false },
+  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"], sidebar: false },
+  { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"], sidebar: false },
+  { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"], sidebar: false },
 ];
 
-/** Every section is sidebar-visible; groups can still opt out for future pages. */
+/** One section: the rail renders its items in order, without a heading. */
+export const NAV_SECTIONS: NavSectionDef[] = [
+  { titleKey: "operations", items: NAV_ITEMS },
+];
+
+/** Items the sidebar renders (everything not marked palette-only). */
 export function sidebarNavSections(sections: NavSectionDef[] = NAV_SECTIONS): NavSectionDef[] {
   return sections
     .filter((s) => s.sidebar !== false)
@@ -101,9 +89,6 @@ export function filterNavByPermissions(
   if (!permissions) return items;
   return items.filter((i) => !i.perms || i.perms.some((p) => permissions.includes(p)));
 }
-
-/** Flat list of every top-level page. */
-export const NAV_ITEMS: NavItemDef[] = NAV_SECTIONS.flatMap((s) => s.items);
 
 /** Dynamic child routes whose permissions intentionally differ from their
  *  parent navigation item. Longest-prefix nav matching cannot express :id. */

@@ -82,6 +82,16 @@ var aiProviders = []AIProvider{
 		DefaultModel:    "deepseek-chat",
 	},
 	{
+		// Command Code Provider API: OpenAI-compatible /chat/completions on a
+		// single gateway that fronts the open and closed model catalog. The
+		// default model is DeepSeek's flash tier, the one this deployment
+		// standardises on; other catalog models need only the model field.
+		Name:            "commandcode",
+		Dialect:         aiDialectOpenAI,
+		DefaultEndpoint: "https://api.commandcode.ai/provider/v1",
+		DefaultModel:    "deepseek/deepseek-v4.1-flash",
+	},
+	{
 		Name:            "qianwen",
 		Dialect:         aiDialectOpenAI,
 		DefaultEndpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1",

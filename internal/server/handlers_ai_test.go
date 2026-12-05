@@ -254,6 +254,9 @@ func TestAIShouldRequestReasoning(t *testing.T) {
 	if !aiShouldRequestReasoning("deepseek", "") {
 		t.Fatal("deepseek should request reasoning")
 	}
+	if !aiShouldRequestReasoning("commandcode", "") {
+		t.Fatal("commandcode gateway should request reasoning (verified reasoning_content deltas)")
+	}
 	if aiShouldRequestReasoning("openai", "https://api.openai.com/v1") {
 		t.Fatal("openai chat should not send reasoning.enabled")
 	}
@@ -588,9 +591,10 @@ func TestAIBuildChatURL(t *testing.T) {
 func TestAIEndpointDefaults(t *testing.T) {
 	cfg := &config.Config{}
 	cases := map[string]string{
-		"openai":   "https://api.openai.com/v1",
-		"deepseek": "https://api.deepseek.com/v1",
-		"zhipu":    "https://open.bigmodel.cn/api/paas/v4",
+		"openai":      "https://api.openai.com/v1",
+		"deepseek":    "https://api.deepseek.com/v1",
+		"commandcode": "https://api.commandcode.ai/provider/v1",
+		"zhipu":       "https://open.bigmodel.cn/api/paas/v4",
 	}
 	for provider, want := range cases {
 		cfg.AI.Provider = provider
@@ -608,6 +612,9 @@ func TestAIDefaultModels(t *testing.T) {
 		"qianwen":  "qwen-plus",
 		"zhipu":    "glm-4-flash",
 		"longcat":  "LongCat-Flash-Chat",
+		// The Command Code gateway fronts every model; its default is the
+		// DeepSeek flash tier this deployment standardises on.
+		"commandcode": "deepseek/deepseek-v4.1-flash",
 		// "anthropic" was missing from the old switch and silently answered
 		// deepseek-chat, so an Anthropic user was sent a model their provider
 		// does not serve.
@@ -635,13 +642,13 @@ func TestAIProviderWrappersUseSharedRegistry(t *testing.T) {
 		}
 	}
 	// OpenAI-compatible providers must keep the /chat/completions dialect.
-	for _, provider := range []string{"openai", "deepseek", "ollama", "custom"} {
+	for _, provider := range []string{"openai", "deepseek", "commandcode", "ollama", "custom"} {
 		if got := aiBuildChatURL("https://example.invalid/v1", provider); got != "https://example.invalid/v1/chat/completions" {
 			t.Errorf("aiBuildChatURL(%q) = %q, want the /chat/completions URL", provider, got)
 		}
 	}
 	// No provider may resolve to a host belonging to a different vendor.
-	for _, provider := range []string{"openai", "anthropic", "deepseek", "qianwen", "zhipu", "longcat", "ollama", "local"} {
+	for _, provider := range []string{"openai", "anthropic", "deepseek", "commandcode", "qianwen", "zhipu", "longcat", "ollama", "local"} {
 		got := aiDefaultEndpoint(provider)
 		if got == "" {
 			t.Errorf("aiDefaultEndpoint(%q) is empty; a real provider needs a default", provider)

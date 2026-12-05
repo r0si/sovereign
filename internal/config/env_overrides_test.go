@@ -23,6 +23,8 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 	t.Setenv("FORGEC2_CSRF_KEY", "csrf-from-env")
 	t.Setenv("FORGEC2_AUDIT_SIGNING_KEY", "audit-seed-from-env")
 	t.Setenv("FORGEC2_AI_API_KEY", "ai-from-env")
+	t.Setenv("FORGEC2_AI_PROVIDER", " CommandCode ")
+	t.Setenv("FORGEC2_AI_MODEL", "deepseek/deepseek-v4.1-flash")
 	t.Setenv("FORGEC2_PLUGIN_TRUSTED_KEYS", " aa , bb ,, ")
 	t.Setenv("FORGEC2_PLUGINS_REQUIRE_SIGNED", "true")
 	t.Setenv("FORGEC2_PLUGINS_MAX_CONCURRENT", "7")
@@ -55,6 +57,8 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 		{"csrf_key", cfg.Crypto.CsrfKey, "csrf-from-env"},
 		{"audit_signing_key", cfg.Crypto.AuditSigningKey, "audit-seed-from-env"},
 		{"ai_api_key", cfg.AI.APIKey, "ai-from-env"},
+		{"ai_provider", cfg.AI.Provider, "commandcode"},
+		{"ai_model", cfg.AI.Model, "deepseek/deepseek-v4.1-flash"},
 		{"plugin_keys", len(cfg.Plugins.TrustedKeys), 2},
 		{"plugin_key_0", cfg.Plugins.TrustedKeys[0], "aa"},
 		{"require_signed", cfg.Plugins.RequireSigned, true},

@@ -130,7 +130,7 @@ export default function DomainFrontingPage({ embedded = false }: { embedded?: bo
   );
 
   const body = (
-    <>
+    <div className="space-y-3">
       {embedded && <div className="flex items-center justify-end gap-2">{actions}</div>}
       {error && <DataError message={error} onRetry={fetchStatus} className="mb-4" />}
 
@@ -284,7 +284,7 @@ export default function DomainFrontingPage({ embedded = false }: { embedded?: bo
       </Card>
 
       {/* Info card */}
-      <div className="mt-6 p-4 bg-warning/10 border border-warning/30 rounded-xl">
+      <div className="rounded-lg border border-warning/30 bg-warning/10 p-3">
         <div className="flex items-start gap-3">
           <Info className="size-4" />
           <div className="text-sm text-warning-ink dark:text-warning-ink">
@@ -294,11 +294,11 @@ export default function DomainFrontingPage({ embedded = false }: { embedded?: bo
         </div>
       </div>
       {modal}
-    </>
+    </div>
   );
 
   return embedded ? (
-    <div className="space-y-6">{body}</div>
+    <div className="space-y-3">{body}</div>
   ) : (
     <PageContainer title={t("domain_fronting.title")} icon={<Cloud className="size-4" />} subtitle={t("domain_fronting.subtitle")} actions={actions}>
       {body}

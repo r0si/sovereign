@@ -1,18 +1,4 @@
-import { api } from "./api";
 import { SHELL_HISTORY_KEY } from "./shell-ui";
-
-export async function fetchAgentBeaconTiming(agentId: string): Promise<{ interval: number; jitter: number }> {
-  try {
-    const data = await api.get<{ agent?: Record<string, unknown>; Agent?: Record<string, unknown> }>(`/toolkit/agents/${agentId}/info?format=json`);
-    const ag = (data.agent || {}) as Record<string, unknown>;
-    return {
-      interval: Number(ag.current_interval ?? 10),
-      jitter: Number(ag.current_jitter ?? 20),
-    };
-  } catch {
-    return { interval: 10, jitter: 20 };
-  }
-}
 
 const MAX_HISTORY = 100;
 

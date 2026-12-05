@@ -1158,7 +1158,6 @@ export const enAgents: Record<string, string> = {
   "agents.send_command_to": "Send a command to {n} beacon{s}",
   "agents.set": "Set",
   "agents.set_sleep_params": "Set Sleep Parameters",
-  "agents.shell_select_agent": "Select beacon...",
   "agents.popout_console": "Pop-out console",
   "agents.shortcut_hint": "Shortcut: {key}",
   "agents.back_to_top": "Back to top",

@@ -39,17 +39,18 @@ export default function DashboardPage() {
       subtitle={view === "ops" ? t("dashboard.subtitle_ops") : t("dashboard.subtitle")}
       toolbar={
         <PageToolbar>
-          <div className="inline-flex items-center gap-0.5 rounded-lg bg-secondary/70 p-0.5 ring-1 ring-border/50">
+          <div className="inline-flex items-center gap-0.5 rounded-md bg-muted/45 p-0.5 ring-1 ring-border/45">
             {DASHBOARD_VIEWS.map((v) => (
               <Button
                 key={v}
                 type="button"
                 variant="ghost"
                 size="xs"
+                aria-pressed={view === v}
                 onClick={() => setView(v)}
                 className={cn(
-                  "rounded-md px-2.5 py-1",
-                  view === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  "rounded-sm px-2.5 py-1",
+                  view === v ? "bg-card text-foreground shadow-xs ring-1 ring-border/45" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 {v === "ops" ? t("dashboard.view_ops") : t("dashboard.view_analytics")}
@@ -57,17 +58,18 @@ export default function DashboardPage() {
             ))}
           </div>
           {view === "analytics" && (
-            <div className="inline-flex items-center gap-0.5 rounded-lg bg-secondary/70 p-0.5 ring-1 ring-border/50">
+            <div className="inline-flex items-center gap-0.5 rounded-md bg-muted/45 p-0.5 ring-1 ring-border/45">
               {DASHBOARD_RANGES.map((r) => (
                 <Button
                   key={r}
                   type="button"
                   variant="ghost"
                   size="xs"
+                  aria-pressed={timeRange === r}
                   onClick={() => setTimeRange(r)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 font-mono",
-                    timeRange === r ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                    "rounded-sm px-2.5 py-1 font-mono",
+                    timeRange === r ? "bg-card text-foreground shadow-xs ring-1 ring-border/45" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   {r}
@@ -76,12 +78,12 @@ export default function DashboardPage() {
             </div>
           )}
           {stats?.server_version && (
-            <Badge variant="secondary" className="px-2.5 py-1 text-xs font-mono">
+            <Badge variant="secondary" className="px-2 py-1 text-micro-sm font-mono">
               v{stats.server_version}
             </Badge>
           )}
           {(stats?.protocol_outdated_agents ?? 0) > 0 && (
-            <Badge variant="warning" className="px-2.5 py-1 text-xs font-mono">
+            <Badge variant="warning" className="px-2 py-1 text-micro-sm font-mono">
               {t("dashboard.protocol_outdated", { n: stats?.protocol_outdated_agents ?? 0 })}
             </Badge>
           )}

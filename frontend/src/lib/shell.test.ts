@@ -1,39 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("./api", () => ({ api: { get: mocks.get } }));
-
-import { fetchAgentBeaconTiming, loadCommandHistory, saveCommandHistory } from "./shell";
+import { loadCommandHistory, saveCommandHistory } from "./shell";
 import { SHELL_HISTORY_KEY } from "./shell-ui";
-
-describe("fetchAgentBeaconTiming", () => {
-  beforeEach(() => {
-    mocks.get.mockReset();
-    localStorage.clear();
-  });
-
-  it("reads interval and jitter from the agent payload", async () => {
-    mocks.get.mockResolvedValue({ agent: { current_interval: 30, current_jitter: 5 } });
-    await expect(fetchAgentBeaconTiming("a1")).resolves.toEqual({ interval: 30, jitter: 5 });
-    expect(mocks.get).toHaveBeenCalledWith("/toolkit/agents/a1/info?format=json");
-  });
-
-  it("coerces string values and defaults the missing ones", async () => {
-    mocks.get.mockResolvedValue({ agent: { current_interval: "45" } });
-    await expect(fetchAgentBeaconTiming("a1")).resolves.toEqual({ interval: 45, jitter: 20 });
-
-    mocks.get.mockResolvedValue({ agent: { current_interval: null, current_jitter: null } });
-    await expect(fetchAgentBeaconTiming("a1")).resolves.toEqual({ interval: 10, jitter: 20 });
-
-    mocks.get.mockResolvedValue({});
-    await expect(fetchAgentBeaconTiming("a1")).resolves.toEqual({ interval: 10, jitter: 20 });
-  });
-
-  it("falls back to the defaults when the request fails", async () => {
-    mocks.get.mockRejectedValue(new Error("offline"));
-    await expect(fetchAgentBeaconTiming("a1")).resolves.toEqual({ interval: 10, jitter: 20 });
-  });
-});
 
 describe("command history", () => {
   beforeEach(() => localStorage.clear());

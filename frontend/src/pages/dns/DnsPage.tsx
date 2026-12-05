@@ -133,7 +133,7 @@ export default function DnsPage({ embedded = false }: { embedded?: boolean } = {
   );
 
   const body = (
-    <>
+    <div className="space-y-3">
       {embedded && <div className="flex items-center justify-end">{actions}</div>}
       {error && <Banner tone="destructive" alert>{error}</Banner>}
 
@@ -231,11 +231,11 @@ export default function DnsPage({ embedded = false }: { embedded?: boolean } = {
           </div>
         </div>
       </SectionCard>
-    </>
+    </div>
   );
 
   return embedded ? (
-    <div className="space-y-6">{body}</div>
+    <div className="space-y-3">{body}</div>
   ) : (
     <PageContainer title={t("dns.title")} subtitle={t("dns.subtitle")} actions={actions}>
       {body}

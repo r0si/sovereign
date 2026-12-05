@@ -142,7 +142,7 @@ export function PageContainer({
             // could never pin, because the sticky box is bounded by its
             // parent's top edge.
             stickyToolbar &&
-              "sticky top-0 z-20 -mx-1 rounded-xl bg-background/95 py-1 backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:-mx-2 sm:py-1.5",
+              "sticky top-0 z-20 -mx-1 border-b border-border/55 bg-background py-0.5 backdrop-blur supports-[backdrop-filter]:bg-background/90 sm:-mx-2 sm:py-1",
           )}
         >
           {toolbar}

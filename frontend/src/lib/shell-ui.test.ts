@@ -3,23 +3,16 @@ import {
   agentIdentityTitle,
   defaultInterpreter,
   decodeShellWhitespace,
-  interpreterOptions,
   isKnownOs,
   operatorErrorText,
   pickAgentField,
-  quickCommands,
   sessionPromptLabel,
-  truncateUploadDisplay,
 } from "./shell-ui";
 
 describe("shell-ui", () => {
-  it("picks interpreters and quick commands by OS", () => {
+  it("picks the default interpreter by OS", () => {
     expect(defaultInterpreter("windows")).toBe("cmd.exe");
     expect(defaultInterpreter("linux")).toBe("/bin/sh");
-    expect(interpreterOptions("windows")).toContain("powershell.exe");
-    expect(interpreterOptions("linux")).toContain("/bin/bash");
-    expect(quickCommands("windows")[0]).toBe("whoami");
-    expect(quickCommands("linux")).toContain("uname -a");
   });
 
   it("builds an operator prompt from host/user/interpreter", () => {
@@ -35,11 +28,9 @@ describe("shell-ui", () => {
     expect(isKnownOs("")).toBe(false);
     expect(isKnownOs(undefined)).toBe(false);
 
-    // No interpreter is invented, and the options span both families.
+    // No interpreter is invented.
     expect(defaultInterpreter("")).toBe("");
     expect(defaultInterpreter(undefined)).toBe("");
-    expect(interpreterOptions("")).toEqual(expect.arrayContaining(["cmd.exe", "/bin/sh"]));
-    expect(quickCommands("")).toEqual(["whoami", "hostname"]);
 
     // The prompt follows the interpreter actually in use, not a guessed OS.
     expect(sessionPromptLabel({ osType: "", hostname: "PC", username: "alice" })).toBe("PC>");
@@ -65,11 +56,5 @@ describe("shell-ui", () => {
   it("restores encoded whitespace without decoding arbitrary HTML", () => {
     expect(decodeShellWhitespace("A&#x20;B&#32;C&nbsp;D")).toBe("A B C D");
     expect(decodeShellWhitespace("&lt;script&gt;&#65;")).toBe("&lt;script&gt;&#65;");
-  });
-
-  it("truncates inline upload display", () => {
-    const cmd = `upload note.txt ${"A".repeat(400)}`;
-    expect(truncateUploadDisplay(cmd)).toBe("upload note.txt");
-    expect(truncateUploadDisplay("whoami")).toBe("whoami");
   });
 });

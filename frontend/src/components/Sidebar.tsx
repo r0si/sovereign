@@ -2,7 +2,7 @@
 import { Link } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { useWebSocket } from "@/lib/useWebSocket";
-import { useEffect, useState, useCallback, memo } from "react";
+import { useEffect, useState, memo } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore, initStatsWSListener } from "@/lib/store";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
@@ -15,32 +15,10 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Shield, ChevronDown, LayoutGrid, Search, X } from "lucide-react";
-import { NAV_SECTIONS, sidebarNavSections, filterNavByPermissions } from "@/lib/navigation";
+import { Shield, LayoutGrid, Search, X } from "lucide-react";
+import { NAV_ITEMS, filterNavByPermissions } from "@/lib/navigation";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import type { PermissionKey } from "@/lib/permission-keys";
-import { defaultSidebarSections as defaultSections, mergeSidebarSections, SIDEBAR_SECTIONS_KEY } from "@/lib/sidebar-sections";
-
-let _savedSections: Record<string, boolean> | null = null;
-
-function getSavedSections(): Record<string, boolean> {
-  if (_savedSections) return _savedSections;
-  try {
-    const raw = localStorage.getItem(SIDEBAR_SECTIONS_KEY);
-    if (!raw) return { ...defaultSections };
-    const saved = JSON.parse(raw) as Record<string, boolean>;
-    const merged = mergeSidebarSections(saved, defaultSections);
-    _savedSections = merged;
-    return merged;
-  } catch { /* ignore */ }
-  return { ...defaultSections };
-}
-
-function saveSectionState(state: Record<string, boolean>) {
-  _savedSections = state;
-  try { localStorage.setItem(SIDEBAR_SECTIONS_KEY, JSON.stringify(state)); }
-  catch { /* ignore */ }
-}
 
 const SidebarLogo = memo(function SidebarLogo({
   collapsed,
@@ -56,11 +34,11 @@ const SidebarLogo = memo(function SidebarLogo({
   return (
     <div className={`border-b border-border/70 flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'px-3 py-2.5'}`}>
       <Button variant="ghost" onClick={onToggle}
-        className={`flex items-center gap-x-2.5 hover:bg-muted/60 transition-colors duration-200 ${collapsed ? 'justify-center w-full' : ''}`}
+        className={`flex items-center gap-x-2.5 rounded-md transition-colors duration-200 hover:bg-sidebar-accent ${collapsed ? 'justify-center w-full' : ''}`}
         aria-label={collapsed ? expandLabel : collapseLabel}
         aria-expanded={!collapsed}>
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-sm ring-1 ring-primary/25">
-          <Shield className="size-4 text-primary-foreground" />
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <Shield className="size-4" />
         </div>
         {!collapsed && (
           <div className="text-left leading-tight">
@@ -74,10 +52,8 @@ const SidebarLogo = memo(function SidebarLogo({
   );
 });
 
-const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection, pathname, stats, t, searchQuery, permissions, unreadNotifications }: {
+const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, searchQuery, permissions, unreadNotifications }: {
   collapsed: boolean;
-  sections: Record<string, boolean>;
-  toggleSection: (key: string) => void;
   pathname: string;
   stats: DashboardStats | null;
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -93,40 +69,35 @@ const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection
   const searching = searchQuery.trim().length > 0;
   const query = searching ? searchQuery.toLowerCase() : "";
 
-  const filteredSections = searching
-    ? sidebarNavSections().map((section) => ({
-        ...section,
-        items: filterNavByPermissions(section.items, permissions).filter((item) =>
-          t(item.labelKey).toLowerCase().includes(query)
-        ),
-      })).filter((section) => section.items.length > 0)
-    : sidebarNavSections().map((section) => ({
-        ...section,
-        items: filterNavByPermissions(section.items, permissions),
-      })).filter((section) => section.items.length > 0);
+  const items = filterNavByPermissions(NAV_ITEMS, permissions).filter((item) =>
+    !searching || t(item.labelKey).toLowerCase().includes(query),
+  );
 
   return (
     <nav className={collapsed ? 'flex flex-col items-center gap-1' : 'space-y-0.5 text-sm'}>
-      {filteredSections.map((section, idx) => (
-        <div key={section.titleKey} className={collapsed ? 'w-full' : ''}>
-          {collapsed && idx > 0 && <div className="mx-auto my-1 h-px w-6 bg-border/70" aria-hidden="true" />}
-          {!collapsed && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => { if (!section.pinned) toggleSection(section.titleKey); }}
-              disabled={section.pinned}
-              aria-expanded={section.pinned ? undefined : (searching ? true : !!sections[section.titleKey])}
-              className={`w-full min-h-8 flex items-center gap-x-1.5 px-2 py-1 cursor-pointer select-none justify-start text-muted-foreground transition-colors hover:text-foreground aria-expanded:bg-transparent disabled:opacity-100 disabled:cursor-default ${idx > 0 ? 'mt-2.5 border-t border-border/50 pt-2.5' : ''}`}
-            >
-              {!section.pinned && (
-                <ChevronDown className={`size-3 text-muted-foreground transition-transform duration-200 ${(searching || sections[section.titleKey]) ? '' : '-rotate-90'}`} />
+      {items.map((item) => {
+        const Icon = item.icon;
+        const linkEl = (
+          <Link
+            key={item.href}
+            to={item.href}
+            onMouseEnter={() => prefetchRoute(item.href)}
+            onFocus={() => prefetchRoute(item.href)}
+            aria-current={isActive(item.href) ? "page" : undefined}
+            aria-label={collapsed ? t(item.labelKey) : undefined}
+            className={`flex items-center gap-x-2.5 rounded-md transition-colors duration-150 ${collapsed ? 'group relative' : ''}
+              ${collapsed ? 'justify-center px-0 py-2 mx-auto size-10' : 'min-h-9 px-2 py-1.5'}
+              ${isActive(item.href)
+                ? 'nav-item-active bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
+          >
+            <span className="relative inline-flex">
+              <Icon className={collapsed ? 'size-5' : 'size-4'} />
+              {collapsed && item.badge === "agents" && stats != null && (stats.online_agents ?? 0) > 0 && (
+                <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
               )}
-              <span className="mono-eyebrow text-muted-foreground/85">{t("section." + section.titleKey)}</span>
-              {section.titleKey === "lab" && (
-                <Badge variant="secondary" className="ml-auto px-1.5 py-px text-micro leading-none rounded bg-warning/15 text-warning-ink dark:bg-warning/10 font-medium">
-                  {t("section.lab_badge")}
-                </Badge>
+              {collapsed && item.badge === "listeners" && stats != null && (stats.total_listeners ?? 0) > 0 && (
+                <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
               )}
             </Button>
           )}
@@ -140,11 +111,8 @@ const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection
                 onFocus={() => prefetchRoute(item.href)}
                 aria-current={isActive(item.href) ? "page" : undefined}
                 aria-label={collapsed ? t(item.labelKey) : undefined}
-                className={`flex items-center gap-x-2.5 rounded-lg transition-colors duration-150 ${collapsed ? 'group relative' : ''}
                   ${collapsed ? 'justify-center px-0 py-2 mx-auto size-10' : 'min-h-9 px-2 py-1.5'}
                   ${isActive(item.href)
-                    ? 'nav-item-active bg-primary/10 font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-sidebar-accent/80 hover:text-sidebar-accent-foreground'}`}
               >
                 <span className="relative inline-flex">
                   <Icon className={collapsed ? 'size-5' : 'size-4'} />
@@ -178,17 +146,27 @@ const SidebarNav = memo(function SidebarNav({ collapsed, sections, toggleSection
                     )}
                   </>
                 )}
-              </Link>
-            );
-            return collapsed ? (
-              <Tooltip key={item.href}>
-                <TooltipTrigger render={linkEl} />
-                <TooltipContent side="right">{t(item.labelKey)}</TooltipContent>
-              </Tooltip>
-            ) : linkEl;
-          })}
-        </div>
-      ))}
+                {item.badge === "listeners" && stats != null && (
+                  <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/10 text-primary font-mono">
+                    {stats.total_listeners ?? 0}
+                  </Badge>
+                )}
+                {item.badge === "notifications" && unreadNotifications > 0 && (
+                  <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-warning/10 text-warning-ink font-mono">
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </Badge>
+                )}
+              </>
+            )}
+          </Link>
+        );
+        return collapsed ? (
+          <Tooltip key={item.href}>
+            <TooltipTrigger render={linkEl} />
+            <TooltipContent side="right">{t(item.labelKey)}</TooltipContent>
+          </Tooltip>
+        ) : linkEl;
+      })}
     </nav>
   );
 });
@@ -238,7 +216,6 @@ export default function Sidebar() {
   const { pathname } = useLocation();
   const { connected, subscribe } = useWebSocket();
   const { t } = useI18n();
-  const [sections, setSections] = useState<Record<string, boolean>>(defaultSections);
   const [searchQuery, setSearchQuery] = useState("");
 const stats = useAppStore((s) => s.stats);
   const fetchStats = useAppStore((s) => s.fetchStats);
@@ -253,23 +230,6 @@ const stats = useAppStore((s) => s.stats);
   const currentUsername = useAppStore((s) => s.currentUsername);
   const permissions = useAppStore((s) => s.currentPermissions);
   const unreadNotifications = useAppStore((s) => s.unreadNotifications);
-
-  useEffect(() => { Promise.resolve().then(() => setSections(getSavedSections())); }, []);
-
-  // Keep the active workstream visible when the route changes (Ctrl+K, deep
-  // link, breadcrumb) instead of leaving its section collapsed.
-  useEffect(() => {
-    const active = NAV_SECTIONS.find((section) =>
-      section.items.some((item) => pathname === item.href || pathname.startsWith(item.href + "/")),
-    );
-    if (!active) return;
-    setSections((prev) => {
-      if (prev[active.titleKey]) return prev;
-      const next = { ...prev, [active.titleKey]: true };
-      saveSectionState(next);
-      return next;
-    });
-  }, [pathname]);
 
   const collapsed = sidebarCollapsed;
 
@@ -299,14 +259,6 @@ const stats = useAppStore((s) => s.stats);
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [mobileMenuOpen, isMobile, toggleSidebar, setMobileMenuOpen]);
-
-  const toggleSection = useCallback((key: string) => {
-    setSections((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      saveSectionState(next);
-      return next;
-    });
-  }, []);
 
   const navContent = (
     <>
@@ -345,8 +297,6 @@ const stats = useAppStore((s) => s.stats);
         <ScrollArea className="h-full">
           <SidebarNav
             collapsed={collapsed}
-            sections={sections}
-            toggleSection={toggleSection}
             pathname={pathname}
             stats={stats}
             t={t}
@@ -372,7 +322,7 @@ const stats = useAppStore((s) => s.stats);
     return (
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetContent side="left" size="xs" showCloseButton={false}
-          className="border-r border-border bg-sidebar/95 p-0 backdrop-blur-xl">
+          className="border-r border-border bg-sidebar p-0">
           <SheetTitle className="sr-only">{t("a11y.navigation")}</SheetTitle>
           <div className="flex flex-col h-full">
             {navContent}
@@ -385,7 +335,7 @@ const stats = useAppStore((s) => s.stats);
   // Desktop: fixed aside
   return (
     <aside className={`flex h-screen flex-col overflow-hidden transition-all duration-200 ease-in-out supports-[height:100dvh]:h-[100dvh]
-      bg-sidebar border-r border-border fixed left-0 top-0 z-40 shadow-sm
+      bg-sidebar border-r border-border fixed left-0 top-0 z-40
       ${collapsed ? 'w-[var(--shell-sidebar-collapsed)]' : 'w-[var(--shell-sidebar-expanded)]'}`}
     >
       {navContent}

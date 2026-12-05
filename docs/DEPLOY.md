@@ -390,5 +390,6 @@ discoverable at runtime in `/api/exports/capabilities`.
 | Windows SmartScreen / Defender flag | Unsigned exe — click “More info → Run anyway”; consider adding a Defender exclusion for the folder on lab machines. |
 | Windows Firewall prompt on first start | Allow private networks so agents can reach port 8000. |
 | `AI not configured` | Set `ai.api_key` in `config.yaml` or `FORGEC2_AI_API_KEY` env. |
+| AI provider switch without editing config | `FORGEC2_AI_PROVIDER=commandcode FORGEC2_AI_MODEL=deepseek/deepseek-v4.1-flash` overrides `ai.provider`/`ai.model`; `commandcode` is a built-in provider (endpoint `https://api.commandcode.ai/provider/v1`) whose default model is DeepSeek V4.1 Flash. |
 | Agents can't check in (Docker) | Publish the beacon port and point agents at the host address. `FORGEC2_HOST=0.0.0.0` makes the console reachable; set `server.allowed_origins` only for a console hosted on a different origin. |
 | `DB_PASSWORD ... required` | Copy `.env.example` to `.env` and set `DB_PASSWORD`; the default Compose stack always starts PostgreSQL. |

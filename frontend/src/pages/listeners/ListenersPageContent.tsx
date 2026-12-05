@@ -299,7 +299,7 @@ export default function ListenersPageContent() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="listeners" className="mt-0">
+        <TabsContent value="listeners" className="mt-0 space-y-3">
       {error && (
         <DataError
           message={error}

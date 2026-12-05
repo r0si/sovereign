@@ -45,12 +45,13 @@ func TestNoProviderSilentlyFallsBack(t *testing.T) {
 			// different vendor. Spot-check the vendors that share a dialect.
 			host := u.Hostname()
 			mustContain := map[string]string{
-				"openai":    "openai.com",
-				"anthropic": "anthropic.com",
-				"deepseek":  "deepseek.com",
-				"qianwen":   "aliyuncs.com",
-				"zhipu":     "bigmodel.cn",
-				"longcat":   "longcat.chat",
+				"openai":      "openai.com",
+				"anthropic":   "anthropic.com",
+				"deepseek":    "deepseek.com",
+				"commandcode": "commandcode.ai",
+				"qianwen":     "aliyuncs.com",
+				"zhipu":       "bigmodel.cn",
+				"longcat":     "longcat.chat",
 			}
 			if want, ok := mustContain[p.Name]; ok && !strings.Contains(host, want) {
 				t.Errorf("provider %q endpoint host %q does not belong to %q", p.Name, host, want)
@@ -128,7 +129,7 @@ func TestCustomRequiresExplicitEndpoint(t *testing.T) {
 	if got := DefaultAIEndpoint("custom"); got != "" {
 		t.Errorf("custom default endpoint = %q, want empty so callers must not guess", got)
 	}
-	for _, name := range []string{"openai", "deepseek", "anthropic", "ollama", "qianwen", "zhipu", "longcat"} {
+	for _, name := range []string{"openai", "deepseek", "anthropic", "commandcode", "ollama", "qianwen", "zhipu", "longcat"} {
 		if AIProviderNeedsExplicitEndpoint(name) {
 			t.Errorf("provider %q must have a usable default endpoint", name)
 		}

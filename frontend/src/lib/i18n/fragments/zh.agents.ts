@@ -1117,7 +1117,6 @@ export const zhAgents: Record<string, string> = {
   "agents.send_command_to": "向 {n} 个 Beacon{s} 发送命令",
   "agents.set": "设置",
   "agents.set_sleep_params": "设置休眠参数",
-  "agents.shell_select_agent": "选择 Beacon...",
   "agents.popout_console": "弹出控制台",
   "agents.shortcut_hint": "快捷键：{key}",
   "agents.back_to_top": "回到顶部",

@@ -163,7 +163,7 @@ export default function InfrastructurePage() {
           ))}
         </TabsList>
 
-        <TabsContent value="config" className="mt-0">
+        <TabsContent value="config" className="mt-0 space-y-3">
           <Card className="gap-0 overflow-hidden py-0 shadow-sm hover:shadow-md transition-shadow duration-200">
             <CardHeader
               icon={Plug}
@@ -272,8 +272,8 @@ export default function InfrastructurePage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="redirectors" className="mt-0">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <TabsContent value="redirectors" className="mt-0 space-y-3">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <Card className="gap-0 overflow-hidden py-0">
                 <CardHeader
@@ -293,42 +293,36 @@ export default function InfrastructurePage() {
                   ) : (
                     <div className="space-y-3">
                       {redirectors.map(rd => (
-                        <div key={rd.id} className="flex items-center justify-between p-4">
-                          <Card className="bg-muted w-full">
-                            <CardContent>
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-4">
-                                   <StatusDot tone={rd.status === "active" ? "success" : rd.status === "error" ? "destructive" : "muted"} size="md" pulse={rd.status === "active"} />
-                                  <div>
-                                    <div className="text-sm font-medium text-foreground">{rd.name}</div>
-                                    <div className="text-xs text-muted-foreground mt-0.5">
-                                      {rd.host} &middot; {rd.type.toUpperCase()} &middot; SSH: {rd.ssh_user}@{rd.host}:{rd.ssh_port}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <Badge variant={rd.status === "active" ? "success" : rd.status === "error" ? "destructive" : "secondary"} className="text-xs px-2 py-0.5 rounded-full font-medium">{rd.status}</Badge>
-                                  <Button onClick={() => {
-                                    setEditingRd(rd.id); setRdName(rd.name); setRdHost(rd.host); setRdType(rd.type);
-                                    setRdSSHUser(rd.ssh_user || "root"); setRdSSHPort(rd.ssh_port || 22);
-                                    setRdConfig(rd.config || "");
-                                  }} variant="outline" size="sm">
-                                    <Pencil className="size-4" />{t("common.edit")}
-                                  </Button>
-                                  <Button onClick={async () => {
-                                    if (!(await confirm({ message: t("infra.delete_redirector_confirm") }))) return;
-                                    setDeleting(rd.id);
-                                    try { await removeRedirector.mutate(rd.id); } finally { setDeleting(null); }
-                                  }} variant="destructive" size="sm">
-                                    {deleting === rd.id ? <Spinner size="sm" className="mr-1" /> : <Trash2 className="size-4 mr-1" />}{deleting === rd.id ? t("infra.deleting") : t("common.delete")}
-                                  </Button>
-                                  <Button onClick={() => { setRdGenerateHost(rd.host); setDeployResult(null); setShowGenModal(true); }} size="sm">
-                                    <Rocket className="size-4" />{t("infra.deploy")}
-                                  </Button>
-                                </div>
+                        <div key={rd.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/35 px-3 py-2.5">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <StatusDot tone={rd.status === "active" ? "success" : rd.status === "error" ? "destructive" : "muted"} size="sm" pulse={rd.status === "active"} />
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-medium text-foreground">{rd.name}</div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {rd.host} &middot; {rd.type.toUpperCase()} &middot; SSH: {rd.ssh_user}@{rd.host}:{rd.ssh_port}
                               </div>
-                            </CardContent>
-                          </Card>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Badge variant={rd.status === "active" ? "success" : rd.status === "error" ? "destructive" : "secondary"} className="hidden text-xs font-medium sm:inline-flex">{rd.status}</Badge>
+                            <Button onClick={() => {
+                              setEditingRd(rd.id); setRdName(rd.name); setRdHost(rd.host); setRdType(rd.type);
+                              setRdSSHUser(rd.ssh_user || "root"); setRdSSHPort(rd.ssh_port || 22);
+                              setRdConfig(rd.config || "");
+                            }} variant="outline" size="sm">
+                              <Pencil className="size-4" />{t("common.edit")}
+                            </Button>
+                            <Button onClick={async () => {
+                              if (!(await confirm({ message: t("infra.delete_redirector_confirm") }))) return;
+                              setDeleting(rd.id);
+                              try { await removeRedirector.mutate(rd.id); } finally { setDeleting(null); }
+                            }} variant="destructive" size="sm">
+                              {deleting === rd.id ? <Spinner size="sm" className="mr-1" /> : <Trash2 className="size-4 mr-1" />}{deleting === rd.id ? t("infra.deleting") : t("common.delete")}
+                            </Button>
+                            <Button onClick={() => { setRdGenerateHost(rd.host); setDeployResult(null); setShowGenModal(true); }} size="sm">
+                              <Rocket className="size-4" />{t("infra.deploy")}
+                            </Button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -535,14 +529,14 @@ export default function InfrastructurePage() {
           </CardContent>
         </Card>
       </TabsContent>
-      <TabsContent value="dns" className="mt-4">
+      <TabsContent value="dns" className="mt-0">
         {activeSection === "dns" && (
           <Suspense fallback={<PageSpinner />}>
             <DnsTab embedded />
           </Suspense>
         )}
       </TabsContent>
-      <TabsContent value="domain-fronting" className="mt-4">
+      <TabsContent value="domain-fronting" className="mt-0">
         {activeSection === "domain-fronting" && (
           <Suspense fallback={<PageSpinner />}>
             <DomainFrontingTab embedded />

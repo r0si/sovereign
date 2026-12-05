@@ -29,26 +29,23 @@ describe("navigation single source", () => {
     }
   });
 
-  it("sections are non-empty and follow the operator workstream order", () => {
-    expect(NAV_SECTIONS.map((s) => s.titleKey)).toEqual([
-      "operations",
-      "toolbox",
-      "intelligence",
-      "administration",
-    ]);
+  it("keeps a single flat rail section and no group headings", () => {
+    // One section means the sidebar renders no heading buttons at all; the
+    // items are the only thing in the rail.
+    expect(NAV_SECTIONS.map((s) => s.titleKey)).toEqual(["operations"]);
     for (const section of NAV_SECTIONS) {
       expect(section.items.length).toBeGreaterThan(0);
     }
   });
 
-  it("surfaces every routed page in the sidebar", () => {
-    const hrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
-    for (const item of NAV_ITEMS) {
-      expect(hrefs).toContain(item.href);
+  it("surfaces every routed page in the sidebar or the palette", () => {
+    const sidebarHrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
+    for (const href of ["/dashboard", "/beacons", "/listeners", "/events", "/loot", "/credentials", "/ai", "/audit"]) {
+      expect(sidebarHrefs).toContain(href);
     }
-    // Previously command-palette-only surfaces are now first-class nav entries.
-    for (const href of ["/credentials", "/users", "/events"]) {
-      expect(hrefs).toContain(href);
+    // Palette-only pages stay addressable and labelled.
+    for (const href of ["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings", "/users"]) {
+      expect(sidebarHrefs).not.toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }
   });
@@ -101,34 +98,28 @@ describe("navigation single source", () => {
       }
     });
 
-  it("pins the four core operational destinations", () => {
-    const primary = NAV_SECTIONS[0];
-    expect(primary.pinned).toBe(true);
-    expect(primary.items.length).toBeLessThanOrEqual(8);
-      expect(primary.items.map((i) => i.href)).toEqual([
-        "/dashboard",
-        "/beacons",
-        "/listeners",
-      ]);
-      const intel = NAV_SECTIONS.find((s) => s.titleKey === "intelligence");
-      expect(intel?.items.map((i) => i.href)).toEqual([
-        "/events",
-        "/loot",
-        "/credentials",
-        "/ai",
-        "/audit",
-      ]);
-      // The notification count remains visible on the unified events entry.
-      expect(intel?.items.some((i) => i.badge === "notifications")).toBe(true);
-    });
+  it("pins the eight daily operator destinations in order", () => {
+    const rail = sidebarNavSections()[0];
+    expect(rail.items.map((i) => i.href)).toEqual([
+      "/dashboard",
+      "/beacons",
+      "/listeners",
+      "/events",
+      "/loot",
+      "/credentials",
+      "/ai",
+      "/audit",
+    ]);
+    // The notification count stays visible on the unified events entry.
+    expect(rail.items.some((i) => i.badge === "notifications")).toBe(true);
+  });
 
-  it("keeps administration destinations grouped instead of palette-only", () => {
-    const admin = NAV_SECTIONS.find((s) => s.titleKey === "administration");
-    const hrefs = (admin?.items ?? []).map((i) => i.href);
-    expect(hrefs).toEqual(
-      expect.arrayContaining(["/settings", "/users"]),
+  it("keeps palette-only destinations out of the rail but labelled", () => {
+    const paletteOnly = NAV_ITEMS.filter((i) => i.sidebar === false).map((i) => i.href);
+    expect(paletteOnly).toEqual(
+      expect.arrayContaining(["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings", "/users"]),
     );
-    expect(hrefs).not.toContain("/audit");
+    expect(paletteOnly).not.toContain("/audit");
     expect(NAV_BY_HREF["/settings"]).toBe("nav.settings");
   });
 });

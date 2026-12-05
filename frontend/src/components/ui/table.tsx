@@ -30,7 +30,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("sticky top-0 z-10 bg-muted/90 [&_tr]:border-b", className)}
+      className={cn("sticky top-0 z-10 bg-muted [&_tr]:border-b", className)}
       {...props}
     />
   )
@@ -78,7 +78,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       scope="col"
       className={cn(
-        "h-10 px-4 text-left align-middle font-semibold whitespace-nowrap text-micro-sm uppercase tracking-(--tracking-sublabel) text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>svg]:size-3.5",
+        "h-10 px-4 text-left align-middle font-medium whitespace-nowrap text-micro-sm text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>svg]:size-3.5",
         className
       )}
       {...props}

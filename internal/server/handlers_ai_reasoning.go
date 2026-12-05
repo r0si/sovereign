@@ -17,7 +17,11 @@ var thinkBlockRe = regexp.MustCompile(`(?is)<think(?:ing)?>\s*(.*?)\s*</think(?:
 func aiShouldRequestReasoning(provider, endpoint string) bool {
 	p := strings.ToLower(strings.TrimSpace(provider))
 	e := strings.ToLower(endpoint)
-	if p == "deepseek" {
+	// The Command Code gateway accepts reasoning.enabled and streams
+	// delta.reasoning_content for the models that expose it (verified with
+	// deepseek/deepseek-v4.1-flash); without the hint the model's chain of
+	// thought is dropped instead of surfaced.
+	if p == "deepseek" || p == "commandcode" {
 		return true
 	}
 	return strings.Contains(e, "openrouter.ai") || strings.Contains(e, "openrouter.com")

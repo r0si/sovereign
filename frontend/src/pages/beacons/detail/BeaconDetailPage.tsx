@@ -525,7 +525,7 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   if (!data) {
     return wrap(
       <PageContainer embedded={embedded}>
-        <div className="text-center py-20">
+        <div className="py-8 text-center">
           <Bug className="size-4" />
           <h2 className="text-xl font-semibold tracking-tight text-foreground leading-tight mb-2">{loadError ? t("agents.detail_load_failed") : t("agents.detail_not_found")}</h2>
           <p className="text-sm text-muted-foreground mb-6">{loadError ? t("agents.detail_load_error_msg") : t("agents.detail_not_found_msg")}</p>

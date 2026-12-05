@@ -336,7 +336,6 @@ export function AgentInteractDock({
                     osType={osType}
                     hostname={beacon.hostname}
                     username={beacon.username}
-                    ip={beacon.ip}
                     lastSeen={beacon.last_seen}
                     status={beacon.status}
                     className="flex h-full flex-col overflow-hidden bg-(--shell-terminal-bg) text-slate-100"

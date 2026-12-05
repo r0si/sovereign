@@ -19,12 +19,7 @@ function TabsList({ className, variant = "toolbar", sticky = false, ...props }: 
       className={cn(
         variant === "sidebar"
           ? "flex h-auto min-h-0 w-full flex-col items-stretch gap-1 overflow-visible border-0 bg-transparent p-0 text-muted-foreground shadow-none"
-          : "inline-flex h-auto min-h-11 max-w-full items-center justify-start gap-1 overflow-x-auto rounded-lg border border-border/70 bg-muted/50 p-0.5 text-muted-foreground shadow-none scrollbar-thin sm:h-9 sm:min-h-0 sm:p-1",
-        // The rail keeps its own surface; the band behind it hides whatever
-        // scrolls underneath (the pseudo-element, not a second background on
-        // the rail itself, so the pill still reads as a pill).
-        sticky &&
-          "sticky top-0 z-10 before:absolute before:inset-x-0 before:-inset-x-2 before:-inset-y-1 before:bg-background/95 before:backdrop-blur before:supports-[backdrop-filter]:before:bg-background/85 before:-z-10 before:content-['']",
+        sticky && "sticky top-0 z-10",
         className
       )}
       {...props}
@@ -37,7 +32,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 py-2 text-compact font-medium transition-all outline-none hover:bg-card/70 hover:text-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 data-[selected]:border-border/75 data-[selected]:bg-card data-[selected]:text-foreground data-[selected]:shadow-xs sm:min-h-0 sm:py-1.5",
+        "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-none border-0 px-3 py-2 text-compact font-medium transition-all outline-none first:rounded-l-md last:rounded-r-md hover:bg-card/70 hover:text-foreground focus-visible:z-10 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-card data-[selected]:text-foreground data-[selected]:shadow-xs sm:min-h-0 sm:py-1.5",
         className
       )}
       {...props}

@@ -57,8 +57,8 @@ function DeferredAnalyticsSection({ children }: { children: React.ReactNode }) {
   }, [visible]);
 
   return (
-    <div ref={containerRef} className="min-h-48" aria-busy={!visible}>
-      {visible ? children : <Skeleton className="h-48 w-full rounded-lg" />}
+    <div ref={containerRef} className="min-h-32" aria-busy={!visible}>
+      {visible ? children : <Skeleton className="h-32 w-full rounded-lg" />}
     </div>
   );
 }
@@ -175,20 +175,20 @@ export default function AnalyticsView({
       <AuditStrip />
 
       <Suspense fallback={<Skeleton className="h-64 w-full rounded-md" />}>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-5">
+        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {canViewTasks && <ChartCard title={t("dashboard.heatmap")} icon={Calendar} iconColor="emerald" exportFilename="activity-heatmap.png"><LazyHeatmapGrid range={range} /></ChartCard>}
           <ChartCard title={t("dashboard.os_dist")} icon={Cpu} iconColor="info" exportFilename="os-distribution.png"><LazyOSDistChart /></ChartCard>
           {canViewTasks && <ChartCard title={t("dashboard.task_status")} icon={PieChart} iconColor="warning" exportFilename="task-status.png"><LazyTaskStatusChart /></ChartCard>}
           {canViewCreds && <ChartCard title={t("dashboard.cred_types")} icon={Key} iconColor="violet" exportFilename="credential-types.png"><LazyCredentialTypes /></ChartCard>}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-7">
+        <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           <DeferredAnalyticsSection><LazyListenerTrafficSection range={range} className="animate-fade-slide-up" /></DeferredAnalyticsSection>
           <DeferredAnalyticsSection><ChartCard title={t("dashboard.beacon_geo")} icon={Globe} iconColor="rose" exportFilename="agent-geo.png"><LazyAgentGeo /></ChartCard></DeferredAnalyticsSection>
           <DeferredAnalyticsSection><ChartCard title={t("dashboard.attack_path")} icon={Route} iconColor="warning" exportFilename="attack-path.png"><LazyAttackPath /></ChartCard></DeferredAnalyticsSection>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-7">
+        <div className="mb-5 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {canViewTasks && <DeferredAnalyticsSection><LazyTaskGanttSection range={range} /></DeferredAnalyticsSection>}
           <DeferredAnalyticsSection><ChartCard title={t("dashboard.active_alerts")} icon={AlertTriangle} iconColor="warning"><LazyMonitorAlertsSection /></ChartCard></DeferredAnalyticsSection>
         </div>

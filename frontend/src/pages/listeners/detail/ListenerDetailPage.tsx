@@ -144,7 +144,7 @@ export default function ListenerDetailPage() {
         {detailError ? (
           <DataError message={detailError} onRetry={() => { setLoading(true); void loadDetail(); }} />
         ) : (
-          <div className="text-center py-20 text-muted-foreground">
+          <div className="py-8 text-center text-muted-foreground">
             <Plug className="size-4 mx-auto" />
             <p className="mt-2">{t("listeners.not_found")}</p>
           </div>

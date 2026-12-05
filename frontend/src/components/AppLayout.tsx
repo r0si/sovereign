@@ -152,7 +152,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           id="main-content"
           tabIndex={-1}
           className={cn(
-            "relative flex min-h-0 flex-1 flex-col bg-background focus:outline-none",
+            "relative flex min-h-0 flex-1 flex-col bg-background/80 focus:outline-none",
             reconnectFailed
               ? "pt-[calc(var(--shell-topbar-height)+2.5rem)]"
               : "pt-(--shell-topbar-height)",

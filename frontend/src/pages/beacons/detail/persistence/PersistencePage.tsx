@@ -226,7 +226,7 @@ export default function AgentPersistencePage() {
         {loadError ? (
           <DataError message={loadError} onRetry={() => { setLoading(true); void loadAgent(); }} />
         ) : (
-          <div className="text-center py-20">
+          <div className="py-8 text-center">
             <Bug className="size-4" aria-hidden="true" />
             <h2 className="text-xl font-semibold text-foreground mb-2">{t("agents.persistence_not_found_title")}</h2>
             <p className="text-sm text-muted-foreground mb-6">{t("agents.persistence_not_found_desc")}</p>

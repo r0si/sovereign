@@ -1,10 +1,8 @@
 /** Pure helpers for the interactive shell UI (prompt, identity, error text). */
 
 export const SHELL_TERM_BG = "#0b1220";
-export const SHELL_FONT_KEY = "sovereign_shell_fontsize";
 export const SHELL_HISTORY_KEY = "sovereign_shell_history";
 
-const WINDOWS_INTERPRETERS = ["cmd.exe", "powershell.exe"];
 const LINUX_INTERPRETERS = ["/bin/sh", "/bin/bash", "/bin/zsh", "sh", "bash", "zsh"];
 
 /** True when the OS was positively identified, not merely absent. */
@@ -15,18 +13,6 @@ export function isKnownOs(osType?: string): boolean {
 export function defaultInterpreter(osType?: string): string {
   if (!isKnownOs(osType)) return "";
   return osType === "linux" ? "/bin/sh" : "cmd.exe";
-}
-
-export function interpreterOptions(osType?: string): string[] {
-  if (!isKnownOs(osType)) return [...WINDOWS_INTERPRETERS, ...LINUX_INTERPRETERS];
-  return osType === "linux" ? [...LINUX_INTERPRETERS.slice(0, 2)] : [...WINDOWS_INTERPRETERS];
-}
-
-export function quickCommands(osType?: string): string[] {
-  if (!isKnownOs(osType)) return ["whoami", "hostname"];
-  return osType === "linux"
-    ? ["whoami", "id", "uname -a", "hostname", "ps aux", "ip addr"]
-    : ["whoami", "hostname", "ipconfig", "systeminfo", "netstat -ano", "tasklist"];
 }
 
 export function sessionPromptLabel(opts: {
@@ -88,14 +74,6 @@ export function decodeShellWhitespace(text: string): string {
         ? String.fromCodePoint(codePoint)
         : entity;
     });
-}
-
-export function truncateUploadDisplay(cmd: string): string {
-  if (cmd.length > 200 && cmd.startsWith("upload ")) {
-    const nameEnd = cmd.indexOf(" ", 7);
-    return `upload ${nameEnd > 7 ? cmd.slice(7, nameEnd) : cmd.slice(7)}`;
-  }
-  return cmd;
 }
 
 export function buildTerminalTheme() {

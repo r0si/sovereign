@@ -1,37 +1,25 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { api, pollTask, ApiError, formatThrownError, type TaskStatus } from "@/lib/api";
 import { TASK_HARD_TIMEOUT_MS } from "@/lib/task-poll";
-import { fetchAgentBeaconTiming, loadCommandHistory, saveCommandHistory } from "@/lib/shell";
-import { copyText } from "@/lib/clipboard";
+import { loadCommandHistory, saveCommandHistory } from "@/lib/shell";
 import { paths } from "@/lib/api-paths";
 import { fetchTaskSpecs, formatCompletionList, getCompletions, type TaskSpecInfo } from "@/lib/completions";
-import { Spinner } from "@/components/ui/spinner";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Copy, Check, Eraser, TerminalSquare } from "lucide-react";
 import type { AgentStatus } from "@/types/agent";
 import { useI18n } from "@/lib/i18n";
 import { timeAgo } from "@/lib/utils";
 import { useWebSocket, type WSMessage } from "@/lib/useWebSocket";
 import { decodeShellOutput, isShellOutputFrame, shellWriteCommand } from "@/lib/shell-session";
 import {
-  SHELL_FONT_KEY,
   SHELL_TERM_BG,
   buildTerminalTheme,
   decodeShellWhitespace,
   defaultInterpreter,
-  interpreterOptions,
   operatorErrorText,
-  quickCommands,
   sessionPromptSeq,
-  truncateUploadDisplay,
 } from "@/lib/shell-ui";
-
-const MAX_DRAG_UPLOAD_BYTES = 4 * 1024;
 
 let taskSpecsPromise: Promise<TaskSpecInfo[]> | null = null;
 function loadTaskSpecs(): Promise<TaskSpecInfo[]> {
@@ -41,7 +29,6 @@ function loadTaskSpecs(): Promise<TaskSpecInfo[]> {
 
 export default function ShellTerminal({
   agentId,
-  shellType,
   osType = "windows",
   hostname,
   username,
@@ -50,11 +37,9 @@ export default function ShellTerminal({
   className,
 }: {
   agentId: string;
-  shellType?: string;
   osType?: string;
   hostname?: string;
   username?: string;
-  ip?: string;
   lastSeen?: string;
   status?: AgentStatus;
   className?: string;
@@ -67,31 +52,16 @@ export default function ShellTerminal({
   const historyRef = useRef<string[]>([]);
   const histIdxRef = useRef(-1);
   const loadingRef = useRef(false);
-  const [loading, setLoading] = useState(false);
-  const [fontSize, setFontSize] = useState(() => {
-    if (typeof window === "undefined") return 14;
-    return Number(localStorage.getItem(SHELL_FONT_KEY)) || 14;
-  });
-  const fontSizeRef = useRef(fontSize);
-  fontSizeRef.current = fontSize;
   const osTypeRef = useRef(osType);
   osTypeRef.current = osType;
   const statusRef = useRef(status);
   statusRef.current = status;
   const lastSeenRef = useRef(lastSeen);
   lastSeenRef.current = lastSeen;
-  const [interpreter, setInterpreter] = useState(() => shellType || defaultInterpreter(osType));
+  const interpreter = defaultInterpreter(osType);
   const interpreterRef = useRef(interpreter);
   interpreterRef.current = interpreter;
-  useEffect(() => {
-    setInterpreter(shellType || defaultInterpreter(osType));
-  }, [agentId, osType, shellType]);
-  const [beaconHint, setBeaconHint] = useState("");
-  const [lastOutput, setLastOutput] = useState("");
-  const [copyFlash, setCopyFlash] = useState(false);
-  const copyFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const a11yLogRef = useRef<HTMLDivElement>(null);
-
   const announce = useCallback((text: string) => {
     const el = a11yLogRef.current;
     if (!el || !text) return;
@@ -108,7 +78,6 @@ export default function ShellTerminal({
   }, [osType, hostname, username, interpreter]);
   const execRef = useRef<(cmd: string) => Promise<void>>(async () => {});
   const writePromptRef = useRef<() => void>(() => {});
-  const lastCommandRef = useRef<string>("");
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef("");
   const shellIDRef = useRef<string | null>(null);
@@ -118,13 +87,10 @@ export default function ShellTerminal({
   const sessionStartRef = useRef<Promise<string> | null>(null);
   const sessionGenerationRef = useRef(0);
   const writeChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  const pendingWritesRef = useRef(0);
-  const [shellReady, setShellReady] = useState(false);
   const interruptRef = useRef<() => void>(() => {});
   const tRef = useRef(t);
   tRef.current = t;
   const termCleanupRef = useRef<(() => void)>(() => {});
-  const [isDragging, setIsDragging] = useState(false);
 
   const writeln = useCallback(
     (text: string, color = "37") => {
@@ -140,7 +106,6 @@ export default function ShellTerminal({
     if (!text) return;
     const decoded = decodeShellWhitespace(text);
     termRef.current?.write(decoded.replace(/\n/g, "\r\n"));
-    setLastOutput((previous) => (previous + decoded).slice(-256 * 1024));
     const spoken = decoded.trim();
     if (spoken) announce(spoken.slice(0, 500));
   }, [announce]);
@@ -159,7 +124,7 @@ export default function ShellTerminal({
     command: string,
     signal?: AbortSignal,
   ): Promise<TaskStatus> => {
-    const queued = await api.postJson<{ id?: number }>("paths.tasks.create", {
+    const queued = await api.postJson<{ id?: number }>(paths.tasks.create, {
       agent_id: agentId,
       type,
       command,
@@ -175,8 +140,6 @@ export default function ShellTerminal({
   const sendShellInput = useCallback((data: string) => {
     const shellID = shellIDRef.current;
     if (!shellID) return Promise.resolve();
-    pendingWritesRef.current += 1;
-    setLoading(true);
     const delivery = writeChainRef.current.then(async () => {
       const result = await queueShellTask("interactive_shell_write", shellWriteCommand(shellID, data));
       if (result.status === "failed") {
@@ -184,10 +147,7 @@ export default function ShellTerminal({
       }
     });
     writeChainRef.current = delivery.catch(() => {});
-    return delivery.finally(() => {
-      pendingWritesRef.current -= 1;
-      if (pendingWritesRef.current === 0) setLoading(false);
-    });
+    return delivery;
   }, [queueShellTask]);
 
   const ensureShellSession = useCallback(async (): Promise<string> => {
@@ -196,7 +156,6 @@ export default function ShellTerminal({
     const generation = sessionGenerationRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
-    setLoading(true);
     const start = (async () => {
       try {
         const result = await queueShellTask("interactive_shell_start", interpreterRef.current, controller.signal);
@@ -208,11 +167,9 @@ export default function ShellTerminal({
         shellIDRef.current = shellID;
         shellReadyRef.current = true;
         flushShellOutput(shellID);
-        setShellReady(true);
         return shellID;
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
-        setLoading(false);
       }
     })();
     sessionStartRef.current = start;
@@ -234,7 +191,6 @@ export default function ShellTerminal({
     abortRef.current?.abort();
     abortRef.current = null;
     termRef.current?.writeln("^C");
-    setLoading(false);
     inputRef.current = "";
     writePromptRef.current();
   }, [sendShellInput, writeln]);
@@ -254,7 +210,6 @@ export default function ShellTerminal({
     if (output.includes("[shell exited]")) {
       shellIDRef.current = null;
       shellReadyRef.current = false;
-      setShellReady(false);
       writePromptRef.current();
     }
   });
@@ -273,8 +228,6 @@ export default function ShellTerminal({
         return;
       }
       loadingRef.current = true;
-      setLoading(true);
-      lastCommandRef.current = cmd;
       try {
         await ensureShellSession();
         await sendShellInput(`${cmd}\r\n`);
@@ -284,11 +237,9 @@ export default function ShellTerminal({
         writeln(`✕ ${operatorErrorText(raw, tRef.current("shell.command_failed"))}`, error instanceof ApiError && error.status === 409 ? "33" : "31");
         shellIDRef.current = null;
         shellReadyRef.current = false;
-        setShellReady(false);
         writePrompt();
       } finally {
         loadingRef.current = false;
-        setLoading(false);
       }
     },
     [agentId, ensureShellSession, sendShellInput, writeln, writePrompt],
@@ -324,7 +275,7 @@ export default function ShellTerminal({
 
       term = new Terminal({
         cursorBlink: true,
-        fontSize: fontSizeRef.current,
+        fontSize: 14,
         fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
         theme: buildTerminalTheme(),
         scrollback: 5000,
@@ -469,203 +420,22 @@ export default function ShellTerminal({
       abortRef.current?.abort();
       abortRef.current = null;
       inputRef.current = "";
-      if (copyFlashTimerRef.current) clearTimeout(copyFlashTimerRef.current);
       termCleanupRef.current();
       termRef.current = null;
       fitRef.current = null;
     };
   }, [agentId]);
 
-  useEffect(() => {
-    if (termRef.current) termRef.current.options.fontSize = fontSize;
-    requestAnimationFrame(() => fitRef.current?.fit());
-  }, [fontSize]);
-
-  useEffect(() => {
-    if (!agentId) return;
-    let cancelled = false;
-    fetchAgentBeaconTiming(agentId)
-      .then(({ interval, jitter }) => {
-        if (cancelled) return;
-        setBeaconHint(interval === 0
-          ? t("shell.beacon_rt", { jitter })
-          : t("shell.beacon_interval", { interval, jitter }));
-      })
-      .catch(() => {
-        if (!cancelled) setBeaconHint("");
-      });
-    return () => { cancelled = true; };
-  }, [agentId, t]);
-
-  const cmds = quickCommands(osType);
-  const interps = interpreterOptions(osType);
-  const offline = Boolean(status && status !== "online");
-
-  const runQuick = (cmd: string) => {
-    if (loadingRef.current || offline) return;
-    inputRef.current = "";
-    termRef.current?.write(`${cmd}\r\n`);
-    void executeCommand(cmd);
-  };
-
-  const handleCopyLast = async () => {
-    if (!lastOutput) return;
-    if (await copyText(lastOutput)) {
-      setCopyFlash(true);
-      if (copyFlashTimerRef.current) clearTimeout(copyFlashTimerRef.current);
-      copyFlashTimerRef.current = setTimeout(() => setCopyFlash(false), 1200);
-    }
-  };
-
-  const handleClear = () => {
-    termRef.current?.clear();
-    writePromptRef.current();
-    termRef.current?.focus();
-  };
-
-  const changeInterpreter = (value: string | null) => {
-    if (!value || value === interpreter) return;
-    const shellID = shellIDRef.current;
-    sessionGenerationRef.current += 1;
-    shellIDRef.current = null;
-    shellReadyRef.current = false;
-    setShellReady(false);
-    if (shellID) {
-      void api.postJson(paths.tasks.create, {
-        agent_id: agentId,
-        type: "interactive_shell_stop",
-        command: shellID,
-      }).catch((err) => toast.error(tRef.current("shell.stop_failed", { error: String(err) })));
-    }
-    setInterpreter(value);
-    writePromptRef.current();
-  };
-  const iconBtn = "size-7 text-slate-300 hover:bg-white/10 hover:text-white";
 
   return (
     <div className={className || "relative isolate flex h-full min-h-[20rem] flex-col overflow-hidden bg-(--shell-terminal-bg) text-slate-100"}>
-      <div className="flex shrink-0 items-center gap-1.5 overscroll-contain overflow-x-auto border-b border-white/10 px-2 py-1.5 scrollbar-thin">
-        <TerminalSquare className="size-3.5 shrink-0 text-sky-400/80" aria-hidden />
-        <span className="sr-only">{t("shell.title")}</span>
-        <Select value={interpreter} onValueChange={changeInterpreter}>
-          <SelectTrigger className="h-7 w-[9rem] shrink-0 border-white/10 bg-white/5 font-mono text-xs text-slate-200" aria-label={t("shell.interpreter")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {interps.map((name) => (
-              <SelectItem key={name} value={name}>{name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="flex min-w-0 flex-1 items-center gap-1 overscroll-contain overflow-x-auto scrollbar-thin">
-          {cmds.map((cmd) => (
-            <Button
-              key={cmd}
-              variant="ghost"
-              size="sm"
-              onClick={() => runQuick(cmd)}
-              disabled={loading || offline}
-              className="h-6 shrink-0 px-2 font-mono text-micro-sm text-slate-400 hover:bg-white/10 hover:text-slate-100"
-            >
-              {cmd}
-            </Button>
-          ))}
-        </div>
-        <span className="hidden min-w-0 truncate font-mono text-micro-sm text-slate-500 lg:inline" title={t("shell.banner")}>
-          {t("shell.connected_as", {
-            user: username || "user",
-            host: hostname || agentId.slice(0, 8),
-            interpreter,
-          })}
-          {beaconHint ? ` · ${beaconHint}` : ""}
-        </span>
-        <Select value={String(fontSize)} onValueChange={(v) => {
-            const val = Number(v ?? 14);
-            setFontSize(val);
-            localStorage.setItem(SHELL_FONT_KEY, String(val));
-          }}>
-          <SelectTrigger className="hidden h-7 w-14 border-white/10 bg-white/5 text-xs text-slate-200 md:flex" aria-label={t("shell.font_size")}>
-            <SelectValue placeholder="14" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="12">12</SelectItem>
-            <SelectItem value="13">13</SelectItem>
-            <SelectItem value="14">14</SelectItem>
-            <SelectItem value="16">16</SelectItem>
-            <SelectItem value="18">18</SelectItem>
-          </SelectContent>
-        </Select>
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" onClick={handleCopyLast} disabled={!lastOutput} className={iconBtn} aria-label={t("shell.copy_last_output")} />}>
-            {copyFlash ? <Check className="size-4 text-emerald-400" /> : <Copy className="size-4" />}
-          </TooltipTrigger>
-          <TooltipContent>{t("shell.copy_last_output")}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" className={iconBtn} onClick={handleClear} aria-label={t("shell.clear_screen")} />}>
-            <Eraser className="size-4" />
-          </TooltipTrigger>
-          <TooltipContent>{t("shell.clear_screen")}</TooltipContent>
-        </Tooltip>
-      </div>
       <div
         ref={containerRef}
-        className={`relative min-h-0 flex-1 ${isDragging ? "ring-2 ring-inset ring-sky-400/70" : ""}`}
+        className="relative min-h-0 flex-1"
         style={{ background: SHELL_TERM_BG }}
         onClick={() => termRef.current?.focus()}
-        onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={async (e) => {
-          e.preventDefault();
-          setIsDragging(false);
-          const files = Array.from(e.dataTransfer.files);
-          if (files.length === 0) return;
-          for (const file of files) {
-            if (file.size > MAX_DRAG_UPLOAD_BYTES) {
-              writeln(
-                `${t("shell.drop_upload_too_large")} (${Math.ceil(file.size / 1024)} KB > ${Math.floor(MAX_DRAG_UPLOAD_BYTES / 1024)} KB) — ${t("shell.drop_upload_use_files")}`,
-                "31",
-              );
-              continue;
-            }
-            const reader = new FileReader();
-            await new Promise<void>((resolve) => {
-              reader.onerror = () => {
-                writeln(`${t("shell.drop_upload_read_failed")}: ${file.name}`, "31");
-                resolve();
-              };
-              reader.onload = () => {
-                const b64 = (reader.result as string).split(",")[1];
-                const cmd = `upload ${file.name} ${b64}`;
-                inputRef.current = `upload ${file.name}`;
-                termRef.current?.write(`${truncateUploadDisplay(cmd)}\r\n`);
-                const run = execRef.current ? execRef.current(cmd) : Promise.resolve();
-                Promise.resolve(run).catch(() => {}).finally(resolve);
-              };
-              reader.readAsDataURL(file);
-            });
-          }
-        }}
       />
-      {isDragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center border-2 border-dashed border-sky-400/60 bg-sky-500/10">
-          <span className="font-medium text-sky-200">{t("shell.drop_file")}</span>
-        </div>
-      )}
       <div ref={a11yLogRef} role="log" aria-live="polite" aria-atomic="false" className="sr-only" />
-      <div className="flex shrink-0 items-center justify-between border-t border-white/10 px-3 py-1 font-mono text-micro-sm text-slate-500">
-        <span className="inline-flex min-w-0 items-center gap-2 truncate">
-          {loading ? (
-            <>
-              <Spinner size="xs" />
-              <span className="text-sky-300">{t("shell.waiting_output")}</span>
-            </>
-          ) : (
-            <span className="truncate">{shellReady ? t("shell.session_active") : t("shell.session_hint")} · {t("shell.footer_shortcuts", { exitKey: osType === "linux" ? "Ctrl+D" : "Ctrl+Z" })}</span>
-          )}
-        </span>
-        <span className="shrink-0">{t("shell.font_label", { size: fontSize })}</span>
-      </div>
     </div>
   );
 }

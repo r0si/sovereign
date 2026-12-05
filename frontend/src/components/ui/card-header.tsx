@@ -50,13 +50,13 @@ export function CardHeader({
     <div
       data-slot="card-header"
       className={cn(
-        "flex items-center gap-3 border-b border-border/65 bg-muted/20 px-3.5 py-2.5",
+        "flex items-center gap-2.5 border-b border-border/60 bg-muted/15 px-3 py-2",
         accent && "panel-header-accent",
         className,
       )}
     >
       {Icon && (
-        <IconBadge icon={Icon} color={tone} size="sm" className="bg-card ring-1 ring-border/70 shadow-xs" />
+        <IconBadge icon={Icon} color={tone} size="sm" className="bg-card ring-1 ring-border/60" />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-2">

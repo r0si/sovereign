@@ -13,6 +13,7 @@ import { Eye, EyeOff, X } from "lucide-react";
 
 const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
   deepseek: "deepseek-chat",
+  commandcode: "deepseek/deepseek-v4.1-flash",
   openai: "gpt-4o-mini",
   claude: "claude-3-5-sonnet-latest",
   qianwen: "qwen-plus",
@@ -93,6 +94,7 @@ export function AIConfigPanel(props: AIConfigPanelProps) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="deepseek">DeepSeek</SelectItem>
+                <SelectItem value="commandcode">Command Code</SelectItem>
                 <SelectItem value="openai">OpenAI</SelectItem>
                 <SelectItem value="claude">Claude</SelectItem>
                 <SelectItem value="qianwen">Qianwen</SelectItem>
