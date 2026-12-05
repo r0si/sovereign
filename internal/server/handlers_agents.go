@@ -165,23 +165,29 @@ func (s *Server) handleAgentDetail(c *gin.Context) {
 	canViewTasks := middleware.HasPermission(c, db.PermTasksRead)
 	g, ctx := errgroup.WithContext(c.Request.Context())
 	var tasks []db.Task
-	g.Go(func() error {
-		query := s.tenantScope(s.db.WithContext(ctx), c).Where("agent_id = ?", id).
-			Where("type NOT IN ?", []string{"screen_stream_start", "screen_stream_stop", "ls"})
-		if !canViewTasks {
-			query = query.Select("id, status, created_at, updated_at")
-		}
-		return query.Order("created_at desc").Limit(AgentDetailTaskLimit).Find(&tasks).Error
-	})
+	// The tabbed detail surface is gone and no longer renders tasks, so the
+	// page asks for `include_tasks=false`: task results can be megabytes
+	// (hostinfo dumps) and dominate the response over a slow link. The count
+	// and status stats stay — they are cheap aggregates.
 	var totalTaskCount int64
-	g.Go(func() error {
-		return s.tenantScope(s.db.WithContext(ctx).Model(&db.Task{}), c).Where("agent_id = ?", id).Count(&totalTaskCount).Error
-	})
 	var taskStatsMap map[string]*db.TaskStats
-	g.Go(func() error {
-		taskStatsMap = computeTaskStats(s.db.WithContext(ctx), []string{id})
-		return nil
-	})
+	if c.Query("include_tasks") != "false" {
+		g.Go(func() error {
+			query := s.tenantScope(s.db.WithContext(ctx), c).Where("agent_id = ?", id).
+				Where("type NOT IN ?", []string{"screen_stream_start", "screen_stream_stop", "ls"})
+			if !canViewTasks {
+				query = query.Select("id, status, created_at, updated_at")
+			}
+			return query.Order("created_at desc").Limit(AgentDetailTaskLimit).Find(&tasks).Error
+		})
+		g.Go(func() error {
+			return s.tenantScope(s.db.WithContext(ctx).Model(&db.Task{}), c).Where("agent_id = ?", id).Count(&totalTaskCount).Error
+		})
+		g.Go(func() error {
+			taskStatsMap = computeTaskStats(s.db.WithContext(ctx), []string{id})
+			return nil
+		})
+	}
 	var children []agentChildRow
 	g.Go(func() error {
 		return s.tenantScope(s.db.WithContext(ctx).Model(&db.Implant{}), c).

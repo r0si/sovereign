@@ -1,11 +1,13 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -349,6 +351,35 @@ func TestHandleAgentDetail(t *testing.T) {
 		unlinked, ok := resp["unlinked_agents"].([]any)
 		if !ok || len(unlinked) != 1 {
 			t.Fatalf("expected 1 unlinked agent with default include; got %v", resp["unlinked_agents"])
+		}
+	})
+
+	t.Run("include_tasks=false skips task results and stats", func(t *testing.T) {
+		s := newAgentTestServer(t)
+		agent := db.Implant{ID: "agent-tasks-skip", Hostname: "SKIPTASKS", LastSeen: time.Now()}
+		if err := s.db.Create(&agent).Error; err != nil {
+			t.Fatalf("seed agent: %v", err)
+		}
+		if err := s.db.Create(&db.Task{AgentID: agent.ID, Type: "hostinfo", Status: "completed", Result: strings.Repeat("x", 4096)}).Error; err != nil {
+			t.Fatalf("seed task: %v", err)
+		}
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request, _ = http.NewRequest(http.MethodGet, "/agents/agent-tasks-skip?format=json&include_tasks=false", nil)
+		c.Params = gin.Params{{Key: "id", Value: agent.ID}}
+		s.handleAgentDetail(c)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
+		}
+		var resp struct {
+			Tasks      []json.RawMessage `json:"tasks"`
+			TotalTasks int               `json:"total_tasks"`
+		}
+		unmarshalData(t, w.Body.Bytes(), &resp)
+		if len(resp.Tasks) != 0 || resp.TotalTasks != 0 {
+			t.Fatalf("expected tasks omitted with include_tasks=false; tasks=%d total=%d", len(resp.Tasks), resp.TotalTasks)
 		}
 	})
 

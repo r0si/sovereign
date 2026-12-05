@@ -94,7 +94,7 @@ export function useAgentDetail<T>(agentId: string) {
       }
       try {
         const response = await api.get<T>(
-          `${paths.agents.one(agentId)}?include_screenshots=false&include_unlinked=false`,
+          `${paths.agents.one(agentId)}?include_screenshots=false&include_unlinked=false&include_tasks=false`,
           { signal },
         );
         lastReloadRef.current = Date.now();
