@@ -1,0 +1,1 @@
+var e=[`online`,`stale`,`offline`],t=[`pending`,`running`,`completed`,`failed`,`cancelled`,`pending_approval`];function n(t){return typeof t==`string`&&e.includes(t)}function r(e){return typeof e==`string`&&t.includes(e)}export{r as n,n as t};

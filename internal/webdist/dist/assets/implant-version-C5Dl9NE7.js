@@ -1,0 +1,1 @@
+function e(e){return(e||``).trim()}function t(e){return e===`scripted`||e===`experimental`}function n(n,r){return t(r)&&!e(n)}export{e as n,n as t};
