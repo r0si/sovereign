@@ -19,6 +19,7 @@ function TabsList({ className, variant = "toolbar", sticky = false, ...props }: 
       className={cn(
         variant === "sidebar"
           ? "flex h-auto min-h-0 w-full flex-col items-stretch gap-1 overflow-visible border-0 bg-transparent p-0 text-muted-foreground shadow-none"
+          : "relative isolate inline-flex h-auto min-h-11 max-w-full flex-wrap items-center justify-start gap-0 overflow-visible rounded-full border border-border/70 border-solid bg-muted/60 p-0.5 text-muted-foreground shadow-xs sm:min-h-9 sm:p-1",
         sticky && "sticky top-0 z-10",
         className
       )}

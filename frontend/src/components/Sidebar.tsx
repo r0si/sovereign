@@ -99,52 +99,17 @@ const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, sea
               {collapsed && item.badge === "listeners" && stats != null && (stats.total_listeners ?? 0) > 0 && (
                 <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
               )}
-            </Button>
-          )}
-          {(searching || section.pinned || sections[section.titleKey]) && section.items.map((item) => {
-            const Icon = item.icon;
-            const linkEl = (
-              <Link
-                key={item.href}
-                to={item.href}
-                onMouseEnter={() => prefetchRoute(item.href)}
-                onFocus={() => prefetchRoute(item.href)}
-                aria-current={isActive(item.href) ? "page" : undefined}
-                aria-label={collapsed ? t(item.labelKey) : undefined}
-                  ${collapsed ? 'justify-center px-0 py-2 mx-auto size-10' : 'min-h-9 px-2 py-1.5'}
-                  ${isActive(item.href)
-              >
-                <span className="relative inline-flex">
-                  <Icon className={collapsed ? 'size-5' : 'size-4'} />
-                  {collapsed && item.badge === "agents" && stats != null && (stats.online_agents ?? 0) > 0 && (
-                    <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
-                  )}
-                  {collapsed && item.badge === "listeners" && stats != null && (stats.total_listeners ?? 0) > 0 && (
-                    <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
-                  )}
-                  {collapsed && item.badge === "notifications" && unreadNotifications > 0 && (
-                    <StatusDot tone="warning" size="xs" className="absolute -top-1 -right-2" />
-                  )}
-                </span>
-                {!collapsed && (
-                  <>
-                    <span className="truncate flex-1 text-xs">{t(item.labelKey)}</span>
-                    {item.badge === "agents" && stats != null && (
-                      <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/15 text-primary dark:bg-primary/10 font-mono">
-                        {stats.online_agents ?? 0}
-                      </Badge>
-                    )}
-                    {item.badge === "listeners" && stats != null && (
-                      <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/10 text-primary font-mono">
-                        {stats.total_listeners ?? 0}
-                      </Badge>
-                    )}
-                    {item.badge === "notifications" && unreadNotifications > 0 && (
-                      <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-warning/10 text-warning-ink font-mono">
-                        {unreadNotifications > 99 ? "99+" : unreadNotifications}
-                      </Badge>
-                    )}
-                  </>
+              {collapsed && item.badge === "notifications" && unreadNotifications > 0 && (
+                <StatusDot tone="warning" size="xs" className="absolute -top-1 -right-2" />
+              )}
+            </span>
+            {!collapsed && (
+              <>
+                <span className="truncate flex-1 text-xs">{t(item.labelKey)}</span>
+                {item.badge === "agents" && stats != null && (
+                  <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/15 text-primary dark:bg-primary/10 font-mono">
+                    {stats.online_agents ?? 0}
+                  </Badge>
                 )}
                 {item.badge === "listeners" && stats != null && (
                   <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/10 text-primary font-mono">
