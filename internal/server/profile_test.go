@@ -299,6 +299,12 @@ func TestDecoyHeadersRotatePerBeacon(t *testing.T) {
 		if cc := w.Header().Get("Cache-Control"); cc != "no-store" && cc != "private, max-age=0" {
 			t.Fatalf("Cache-Control = %q, want rotated variant", cc)
 		}
+		if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+		}
+		if got := w.Header().Get("Vary"); got != "Accept-Encoding" {
+			t.Fatalf("Vary = %q, want Accept-Encoding", got)
+		}
 	}
 	for srv := range seenServer {
 		if !strings.HasPrefix(srv, "Microsoft") {
@@ -308,7 +314,8 @@ func TestDecoyHeadersRotatePerBeacon(t *testing.T) {
 }
 
 // TestDecoyHeadersExplicitWins proves operator-configured headers override
-// decoys, and that bare config (no profile) sends no decoys.
+// decoys, and that a bare malleable-enabled config still sends the neutral
+// decoy set (no Server banner is itself a fingerprint).
 func TestDecoyHeadersExplicitWins(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := coverTestServer(t, "")
@@ -328,8 +335,11 @@ func TestDecoyHeadersExplicitWins(t *testing.T) {
 	w2 := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(w2)
 	plain.applyMalleableProfile(c2, []byte(`{}`), "")
-	if got := w2.Header().Get("X-Request-Id"); got != "" {
-		t.Fatalf("bare config X-Request-Id = %q, want none", got)
+	if got := w2.Header().Get("X-Request-Id"); len(got) != 16 {
+		t.Fatalf("bare config X-Request-Id = %q, want 16 hex chars", got)
+	}
+	if got := w2.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("bare config X-Content-Type-Options = %q, want nosniff", got)
 	}
 }
 

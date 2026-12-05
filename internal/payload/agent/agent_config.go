@@ -28,7 +28,7 @@ var (
 	currentC2Idx        atomic.Int32 // index of last working C2 server (atomic: read by screenshot goroutine, written by C2 senders)
 	IntervalStr         string       = "10"
 	JitterStr           string       = "20"
-	UserAgent           string       = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+	UserAgent           string       = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
 	PersistStr          string       = "false"
 	SkipTLSVerifyStr    string       = "false" // default secure; change to "true" for self-signed C2 certs
 	Protocol            string       = "http"  // "http" or "tcp" injected via ldflags

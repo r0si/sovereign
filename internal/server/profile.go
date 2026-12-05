@@ -256,13 +256,12 @@ var decoyServerPools = map[string][]string{
 var decoyCacheControls = []string{"no-store", "private, max-age=0"}
 
 // applyDecoyHeaders sets per-beacon randomized response headers: a family
-// Server banner, an X-Request-Id, and a Cache-Control variant. Keys already
-// present on the wire (explicit operator headers, written first) are left
-// untouched. No profile active means no decoys (bare static behavior).
+// Server banner, an X-Request-Id, a Cache-Control variant and the headers a
+// normal JSON endpoint carries (nosniff, Vary). Keys already present on the
+// wire (explicit operator headers, written first) are left untouched. A bare
+// malleable-enabled listener answers with the neutral pool: sending no Server
+// banner at all is itself a fingerprint.
 func (s *Server) applyDecoyHeaders(c *gin.Context, profileName string) {
-	if profileName == "" {
-		return
-	}
 	has := func(name string) bool {
 		return c.Writer.Header().Get(name) != ""
 	}
@@ -284,6 +283,12 @@ func (s *Server) applyDecoyHeaders(c *gin.Context, profileName string) {
 	}
 	if !has("Cache-Control") {
 		c.Header("Cache-Control", decoyCacheControls[rand.Intn(len(decoyCacheControls))]) // #nosec G404
+	}
+	if !has("X-Content-Type-Options") {
+		c.Header("X-Content-Type-Options", "nosniff")
+	}
+	if !has("Vary") {
+		c.Header("Vary", "Accept-Encoding")
 	}
 }
 

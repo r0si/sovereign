@@ -43,6 +43,7 @@ import { AISuggestCard } from "./components/AISuggestCard";
 import NotesTagsSection from "./components/NotesTagsSection";
 // Below-fold sections load on demand so the detail chunk parses faster.
 const ConnectionLogSection = lazy(() => import("./components/ConnectionLogSection"));
+const ClipboardSection = lazy(() => import("./components/ClipboardSection"));
 import {
   buildAgentCopyText,
   buildAgentMarkdown,
@@ -464,6 +465,10 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
               os={agent.os}
             />
           )}
+
+          <Suspense fallback={null}>
+            <ClipboardSection agentId={id} online={status === "online"} />
+          </Suspense>
 
           <NotesTagsSection
             editing={editingNote}
