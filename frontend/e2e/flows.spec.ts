@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { ALL_PERMISSIONS } from "./perms";
 
 /**
  * Key interaction flows against the static export with fully mocked APIs.
@@ -65,6 +66,11 @@ const okEnvelope = {
   status: "ok",
   version: "test",
   success: true,
+  data: {
+    username: "admin",
+    role: "admin",
+    permissions: [...ALL_PERMISSIONS],
+  },
   agents: [],
   tasks: [],
   listeners: [],

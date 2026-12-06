@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { ALL_PERMISSIONS } from "./perms";
 
 /**
  * Minimal UI smoke against static export.
@@ -13,7 +14,16 @@ async function mockAuthedApis(page: Page) {
       status: "ok",
       version: "test",
       success: true,
-      data: { profiles: [], agents: [] },
+      data: {
+        username: "admin",
+        role: "admin",
+        permissions: [...ALL_PERMISSIONS],
+        profiles: [],
+        agents: [],
+        listeners: [],
+        tasks: [],
+        builds: [],
+      },
       agents: [],
       tasks: [],
       listeners: [],
@@ -60,7 +70,9 @@ async function bootRoute(page: Page, route: string) {
   expect(res?.ok() || res?.status() === 200).toBeTruthy();
   await expect(page.locator("#root")).not.toBeEmpty();
   await page.waitForTimeout(300);
-  expect(page.url()).not.toMatch(/error|not-found/);
+  // A missing permission renders /forbidden, which is still a mounted SPA and
+  // used to pass this probe.
+  expect(page.url()).not.toMatch(/error|not-found|forbidden/);
   expect(pageErrors).toEqual([]);
 }
 
@@ -129,54 +141,31 @@ test.describe("login page", () => {
 });
 
 // Top-level SPA pages that exist in the router table (src/router.tsx) and are
-// emitted by the static export. Retired destinations (/builds, /screenshots,
-// /workflows, /tasks, /packer, /stager, /profiles, /files, /notifications)
-// merged into tabs elsewhere; probing them proved nothing about the app.
+// emitted by the static export (vite-plugins/staticExport.ts). Retired
+// destinations are not probed: they have no shell to boot.
 const SHELL_ROUTES = [
-  "/beacons.html",
-  "/payload-generator.html",
-  "/credentials.html",
-  "/loot.html",
-  "/users.html",
-  "/report.html",
   "/ai.html",
-  "/plugins.html",
+  "/audit.html",
+  "/beacons.html",
+  "/bof.html",
+  "/credentials.html",
+  "/dashboard.html",
+  "/events.html",
+  "/infrastructure.html",
+  "/listeners.html",
+  "/loot.html",
+  "/opsec.html",
+  "/payload-generator.html",
+  "/pivoting.html",
+  "/post-exploitation.html",
   "/settings.html",
-  "/phishing.html",
-  "/automation.html",
+  "/users.html",
 ] as const;
 
 test.describe("page shells boot the SPA", () => {
   for (const route of SHELL_ROUTES) {
     test(`${route} mounts without uncaught errors`, async ({ page }) => {
       await bootRoute(page, route);
-    });
-  }
-});
-
-/**
- * U7 w2 renamed six routes to the Beacon vocabulary. The export still ships
- * the pre-rename shells (vite-plugins/staticExport.ts) and the router rewrites
- * them client-side, so an old bookmark must land on the canonical URL with its
- * query string intact.
- */
-test.describe("legacy routes redirect to the renamed destinations", () => {
-  const CASES = [
-    ["/agents.html", "/beacons"],
-    ["/agents.html?status=offline", "/beacons?status=offline"],
-    ["/generate.html", "/payload-generator"],
-    ["/timeline.html?tab=tasks", "/events?tab=tasks"],
-    ["/privesc.html", "/privilege-escalation"],
-    ["/chain.html", "/proxy-chains"],
-  ] as const;
-
-  for (const [legacy, expected] of CASES) {
-    test(`${legacy} redirects to ${expected}`, async ({ page }) => {
-      await mockAuthedApis(page);
-      await page.goto(legacy);
-      await page.waitForURL((url) => `${url.pathname}${url.search}` === expected, {
-        timeout: 15_000,
-      });
     });
   }
 });

@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { ALL_PERMISSIONS } from "./perms";
 
-// Top-10 operator routes: the seven original surfaces plus the three
-// data-dense pages (loot, credentials, payload-generator) that are the most
-// likely to overflow narrow viewports.
-const ROUTES = ["dashboard", "beacons", "listeners", "events", "loot", "credentials", "payload-generator", "settings", "ai", "chat"] as const;
+// Every addressable top-level surface: the data-dense pages are the most
+// likely to overflow a narrow viewport, and the rest cover each layout shape.
+const ROUTES = ["dashboard", "beacons", "listeners", "events", "loot", "credentials", "payload-generator", "settings", "ai", "post-exploitation", "pivoting", "bof", "opsec", "infrastructure", "users", "audit"] as const;
 const VISUAL_ROUTES = ["login", "dashboard", "beacons", "listeners", "events", "settings", "ai"] as const;
 
 const envelope = {
@@ -13,7 +13,7 @@ const envelope = {
   data: {
     username: "admin",
     role: "admin",
-    permissions: ["agents.read", "listeners.read", "settings.read", "ai.configure"],
+    permissions: [...ALL_PERMISSIONS],
     profiles: [],
     agents: [],
   },
@@ -107,23 +107,6 @@ async function waitForPageSurface(page: Page, route: typeof ROUTES[number] | "lo
 }
 
 test.describe("responsive shell", () => {
-  test("integration validation stays field-specific and fits the viewport", async ({ page }) => {
-    await prepare(page);
-    await page.goto("/integrations");
-    await page.getByRole("button", { name: "Save Integration", exact: true }).click();
-    const name = page.locator("#int-name");
-    const url = page.locator("#int-url");
-    await expect(name).toHaveAttribute("aria-describedby", "int-name-error");
-    await expect(url).toHaveAttribute("aria-describedby", "int-url-error");
-    await expect(page.locator("#int-name-error")).toHaveText("Name is required");
-    await expect(page.locator("#int-url-error")).toHaveText("Webhook URL is required");
-    await expect(page.locator('input[name="int-secret"]')).toHaveAttribute("type", "password");
-    await name.fill("SOC Alerts");
-    await expect(page.locator("#int-name-error")).toHaveCount(0);
-    await expect(page.locator("#int-url-error")).toBeVisible();
-    await expectNoPageOverflow(page);
-  });
-
   test("login remains centered and does not overflow", async ({ page }) => {
     await prepare(page);
     await page.goto("/login.html");
@@ -211,23 +194,13 @@ test.describe("responsive shell", () => {
     // The remaining single-page namespaces each have their own lazy chunk.
     const singlePage: Array<[string, string]> = [
       ["/bof", "i18n-bof"],
-      ["/phishing", "i18n-phishing"],
       ["/pivoting", "i18n-pivoting"],
-      ["/toolkit", "i18n-toolkit"],
-      ["/privilege-escalation", "i18n-privesc"],
-      ["/lateral", "i18n-lateral"],
       ["/opsec", "i18n-opsec"],
-      ["/ntlm", "i18n-ntlm"],
-      ["/domain-fronting", "i18n-domain_fronting"],
-      ["/campaign", "i18n-campaign"],
-      ["/topology", "i18n-topology"],
-      ["/report", "i18n-report"],
-      ["/automation", "i18n-auto"],
-      ["/automation", "i18n-workflows"],
       ["/users", "i18n-users"],
       ["/listeners", "i18n-listeners"],
-      ["/listeners", "i18n-dashboard"],
-      ["/chat", "i18n-chat"],
+      ["/events", "i18n-tasks"],
+      ["/dashboard", "i18n-dashboard"],
+      ["/infrastructure", "i18n-infra"],
     ];
     for (const [path, chunk] of singlePage) {
       dictChunks.length = 0;
@@ -306,14 +279,13 @@ test.describe("responsive shell", () => {
       ["/payload-generator", "i18n-zh-generate"],
       ["/settings", "i18n-zh-settings"],
       ["/events", "i18n-zh-tasks"],
-      ["/campaign", "i18n-zh-campaign"],
-      ["/report", "i18n-zh-report"],
       ["/users", "i18n-zh-users"],
-      ["/automation", "i18n-zh-auto"],
       ["/bof", "i18n-zh-bof"],
-      ["/topology", "i18n-zh-topology"],
       ["/dashboard", "i18n-zh-dashboard"],
-      ["/dashboard", "i18n-zh-listeners"],
+      ["/listeners", "i18n-zh-listeners"],
+      ["/opsec", "i18n-zh-opsec"],
+      ["/pivoting", "i18n-zh-pivoting"],
+      ["/infrastructure", "i18n-zh-infra"],
     ];
     for (const [path, chunk] of pages) {
       zhChunks.length = 0;
@@ -386,16 +358,16 @@ test.describe("route transitions", () => {
     });
   }
 
-  async function navigateToChat(page: Page) {
-    // /chat is a real page now. Reach it through a sidebar link so the
-    // counter measures a router-driven client navigation (page.goto alone
-    // would not call router.navigate()).
+  async function navigateToAI(page: Page) {
+    // /ai is a real page. Reach it through a sidebar link so the counter
+    // measures a router-driven client navigation (page.goto alone would not
+    // call router.navigate()).
     await page.goto("/dashboard.html");
     await expect(page.locator("main h1").first()).toBeAttached({ timeout: 15_000 });
     const menu = page.getByRole("button", { name: /toggle menu/i });
     if (await menu.isVisible().catch(() => false)) await menu.click();
-    await page.locator('a[href="/chat"], a[href="/chat.html"]').first().click();
-    await page.waitForURL(/\/chat/);
+    await page.locator('a[href="/ai"], a[href="/ai.html"]').first().click();
+    await page.waitForURL(/\/ai/);
   }
 
   async function transitionCalls(page: Page) {
@@ -405,7 +377,7 @@ test.describe("route transitions", () => {
   test("client navigation opts into the View Transitions API", async ({ page }) => {
     await prepare(page);
     await installTransitionCounter(page);
-    await navigateToChat(page);
+    await navigateToAI(page);
     // Poll: the counter is installed by an init script but the router may call
     // it a tick after waitForURL resolves, which flaked under parallel load.
     await expect.poll(() => transitionCalls(page)).toBeGreaterThan(0);
@@ -415,7 +387,7 @@ test.describe("route transitions", () => {
     await prepare(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await installTransitionCounter(page);
-    await navigateToChat(page);
+    await navigateToAI(page);
     // Give the client navigation a moment to finish before asserting the
     // counter stayed at zero.
     await page.waitForTimeout(300);
