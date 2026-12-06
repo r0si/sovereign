@@ -7279,23 +7279,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Plugins SPA */
-        get: operations["get_plugins"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/privesc": {
         parameters: {
             query?: never;
@@ -8364,6 +8347,97 @@ export interface paths {
         /** Generate PowerShell */
         post: operations["post__generate_ps1"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/generate/stager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate a Windows token stager
+         * @description Builds a stage-1 stager whose stage-2 payload is fetched from /stage/{token}. The form fields mirror the payload generator (listener_id, arch, protocol, interval, jitter, c2_url, filename, ...).
+         */
+        post: operations["postGenerateStager"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/generate/stager_linux": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a Linux token stager */
+        post: operations["postGenerateStagerLinux"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stager/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered stager tokens */
+        get: operations["getStagerTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stager/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a lazy stager token
+         * @description Persists no client material: the returned token is exchanged at /stage/{token} for a freshly built stage 2. Listeners that verify client certificates are refused at register time because the lazy flow cannot present one.
+         */
+        post: operations["postStagerRegister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stager/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a stager token */
+        delete: operations["deleteStagerToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -21600,24 +21674,6 @@ export interface operations {
             };
         };
     };
-    get_plugins: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     get_privesc: {
         parameters: {
             query?: never;
@@ -23137,6 +23193,161 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    postGenerateStager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    listener_id?: number;
+                    /** @enum {string} */
+                    arch?: "amd64" | 386;
+                    c2_url?: string;
+                    protocol?: string;
+                    interval?: number;
+                    jitter?: number;
+                    filename?: string;
+                    ttl_minutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The generated stager binary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A form field failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    postGenerateStagerLinux: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    listener_id?: number;
+                    arch?: string;
+                    c2_url?: string;
+                    protocol?: string;
+                    interval?: number;
+                    jitter?: number;
+                    filename?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The generated stager binary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A form field failed validation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getStagerTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stager tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    postStagerRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    listener_id: number;
+                    os?: string;
+                    arch?: string;
+                    /** @enum {string} */
+                    format?: "exe" | "dll";
+                    ttl_minutes?: number;
+                    user_agent?: string;
+                    profile?: string;
+                    skip_tls_verify?: boolean;
+                    dns_domain?: string;
+                    dns_server?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown listener */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteStagerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
             200: {
                 headers: {
                     [name: string]: unknown;

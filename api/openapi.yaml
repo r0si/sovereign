@@ -9621,15 +9621,6 @@ paths:
           description: OK
 
 
-  /plugins:
-    get:
-      tags: [Plugins]
-      summary: Plugins SPA
-      operationId: get_plugins
-      responses:
-        '200':
-          description: OK
-
   /privesc:
     get:
       tags: [Privilege Escalation]
@@ -10907,6 +10898,110 @@ paths:
       responses:
         '200':
           description: OK
+  /generate/stager:
+    post:
+      tags: [Generate]
+      summary: Generate a Windows token stager
+      description: >-
+        Builds a stage-1 stager whose stage-2 payload is fetched from /stage/{token}. The form fields mirror the payload
+        generator (listener_id, arch, protocol, interval, jitter, c2_url, filename, ...).
+      operationId: postGenerateStager
+      security:
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                listener_id: {type: integer}
+                arch: {type: string, enum: [amd64, 386]}
+                c2_url: {type: string}
+                protocol: {type: string}
+                interval: {type: integer}
+                jitter: {type: integer}
+                filename: {type: string}
+                ttl_minutes: {type: integer}
+      responses:
+        '200': {description: The generated stager binary}
+        '400': {description: A form field failed validation}
+  /generate/stager_linux:
+    post:
+      tags: [Generate]
+      summary: Generate a Linux token stager
+      operationId: postGenerateStagerLinux
+      security:
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                listener_id: {type: integer}
+                arch: {type: string}
+                c2_url: {type: string}
+                protocol: {type: string}
+                interval: {type: integer}
+                jitter: {type: integer}
+                filename: {type: string}
+      responses:
+        '200': {description: The generated stager binary}
+        '400': {description: A form field failed validation}
+  /stager/tokens:
+    get:
+      tags: [Generate]
+      summary: List registered stager tokens
+      operationId: getStagerTokens
+      security:
+        - SessionCookie: []
+      responses:
+        '200': {description: Stager tokens, newest first (at most 500)}
+  /stager/register:
+    post:
+      tags: [Generate]
+      summary: Register a lazy stager token
+      description: >-
+        Persists no client material: the returned token is exchanged at /stage/{token} for a freshly built stage 2.
+        Listeners that verify client certificates are refused at register time because the lazy flow cannot present one.
+      operationId: postStagerRegister
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listener_id]
+              properties:
+                listener_id: {type: integer}
+                os: {type: string}
+                arch: {type: string}
+                format: {type: string, enum: [exe, dll]}
+                ttl_minutes: {type: integer}
+                user_agent: {type: string}
+                profile: {type: string}
+                skip_tls_verify: {type: boolean}
+                dns_domain: {type: string}
+                dns_server: {type: string}
+      responses:
+        '200': {description: token, sig, key, stager_url, expires_at and token_id}
+        '400': {description: Unknown listener, unsupported format, or an mTLS listener}
+  /stager/{id}:
+    delete:
+      tags: [Generate]
+      summary: Delete a stager token
+      operationId: deleteStagerToken
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200': {description: Deleted, audited as delete_stager_token}
   /generate/shellcode:
     post:
       tags: [Generate]
