@@ -20,7 +20,7 @@ The `bash` tool runs **PowerShell 5.1**, not bash. Adapt accordingly:
 
 "Done" for an optimization round = every applicable box checked, not "looks clean":
 
-- `npm run check` green (nav-perms 44/44, webdist byte-identical, bundle ≤ 675 kB public / 720 kB authenticated, coverage ≥ 44.5%).
+- `npm run check` green (nav-perms 16/16, webdist byte-identical, bundle ≤ 675 kB public / 720 kB authenticated, coverage ≥ 44.5%).
 - CI on the tip is `completed/success` (fuzz alone skipped).
 - When a container image ships, the demo host pins the new digest by UI or
   compose value and the boundary checks (read-only edges, 404 controls) pass.
@@ -33,21 +33,21 @@ The objective is open-ended and has no natural terminal state. This
 repository measures "improved" against the following concrete, checkable
 criteria instead of vibes:
 
-These criteria remain mandatory. The 2026-12-01 evidence snapshot below is dated or scoped: it is not a
-claim that the current branch is green. Recheck the exact SHA and deployment
-before declaring a round complete.
+These criteria remain mandatory. The 2026-12-07 evidence snapshot below names the exact run and SHA it
+measured; it is not a promise about a later tip. Recheck the SHA and deployment before declaring a
+round complete.
 
 | # | Criterion | Last evidence / remaining verification |
 |---|---|---|
-| 1 | CI on the tip is `completed/success` (fuzz skipped) | Requires same-SHA CI evidence; not yet green |
-| 2 | `npm run check` green (nav-perms 44/44, bundle ≤ 675kB public / 720kB authenticated critical / 5.0MB total, webdist byte-identical) | Local check passed 2026-12-01; CI still pending |
-| 3 | Gosec at 0 findings (windows target 1 staticcheck headroom, linux 0) | Local Linux static scan has 1 G306 finding (2026-12-01); unresolved |
-| 4 | Go statement coverage ≥ 58% | 59.1% historical measurement (2026-11-07); current suite not yet verified |
-| 5 | Frontend statements ≥ 44.5% | 45.74% (12,833 / 28,054 statements), local full suite 2026-12-01 |
-| 6 | Demo image pin matches GHCR `edge` digest; boot log error patterns at 0; read-only boundary assertions green | Must be checked on an image-shipping round; no deployment this round |
-| 7 | Wiki / Pages / sitemap live with 200s | Not rechecked this round |
-| 8 | Knowledge search: recall@5 regression test green in CI over a 200-chunk corpus (SQLite path) | Requires the current CI result |
-| 9 | Demo backup restore drill: row counts match after a real restore; CI mirrors the dump → scratch restore → count check on PostgreSQL | CI leg passed at `e281e0294`; demo leg not rechecked this round |
+| 1 | CI on the tip is `completed/success` (fuzz skipped) | Run [47672995494](https://github.com/r0si/sovereign/actions/runs/47672995494) on `f4a3ed44e1` (2026-12-07): every job success, only Fuzz skipped. Recheck the SHA after this evidence edit. |
+| 2 | `npm run check` green (nav-perms 16/16, bundle ≤ 675kB public / 720kB authenticated critical / 5.0MB total, webdist byte-identical) | Local 2026-12-07: nav-perms 16/16 (flat sidebar), 643 kB public / 690 kB authenticated, 284 dist files byte-identical, route-auth 371 mutating routes gated; the same step is green in run 47672995494. |
+| 3 | Gosec / lint debt at 0 on both GOOS targets | golangci-lint v2.14.0 full tree 2026-12-07: windows 0, linux 0; `scripts/lint-backlog.txt` ceilings `windows=0`, `linux=0`; the lint job is green in run 47672995494. |
+| 4 | Go statement coverage ≥ 58% | **60.5%** from the CI coverage step in run 47672995494 (floor 58%). |
+| 5 | Frontend statements ≥ 44.5% | **48.18%** (11,468 / 23,801 statements) in the CI frontend job, run 47672995494; floor 44.5%. |
+| 6 | Demo image pin matches GHCR `edge` digest; boot log error patterns at 0; read-only boundary assertions green | Digest `sha256:cd4ba36a3b23…` equals GHCR `edge` (registry HEAD, 2026-12-07); demo `/health` reports `demo_mode:true`; `/ws`, `/extc2/ws`, `/payloads/*`, `/api/v1/collect` and the phishing landing/oauth paths 404, every non-auth POST 403. Boot log and the on-host digest still need SSH (no demo host configured on this workstation). |
+| 7 | Wiki / Pages / sitemap live with 200s | 2026-12-07: `https://r0si.github.io/sovereign/` 200, `/sitemap.xml` 200, the GitHub wiki 200. |
+| 8 | Knowledge search: recall@5 regression test green in CI over a 200-chunk corpus (SQLite path) | `TestSearchRerankerLiftsPhraseRecall` (200-chunk, SQLite) green in run 47672995494. |
+| 9 | Demo backup restore drill: row counts match after a real restore; CI mirrors the dump → scratch restore → count check on PostgreSQL | CI `PostgreSQL product backup restore drill` green in run 47672995494; the demo-host leg (`deploy/demo/restore-drill.sh`) still needs SSH. |
 
 A round that leaves any of 1–9 red is not done; a round that holds all of
 them while shipping a feature or gate is on-goal, regardless of how many
