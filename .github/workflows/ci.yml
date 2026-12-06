@@ -138,6 +138,16 @@ jobs:
           go build -ldflags "-X github.com/r0si/sovereign/internal/buildinfo.Repo=ci/stamp-check" -o sovereign-repo-check ./cmd/server
           grep -qa "ci/stamp-check" sovereign-repo-check
           rm -f sovereign-repo-check
+      - name: Reset the smoke schema
+        # The unit tests run first on the same service. A user row left in the
+        # default schema makes the server skip its first-boot admin (the
+        # bootstrap only fires when the users table is empty), so the password
+        # this step injects would belong to nobody and the login smoke would
+        # 401. The integration tests use isolated schemas; only `public` is
+        # shared with the smoke.
+        run: |
+          psql "$TEST_POSTGRES_DSN" -v ON_ERROR_STOP=1 \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;'
       - name: API smoke (unauth + default admin)
         # Reuse the job's healthy PostgreSQL service. Integration tests use
         # isolated schemas; smoke keeps the default schema on the same service.
