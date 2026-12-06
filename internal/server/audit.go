@@ -133,10 +133,13 @@ func (s *Server) buildAuditEntries(c *gin.Context, entries []auditEntry) []db.Au
 	if len(entries) == 0 {
 		return nil
 	}
-	var user, ip string
+	// A nil context is a background path, and "system" is its attribution.
+	// Initializing it only inside the non-nil branch wrote an empty user for
+	// every nil-context row, which the operators table then could not attribute.
+	user := "system"
+	var ip string
 	tenantID := uint(0)
 	if c != nil {
-		user = "system"
 		if u, exists := c.Get("user"); exists {
 			if us, ok := u.(string); ok && us != "" {
 				user = us

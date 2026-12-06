@@ -440,7 +440,7 @@ func TestEnsureDefaultListener(t *testing.T) {
 	if err := s.db.First(&l, 1).Error; err != nil {
 		t.Fatalf("seeded listener missing: %v", err)
 	}
-	if !l.Enabled || l.Host != "127.0.0.1" || l.Port != 8001 || l.Scheme != "http" {
+	if !l.Enabled || l.Host != "127.0.0.1" || l.Port != 8001 || l.Scheme != "https" {
 		t.Errorf("bad seed row: %+v", l)
 	}
 	if _, err := s.resolveListener(l.ID); err != nil {

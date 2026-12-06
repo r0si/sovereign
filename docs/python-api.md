@@ -51,7 +51,6 @@ session.post("http://localhost:8000/login", data={
 - `POST /generate/dll` — Generate Windows DLL
 - `POST /generate/ps1` — Generate PowerShell script
 - `POST /generate/linux` — Generate Linux binary
-- `POST /generate/macos` — Generate macOS binary
 - `GET /api/generate/profiles` — List malleable profiles
 
 ### Dashboard

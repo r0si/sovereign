@@ -18,7 +18,6 @@ import (
 	"github.com/gin-gonic/gin"
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/testutil"
 )
 
@@ -158,9 +157,10 @@ func TestHandleDBBackup_RequiresKeyForEncryptedDefault(t *testing.T) {
 	}
 }
 
-// TestHandleDBBackup_PlaintextOptOut proves ?encrypt=false still yields a
-// restorable plaintext snapshot and audits the opt-out explicitly.
-func TestHandleDBBackup_PlaintextOptOut(t *testing.T) {
+// TestHandleDBBackupRefusesPlaintext proves the encrypt=false opt-out is
+// refused: a plaintext database snapshot is a credential leak waiting to
+// happen, so the endpoint answers 400 and writes nothing.
+func TestHandleDBBackupRefusesPlaintext(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	d := testutil.SetupTestDB(t)
 	if err := d.Exec("CREATE TABLE probe_plain (id INTEGER PRIMARY KEY)").Error; err != nil {
@@ -183,29 +183,18 @@ func TestHandleDBBackup_PlaintextOptOut(t *testing.T) {
 	c.Set("user", "backup-op")
 	s.handleDBBackup(c)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d; body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "plaintext") {
+		t.Fatalf("refusal must name plaintext: %s", w.Body.String())
 	}
 	entries, err := os.ReadDir(filepath.Join(tmp, "backups"))
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("expected exactly 1 backup file, got %v err %v", entries, err)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read backups dir: %v", err)
 	}
-	if !strings.HasSuffix(entries[0].Name(), ".db") {
-		t.Fatalf("opt-out must produce .db, got %s", entries[0].Name())
-	}
-	raw, err := os.ReadFile(filepath.Join(tmp, "backups", entries[0].Name()))
-	if err != nil {
-		t.Fatalf("read backup: %v", err)
-	}
-	if !isSQLiteFile(bufio.NewReader(bytes.NewReader(raw))) {
-		t.Fatalf("opt-out backup is not plaintext sqlite")
-	}
-	var audited int64
-	if err := s.db.Model(&db.AuditLog{}).Where("action = ?", "db_backup").Count(&audited).Error; err != nil {
-		t.Fatalf("count audit: %v", err)
-	}
-	if audited == 0 {
-		t.Fatalf("no db_backup audit row for plaintext opt-out")
+	if len(entries) != 0 {
+		t.Fatalf("a refused backup wrote %d file(s)", len(entries))
 	}
 }
 

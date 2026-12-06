@@ -11351,7 +11351,10 @@ export interface operations {
     };
     getAgentDetailPage: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to "false" to omit the task list; counts and status aggregates stay */
+                include_tasks?: "true" | "false";
+            };
             header?: never;
             path: {
                 id: string;
@@ -13413,7 +13416,12 @@ export interface operations {
     };
     getTaskHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Allowlisted sort column (type, command, status, created_at); unknown values fall back to created_at */
+                sort?: "type" | "command" | "status" | "created_at";
+                /** @description Sort direction (asc or desc, default desc) */
+                dir?: "asc" | "desc";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25283,7 +25291,10 @@ export interface operations {
     };
     getIOCs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Look-back window in days (1-365, default 30) */
+                days?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25301,7 +25312,10 @@ export interface operations {
     };
     exportIOCs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Look-back window in days (1-365, default 30) */
+                days?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25427,7 +25441,10 @@ export interface operations {
     };
     exportHandover: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Look-back window in days (1-365, default 30) */
+                days?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

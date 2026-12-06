@@ -384,6 +384,10 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: include_tasks
+          in: query
+          description: Set to "false" to omit the task list; counts and status aggregates stay
+          schema: {type: string, enum: ["true", "false"]}
       responses:
         '200':
           description: Agent detail page
@@ -2801,6 +2805,15 @@ paths:
       operationId: getTaskHistory
       security:
         - SessionCookie: []
+      parameters:
+        - name: sort
+          in: query
+          description: Allowlisted sort column (type, command, status, created_at); unknown values fall back to created_at
+          schema: {type: string, enum: [type, command, status, created_at]}
+        - name: dir
+          in: query
+          description: Sort direction (asc or desc, default desc)
+          schema: {type: string, enum: [asc, desc]}
       responses:
         '200':
           description: Task history page
@@ -12311,6 +12324,11 @@ paths:
       summary: Extracted indicators of compromise
       operationId: getIOCs
       security: [{SessionCookie: []}]
+      parameters:
+        - name: days
+          in: query
+          description: Look-back window in days (1-365, default 30)
+          schema: {type: integer, minimum: 1, maximum: 365}
       responses:
         '200': {description: IOC list; a failed extraction is reported as an error, never as an empty list}
   /api/ioc/export:
@@ -12319,6 +12337,11 @@ paths:
       summary: Export indicators as STIX 2.1
       operationId: exportIOCs
       security: [{SessionCookie: []}]
+      parameters:
+        - name: days
+          in: query
+          description: Look-back window in days (1-365, default 30)
+          schema: {type: integer, minimum: 1, maximum: 365}
       responses:
         '200': {description: STIX 2.1 bundle}
   /api/mitre/heatmap:
@@ -12415,6 +12438,11 @@ paths:
       summary: Export the operator handover package as JSON
       operationId: exportHandover
       security: [{SessionCookie: []}]
+      parameters:
+        - name: days
+          in: query
+          description: Look-back window in days (1-365, default 30)
+          schema: {type: integer, minimum: 1, maximum: 365}
       responses:
         '200': {description: application/json handover package}
   /api/update-progress:

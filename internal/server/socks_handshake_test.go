@@ -76,6 +76,10 @@ func TestSocksHandshakeRejections(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sess := &socksRelaySession{agentID: "socks-agent", ctx: ctx, dbID: 1}
+	// handleOperatorConn serves only the engine's CURRENT session (an old
+	// listener's connection must not be relayed), so a hand-built session has
+	// to be registered exactly as startSession would.
+	e.sessions[sess.agentID] = sess
 
 	greeting := []byte{0x05, 0x01, 0x00}
 

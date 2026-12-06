@@ -35,10 +35,10 @@ func TestNotificationRouteTestSend(t *testing.T) {
 
 	live := db.NotificationRoute{
 		Name: "live", Channel: "webhook", Target: receiver.URL + "/hook/secret-token",
-		MinSeverity: "info", Enabled: true,
+		MinSeverity: "info", Enabled: true, TenantID: 1,
 	}
 	disabled := db.NotificationRoute{
-		Name: "off", Channel: "webhook", Target: "https://example.com/hook", MinSeverity: "info", Enabled: false,
+		Name: "off", Channel: "webhook", Target: "https://example.com/hook", MinSeverity: "info", Enabled: false, TenantID: 1,
 	}
 	for _, route := range []*db.NotificationRoute{&live, &disabled} {
 		if err := s.db.Create(route).Error; err != nil {

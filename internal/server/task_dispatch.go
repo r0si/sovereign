@@ -1698,6 +1698,12 @@ func (s *Server) dispatchEngagementOn(agent db.Implant, database *gorm.DB) (*db.
 	var engagement db.Engagement
 	if err := database.Select("id, tenant_id, starts_at, ends_at, closed_at").
 		Where("id = ?", *agent.EngagementID).First(&engagement).Error; err != nil {
+		// A deleted engagement is a stale reference, not an unbounded window:
+		// the implant's own deadline still applies. A real lookup failure stays
+		// an error so callers can fail closed.
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("engagement lookup failed for agent %s: %w", agent.ID, err)
 	}
 	return &engagement, nil

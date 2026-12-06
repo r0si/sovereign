@@ -181,8 +181,7 @@ func TestPrivescHistoryEndpoint(t *testing.T) {
 		t.Fatalf("seed shell task: %v", err)
 	}
 
-	w := httptest.NewRecorder()
-	c, _ := tenantScopedAdminContext(s, t, "pv-history-reader", 0)
+	c, w := tenantScopedAdminContext(s, t, "pv-history-reader", 0)
 	c.Params = gin.Params{{Key: "id", Value: "7"}}
 	s.handlePrivescHistory(c)
 	if w.Code != http.StatusOK {
@@ -201,8 +200,7 @@ func TestPrivescHistoryEndpoint(t *testing.T) {
 		t.Fatalf("task summary = %+v, want linux/1 finding", payload.Tasks[0])
 	}
 
-	w2 := httptest.NewRecorder()
-	c2, _ := tenantScopedAdminContext(s, t, "pv-history-reader", 0)
+	c2, w2 := tenantScopedAdminContext(s, t, "pv-history-reader", 0)
 	c2.Params = gin.Params{{Key: "id", Value: "8"}}
 	s.handlePrivescHistory(c2)
 	if w2.Code != http.StatusNotFound {

@@ -251,11 +251,12 @@ func TestBuildCacheConcurrentPutAndReload(t *testing.T) {
 	for i := range count {
 		key := fmt.Sprintf("%064x", i+1)
 		data := []byte(fmt.Sprintf("artifact-%02d-%s", i, strings.Repeat("x", 4096)))
-		sources[key] = writeCacheSource(t, data)
+		src := writeCacheSource(t, data)
+		sources[key] = src
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- cache.Put(key, sources[key])
+			errs <- cache.Put(key, src)
 		}()
 	}
 	wg.Wait()

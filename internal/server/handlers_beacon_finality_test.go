@@ -399,8 +399,11 @@ func TestCancelRunningTaskInjectsAbortTask(t *testing.T) {
 	if abort.Priority != 3 {
 		t.Errorf("abort priority=%d, want 3", abort.Priority)
 	}
-	if abort.Status != "pending" {
-		t.Errorf("abort status=%q, want pending", abort.Status)
+	// The abort is created with claimNow (reserved emergency headroom), so it
+	// is already claimed by the beacon and dispatched on its next check-in
+	// instead of waiting for an operator claim.
+	if abort.Status != "running" {
+		t.Errorf("abort status=%q, want running", abort.Status)
 	}
 	if abort.ClaimedBy != uuid {
 		t.Errorf("abort claimed_by=%q, want %q", abort.ClaimedBy, uuid)

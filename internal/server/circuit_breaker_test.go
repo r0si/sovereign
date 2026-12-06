@@ -531,7 +531,12 @@ func newCBTestServer(t *testing.T) *Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	cfg := config.DefaultConfig()
-	return &Server{db: testutil.SetupTestDB(t), cfg: cfg, ctx: context.Background()}
+	s := &Server{db: testutil.SetupTestDB(t), cfg: cfg, ctx: context.Background()}
+	// Handlers audit as "cb-op"; an attributed row needs the operator to exist.
+	if err := s.db.Create(&db.User{Username: "cb-op", Role: db.RoleAdmin, IsActive: true}).Error; err != nil {
+		t.Fatalf("seed operator: %v", err)
+	}
+	return s
 }
 
 // withCircuitBreaker installs a fresh breaker as the process singleton for the

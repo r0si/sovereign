@@ -128,6 +128,9 @@ func setupAssistTestServer(t *testing.T) (*Server, *gin.Engine) {
 	}
 	s := &Server{db: database, ctx: context.Background(), cfg: &config.Config{}}
 	r := gin.New()
+	// The handlers carry their own permission gate; grant the identity the
+	// auth middleware would have written in production.
+	r.Use(func(c *gin.Context) { c.Set("user_role", db.RoleAdmin) })
 	r.POST("/api/ai/save-playbook", s.handleAISavePlaybook)
 	r.POST("/api/ai/nl-query", s.handleAINLQuery)
 	r.GET("/api/ai/status", s.handleAIStatus)

@@ -24,7 +24,7 @@ func TestNotificationPreview(t *testing.T) {
 	seed := func(name, channel, target, secret, minSeverity string, enabled bool) {
 		route := db.NotificationRoute{
 			Name: name, Channel: channel, Target: target, Secret: secret,
-			MinSeverity: minSeverity, Enabled: enabled,
+			MinSeverity: minSeverity, Enabled: enabled, TenantID: 1,
 		}
 		if err := s.db.Create(&route).Error; err != nil {
 			t.Fatalf("seed %s: %v", name, err)

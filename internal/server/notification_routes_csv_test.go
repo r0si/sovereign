@@ -24,7 +24,7 @@ func TestNotificationRoutesCSVExport(t *testing.T) {
 	t.Cleanup(resetNotificationStats)
 
 	route := db.NotificationRoute{
-		Name: "ops-discord", Channel: "discord", Target: "https://discord.com/api/webhooks/1/abc", Enabled: true,
+		Name: "ops-discord", Channel: "discord", Target: "https://discord.com/api/webhooks/1/abc", Enabled: true, TenantID: 1,
 	}
 	if err := s.db.Create(&route).Error; err != nil {
 		t.Fatalf("seed route: %v", err)

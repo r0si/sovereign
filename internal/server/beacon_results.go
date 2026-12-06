@@ -848,10 +848,11 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			fileChunkHandled = true
 			task.Result, fileChunkErr = s.persistFileChunk(uuid, task, r, "download", "Download chunk saved")
 		}
-		if fileChunkErr != nil {
-			return fmt.Errorf("persist file chunk for task %d: %w", task.ID, fileChunkErr)
-		}
-
+		// A chunk that could not be written is a FAILED task, not an early
+		// return: returning here left the row "running" forever with its
+		// pending slot claimed. The block below sets finalStatus=failed and
+		// records the error, so the invariant "completed means the bytes are
+		// on disk" still holds.
 		// Compute the final state now, but do not claim it until the complete
 		// encrypted result row can be written. Chunked transfers may deliver
 		// many final-shaped results; the conditional commit remains the single

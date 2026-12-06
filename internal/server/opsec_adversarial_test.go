@@ -216,6 +216,7 @@ func TestOpsecAdaptive_BlockCritical(t *testing.T) {
 // any task is persisted, benign ops still work, and the block is audited.
 func TestOpsecCreateTaskBlockedAtCritical(t *testing.T) {
 	s := newTasksTestServer(t)
+	seedAgent(t, s, "agent-opsec")
 	s.opsecAdaptive = opsec.NewAdaptiveManager()
 
 	// Normal threat: the same credential op is allowed.

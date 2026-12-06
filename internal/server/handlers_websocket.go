@@ -467,20 +467,21 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 			targetID = env.UUID
 		}
 		if !isValidAgentID(targetID) {
-			_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseProtocolError, "invalid agent_id"))
+			// WriteControl is the only write allowed to race the write pump.
+			_ = beacon.Conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseProtocolError, "invalid agent_id"), time.Now().Add(5*time.Second))
 			return
 		}
 		if hubID := beacon.hubID(); hubID == "" {
 			beacon.setHubAgentID(targetID)
 			if conflict := s.wsHub.RegisterExclusive(targetID, beacon, 30*time.Second); conflict != nil {
 				slog.Warn("WebSocket hub: rejecting duplicate authenticated connection", "agent_id", targetID)
-				_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent already connected"))
+				_ = beacon.Conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent already connected"), time.Now().Add(5*time.Second))
 				return
 			}
 			beacon.authenticated.Store(true)
 			slog.Info("WebSocket beacon authenticated", "agent_id", targetID, "remote_addr", beacon.Conn.RemoteAddr())
 		} else if targetID != hubID {
-			_ = beacon.Conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent identity changed"))
+			_ = beacon.Conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "agent identity changed"), time.Now().Add(5*time.Second))
 			return
 		}
 

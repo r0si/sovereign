@@ -17,6 +17,11 @@ func newCredCheckTestServer(t *testing.T) *Server {
 	t.Helper()
 	crypto.InitLootEncryption(testStorageKeyHex)
 	s := newTasksTestServer(t)
+	// Audit attribution is strict: a named caller with no user row is dropped
+	// as unattributable, so the handler test needs the operator it acts as.
+	if err := s.db.Create(&db.User{Username: "alice", Role: "admin", IsActive: true}).Error; err != nil {
+		t.Fatalf("seed operator: %v", err)
+	}
 	s.cfg = config.DefaultConfig()
 	s.credCheckFuse = newCredCheckFuseTracker()
 	return s

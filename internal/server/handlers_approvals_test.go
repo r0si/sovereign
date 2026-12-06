@@ -179,6 +179,7 @@ func TestApproveRecordsSecondOperator(t *testing.T) {
 
 func TestDangerousTaskWithApprovalEnabledIsDormant(t *testing.T) {
 	s := newTasksTestServer(t)
+	seedAgent(t, s, "agent-danger")
 	s.cfg = &config.Config{}
 	s.cfg.Security.RequireApproval = true
 
@@ -197,6 +198,7 @@ func TestDangerousTaskWithApprovalEnabledIsDormant(t *testing.T) {
 
 func TestNonDangerousTaskUnaffectedByApproval(t *testing.T) {
 	s := newTasksTestServer(t)
+	seedAgent(t, s, "agent-safe")
 	s.cfg = &config.Config{}
 	s.cfg.Security.RequireApproval = true
 
@@ -229,6 +231,7 @@ func TestExpandedDangerousTypesRequireApproval(t *testing.T) {
 		if tt == "usb_drop" {
 			path = `C:\temp\payload.exe`
 		}
+		seedAgent(t, s, "agent-"+tt)
 		task, err := s.createTask("agent-"+tt, tt, "op", "", path, "", 0, 0)
 		if err != nil {
 			t.Fatalf("createTask(%s): %v", tt, err)
@@ -244,6 +247,7 @@ func TestExpandedDangerousTypesRequireApproval(t *testing.T) {
 
 func TestApprovalExpirySetOnCreate(t *testing.T) {
 	s := newTasksTestServer(t)
+	seedAgent(t, s, "agent-exp")
 	s.cfg = &config.Config{}
 	s.cfg.Security.RequireApproval = true
 	task, err := s.createTask("agent-exp", "uninstall", "delete self", "", "", "", 0, 0)

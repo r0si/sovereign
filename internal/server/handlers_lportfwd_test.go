@@ -140,6 +140,7 @@ func TestLPortFwdUndeclaredTargetRejected(t *testing.T) {
 // server.lportfwd_enabled is false and allowed when true.
 func TestLPortFwdConfigGate(t *testing.T) {
 	s := newTasksTestServer(t)
+	seedAgent(t, s, "agent-x")
 	s.cfg = &config.Config{}
 
 	s.cfg.Server.LPortFwdEnabled = false

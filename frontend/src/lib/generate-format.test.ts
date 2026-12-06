@@ -8,6 +8,6 @@ describe("payload format picker", () => {
     expect(defaultPayloadFormat("nope")).toBe("exe");
     expect(isPayloadFormat("oneliner")).toBe(true);
     expect(isPayloadFormat("stager")).toBe(false);
-    expect(PAYLOAD_FORMATS).toHaveLength(6);
+    expect(PAYLOAD_FORMATS).toHaveLength(5);
   });
 });

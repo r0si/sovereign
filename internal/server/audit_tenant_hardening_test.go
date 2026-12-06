@@ -327,7 +327,7 @@ func TestAPICreateTaskAuditsTenant(t *testing.T) {
 	requests := []string{
 		`{"agent_id":"audit-rest-agent","type":"shell","command":"shell-secret-marker"}`,
 		`{"agent_id":"audit-rest-agent","type":"token_make","command":"token-user","shell":"token-secret-marker"}`,
-		`{"agent_id":"audit-rest-agent","type":"write","command":"write-secret-marker","path":"write-secret-marker","data":"write-data-secret-marker"}`,
+		`{"agent_id":"audit-rest-agent","type":"write","command":"write-secret-marker","path":"write-secret-marker","data":"write-data-secret-marker","expected_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}`,
 		`{"agent_id":"audit-rest-agent","type":"upload","command":"upload-secret-marker","path":"upload-secret-marker","data":"upload-data-secret-marker"}`,
 	}
 	for _, body := range requests {

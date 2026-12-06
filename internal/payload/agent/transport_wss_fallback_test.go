@@ -30,6 +30,14 @@ func TestWSSFallbackPadsBodyOnce(t *testing.T) {
 
 	validBody := make(chan bool, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The same endpoint is probed as a websocket first; that attempt must
+		// not occupy the single-slot channel, or the later HTTP fallback and
+		// this handler deadlock (which used to hang the whole package).
+		if r.Header.Get("Upgrade") != "" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"success":true,"data":{}}`))
+			return
+		}
 		raw, err := io.ReadAll(r.Body)
 		ok := err == nil && len(raw) >= 8
 		if ok {
