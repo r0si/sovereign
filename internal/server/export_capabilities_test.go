@@ -204,10 +204,10 @@ func TestExportCapabilities(t *testing.T) {
 	// The maintenance endpoints are listed apart from the diagnostics: every diagnostic answers a question, while these
 	// change what the report will say next. Both must name the audit action they write, because "the counter was cleared"
 	// is a change someone will look for later.
-	if len(resp.Data.Maintenance) != 2 {
-		// Two: the notification counter reset and the signature rerun (the
-		// automation action-stats reset was removed with its HTTP surface).
-		t.Fatalf("maintenance entries = %d, want two", len(resp.Data.Maintenance))
+	if len(resp.Data.Maintenance) != 3 {
+		// Three: the notification counter reset, the automation action-stats
+		// reset, and the signature rerun.
+		t.Fatalf("maintenance entries = %d, want three", len(resp.Data.Maintenance))
 	}
 	for _, entry := range resp.Data.Maintenance {
 		if entry.Path == "" || entry.Method != "POST" || entry.Clears == "" || entry.Audited == "" {
