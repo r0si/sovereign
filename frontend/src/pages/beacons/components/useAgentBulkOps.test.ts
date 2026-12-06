@@ -114,6 +114,22 @@ describe("useAgentBulkOps failure reporting", () => {
     expect(setActionMsg).toHaveBeenCalledWith("common.server_error");
   });
 
+  it("reports a successful batch delete from the unwrapped payload", async () => {
+    const { deps, setActionMsg } = makeDeps();
+    const { result } = renderHook(() => useAgentBulkOps(deps));
+
+    // request() unwraps {success,data}: the hook must not look for `success`.
+    vi.mocked(api.postJson).mockResolvedValue({ deleted: 2, failed: 0 });
+    await act(async () => {
+      await result.current.batchDelete();
+    });
+
+    expect(setActionMsg).toHaveBeenCalledWith("agents.delete_result");
+    expect(deps.loadBeacons).toHaveBeenCalled();
+    expect(deps.setSelected).toHaveBeenCalledWith(new Set());
+    expect(deps.setConfirm).toHaveBeenCalledWith(null);
+  });
+
   it("surfaces the backend reason when a quick sleep is rejected", async () => {
     const { deps, setActionMsg } = makeDeps({ quickSleepAgent: { id: "a1", hostname: "host1" } });
     const { result } = renderHook(() => useAgentBulkOps(deps));

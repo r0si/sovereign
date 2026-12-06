@@ -142,14 +142,13 @@ export function useAgentBulkOps(deps: BulkOpsDeps) {
     const ids = Array.from(selected);
     if (!ids.length) return;
     try {
-      const data = await api.postJson<{ success?: boolean; deleted?: number; error?: string }>(paths.agents.batchDelete, { agent_ids: ids });
-      if (data.success) {
-        setActionMsg(t("agents.delete_result").replace("{count}", String(data.deleted ?? 0)));
-        setSelected(new Set());
-        loadBeacons();
-      } else {
-        setActionMsg(data.error || t("agents.delete_failed"));
-      }
+      // api.postJson already unwraps the {success,data} envelope, so this is
+      // the payload itself: {deleted, failed}. Checking `success` here read
+      // undefined on every successful delete and left the list unrefreshed.
+      const data = await api.postJson<{ deleted?: number; failed?: number }>(paths.agents.batchDelete, { agent_ids: ids });
+      setActionMsg(t("agents.delete_result").replace("{count}", String(data.deleted ?? 0)));
+      setSelected(new Set());
+      loadBeacons();
     } catch (e) {
       setActionMsg(errorText(t, e, () => t("agents.delete_failed")));
     }

