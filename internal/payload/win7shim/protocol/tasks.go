@@ -34,6 +34,8 @@ const (
 	TaskTypeEdrStatus        = "edr_status"
 	TaskTypeGhostModeStatus  = "ghost_mode_status"
 	TaskTypeGhostModeExit    = "ghost_mode_exit"
+	TaskTypeSetSpawnTo       = "set_spawnto"
+	TaskTypeSetArgue         = "set_argue"
 	TaskTypeShell            = "shell"
 	TaskTypePS               = "ps"
 	TaskTypeScreenshot       = "screenshot"
@@ -334,6 +336,8 @@ func AllTaskTypes() []string {
 		TaskTypeInjectMethods,
 		TaskTypeListInjectMeth,
 		TaskTypeSpawn,
+		TaskTypeSetSpawnTo,
+		TaskTypeSetArgue,
 		TaskTypeShinject,
 		TaskTypeShspawn,
 		TaskTypeLateral,

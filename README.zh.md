@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**一个二进制装下的自托管命令与控制平台。** <!--fact:tasks-->231<!--/fact--> 个植入体任务、9 种传输、服务端载荷工厂与 AI 副驾——发布产物签名可验证，热更新失败自动回滚。
+**一个二进制装下的自托管命令与控制平台。** <!--fact:tasks-->233<!--/fact--> 个植入体任务、9 种传输、服务端载荷工厂与 AI 副驾——发布产物签名可验证，热更新失败自动回滚。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -45,7 +45,7 @@ make build && ./sovereign-server -config config.yaml
 | 🛡️ **OPSEC** | 预检规则引擎、Malleable 流量配置、AMSI/ETW 规避与 sleep mask。 |
 | 🧩 **可扩展** | <!--fact:plugins-->0<!--/fact--> 个插件、脚本引擎、工作流自动化与完整的 OpenAPI 接口。 |
 
-<!--fact:tasks-->231<!--/fact--> 个任务规格集中在一份注册表，Teamserver 与植入体共用：访问（shell、BOF、execute-assembly、令牌/凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、监控与侦察。逐系统矩阵：[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) · 逐任务参考：[docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md)。
+<!--fact:tasks-->233<!--/fact--> 个任务规格集中在一份注册表，Teamserver 与植入体共用：访问（shell、BOF、execute-assembly、令牌/凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、监控与侦察。逐系统矩阵：[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) · 逐任务参考：[docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md)。
 
 ## 配置
 

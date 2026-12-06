@@ -609,6 +609,11 @@ func lateralSSHDarwin(target, user, pass, cmd string) (string, error) {
 
 func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 	if targetExe == "" {
+		// The session's spawnto wins over the platform default; an unset value
+		// keeps the historical fallback.
+		targetExe = spawnTargetOrDefault("")
+	}
+	if targetExe == "" {
 		targetExe = "/usr/bin/yes"
 	}
 	if technique == "" {

@@ -85,6 +85,20 @@ export const SHELL_BUILTINS: ShellBuiltinMeta[] = [
     type: "token_list_procs",
     help: "List processes whose tokens can be stolen",
   },
+  {
+    verb: "spawnto",
+    type: "set_spawnto",
+    help: "Set the default spawn target image (get when empty, 'clear' to reset)",
+    usage: "spawnto <image|clear>",
+    mutates: true,
+  },
+  {
+    verb: "argue",
+    type: "set_argue",
+    help: "Set the disguised command line for spawned children ('clear' to reset)",
+    usage: "argue <command line|clear>",
+    mutates: true,
+  },
 ];
 
 /**
@@ -171,6 +185,12 @@ export function parseBuiltin(
     case "uac_bypass": {
       // The agent accepts an optional method and defaults to its own choice.
       if (args.length > 1) return { error: `${USAGE_PREFIX}${meta.usage}` };
+      break;
+    }
+    case "spawnto":
+    case "argue": {
+      // Free-form remainder (an image name, or a whole command line) or nothing:
+      // the agent treats empty as "show current" and 'clear' as reset.
       break;
     }
     default: {

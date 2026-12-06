@@ -69,6 +69,10 @@ func init() {
 		"upload":            handleUpload,
 		"write":             handleWrite,
 
+		// Operator-controlled spawn behaviour (Cobalt Strike spawnto/argue).
+		"set_spawnto": handleSetSpawnTo,
+		"set_argue":   handleSetArgue,
+
 		// Interactive Shell
 		"interactive_shell_start": handleInteractiveShellStart,
 		"interactive_shell_write": handleInteractiveShellWrite,

@@ -135,7 +135,7 @@ Rebuild implants after changing placement/header/timing fields — old agents ke
 
 > **Generated** from `pkg/protocol/taskspec_data.go` by `node scripts/gen-capability-matrix.mjs`. Do not edit inside these markers.
 
-- **Dispatchable task types:** 231 · **aliases:** 3 · **approval-gated:** 63
+- **Dispatchable task types:** 233 · **aliases:** 3 · **approval-gated:** 63
 
 | Category | Types |
 |----------|-------|
@@ -143,7 +143,7 @@ Rebuild implants after changing placement/header/timing fields — old agents ke
 | Discovery (35) | `adcs_find`, `adcs_full_audit`, `av`, `cert_store_list`, `container_detect`, `drives`, `edr_status`, `file_hunt`, `file_scan`, `file_search`, `find`, `find_delegation`, `hostinfo`, `ldap_acl`, `ldap_computers`, `ldap_groups`, `ldap_query`, `ldap_spn`, `ldap_users`, `ls`, `net`, `netstat`, `ppl_check`, `process_tree`, `ps`, `reg_get`, `run_egress`, `sccm_recon`, `services`, `session_recon`, `sharphound`, `token_whoami`, `usb_enum`, `users`, `window_list` |
 | Collection (18) | `browser_history`, `clipboard_get`, `clipboard_set`, `cookie_export`, `download`, `file_thumb`, `keylogger_dump`, `keylogger_start`, `keylogger_stop`, `mic`, `read`, `remote_input`, `screen_trigger_start`, `screen_trigger_stop`, `screenshot`, `screenshot_window`, `webcam`, `wechat_history` |
 | Credential Access (40) | `adcs_esc1`, `adcs_esc2`, `adcs_esc3`, `adcs_esc4`, `adcs_esc5`, `adcs_esc6`, `adcs_esc7`, `adcs_esc8`, `adcs_request`, `asreproast`, `bronze_bit`, `browser_steal`, `client_exposure_collect`, `cloud_steal`, `coerce_dfs`, `coerce_petitpotam`, `coerce_printerbug`, `constrained_deleg`, `cred_check`, `creds`, `dcsync`, `dcsync_machine`, `dpapi_blob`, `dpapi_browser`, `dpapi_masterkey`, `entra_prt`, `golden_ticket`, `kerberoast`, `messaging_token_collect`, `mimikatz`, `ntlm_help`, `password_spray`, `rbcd`, `relay_ntlm_start`, `relay_ntlm_stop`, `shadow_creds`, `silver_ticket`, `vpn_creds`, `wallet_collect`, `wifi_creds` |
-| Defense Evasion (31) | `amsi_bypass`, `amsi_hardware_bp`, `blockdlls`, `byovd_load`, `cleanup`, `edr_blind`, `edr_kill`, `enum_callbacks`, `etw_bypass`, `etw_hardware_bp`, `etwti`, `imgload`, `kernel_callback`, `kill_av`, `log_wipe`, `lsa_bypass`, `migrate`, `objcb`, `protect_process`, `reg_delete`, `reg_set`, `run_evasion`, `sandbox_detect`, `sandbox_detect_advanced`, `sandbox_noise`, `self_delete`, `set_sleep_mask`, `set_sleep_mask_advanced`, `timestomp`, `track_wipe`, `unhook_ntdll` |
+| Defense Evasion (33) | `amsi_bypass`, `amsi_hardware_bp`, `blockdlls`, `byovd_load`, `cleanup`, `edr_blind`, `edr_kill`, `enum_callbacks`, `etw_bypass`, `etw_hardware_bp`, `etwti`, `imgload`, `kernel_callback`, `kill_av`, `log_wipe`, `lsa_bypass`, `migrate`, `objcb`, `protect_process`, `reg_delete`, `reg_set`, `run_evasion`, `sandbox_detect`, `sandbox_detect_advanced`, `sandbox_noise`, `self_delete`, `set_argue`, `set_sleep_mask`, `set_sleep_mask_advanced`, `set_spawnto`, `timestomp`, `track_wipe`, `unhook_ntdll` |
 | Lateral Movement (10) | `lateral`, `lateral_dcom`, `lateral_psexec`, `lateral_winrm`, `lateral_wmi`, `pass_the_hash`, `pass_the_ticket`, `ssh_keygen`, `ssh_lateral`, `usb_drop` |
 | Privilege Escalation (15) | `computerdefaults`, `container_escape`, `elevate`, `elevate_printnightmare`, `eventvwr`, `fodhelper`, `juicy_potato`, `named_pipe_impersonate`, `privesc_check`, `slui`, `token_list_procs`, `token_make`, `token_revert`, `token_steal`, `uac_bypass` |
 | Persistence (4) | `adminsdholder`, `persistence_add`, `persistence_list`, `persistence_remove` |

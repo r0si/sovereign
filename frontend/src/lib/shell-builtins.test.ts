@@ -133,6 +133,8 @@ describe("built-in table", () => {
       "eventvwr",
       "computerdefaults",
       "juicy_potato",
+      "set_spawnto",
+      "set_argue",
     ]);
     for (const meta of SHELL_BUILTINS) {
       expect(meta.type, `${meta.verb} has no task type`).toBeTruthy();
@@ -165,5 +167,26 @@ describe("built-in table", () => {
     expect(words).toContain("elevate");
     expect(words).toContain("getuid");
     expect(words).toContain("rev2self");
+  });
+
+  it("resolves spawnto and argue with a free-form argument", () => {
+    const spawn = parseBuiltin("spawnto rundll32.exe");
+    expect(spawn && "task" in spawn && spawn.task.type).toBe("set_spawnto");
+    expect(spawn && "task" in spawn && spawn.task.command).toBe("rundll32.exe");
+
+    // Empty means "show current", so it must not be rejected as a usage error.
+    const showSpawn = parseBuiltin("spawnto");
+    expect(showSpawn && "task" in showSpawn && showSpawn.task.command).toBe("");
+
+    const argue = parseBuiltin("argue");
+    expect(argue && "task" in argue && argue.task.type).toBe("set_argue");
+    expect(argue && "task" in argue && argue.task.command).toBe("");
+
+    // A whole command line survives as the task command, quotes included in the
+    // split but stripped from the value.
+    const full = parseBuiltin('argue "cmd.exe /c echo hi"');
+    expect(full && "task" in full && full.task.command).toBe("cmd.exe /c echo hi");
+
+    expect(builtinCompletionWords()).toEqual(expect.arrayContaining(["spawnto", "argue"]));
   });
 });
