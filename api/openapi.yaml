@@ -11499,6 +11499,18 @@ paths:
                               route_id: {type: integer}
         '400': {description: The id is not a number}
         '404': {description: No such route}
+  /api/automation/action-stats/reset:
+    post:
+      tags: [Automation]
+      summary: Clear the automation rule action counters
+      description: >-
+        The per-rule action counters are in memory and only grow, so a rule that failed for a week and was then fixed would
+        keep the readiness warning `automation_actions` forever. Clearing is audited as `automation_action_stats_reset`.
+      operationId: resetAutomationActionStats
+      security: [{SessionCookie: []}]
+      responses:
+        '200': {description: How many rule counters were removed}
+        '403': {description: Requires automation.write}
   /api/notification-routes/preview:
     post:
       tags: [Notifications]

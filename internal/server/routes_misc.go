@@ -59,6 +59,9 @@ func (s *Server) registerAutomationRoutes(auth *gin.RouterGroup) {
 		autoWrite.DELETE("/api/webhooks/:id", s.handleDeleteWebhook)
 		autoWrite.POST("/api/webhooks/test", s.handleTestWebhook)
 		autoWrite.POST("/api/bof/repos/import", s.handleBOFRepoImport)
+		// A fixed rule must be clearable, or the readiness warning never goes
+		// away (the counters are in memory and only grow).
+		autoWrite.POST("/api/automation/action-stats/reset", s.handleResetAutomationActionStats)
 	}
 }
 

@@ -8907,6 +8907,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/automation/action-stats/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear the automation rule action counters
+         * @description The per-rule action counters are in memory and only grow, so a rule that failed for a week and was then fixed would keep the readiness warning `automation_actions` forever. Clearing is audited as `automation_action_stats_reset`.
+         */
+        post: operations["resetAutomationActionStats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notification-routes/preview": {
         parameters: {
             query?: never;
@@ -24107,6 +24127,31 @@ export interface operations {
             };
             /** @description No such route */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resetAutomationActionStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many rule counters were removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requires automation.write */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

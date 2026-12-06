@@ -257,6 +257,12 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 				"params":  []string{"id (optional)"},
 			},
 			{
+				"path":    "/api/automation/action-stats/reset",
+				"method":  "POST",
+				"clears":  "automation rule action counters",
+				"audited": "automation_action_stats_reset",
+			},
+			{
 				// Not a counter reset, but the same thing from a client's point of view: it changes what the reports will say
 				// next. Listed here rather than under diagnostics because it dispatches work.
 				"path":    "/tasks/rerun-by-signature",
