@@ -6,7 +6,7 @@ package main
 import (
 	"crypto/aes"
 	"crypto/hmac"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- SQLCipher 3's page HMAC is HMAC-SHA1 by protocol; not used for our key material.
 	"crypto/subtle"
 	"fmt"
 	"os"
@@ -31,7 +31,6 @@ const (
 	sqlKeyLen     = 32
 	// SQLCipher 3 signs with HMAC-SHA1 (20 bytes) and leaves 12 trailing bytes
 	// unused, so the MAC occupies the last 32 bytes of each page.
-	sqlHmacLen = 20
 )
 
 // sqlcipherKeys derives the page-encryption key and the HMAC key for one

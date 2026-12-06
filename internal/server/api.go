@@ -177,6 +177,7 @@ func (s *Server) apiCreateTask(c *gin.Context) {
 		Shell            string               `json:"shell"`
 		Path             string               `json:"path"`
 		Data             string               `json:"data"`
+		ExpectedSHA256   string               `json:"expected_sha256,omitempty"`
 		EncryptResult    bool                 `json:"encrypt_result"`
 		CredentialID     *uint                `json:"credential_id,omitempty"`
 		CredentialParams CredentialTaskParams `json:"credential_params,omitempty"`
@@ -226,6 +227,9 @@ func (s *Server) apiCreateTask(c *gin.Context) {
 		}
 	}
 	opts := append(callerOpts(c), WithIdempotencyKey(idempotencyKey), withResultEncryption(req.EncryptResult), withTaskKey(taskKey))
+	if req.ExpectedSHA256 != "" {
+		opts = append(opts, WithExpectedSHA256(strings.TrimSpace(req.ExpectedSHA256)))
+	}
 	if req.CredentialID != nil {
 		opts = append(opts, WithCredentialReference(*req.CredentialID, req.CredentialParams))
 	}

@@ -840,6 +840,7 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		// local write failure only in the result text.
 		fileChunkHandled := false
 		var fileChunkErr error
+		var localWriteErr error
 		switch {
 		case r.Type == "upload" && r.Output != "":
 			fileChunkHandled = true
@@ -850,30 +851,9 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		}
 		// A chunk that could not be written is a FAILED task, not an early
 		// return: returning here left the row "running" forever with its
-		// pending slot claimed. The block below sets finalStatus=failed and
-		// records the error, so the invariant "completed means the bytes are
-		// on disk" still holds.
-		// Compute the final state now, but do not claim it until the complete
-		// encrypted result row can be written. Chunked transfers may deliver
-		// many final-shaped results; the conditional commit remains the single
-		// first-final-wins guard and owns the pending-slot release.
-		finalStatus := "completed"
-		if r.Error != "" || fileChunkErr != nil {
-			finalStatus = "failed"
-		}
-		if r.SHA256 != "" {
-			task.ResultSHA256 = r.SHA256
-		}
-		if r.Mtime > 0 {
-			task.ResultModTime = r.Mtime
-		}
-		if r.Error != "" {
-			task.Error = r.Error
-		} else if fileChunkErr != nil {
-			task.Error = fileChunkErr.Error()
-			task.Result = ""
-		}
-		task.UpdatedAt = now
+		// pending slot claimed.
+		// The terminal state is computed AFTER the result-processing block
+		// below: a screenshot that could not be written must fail the task too.
 
 		if r.Type == "screen_stream_start" || r.Type == "screen_stream_stop" {
 			task.Result = "processed"
@@ -889,7 +869,9 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 			// does not turn a live stream into unbounded disk retention.
 			task.Result = r.Output
 			if err := s.saveScreenshot(s.rawDataDir(), uuid, task.ID, r.Output); err != nil {
-				return fmt.Errorf("persist screenshot for task %d: %w", task.ID, err)
+				// Same rule as a file chunk: a capture that never reached disk
+				// is a failed task, not a completed one with an empty gallery.
+				localWriteErr = fmt.Errorf("persist screenshot for task %d: %w", task.ID, err)
 			}
 		} else if r.Type == "file_thumb" && r.Output != "" {
 			// Thumbnail bytes are written to data/thumbs and replaced with an
@@ -921,6 +903,31 @@ func (s *Server) processTaskResults(agent db.Implant, results []taskResult, uuid
 		// Encrypt Result/Error at rest (H3): build a DB copy so the in-memory
 		// `task` stays plaintext for the WebSocket broadcast and task callback
 		// below, while only the persisted ciphertext differs.
+		// Compute the final state now, but do not claim it until the complete
+		// encrypted result row can be written. Chunked transfers may deliver
+		// many final-shaped results; the conditional commit remains the single
+		// first-final-wins guard and owns the pending-slot release.
+		finalStatus := "completed"
+		if r.Error != "" || fileChunkErr != nil || localWriteErr != nil {
+			finalStatus = "failed"
+		}
+		if r.SHA256 != "" {
+			task.ResultSHA256 = r.SHA256
+		}
+		if r.Mtime > 0 {
+			task.ResultModTime = r.Mtime
+		}
+		if r.Error != "" {
+			task.Error = r.Error
+		} else if fileChunkErr != nil {
+			task.Error = fileChunkErr.Error()
+			task.Result = ""
+		} else if localWriteErr != nil {
+			task.Error = localWriteErr.Error()
+			task.Result = ""
+		}
+		task.UpdatedAt = now
+
 		if r.ResultID != "" {
 			task.LastResultID = r.ResultID
 		}

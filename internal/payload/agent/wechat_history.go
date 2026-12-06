@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,14 +54,6 @@ func handleWeChatHistory(task Task, res *TaskResult) {
 	}
 	out := exportWeChatHistory(f)
 	res.Output = out
-}
-
-func wechatDataRoots() ([]string, []string) {
-	if runtime.GOOS != "windows" {
-		return nil, nil
-	}
-	containers := wechatContainers()
-	return wechatMsgRoots(containers), containers
 }
 
 // wechatContainers returns candidate account-container dirs: the current
@@ -317,7 +308,7 @@ func queryWeChatContacts(db *sql.DB) []wechatContact {
 	}
 	selectCols += ", " + typeExpr
 
-	rows, err := db.Query(`SELECT ` + selectCols + ` FROM "` + table + `"`)
+	rows, err := db.Query(`SELECT ` + selectCols + ` FROM "` + table + `"`) // #nosec G202 -- table and column names come from this database's own schema, not request input; every one is double-quoted.
 	if err != nil {
 		return nil
 	}

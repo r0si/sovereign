@@ -7,7 +7,6 @@ claimed_by
 confirmed
 domain
 encrypt
-error
 filter
 force
 include_private
@@ -25,5 +24,4 @@ reason
 severity
 task_ids
 technique
-template
 width

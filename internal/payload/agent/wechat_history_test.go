@@ -392,8 +392,8 @@ func TestWeChatProfileContainersSkipsServiceProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := wechatProfileContainers(root)
-	if len(got) != 2*3 {
-		t.Fatalf("want 2 users x 3 layouts, got %v", got)
+	if len(got) != 2*5 {
+		t.Fatalf("want 2 users x 5 layouts, got %v", got)
 	}
 	for _, p := range got {
 		if strings.Contains(p, "Default") || strings.Contains(p, "Public") || strings.Contains(p, "All Users") {

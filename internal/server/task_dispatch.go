@@ -138,6 +138,11 @@ func canonicalTaskFingerprint(agentID, taskType, command, shell, path, data stri
 	}
 	if opts.baseTaskID != nil {
 		fields = append(fields, "baseline", strconv.FormatUint(uint64(*opts.baseTaskID), 10), opts.expectedSHA256)
+	} else if opts.expectedSHA256 != "" {
+		// A plain write task carries the compare-and-swap hash without a read
+		// baseline; omitting it would let two requests with different expected
+		// hashes dedupe into one.
+		fields = append(fields, "expected_sha256", opts.expectedSHA256)
 	}
 	fields = append(fields, opts.fileChainPrev, opts.fileChainMAC)
 	h := sha256.New()
@@ -202,6 +207,12 @@ func WithTransferRef(transferID uint, direction string, final bool) TaskOption {
 		o.direction = direction
 		o.final = final
 	}
+}
+
+// WithExpectedSHA256 binds a write task to the hash the caller believes the
+// file has now: the agent only replaces a file whose current hash matches.
+func WithExpectedSHA256(sha string) TaskOption {
+	return func(o *taskOptions) { o.expectedSHA256 = sha }
 }
 
 // WithEditBaseline binds a write task to the read result it is based on.

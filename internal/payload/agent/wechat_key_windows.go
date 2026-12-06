@@ -92,7 +92,7 @@ func peFileVersion(path []uint16) string {
 		return ""
 	}
 	buf := make([]byte, size)
-	if ret, _, _ := getInfo.Call(uintptr(unsafe.Pointer(&path[0])), 0, uintptr(size), uintptr(unsafe.Pointer(&buf[0]))); ret == 0 {
+	if ret, _, _ := getInfo.Call(uintptr(unsafe.Pointer(&path[0])), 0, size, uintptr(unsafe.Pointer(&buf[0]))); ret == 0 {
 		return ""
 	}
 	sub, _ := syscall.UTF16PtrFromString(`\`)
