@@ -726,6 +726,8 @@ export const enAgents: Record<string, string> = {
   "agents.wechat_contacts_collected": "Collected {n} WeChat contacts",
   "agents.wechat_contacts_encrypted": "No contacts could be read (databases are encrypted)",
   "agents.wechat_contacts_no_match": "No contacts match the filter",
+  "agents.wechat_decrypted": "Decrypted {n} of {total} databases using the live WeChat {version} key",
+  "agents.wechat_decrypt_unavailable": "Database decryption is unavailable",
   "agents.wechat_encrypted_warning":
     "{n} WeChat database(s) are SQLCipher-encrypted and were skipped — decrypt them or supply the key to read history/contacts",
   "agents.wechat_col_wxid": "WXID",

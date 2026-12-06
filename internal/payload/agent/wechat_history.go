@@ -354,11 +354,28 @@ func exportWeChatContacts() string {
 	seen := make(map[string]bool)
 	total := 0
 	var encrypted []string
+	// Split the encrypted shards out first: decryption opens them once, and the
+	// reader below keeps working on plain SQLite only.
+	var readable []string
 	for _, dbPath := range files {
 		if !wechatIsPlainSQLite(dbPath) {
-			encrypted = append(encrypted, filepath.Base(dbPath))
+			encrypted = append(encrypted, dbPath)
 			continue
 		}
+		readable = append(readable, dbPath)
+	}
+	decrypted := wechatDecryptAll(encrypted)
+	defer decrypted.cleanup()
+	// Same order as the originals: map iteration would make the output order
+	// (and therefore any diff between two collections) random.
+	for _, src := range encrypted {
+		if dst, ok := decrypted.paths[src]; ok {
+			readable = append(readable, dst)
+		}
+	}
+	encryptedTotal := len(encrypted)
+	remaining := wechatEncryptedRemaining(encrypted, decrypted)
+	for _, dbPath := range readable {
 		db, cleanup, err := openWeChatDB(dbPath)
 		if err != nil {
 			continue
@@ -381,10 +398,7 @@ func exportWeChatContacts() string {
 		sb.WriteString("(no readable contacts found)\n")
 	}
 	fmt.Fprintf(&sb, "# total_contacts=%d\n", total)
-	if len(encrypted) > 0 {
-		fmt.Fprintf(&sb, "# encrypted_dbs=%d\n", len(encrypted))
-		fmt.Fprintf(&sb, "# encrypted: %s\n", strings.Join(encrypted, "; "))
-	}
+	sb.WriteString(wechatDecryptReport(decrypted, remaining, encryptedTotal))
 	return sb.String()
 }
 
@@ -419,19 +433,36 @@ func exportWeChatHistory(f wechatFilter) string {
 	var encrypted []string
 	queryErrors := 0
 
+	// SQLCipher databases have no SQLite header. Probing them one by one produced
+	// a wall of "file is not a database" errors, so they are separated out: with
+	// the live client's key they get decrypted and read below, and only those
+	// the key does not open are reported as encrypted.
+	var readable []string
 	for _, dbPath := range files {
+		if wechatIsPlainSQLite(dbPath) {
+			readable = append(readable, dbPath)
+		} else {
+			encrypted = append(encrypted, dbPath)
+		}
+	}
+	decrypted := wechatDecryptAll(encrypted)
+	defer decrypted.cleanup()
+	// Decrypted copies must be read in the same order as plaintext ones so the
+	// row cap stays deterministic (map iteration is not).
+	for _, dbPath := range encrypted {
+		if dst, ok := decrypted.paths[dbPath]; ok {
+			readable = append(readable, dst)
+		}
+	}
+	encryptedTotal := len(encrypted)
+	encryptedRemaining := wechatEncryptedRemaining(encrypted, decrypted)
+
+	for _, dbPath := range readable {
 		// Global cap, not per-file: without this the 200-row limit is applied
 		// to every db and a multi-db WeChat user gets 200 rows *per db*.
 		remaining := wechatHistoryMaxRows - totalRows
 		if remaining <= 0 {
 			break
-		}
-		// SQLCipher databases have no SQLite header. Probing them one by one
-		// produced a wall of "file is not a database" errors; report the set
-		// once instead and keep scanning the readable shards.
-		if !wechatIsPlainSQLite(dbPath) {
-			encrypted = append(encrypted, filepath.Base(dbPath))
-			continue
 		}
 		rows, err := queryWeChatDB(dbPath, f, startTime, endTime, remaining, contactIndex)
 		if err != nil {
@@ -446,17 +477,13 @@ func exportWeChatHistory(f wechatFilter) string {
 			sb.WriteString(string(line))
 			sb.WriteString("\n")
 		}
-		remaining = wechatHistoryMaxRows - totalRows
 	}
 
 	if totalRows == 0 {
 		sb.WriteString("(no matching messages found)\n")
 	}
 	fmt.Fprintf(&sb, "# total_rows=%d\n", totalRows)
-	if len(encrypted) > 0 {
-		fmt.Fprintf(&sb, "# encrypted_dbs=%d\n", len(encrypted))
-		fmt.Fprintf(&sb, "# encrypted: %s\n", strings.Join(encrypted, "; "))
-	}
+	sb.WriteString(wechatDecryptReport(decrypted, encryptedRemaining, encryptedTotal))
 	if queryErrors > 0 {
 		fmt.Fprintf(&sb, "# query_errors=%d\n", queryErrors)
 	}

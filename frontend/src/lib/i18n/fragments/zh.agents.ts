@@ -692,6 +692,8 @@ export const zhAgents: Record<string, string> = {
   "agents.wechat_contacts_collected": "已采集 {n} 个微信联系人",
   "agents.wechat_contacts_encrypted": "没有可读取的联系人（数据库已加密）",
   "agents.wechat_contacts_no_match": "没有匹配的联系人",
+  "agents.wechat_decrypted": "已用运行中的微信 {version} 密钥解密 {n}/{total} 个数据库",
+  "agents.wechat_decrypt_unavailable": "无法解密数据库",
   "agents.wechat_encrypted_warning":
     "{n} 个微信数据库为 SQLCipher 加密，已跳过 — 需解密或提供密钥才能读取聊天记录/联系人",
   "agents.wechat_col_wxid": "微信ID",

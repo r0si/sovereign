@@ -5,8 +5,10 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os/exec"
 	"runtime"
+	"strings"
 )
 
 // startInteractiveShell spawns a persistent interactive shell. Linux has its
@@ -19,21 +21,22 @@ func startInteractiveShell(shellType string) (*InteractiveShell, error) {
 	case "windows":
 		switch shellType {
 		case "powershell", "pwsh":
+			// `-Command -` reads the session from stdin: no banner, no prompt and
+			// no echo of the input, but state (variables, cwd) persists and a
+			// failing statement does not end the session. The old
+			// `-NoExit -Command chcp 65001` form kept PS's own `PS C:\...>` prompt
+			// and echoed every line, so the operator saw two prompts (the console
+			// draws its own) and every command twice.
 			shellPath = "powershell.exe"
-			// -NoExit is required: a bare -Command runs the one-liner and exits,
-			// which would end the persistent session the operator is typing into.
-			// chcp switches the console code page (what the child process writes),
-			// because the raw bytes reach a browser that decodes UTF-8: without it
-			// every Chinese path printed as mojibake on a zh-CN host.
-			shellArgs = []string{
-				"-NoLogo", "-NoProfile", "-NoExit",
-				"-Command", "chcp 65001 > $null",
-			}
+			shellArgs = []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"}
 		default:
 			shellPath = "cmd.exe"
-			// /K chcp 65001 with the output codepage applied in one round trip;
-			// /Q keeps the banner quiet.
-			shellArgs = []string{"/Q", "/K", "chcp 65001>nul"}
+			// `@echo off` stops cmd echoing back each line it reads from stdin, and
+			// `prompt $S` blanks its own prompt (a single space): both belong to the
+			// console, which renders the agent's hostname/user itself. Without them
+			// a session showed `host\user> ipconfig` followed by cmd's literal
+			// `C:\Users\<user>\...\sovereign-ps-local>` prompt.
+			shellArgs = []string{"/Q", "/K", "@echo off & chcp 65001>nul & prompt $S"}
 		}
 	default:
 		switch shellType {
@@ -83,6 +86,17 @@ func startInteractiveShell(shellType string) (*InteractiveShell, error) {
 	}
 
 	setShell(ish.shellID, ish)
+
+	// Pin the child's console encodings before any operator input: the console
+	// writes UTF-8 and decodes the stream as UTF-8, while a zh-CN PowerShell
+	// otherwise reads stdin as GBK (mangled Chinese paths, and commands whose
+	// quoted arguments carry non-ASCII text). `-Command -` and an interactive
+	// cmd both accept this as their first statement.
+	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(shellType), "powershell") {
+		// cmd already ran `chcp 65001` as part of its /K command line.
+		_, _ = io.WriteString(stdin,
+			"$u=New-Object System.Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u\r\n")
+	}
 
 	go ish.readOutput()
 
