@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +48,10 @@ func handleWeChatHistory(task Task, res *TaskResult) {
 	}
 	if f.Filter == "" {
 		f.Filter = "all"
+	}
+	if strings.EqualFold(f.Filter, "contacts") {
+		res.Output = exportWeChatContacts()
+		return
 	}
 	out := exportWeChatHistory(f)
 	res.Output = out
@@ -83,6 +89,10 @@ func wechatContainers() []string {
 	}
 	if home := os.Getenv("USERPROFILE"); home != "" {
 		add(filepath.Join(home, "Documents", "WeChat Files"))
+		// WeChat 4.x keeps its account tree under xwechat_files (the
+		// encrypted db_storage layout) instead of WeChat Files/<wxid>/Msg.
+		add(filepath.Join(home, "Documents", "xwechat_files"))
+		add(filepath.Join(home, "OneDrive", "Documents", "xwechat_files"))
 	}
 	drive := os.Getenv("SystemDrive")
 	if drive == "" {
@@ -119,6 +129,8 @@ func wechatProfileContainers(usersRoot string) []string {
 			filepath.Join(home, "AppData", "Roaming", "Tencent", "WeChat"),
 			filepath.Join(home, "Documents", "WeChat Files"),
 			filepath.Join(home, "OneDrive", "Documents", "WeChat Files"),
+			filepath.Join(home, "Documents", "xwechat_files"),
+			filepath.Join(home, "OneDrive", "Documents", "xwechat_files"),
 		)
 	}
 	return out
@@ -155,6 +167,227 @@ func wechatMsgRoots(containers []string) []string {
 	return roots
 }
 
+// wechatDBFiles enumerates candidate database files: the legacy
+// WeChat Files/<wxid>/Msg tree plus the WeChat 4.x db_storage tree. Newer
+// clients encrypt every page (SQLCipher), but enumerating them still lets the
+// caller report "encrypted, key required" once instead of probing them as
+// broken SQLite files.
+func wechatDBFiles() ([]string, []string) {
+	containers := wechatContainers()
+	seen := make(map[string]bool)
+	var infos []os.FileInfo
+	var files []string
+	add := func(path string) {
+		key := strings.ToLower(filepath.Clean(path))
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		// Profile aliases (e.g. C:\Users\name. vs C:\Users\name) reach the
+		// same tree through different spellings, and junctions add more. Path
+		// cleaning alone cannot see that; file identity can.
+		info, err := os.Stat(path)
+		if err != nil {
+			return
+		}
+		for _, prev := range infos {
+			if os.SameFile(prev, info) {
+				return
+			}
+		}
+		infos = append(infos, info)
+		files = append(files, path)
+	}
+	for _, container := range containers {
+		entries, err := os.ReadDir(container)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			account := filepath.Join(container, e.Name())
+			// Legacy: <account>/Msg/*.db (flat).
+			msgDir := filepath.Join(account, "Msg")
+			if msgs, err := os.ReadDir(msgDir); err == nil {
+				for _, f := range msgs {
+					if !f.IsDir() && strings.HasSuffix(strings.ToLower(f.Name()), ".db") {
+						add(filepath.Join(msgDir, f.Name()))
+					}
+				}
+			}
+			// 4.x: <account>/db_storage/{message,contact,...}/*.db
+			storage := filepath.Join(account, "db_storage")
+			if st, err := os.Stat(storage); err != nil || !st.IsDir() {
+				continue
+			}
+			collected := 0
+			_ = filepath.WalkDir(storage, func(path string, d fs.DirEntry, err error) error {
+				if err != nil || collected >= 500 {
+					return nil
+				}
+				if d.IsDir() {
+					return nil
+				}
+				if strings.HasSuffix(strings.ToLower(d.Name()), ".db") {
+					add(path)
+					collected++
+				}
+				return nil
+			})
+		}
+	}
+	sort.Strings(files)
+	return files, containers
+}
+
+// wechatIsPlainSQLite checks the 16-byte SQLite magic. WeChat 3.x/4.x
+// SQLCipher databases begin with a random per-database salt, so probing them
+// with SQLite only yields "file is not a database" for every shard.
+func wechatIsPlainSQLite(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, 16)
+	if _, err := io.ReadFull(f, buf); err != nil {
+		return false
+	}
+	return string(buf) == "SQLite format 3\x00"
+}
+
+// wechatContact is one row of a readable contact table.
+type wechatContact struct {
+	Wxid     string `json:"wxid"`
+	Nickname string `json:"nickname"`
+	Alias    string `json:"alias"`
+	Remark   string `json:"remark"`
+	Type     int    `json:"type"`
+}
+
+// queryWeChatContacts reads the contact table when the db is plaintext.
+// WeChat 3.x and 4.x use different column spellings; identifiers are matched
+// case-insensitively and only present columns are selected.
+func queryWeChatContacts(db *sql.DB) []wechatContact {
+	tables, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND lower(name)='contact' LIMIT 1")
+	if err != nil {
+		return nil
+	}
+	var table string
+	if tables.Next() {
+		_ = tables.Scan(&table)
+	}
+	tables.Close()
+	if table == "" {
+		return nil
+	}
+	cols, err := wechatTableColumns(db, table)
+	if err != nil {
+		return nil
+	}
+	pick := func(names ...string) string {
+		for _, n := range names {
+			if cols[n] {
+				return n
+			}
+		}
+		return ""
+	}
+	user := pick("username", "user_name", "wxid")
+	if user == "" {
+		return nil
+	}
+	nick := pick("nickname", "nick_name")
+	alias := pick("alias")
+	remark := pick("remark")
+	typeCol := pick("type")
+
+	expr := func(name string) string {
+		if name == "" {
+			return "''"
+		}
+		return `IFNULL("` + name + `",'')`
+	}
+	selectCols := expr(user) + ", " + expr(nick) + ", " + expr(alias) + ", " + expr(remark)
+	typeExpr := "0"
+	if typeCol != "" {
+		typeExpr = `IFNULL("` + typeCol + `",0)`
+	}
+	selectCols += ", " + typeExpr
+
+	rows, err := db.Query(`SELECT ` + selectCols + ` FROM "` + table + `"`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []wechatContact
+	for rows.Next() {
+		var c wechatContact
+		var typ int64
+		if rows.Scan(&c.Wxid, &c.Nickname, &c.Alias, &c.Remark, &typ) != nil {
+			continue
+		}
+		if c.Wxid == "" {
+			continue
+		}
+		c.Type = int(typ)
+		out = append(out, c)
+	}
+	return out
+}
+
+// exportWeChatContacts returns JSON Lines for every readable contact table.
+func exportWeChatContacts() string {
+	var sb strings.Builder
+	sb.WriteString("=== wechat contacts ===\n")
+	files, probed := wechatDBFiles()
+	if len(files) == 0 {
+		sb.WriteString("(WeChat data directory not found or not on Windows)\n")
+		fmt.Fprintf(&sb, "# probed: %d containers, 0 db files\n", len(probed))
+		if len(probed) > 0 {
+			fmt.Fprintf(&sb, "# containers: %s\n", strings.Join(probed, "; "))
+		}
+		return sb.String()
+	}
+	seen := make(map[string]bool)
+	total := 0
+	var encrypted []string
+	for _, dbPath := range files {
+		if !wechatIsPlainSQLite(dbPath) {
+			encrypted = append(encrypted, filepath.Base(dbPath))
+			continue
+		}
+		db, cleanup, err := openWeChatDB(dbPath)
+		if err != nil {
+			continue
+		}
+		contacts := queryWeChatContacts(db)
+		cleanup()
+		for _, c := range contacts {
+			key := strings.ToLower(c.Wxid)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			line, _ := json.Marshal(c)
+			sb.WriteString(string(line))
+			sb.WriteString("\n")
+			total++
+		}
+	}
+	if total == 0 {
+		sb.WriteString("(no readable contacts found)\n")
+	}
+	fmt.Fprintf(&sb, "# total_contacts=%d\n", total)
+	if len(encrypted) > 0 {
+		fmt.Fprintf(&sb, "# encrypted_dbs=%d\n", len(encrypted))
+		fmt.Fprintf(&sb, "# encrypted: %s\n", strings.Join(encrypted, "; "))
+	}
+	return sb.String()
+}
+
 func exportWeChatHistory(f wechatFilter) string {
 	f.Filter = strings.ToLower(strings.TrimSpace(f.Filter))
 	if f.Filter == "" {
@@ -167,15 +400,12 @@ func exportWeChatHistory(f wechatFilter) string {
 	var sb strings.Builder
 	sb.WriteString("=== wechat history ===\n")
 
-	roots, probed := wechatDataRoots()
-	if len(roots) == 0 {
+	files, probed := wechatDBFiles()
+	if len(files) == 0 {
 		sb.WriteString("(WeChat data directory not found or not on Windows)\n")
-		// Diagnostic for the operator: how many account containers were
-		// checked and which. `#` lines are ignored by the frontend parser.
-		// A custom FileStorage location (WeChat Settings -> File Management)
-		// is not discoverable here — check it manually when this lists only
-		// default paths.
-		fmt.Fprintf(&sb, "# probed: %d containers, %d roots\n", len(probed), len(roots))
+		// Diagnostic for the operator: which account containers were checked.
+		// A custom FileStorage location is not discoverable here.
+		fmt.Fprintf(&sb, "# probed: %d containers, 0 db files\n", len(probed))
 		if len(probed) > 0 {
 			fmt.Fprintf(&sb, "# containers: %s\n", strings.Join(probed, "; "))
 		}
@@ -186,46 +416,50 @@ func exportWeChatHistory(f wechatFilter) string {
 	// Contact names are shared across all db files (the same wxid shows up in
 	// sharded message dbs), so index once and reuse.
 	contactIndex := make(map[string]string)
+	var encrypted []string
+	queryErrors := 0
 
-	for _, msgRoot := range roots {
+	for _, dbPath := range files {
 		// Global cap, not per-file: without this the 200-row limit is applied
 		// to every db and a multi-db WeChat user gets 200 rows *per db*.
 		remaining := wechatHistoryMaxRows - totalRows
 		if remaining <= 0 {
 			break
 		}
-		entries, err := os.ReadDir(msgRoot)
-		if err != nil {
+		// SQLCipher databases have no SQLite header. Probing them one by one
+		// produced a wall of "file is not a database" errors; report the set
+		// once instead and keep scanning the readable shards.
+		if !wechatIsPlainSQLite(dbPath) {
+			encrypted = append(encrypted, filepath.Base(dbPath))
 			continue
 		}
-		for _, e := range entries {
-			if !strings.HasSuffix(e.Name(), ".db") {
-				continue
-			}
-			dbPath := filepath.Join(msgRoot, e.Name())
-			rows, err := queryWeChatDB(dbPath, f, startTime, endTime, remaining, contactIndex)
-			if err != nil {
-				fmt.Fprintf(&sb, "=== %s ===\nquery error: %s\n", e.Name(), wechatExplainDBError(dbPath, err))
-				continue
-			}
-			for _, r := range rows {
-				totalRows++
-				// Output as JSON line for easy parsing
-				line, _ := json.Marshal(r)
-				sb.WriteString(string(line))
-				sb.WriteString("\n")
-			}
-			remaining = wechatHistoryMaxRows - totalRows
-			if remaining <= 0 {
-				break
-			}
+		rows, err := queryWeChatDB(dbPath, f, startTime, endTime, remaining, contactIndex)
+		if err != nil {
+			queryErrors++
+			fmt.Fprintf(&sb, "=== %s ===\nquery error: %s\n", filepath.Base(dbPath), wechatExplainDBError(dbPath, err))
+			continue
 		}
+		for _, r := range rows {
+			totalRows++
+			// Output as JSON line for easy parsing
+			line, _ := json.Marshal(r)
+			sb.WriteString(string(line))
+			sb.WriteString("\n")
+		}
+		remaining = wechatHistoryMaxRows - totalRows
 	}
 
 	if totalRows == 0 {
 		sb.WriteString("(no matching messages found)\n")
 	}
 	fmt.Fprintf(&sb, "# total_rows=%d\n", totalRows)
+	if len(encrypted) > 0 {
+		fmt.Fprintf(&sb, "# encrypted_dbs=%d\n", len(encrypted))
+		fmt.Fprintf(&sb, "# encrypted: %s\n", strings.Join(encrypted, "; "))
+	}
+	if queryErrors > 0 {
+		fmt.Fprintf(&sb, "# query_errors=%d\n", queryErrors)
+	}
 	return sb.String()
 }
 
@@ -422,15 +656,16 @@ func wechatHasTable(db *sql.DB, name string) (bool, error) {
 }
 
 // wechatExplainDBError turns raw sqlite open/query failures into operator
-// actionables. WeChat 4.x encrypts MicroMsg.db (key lives in the running
-// WeChat process), which surfaces as "file is not a database".
+// actionables. WeChat 3.x and 4.x encrypt message/contact databases with
+// SQLCipher (the key lives in the running WeChat process), which surfaces as
+// "file is not a database" when opened as plain SQLite.
 func wechatExplainDBError(dbPath string, err error) string {
 	if err == nil {
 		return ""
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "not a database") {
-		return fmt.Sprintf("%s: database is encrypted or unsupported (WeChat 4.x encrypts message DBs; extract the key from the live WeChat process): %v",
+		return fmt.Sprintf("%s: database is encrypted or unsupported (WeChat 3.x/4.x SQLCipher; extract the key from the live WeChat process): %v",
 			filepath.Base(dbPath), err)
 	}
 	return fmt.Sprintf("%s: %v", filepath.Base(dbPath), err)

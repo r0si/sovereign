@@ -434,3 +434,59 @@ func TestWeChatMsgRootsFindsBothLayouts(t *testing.T) {
 		t.Fatalf("want no roots for nil containers, got %v", got)
 	}
 }
+
+func TestWeChatIsPlainSQLiteRejectsEncryptedHeaders(t *testing.T) {
+	plain := createWeChatTestDB(t, false)
+	if !wechatIsPlainSQLite(plain) {
+		t.Fatal("a real SQLite db must be detected as plaintext")
+	}
+	encrypted := filepath.Join(t.TempDir(), "ChatMsg.db")
+	// SQLCipher files start with a random per-database salt, not the magic.
+	if err := os.WriteFile(encrypted, []byte("0123456789abcdef not sqlite"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if wechatIsPlainSQLite(encrypted) {
+		t.Fatal("a non-SQLite header must not be treated as plaintext")
+	}
+	if wechatIsPlainSQLite(filepath.Join(t.TempDir(), "missing.db")) {
+		t.Fatal("a missing file must not be treated as plaintext")
+	}
+}
+
+func TestQueryWeChatContactsReadsLegacyColumns(t *testing.T) {
+	path := createWeChatTestDB(t, true)
+	seedContact(t, path, "wxid_a", "NickA", "AliasA", "Boss")
+	seedContact(t, path, "wxid_b", "NickB", "", "")
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	got := queryWeChatContacts(db)
+	if len(got) != 2 {
+		t.Fatalf("want 2 contacts, got %#v", got)
+	}
+	if got[0].Wxid != "wxid_a" || got[0].Nickname != "NickA" || got[0].Alias != "AliasA" || got[0].Remark != "Boss" {
+		t.Fatalf("legacy contact mismatch: %#v", got[0])
+	}
+}
+
+func TestQueryWeChatContactsReadsModernColumnsAndType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "contact.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE contact (user_name TEXT, nick_name TEXT, alias TEXT, remark TEXT, type INTEGER)`); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO contact VALUES ('wxid_m', 'NickM', 'AliasM', 'RemarkM', 3)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	got := queryWeChatContacts(db)
+	if len(got) != 1 || got[0].Wxid != "wxid_m" || got[0].Type != 3 || got[0].Nickname != "NickM" {
+		t.Fatalf("modern contact mismatch: %#v", got)
+	}
+}
