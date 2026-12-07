@@ -8,7 +8,7 @@ name: sovereign-demo
 # The image defaults to the published edge build. Pin the digest when you need
 # a byte-identical deployment; this is the build the current demo runs:
 #
-#   FORGEC2_IMAGE=ghcr.io/r0si/sovereign@sha256:cd4ba36a3b230a135198560011c33dbee2f247bfd335bed623321681aad78424
+#   FORGEC2_IMAGE=ghcr.io/r0si/sovereign@sha256:1cf93b10adccea5a775ba0cca12886b6c33ad09d1aa3f6add99d6a5244464200
 #
 # `edge` and its sha-<commit> tag resolve to the same manifest. On hosts where
 # GHCR is unreachable, a read-only mirror serves the identical manifest; set

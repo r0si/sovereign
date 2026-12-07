@@ -6,16 +6,16 @@
 # diff_id   - the uncompressed layer digests, in order
 #
 # verify-image.sh compares the running container against this file, so the pin
-# stays checkable on a host that cannot reach the registry (the mirror serves
-# the manifest, and the host pulls it by digest through the mirror).
+# stays checkable even where Docker cannot resolve the digest itself (the demo
+# pulled the amd64 leg from GHCR by digest).
 #
 # The build is the one with the patched Go standard library: go1.26.11 carries
 # the fix for GO-2026-6859 (net/http, CVE-2026-97054).
-# Pinned 2026-12-03 from the edge build of 5d6bf128d (container run 47071590482),
+# Pinned 2026-12-07 from the edge build of ec576f29 (container run 47742971060),
 # smoke-verified on linux/amd64 and linux/arm64.
-digest sha256:cd4ba36a3b230a135198560011c33dbee2f247bfd335bed623321681aad78424
-platform sha256:b5b4f66a3d8adc540acccd3d4e40a321af86f3d2e3af9eb9bf8dd0d09b5d8b25
-config sha256:f2b27a7b4eaad3f713037c5c96e3cc5bb883aa9e0005d17ffa9dad41b0d52602
+digest sha256:1cf93b10adccea5a775ba0cca12886b6c33ad09d1aa3f6add99d6a5244464200
+platform sha256:6128c1c829d8538e324108b2fbebf388f920a3d29eab08fbf4819ba8d7dac3fa
+config sha256:a528b069b02b80e4372ba5031ad4a1b9a9b560e61990d2aa1e487b193cb89a09
 diff_id sha256:7223ea1323e8c1159ec17f07d35acc27bdd1cc2bc3ed425b44ef21dac9915db0
 diff_id sha256:8fa10c0194df9b7c054c90dbe482585f768a54428fc90a5b78a0066a123b1bba
 diff_id sha256:35b5ba6e08cdd034b8d1920f9c7203e5d66f258e1915f164a01de0af14f34710
@@ -28,10 +28,10 @@ diff_id sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b
 diff_id sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a
 diff_id sha256:6e7fbcf090d09b73a4aa85f9dce690d0ace73877c150b7c56955487b6e7a822a
 diff_id sha256:5904c32f457c96a16c8c68f5ccdf518c8138cd9e5971de9ce6d564fc481af222
-diff_id sha256:41beb89a3ed6f59c5533b1d7cacf9b4293226dbf95c0e15f973e673c0c51614a
-diff_id sha256:819e696e4d3c2b3dbd7cafed6ccb39a216c8df3a76544f9917919fe246d9414e
-diff_id sha256:07083aa493ee1df6773e40686299e79b9666b57b40fe6c0db6c0a56a3b572428
-diff_id sha256:5aa2457186a05c64bcc3fbc99bba161025a9b71aa00899d80d411dba2c65baae
-diff_id sha256:01c46ed2195f55b8a4efb407d993bb74d12c4a3f838598a7a3097753fb29f928
+diff_id sha256:fdb54e2fef9cbd110985c58a3e7982516c04dfd8997d4252dbbfdf605e16df09
+diff_id sha256:02fdca2877d9390eda4989f95696b634ade41377427f5d5ac80aa57ff54b1a5f
+diff_id sha256:01d91389e2cdd0a1d8a3a7bae2b53183a5fc86bba23dc98a28679e8ee7a3c17b
+diff_id sha256:79ba9be2e7ed229b24b46aaf9132af29bbbac8d528b844521eaf620890dce76f
+diff_id sha256:b151f41418ed69f60deb87de6093520aacf6f97d58f15866839824478c8383ec
 diff_id sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef
 # platforms linux/amd64,linux/arm64,unknown/unknown,unknown/unknown
