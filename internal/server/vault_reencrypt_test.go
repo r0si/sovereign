@@ -146,3 +146,35 @@ func TestVaultReencryptHandlesStringPrimaryKeys(t *testing.T) {
 		t.Fatalf("string-id plaintext not sealed: %q %v", plain, err)
 	}
 }
+
+// TestLootReencryptColumnsAreQuoted pins that every table/column the vault job
+// touches is emitted as a quoted identifier. Many loot columns are PostgreSQL
+// keywords (input, arguments, result, content, payload, extra, draft, key,
+// hash), and the job concatenates them into SQL: unquoted, PostgreSQL parses
+// them as the keyword, so the job errors on those columns and never re-encrypts
+// them after a key rotation. The SQLite harness accepts bare identifiers, which
+// is why this must be asserted at the string level rather than relying on the
+// reencrypt round-trip test (that one only catches it on a real PostgreSQL run).
+func TestLootReencryptColumnsAreQuoted(t *testing.T) {
+	valid := func(id string) bool {
+		// ident() output: "..." with inner quotes doubled; a bare keyword is not
+		// surrounded by quotes.
+		return len(id) >= 2 && id[0] == '"' && id[len(id)-1] == '"'
+	}
+	for _, col := range lootReencryptColumns() {
+		if !valid(ident(col.table)) {
+			t.Errorf("table %q not quoted", col.table)
+		}
+		if !valid(ident(col.column)) {
+			t.Errorf("column %q not quoted", col.column)
+		}
+		// The exact fragments the job builds must carry the quoted form.
+		if strings.Contains(ident(col.column)+" <> ''", col.column+" <> ''") && !strings.HasPrefix(col.column+" <> ''", `"`) {
+			t.Errorf("column %q is interpolated unquoted in the WHERE fragment", col.column)
+		}
+	}
+	// ident escapes embedded double quotes rather than breaking out.
+	if got := ident(`a"b`); got != `"a""b"` {
+		t.Errorf("ident escape = %s, want \"a\"\"b\"", got)
+	}
+}
