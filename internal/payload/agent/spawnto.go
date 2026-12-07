@@ -39,6 +39,22 @@ func spawnTargetOrDefault(taskTarget string) string {
 	return spawnToImage
 }
 
+// spawnImageFor is the whole decision, in one place: the operator's per-task
+// target, else the session spawnto, else the platform's historical default.
+// Each OS's spawnProcess used to repeat this ladder inline, and two of those
+// copies were unreachable because their callers pre-filled a default first.
+func spawnImageFor(taskTarget, platformDefault string) string {
+	if exe := spawnTargetOrDefault(taskTarget); exe != "" {
+		return exe
+	}
+	return platformDefault
+}
+
+// argueSupported reports whether this build can actually rewrite a child's
+// command line. Only the Windows agent has the PEB write (argue_windows.go), so
+// `set_argue` everywhere else must say so instead of storing a value that
+// nothing reads. Set in the per-OS file next to that implementation.
+
 // currentArgue returns the argument line to plant in a child's PEB, or "" when
 // argue is disabled.
 func currentArgue() string {

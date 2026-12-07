@@ -52,8 +52,8 @@
 | `scp_upload` | SCP Upload | no | — | — | Upload file via SCP |
 | `shell` | Shell | shell | — | command:string*, shell:string | Execute a shell command |
 | `shinject` | Shellcode Inject (self) | **yes** | — | — | Inject shellcode into self |
-| `shspawn` | Shellcode Spawn | **yes** | — | — | Spawn shellcode in new process |
-| `spawn` | Spawn | no | — | — | Spawn a new agent process |
+| `shspawn` | Shellcode Spawn | **yes** | — | — | Spawn shellcode in a new process; the session spawnto applies when no target is given |
+| `spawn` | Spawn | no | — | — | Spawn a new agent process (target\|technique\|shellcode); the session spawnto applies when no target is given |
 | `suspend` | Suspend Process | no | — | command:int* | Suspend a process by PID |
 | `upload` | Upload File | no | — | command:string* | Upload a file to the agent |
 | `window_close` | Window Close | no | — | command:string* | Close a window by HWND or title substring |

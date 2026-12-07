@@ -30,15 +30,36 @@ func handleSetSpawnTo(task Task, res *TaskResult) {
 	res.Output = "spawnto set to " + image
 }
 
+// argueSetMessage is the operator-facing result of setting argue. It is a pure
+// function so both platform branches are testable on any host: the supported
+// branch (Windows applies the PEB rewrite) and the unsupported one (Linux/darwin
+// store the value but cannot apply it). Reporting a bare success there would be
+// the "says it worked, nothing happened" shape this repo has shipped before.
+func argueSetMessage(line string, supported bool) string {
+	if supported {
+		return "argue set to: " + line
+	}
+	return "argue stored, but NOT applied: the PEB command-line rewrite is Windows-only and this host is not Windows"
+}
+
+// argueReadMessage is the matching read-back. On an unsupported platform the
+// stored value still shows — an operator must be able to see what is set — with
+// the caveat attached, so "unset" and "set but inert" cannot be confused.
+func argueReadMessage(current string, supported bool) string {
+	msg := "argue: unset (children expose their real command line)"
+	if current != "" {
+		msg = "argue: " + current
+	}
+	if !supported {
+		msg += " — note: the PEB rewrite is Windows-only, so this value applies to nothing on this host"
+	}
+	return msg
+}
+
 func handleSetArgue(task Task, res *TaskResult) {
 	line := strings.TrimSpace(task.Command)
 	if line == "" {
-		cur := currentArgue()
-		if cur == "" {
-			res.Output = "argue: unset (children expose their real command line)"
-		} else {
-			res.Output = "argue: " + cur
-		}
+		res.Output = argueReadMessage(currentArgue(), argueSupported)
 		return
 	}
 	if strings.EqualFold(line, "clear") || strings.EqualFold(line, "reset") || line == "-" {
@@ -47,5 +68,5 @@ func handleSetArgue(task Task, res *TaskResult) {
 		return
 	}
 	setArgue(line)
-	res.Output = "argue set to: " + line
+	res.Output = argueSetMessage(line, argueSupported)
 }

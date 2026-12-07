@@ -1148,14 +1148,9 @@ func lateralSSH(target, user, pass, cmd string) (string, error) {
 // ── Process Spawning with Injection ──────────────────────────────────────
 
 func spawnProcess(targetExe string, shellcode []byte, technique string) string {
-	if targetExe == "" {
-		// The session's spawnto wins over the platform default; an unset value
-		// keeps the historical fallback.
-		targetExe = spawnTargetOrDefault("")
-	}
-	if targetExe == "" {
-		targetExe = "/bin/sleep"
-	}
+	// The operator's target wins, then the session spawnto, then the historical
+	// default. The session value only applies when the caller passed nothing.
+	targetExe = spawnImageFor(targetExe, "/bin/sleep")
 	if technique == "" {
 		technique = "ptrace"
 	}

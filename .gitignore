@@ -149,3 +149,13 @@ frontend/.next-build-output.txt
 /$prof
 /probe
 /server_runner.cmd
+
+# Locally installed agent skills (third-party copies pulled from GitHub by the
+# skills installer, listed in skills-lock.json). Only the repo's own
+# powershell-local-online tool skill is source and stays tracked; everything
+# else is a per-developer install, not part of the tree.
+/.agents/skills/*
+!/.agents/skills/powershell-local-online/
+/.claude/skills/*
+!/.claude/skills/powershell-local-online/
+skills-lock.json
