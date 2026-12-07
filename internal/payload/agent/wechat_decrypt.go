@@ -42,7 +42,7 @@ func wechatLoadKey() ([]byte, string, error) {
 		return wechatKeyBytes, wechatKeyBuild, nil
 	}
 	key, version, err := wechatExtractKey() //nolint:staticcheck // dual-GOOS dispatch: the non-Windows stub always errors; see the comparison below
-	if err != nil { //nolint:staticcheck // dual-GOOS dispatch: the non-Windows stub always errors, so this comparison is statically dead there but live on Windows
+	if err != nil {                         //nolint:staticcheck // dual-GOOS dispatch: the non-Windows stub always errors, so this comparison is statically dead there but live on Windows
 		return nil, version, err
 	}
 	wechatKeyBytes = key
