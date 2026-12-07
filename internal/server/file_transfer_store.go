@@ -811,7 +811,10 @@ func (s *Server) replayCompletedPushTask(ft db.FileTransfer) {
 	sum := sha256.Sum256(data)
 	chunkSHA := hex.EncodeToString(sum[:])
 	var ledger db.FileTransferChunk
-	err = s.db.Where("transfer_id = ? AND offset = ?", ft.ID, task.Offset).First(&ledger).Error
+	// "offset" is quoted: it is a PostgreSQL reserved word (OFFSET clause
+	// keyword); unquoted it is parsed as the clause, not the column. The
+	// identifier form is valid on SQLite too.
+	err = s.db.Where("transfer_id = ? AND \"offset\" = ?", ft.ID, task.Offset).First(&ledger).Error
 	if err == nil {
 		if ledger.SHA256 != chunkSHA || ledger.MAC != nextMAC {
 			slog.Warn("Replayed push chunk conflicts with ledger", "transfer_id", ft.ID, "task_id", task.ID)

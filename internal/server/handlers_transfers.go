@@ -253,7 +253,8 @@ func (s *Server) handlePushTransferChunk(c *gin.Context) {
 	// Already committed: identical bytes are an acknowledgement replay,
 	// different bytes for the same offset are a conflict.
 	var ledger db.FileTransferChunk
-	err = s.db.Where("transfer_id = ? AND offset = ?", ft.ID, req.Offset).First(&ledger).Error
+	// "offset" is quoted: PostgreSQL reserved word (OFFSET clause keyword).
+	err = s.db.Where("transfer_id = ? AND \"offset\" = ?", ft.ID, req.Offset).First(&ledger).Error
 	if err == nil {
 		if !strings.EqualFold(ledger.SHA256, digest) {
 			respondError(c, http.StatusConflict, "chunk digest differs from committed chunk")
