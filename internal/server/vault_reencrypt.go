@@ -2,6 +2,7 @@ package server
 
 import (
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/r0si/sovereign/internal/crypto"
@@ -70,6 +71,18 @@ func lootReencryptColumns() []lootReencryptColumn {
 	}
 }
 
+// ident quotes a SQL identifier (table/column) so reserved words and mixed case
+// are safe. Several loot columns are PostgreSQL keywords -- input, arguments,
+// result, content, payload, extra, draft, key, hash -- and were concatenated raw
+// into SELECT/WHERE/UPDATE, which on PostgreSQL parses as the keyword rather than
+// the column (the same class as the audit_logs."user" and "offset" bugs). The
+// column names come from the hardcoded lootReencryptColumns list, so this is
+// correctness, not injection defence -- but quoting is the correct form for
+// every identifier and is valid on SQLite too.
+func ident(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}
+
 // runVaultReencryptOnce scans every loot-encrypted column, normalizes
 // previous-key ciphertext to the active key and seals legacy plaintext.
 // Returns (scanned, reencrypted, failed).
@@ -86,8 +99,9 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 				Value string
 			}
 			var rows []row
-			q := s.db.Table(col.table).Select("id, " + col.column + " AS value").
-				Where(col.column + " <> ''")
+			colName := ident(col.column)
+			q := s.db.Table(ident(col.table)).Select("id, " + colName + " AS value").
+				Where(colName + " <> ''")
 			if lastID != nil {
 				q = q.Where("id > ?", lastID)
 			}
@@ -138,8 +152,8 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 				if !changed {
 					continue
 				}
-				res := s.db.Table(col.table).Where("id = ? AND "+col.column+" = ?", r.ID, r.Value).
-					Update(col.column, normalized)
+				res := s.db.Table(ident(col.table)).Where("id = ? AND "+colName+" = ?", r.ID, r.Value).
+					Update(colName, normalized)
 				if res.Error != nil {
 					failed++
 					slog.Error("Vault re-encrypt: update failed", "table", col.table, "id", r.ID, "err", res.Error)
