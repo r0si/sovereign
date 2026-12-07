@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
@@ -176,5 +177,40 @@ func TestLootReencryptColumnsAreQuoted(t *testing.T) {
 	// ident escapes embedded double quotes rather than breaking out.
 	if got := ident(`a"b`); got != `"a""b"` {
 		t.Errorf("ident escape = %s, want \"a\"\"b\"", got)
+	}
+}
+
+// TestVaultReencryptMultiPageSealsAll guards the pagination fix (ca0e5794f):
+// with >pageSize (500) rows in one column the job must page through them and
+// finish. Before the fix `rows` accumulated across pages so the exit condition
+// never fired and the job spun forever on the empty final page. A hard timeout
+// turns that regression into a fast failure instead of a hung suite.
+func TestVaultReencryptMultiPageSealsAll(t *testing.T) {
+	crypto.InitLootEncryption(vaultTestKeyA)
+	s := &Server{db: newVaultContractDB(t)}
+
+	const total = 501 // one full page + 1 -> exactly two pages
+	seed := make([]db.Task, 0, total)
+	for i := 0; i < total; i++ {
+		seed = append(seed, db.Task{AgentID: "vault-mp", Type: "shell", Status: "completed", Result: "legacy-plaintext"})
+	}
+	if err := s.db.CreateInBatches(&seed, 100).Error; err != nil {
+		t.Fatalf("seed %d rows: %v", total, err)
+	}
+
+	type outcome struct{ scanned, reencrypted, failed int64 }
+	done := make(chan outcome, 1)
+	go func() {
+		scanned, reencrypted, failed := s.runVaultReencryptOnce()
+		done <- outcome{scanned, reencrypted, failed}
+	}()
+	select {
+	case o := <-done:
+		if o.scanned != total || o.reencrypted != total || o.failed != 0 {
+			t.Fatalf("scanned/reencrypted/failed = %d/%d/%d, want %d/%d/0",
+				o.scanned, o.reencrypted, o.failed, total, total)
+		}
+	case <-time.After(60 * time.Second):
+		t.Fatal("runVaultReencryptOnce did not finish for >pageSize rows (pagination regression)")
 	}
 }
