@@ -98,6 +98,11 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 				ID    any
 				Value string
 			}
+			// rows is per-page: it MUST start empty each iteration. Hoisted out of
+			// the loop it accumulated forever, so the `len(rows) == 0` exit below
+			// was unreachable after the first page and a column with >pageSize
+			// rows spun forever on the empty final page (id > lastID returns
+			// nothing). Declare it inside.
 			var rows []row
 			colName := ident(col.column)
 			q := s.db.Table(ident(col.table)).Select("id, " + colName + " AS value").
