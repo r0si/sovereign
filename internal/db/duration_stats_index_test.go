@@ -69,7 +69,11 @@ func BenchmarkDurationStatsWindow(b *testing.B) {
 	b.Cleanup(func() {
 		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
 	})
-	database, err := gorm.Open(postgres.Open(testPostgresDSN+" search_path="+schema), &gorm.Config{})
+	scoped, serr := dsnWithSearchPath(testPostgresDSN, schema)
+	if serr != nil {
+		b.Fatalf("build isolated DSN: %v", serr)
+	}
+	database, err := gorm.Open(postgres.Open(scoped), &gorm.Config{})
 	if err != nil {
 		b.Fatalf("open isolated schema: %v", err)
 	}

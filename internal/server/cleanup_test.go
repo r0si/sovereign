@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"log/slog"
+	"os"
 	"testing"
 	"time"
 
@@ -12,9 +13,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// testPostgresDSN matches the internal/db test harness: the default local
-// PostgreSQL instance used when a test must exercise the real migration path.
-const testPostgresDSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+// testPostgresDSN matches the internal/db test harness: TEST_POSTGRES_DSN (set
+// by CI's postgres service) overrides it, else the default local instance is
+// used. A var because it is read once at package init.
+var testPostgresDSN = func() string {
+	if dsn := os.Getenv("TEST_POSTGRES_DSN"); dsn != "" {
+		return dsn
+	}
+	return "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+}()
 
 // newCleanupTestDB returns a migrated database for the cleanup/monitor tests.
 // The cleanup and status-sweep logic is plain gorm ORM (portable across

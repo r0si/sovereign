@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -16,12 +17,48 @@ import (
 	"gorm.io/gorm"
 )
 
+// dsnWithSearchPath appends a private schema to the front of search_path in a
+// DSN, handling BOTH forms: a URL DSN (postgres://..., what CI's
+// TEST_POSTGRES_DSN uses) must carry it as a query parameter, while a keyword
+// DSN (host=... user=...) takes it as a trailing key. Naive string concatenation
+// ("<url> search_path=...") produces an unparseable DSN, which is exactly why a
+// nightly suite with a URL DSN silently skipped instead of running. Mirrors
+// dbtest.withSearchPath, reimplemented here because package db cannot import
+// dbtest (dbtest imports db -> import cycle).
+func dsnWithSearchPath(dsn, schema string) (string, error) {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return "", err
+		}
+		q := u.Query()
+		q.Set("search_path", schema+",public")
+		u.RawQuery = q.Encode()
+		return u.String(), nil
+	}
+	if strings.Contains(dsn, "search_path=") {
+		return "", fmt.Errorf("DSN must not set search_path; the test harness isolates it")
+	}
+	return dsn + " search_path=" + schema + ",public", nil
+}
+
 const testHexKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 
-// testPostgresDSN is the DSN used by every database test in this package. Tests
-// skip when PostgreSQL is unavailable (local dev machines without a running
-// Postgres instance, CI before the postgres service is up).
-const testPostgresDSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+// testPostgresDSN is the DSN used by every database test in this package.
+// TEST_POSTGRES_DSN (the CI convention, already set by the `go` job's postgres
+// service) overrides it; the default keeps local dev and the skip-when-
+// unavailable behaviour unchanged. Tests skip when PostgreSQL is unreachable.
+// A var, not a const, because the value is read once at package init.
+var testPostgresDSN = defaultTestPostgresDSN()
+
+const defaultPostgresDSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+
+func defaultTestPostgresDSN() string {
+	if dsn := os.Getenv("TEST_POSTGRES_DSN"); dsn != "" {
+		return dsn
+	}
+	return defaultPostgresDSN
+}
 
 // openTestDB opens a PostgreSQL test database in a schema private to the
 // calling test. The suite used to share one database: a migration test that
@@ -41,7 +78,10 @@ func openTestDB(t *testing.T) *gorm.DB {
 	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
 		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
 	}
-	dsn := testPostgresDSN + " search_path=" + schema + ",public"
+	dsn, err := dsnWithSearchPath(testPostgresDSN, schema)
+	if err != nil {
+		t.Fatalf("build isolated DSN: %v", err)
+	}
 	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open isolated schema %s: %v", schema, err)
@@ -82,7 +122,11 @@ func isolatedTestDSN(t *testing.T) string {
 			_ = sqlDB.Close()
 		}
 	})
-	return testPostgresDSN + " search_path=" + schema + ",public"
+	scoped, err := dsnWithSearchPath(testPostgresDSN, schema)
+	if err != nil {
+		t.Fatalf("build isolated DSN: %v", err)
+	}
+	return scoped
 }
 
 // schemaSeq distinguishes the schemas one test binary creates.
