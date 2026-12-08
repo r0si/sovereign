@@ -148,30 +148,47 @@ func TestVaultReencryptHandlesStringPrimaryKeys(t *testing.T) {
 	}
 }
 
-// TestLootReencryptColumnsAreQuoted pins that every table/column the vault job
-// touches is emitted as a quoted identifier. Many loot columns are PostgreSQL
-// keywords (input, arguments, result, content, payload, extra, draft, key,
-// hash), and the job concatenates them into SQL: unquoted, PostgreSQL parses
-// them as the keyword, so the job errors on those columns and never re-encrypts
-// them after a key rotation. The SQLite harness accepts bare identifiers, which
-// is why this must be asserted at the string level rather than relying on the
-// reencrypt round-trip test (that one only catches it on a real PostgreSQL run).
+// TestLootReencryptColumnsAreQuoted pins that every loot column the vault job
+// concatenates into SQL is emitted as a quoted identifier. Many loot columns are
+// SQL words (input, arguments, result, content, payload, extra, draft, key,
+// hash), and unquoted PostgreSQL parses them as the keyword, so the job errors
+// on those columns and never re-encrypts them after a key rotation.
+//
+// It also pins the other half of the same lesson: the TABLE name must be handed
+// to gorm raw. Wrapping it in ident() double-quotes it, and SQLite takes
+// backtick content literally, so it looked for a table literally named
+// `"tasks"` -- every column failed with `no such table: "tasks"` and three
+// re-encrypt tests went red. The SQLite harness accepts bare identifiers, which
+// is why this is asserted at the string level rather than left to the
+// round-trip tests.
 func TestLootReencryptColumnsAreQuoted(t *testing.T) {
-	valid := func(id string) bool {
-		// ident() output: "..." with inner quotes doubled; a bare keyword is not
-		// surrounded by quotes.
-		return len(id) >= 2 && id[0] == '"' && id[len(id)-1] == '"'
-	}
+	// One dry-run session: gorm builds the statement SQL without touching rows,
+	// so the table/column quoting can be asserted on what it actually renders.
+	dry := newContractDB(t).Session(&gorm.Session{DryRun: true})
 	for _, col := range lootReencryptColumns() {
-		if !valid(ident(col.table)) {
-			t.Errorf("table %q not quoted", col.table)
+		if got, want := ident(col.column), `"`+col.column+`"`; got != want {
+			t.Errorf("column %q quoted as %s, want %s", col.column, got, want)
 		}
-		if !valid(ident(col.column)) {
-			t.Errorf("column %q not quoted", col.column)
+		// The exact fragment the job builds must carry the quoted form.
+		if frag := ident(col.column) + " <> ''"; !strings.Contains(frag, `"`+col.column+`" <> ''`) {
+			t.Errorf("column %q is interpolated unquoted in the WHERE fragment: %s", col.column, frag)
 		}
-		// The exact fragments the job builds must carry the quoted form.
-		if strings.Contains(ident(col.column)+" <> ''", col.column+" <> ''") && !strings.HasPrefix(col.column+" <> ''", `"`) {
-			t.Errorf("column %q is interpolated unquoted in the WHERE fragment", col.column)
+		// The page query gorm actually renders must reference the real table:
+		// dialect-quoted once, never with a literal quote character inside.
+		var page []struct {
+			ID    uint
+			Value string
+		}
+		stmt := dry.Table(col.table).
+			Select("id, " + ident(col.column) + " AS value").
+			Where(ident(col.column) + " <> ''").
+			Order("id ASC").Limit(1).Find(&page).Statement
+		pageSQL := stmt.SQL.String()
+		if strings.Contains(pageSQL, `"`+col.table+`"`) {
+			t.Errorf("table %q is pre-quoted before Table(); rendered SQL = %s", col.table, pageSQL)
+		}
+		if !strings.Contains(pageSQL, col.table) {
+			t.Errorf("rendered SQL lost table %q: %s", col.table, pageSQL)
 		}
 	}
 	// ident escapes embedded double quotes rather than breaking out.

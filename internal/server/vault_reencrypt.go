@@ -71,14 +71,17 @@ func lootReencryptColumns() []lootReencryptColumn {
 	}
 }
 
-// ident quotes a SQL identifier (table/column) so reserved words and mixed case
-// are safe. Several loot columns are PostgreSQL keywords -- input, arguments,
-// result, content, payload, extra, draft, key, hash -- and were concatenated raw
-// into SELECT/WHERE/UPDATE, which on PostgreSQL parses as the keyword rather than
-// the column (the same class as the audit_logs."user" and "offset" bugs). The
-// column names come from the hardcoded lootReencryptColumns list, so this is
-// correctness, not injection defence -- but quoting is the correct form for
-// every identifier and is valid on SQLite too.
+// ident quotes a SQL identifier so reserved words and mixed case are safe.
+// Several loot columns are SQL words -- input, arguments, result, content,
+// payload, extra, draft, key, hash -- and were concatenated raw into
+// SELECT/WHERE/UPDATE, which on PostgreSQL parses as the keyword rather than the
+// column (the same class as the audit_logs."user" and "offset" bugs).
+//
+// Use it for fragments you build yourself (column lists, WHERE/UPDATE clauses).
+// Do NOT wrap a table name handed to gorm's Table(): that already quotes per
+// dialect, and pre-quoting turned `tasks` into the literal name `"tasks"` on
+// SQLite. The names come from the hardcoded lootReencryptColumns list, so this
+// is correctness, not injection defence.
 func ident(s string) string {
 	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }
@@ -105,7 +108,12 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 			// nothing). Declare it inside.
 			var rows []row
 			colName := ident(col.column)
-			q := s.db.Table(ident(col.table)).Select("id, " + colName + " AS value").
+			// The table name goes in raw: Table() already quotes identifiers
+			// through the dialect (`tasks` on SQLite, "tasks" on PostgreSQL).
+			// Pre-quoting it double-quotes: SQLite treats backtick content
+			// literally, so it looks for a table literally named `"tasks"` and
+			// every column fails with `no such table: "tasks"`.
+			q := s.db.Table(col.table).Select("id, " + colName + " AS value").
 				Where(colName + " <> ''")
 			if lastID != nil {
 				q = q.Where("id > ?", lastID)
@@ -157,7 +165,7 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 				if !changed {
 					continue
 				}
-				res := s.db.Table(ident(col.table)).Where("id = ? AND "+colName+" = ?", r.ID, r.Value).
+				res := s.db.Table(col.table).Where("id = ? AND "+colName+" = ?", r.ID, r.Value).
 					Update(colName, normalized)
 				if res.Error != nil {
 					failed++
