@@ -11,6 +11,7 @@ import {
   Copy,
   FolderOpen,
   IdCard,
+  Lock,
   Network,
   Monitor,
   MoreHorizontal,
@@ -20,6 +21,7 @@ import {
   Terminal,
   Trash2,
   Skull,
+  Unlock,
 } from "lucide-react";
 import type { AgentMenuAction, AgentMenuPoint } from "./agent-menu-actions";
 import { clampMenuPoint } from "./agent-menu-actions";
@@ -28,10 +30,20 @@ interface AgentContextMenuProps {
   point: AgentMenuPoint | null;
   onClose: () => void;
   onAction: (action: AgentMenuAction) => void;
+  /** Current lock holder for the agent ("" / null = unlocked). */
+  lockUser?: string | null;
+  /** Current operator username (to tell "mine" from "someone else's"). */
+  currentUser?: string;
+  /** Whether the operator may force-take a lock (admin). */
+  canForce?: boolean;
 }
 
-export function AgentContextMenu({ point, onClose, onAction }: AgentContextMenuProps) {
+export function AgentContextMenu({ point, onClose, onAction, lockUser, currentUser, canForce }: AgentContextMenuProps) {
   const { t } = useI18n();
+
+  const lockedByOther = !!lockUser && lockUser !== currentUser;
+  const lockedByMe = !!lockUser && lockUser === currentUser;
+  const canTakeOver = lockedByOther && !!canForce;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
@@ -132,6 +144,25 @@ export function AgentContextMenu({ point, onClose, onAction }: AgentContextMenuP
         <MenuRow icon={<RefreshCw />} label={t("agents.rebuild_payload")} onClick={() => run("rebuild")} />
       </Permission>
       <MenuRow icon={<Copy />} label={t("agents.copy_id")} onClick={() => run("copy_id")} />
+      <Separator className="my-1" />
+      {/* Collaboration: acquire / release / take over the agent lock. The row
+          badge already shows the holder; these give the operator the action. */}
+      <Permission perms="agents.write">
+        {!lockUser && (
+          <MenuRow icon={<Lock />} label={t("agents.lock_acquire")} onClick={() => run("lock")} />
+        )}
+        {lockedByMe && (
+          <MenuRow icon={<Unlock />} label={t("agents.lock_release")} onClick={() => run("unlock")} />
+        )}
+        {lockedByOther && (
+          <MenuRow
+            icon={<Lock />}
+            label={canTakeOver ? t("agents.lock_force_takeover").replace("{user}", lockUser || "") : t("agents.lock_held_by").replace("{user}", lockUser || "")}
+            onClick={canTakeOver ? () => run("force_lock") : () => run("lock")}
+            danger={canTakeOver}
+          />
+        )}
+      </Permission>
       <MenuRow icon={<IdCard />} label={`${t("nav.beacon_token")} · ${t("generate.quality_hardened")}`} onClick={() => run("tokens")} />
       <Permission perms="agents.write"><MenuRow icon={<Monitor />} label={`${t("nav.beacon_screen")} · ${t("generate.quality_hardened")}`} onClick={() => run("screen")} /></Permission>
       <Separator className="my-1" />

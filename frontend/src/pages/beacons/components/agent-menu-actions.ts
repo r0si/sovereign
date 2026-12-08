@@ -15,7 +15,10 @@ export type AgentMenuAction =
   | "screen"
   | "kill"
   | "uninstall"
-  | "delete";
+  | "delete"
+  | "lock"
+  | "unlock"
+  | "force_lock";
 
 export interface AgentMenuPoint {
   x: number;

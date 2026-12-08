@@ -38,6 +38,8 @@ function renderMenu() {
     openQuickSleep: vi.fn(),
     openNotesEdit: vi.fn(),
     setConfirm: vi.fn(),
+    lockAgent: vi.fn().mockResolvedValue(true),
+    unlockAgent: vi.fn().mockResolvedValue(true),
   };
   const view = renderHook(() => useAgentMenuAction(deps));
   return { ...view, navigate, setMenuPoint };
@@ -107,7 +109,7 @@ describe("useAgentMenuAction", () => {
   it("navigates quick-nav files for file-only operators", () => {
     useAppStore.setState({ currentPermissions: ["files.read"] });
     const navigate = vi.fn();
-    const deps = { t: (key: string) => key, navigate, setSelectedAgentId: vi.fn(), setMenuPoint: vi.fn(), openQuickSleep: vi.fn(), openNotesEdit: vi.fn(), setConfirm: vi.fn() };
+    const deps = { t: (key: string) => key, navigate, setSelectedAgentId: vi.fn(), setMenuPoint: vi.fn(), openQuickSleep: vi.fn(), openNotesEdit: vi.fn(), setConfirm: vi.fn(), lockAgent: vi.fn().mockResolvedValue(true), unlockAgent: vi.fn().mockResolvedValue(true) };
     const { result } = renderHook(() => useAgentMenuAction(deps));
     act(() => result.current.handleQuickNav(beacon, "files"));
     expect(navigate).toHaveBeenCalledWith("/beacons/a1/files");

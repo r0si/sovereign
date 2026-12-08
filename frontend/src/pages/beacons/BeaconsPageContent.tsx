@@ -38,6 +38,7 @@ import { useAgentData } from "./components/useAgentData";
 import { useAgentModals } from "./components/useAgentModals";
 import { useAgentBulkOps } from "./components/useAgentBulkOps";
 import { useAgentMenuAction } from "./components/useAgentMenuAction";
+import { useAgentLocks } from "./components/useAgentLocks";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import SavedViewPicker from "@/components/SavedViewPicker";
@@ -107,6 +108,10 @@ export default function AgentsPageContent() {
     operatorPresence, setOperatorPresence,
     loadBeacons: loadBeaconsRaw, loadLocks,
   } = useAgentData(t);
+
+  // Multi-operator collaboration actions (lock/unlock/takeover) + heartbeat.
+  const { me: currentOperator, isAdmin: canForceLock, lock: lockAgent, unlock: unlockAgent } =
+    useAgentLocks({ locks: agentLocks, setLocks: setAgentLocks });
 
   const metaFailures: string[] = [];
   if (locksError) {
@@ -305,6 +310,7 @@ export default function AgentsPageContent() {
 
   const { handleMenuAction, handleQuickNav } = useAgentMenuAction({
     t, navigate, setSelectedAgentId, setMenuPoint, openQuickSleep, openNotesEdit, setConfirm,
+    lockAgent, unlockAgent,
   });
 
   const counts = useMemo(() => {
@@ -596,6 +602,9 @@ export default function AgentsPageContent() {
         point={menuPoint}
         onClose={() => setMenuPoint(null)}
         onAction={(action) => { if (menuPoint) handleMenuAction(action, menuPoint); }}
+        lockUser={menuPoint?.beacon.id ? agentLocks[menuPoint.beacon.id] || null : null}
+        currentUser={currentOperator}
+        canForce={canForceLock}
       />
         </TabsContent>
         <TabsContent value="topology">

@@ -22,6 +22,9 @@ interface MenuActionDeps {
   openQuickSleep: (beacon: Beacon) => void;
   openNotesEdit: (beacon: Beacon) => void;
   setConfirm: (c: { type: AgentConfirmType; id?: string; hostname?: string } | null) => void;
+  // Collaboration: acquire / release / force-takeover the agent lock.
+  lockAgent: (id: string, force?: boolean) => Promise<boolean>;
+  unlockAgent: (id: string, force?: boolean) => Promise<boolean>;
 }
 
 function toastQueued(t: TKey) {
@@ -30,7 +33,7 @@ function toastQueued(t: TKey) {
 
 /** Row/grid context-menu + quick-nav dispatch for the agents list. */
 export function useAgentMenuAction(deps: MenuActionDeps) {
-  const { t, navigate, setSelectedAgentId, setMenuPoint, openQuickSleep, openNotesEdit, setConfirm } = deps;
+  const { t, navigate, setSelectedAgentId, setMenuPoint, openQuickSleep, openNotesEdit, setConfirm, lockAgent, unlockAgent } = deps;
   const { toastError } = useErrorToast();
   const { can, permissions } = usePermissions();
   const canReadFiles = permissions == null || can("files.read");
@@ -88,6 +91,15 @@ export function useAgentMenuAction(deps: MenuActionDeps) {
         void copyTextAsync(id)
           .then((ok) => ok ? toast.success(t("agents.detail_copied")) : toast.error(t("agents.detail_copy_failed")));
         break;
+      case "lock":
+        void lockAgent(id);
+        break;
+      case "unlock":
+        void unlockAgent(id);
+        break;
+      case "force_lock":
+        void lockAgent(id, true);
+        break;
       case "kill":
         setConfirm({ type: "kill", id, hostname: point.beacon.hostname || id });
         break;
@@ -99,7 +111,7 @@ export function useAgentMenuAction(deps: MenuActionDeps) {
         break;
     }
     setMenuPoint(null);
-  }, [canReadFiles, t, openQuickSleep, openNotesEdit, navigate, setConfirm, setMenuPoint, setSelectedAgentId, toastError]);
+  }, [canReadFiles, t, openQuickSleep, openNotesEdit, navigate, setConfirm, setMenuPoint, setSelectedAgentId, toastError, lockAgent, unlockAgent]);
 
   const handleQuickNav = useCallback((beacon: Beacon, view: "shell" | "files" | "screen") => {
     const id = beacon.id || "";

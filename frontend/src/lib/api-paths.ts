@@ -10,6 +10,12 @@ export const paths = {
   agents: {
     /** JSON list — dedicated REST under /api */
     list: (query = "") => (query ? `/api/agents?${query}` : "/api/agents"),
+    /** Multi-operator collaboration: lock presence + acquire/release. */
+    collabAgents: "/collab/agents",
+    collabLock: (id: string, force = false) =>
+      `/collab/agents/${encodeURIComponent(id)}/lock${force ? "?force=true" : ""}`,
+    collabUnlock: (id: string, force = false) =>
+      `/collab/agents/${encodeURIComponent(id)}/unlock${force ? "?force=true" : ""}`,
     /** Batch ops (auth group, not under /api/agents) */
     batch: "/agents/batch",
     bulkTask: "/agents/bulk/task",
