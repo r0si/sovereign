@@ -65,11 +65,17 @@ func TestAuditSignedAnchorDetectsFileRewrite(t *testing.T) {
 	if len(fields) < 4 || fields[3] == "" {
 		t.Fatalf("anchor line is not signed: %q", string(data))
 	}
-	// Flip one character of the signature while keeping the head intact.
+	// Flip one character of the signature while keeping the head intact. The
+	// tampered character must differ from the original -- the old code only
+	// compared it against the LAST character of the signature, so when the
+	// replaced byte already was '0' the file stayed valid and the test failed
+	// on a correct implementation.
+	pos := len(data) - 2
+	original := data[pos]
 	tampered := append([]byte(nil), data...)
-	tampered[len(tampered)-2] = '0'
-	if tampered[len(tampered)-2] == fields[3][len(fields[3])-1] {
-		tampered[len(tampered)-2] = '1'
+	tampered[pos] = '0'
+	if tampered[pos] == original {
+		tampered[pos] = '1'
 	}
 	if err := os.WriteFile(path, tampered, 0o600); err != nil {
 		t.Fatal(err)
