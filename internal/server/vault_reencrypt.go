@@ -165,8 +165,13 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 				if !changed {
 					continue
 				}
+				// Update() takes a column name and quotes it through the
+				// dialect, so it gets the raw name -- the same trap as Table()
+				// above: `Update(ident(col))` emits SET `"input"`, and SQLite
+				// then looks for a column literally named `"input"`. The WHERE
+				// fragment is hand-built, so it keeps the quoted form.
 				res := s.db.Table(col.table).Where("id = ? AND "+colName+" = ?", r.ID, r.Value).
-					Update(colName, normalized)
+					Update(col.column, normalized)
 				if res.Error != nil {
 					failed++
 					slog.Error("Vault re-encrypt: update failed", "table", col.table, "id", r.ID, "err", res.Error)
