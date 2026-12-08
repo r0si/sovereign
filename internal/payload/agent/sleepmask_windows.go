@@ -26,7 +26,6 @@ type sleepMaskState struct {
 	buffer    []byte
 	bufferPtr uintptr
 	key       [maskKeySize]byte
-	keyIdx    int
 	ready     bool
 }
 
@@ -59,7 +58,6 @@ func InitSleepMask() bool {
 	if _, err := rand.Read(smState.key[:]); err != nil {
 		return false
 	}
-	smState.keyIdx = 0
 
 	smState.storeSensitiveData()
 	smState.ready = true
@@ -133,10 +131,7 @@ func sleepMaskDecrypt() {
 }
 
 func (sm *sleepMaskState) xorCrypt(buf []byte) {
-	for i := range buf {
-		buf[i] ^= sm.key[sm.keyIdx]
-		sm.keyIdx = (sm.keyIdx + 1) % maskKeySize
-	}
+	xorKeystream(buf, sm.key[:])
 }
 
 // sleepWithMask encrypts the config buffer, sleeps through the active mask

@@ -21,7 +21,6 @@ var (
 	smAltBufInit bool
 	smAltBuf     []byte
 	smAltKey     []byte
-	smAltIdx     int
 )
 
 // buildAltShadow mirrors the Windows mask's field layout (u16 length + bytes)
@@ -55,13 +54,9 @@ func sleepMaskEncrypt() {
 		smAltKey = epochKey()
 		smAltBufInit = true
 	}
-	// Restart the keystream at the same offset on every pass so the Decrypt
-	// pass restores the shadow byte for byte.
-	smAltIdx = 0
-	for i := range smAltBuf {
-		smAltBuf[i] ^= smAltKey[smAltIdx%len(smAltKey)]
-		smAltIdx++
-	}
+	// xorKeystream restarts the keystream on every call, so the Decrypt pass
+	// restores the shadow byte for byte whatever the shadow length is.
+	xorKeystream(smAltBuf, smAltKey)
 }
 
 func sleepMaskDecrypt() {
@@ -70,11 +65,7 @@ func sleepMaskDecrypt() {
 	if !smAltBufInit {
 		return
 	}
-	smAltIdx = 0
-	for i := range smAltBuf {
-		smAltBuf[i] ^= smAltKey[smAltIdx%len(smAltKey)]
-		smAltIdx++
-	}
+	xorKeystream(smAltBuf, smAltKey)
 }
 
 // InitSleepMask reports that the platform infrastructure is ready; the shadow

@@ -13,14 +13,12 @@ func resetShadowState(t *testing.T) {
 	smAltBufInit = false
 	smAltBuf = nil
 	smAltKey = nil
-	smAltIdx = 0
 	smAltMu.Unlock()
 	t.Cleanup(func() {
 		smAltMu.Lock()
 		smAltBufInit = false
 		smAltBuf = nil
 		smAltKey = nil
-		smAltIdx = 0
 		smAltMu.Unlock()
 	})
 }
