@@ -564,7 +564,7 @@ func main() {
 		if beaconConsecutiveFailures > 0 {
 			backoffSec := beaconBackoffSec(beaconConsecutiveFailures)
 			retryFloor := 0
-			if retryAfter := takeHTTPRetryAfter(); retryAfter > 0 {
+			if retryAfter := peekHTTPRetryAfter(); retryAfter > 0 {
 				retryFloor = int((retryAfter + time.Second - 1) / time.Second)
 			}
 			// Add jitter: ±25%
@@ -581,8 +581,12 @@ func main() {
 				fmt.Printf("[!] Beacon backoff: sleeping %ds (failures=%d)\n", backoffSec, beaconConsecutiveFailures)
 			}
 			// Interruptible: ghost transitions / kill-date expiry observed
-			// promptly instead of after the full backoff.
-			sleepInterruptible(time.Duration(backoffSec) * time.Second)
+			// promptly instead of after the full backoff. The floor is only
+			// consumed when the sleep ran out: an interrupted sleep re-reads
+			// it next round instead of retrying early.
+			if sleepInterruptible(time.Duration(backoffSec) * time.Second) {
+				clearHTTPRetryAfter()
+			}
 			continue
 		}
 

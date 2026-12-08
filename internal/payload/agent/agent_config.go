@@ -535,6 +535,9 @@ func applyServerNetworkConfig(b64 string) {
 		C2URL = strings.Join(mergedURLs, ",")
 	}
 	reparseNetworkConfig()
+	// Failover candidates were derived from the old endpoints/DNS settings;
+	// let the next failure rebuild them from what just arrived.
+	refreshTransportCandidates()
 	lastNetworkConfigFingerprint = fingerprint
 	if err := saveNetworkConfig(b64); err != nil {
 		logDebug("[config] failed to persist network config")

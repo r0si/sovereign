@@ -229,7 +229,13 @@ func addPersistenceLinux() error {
 		cmd.Stdin = strings.NewReader(newCron)
 		if err := cmd.Run(); err != nil {
 			errs = append(errs, fmt.Sprintf("crontab install failed: %v", err))
+		} else {
+			persistedCronPath = absExe
 		}
+	} else {
+		// Already installed (possibly by an earlier build at this same path):
+		// remember it so removal deletes the entry that exists.
+		persistedCronPath = absExe
 	}
 
 	// Method 2: XDG autostart .desktop file
@@ -259,6 +265,7 @@ X-GNOME-Autostart-enabled=true
 	if len(errs) > 0 {
 		return fmt.Errorf("persistence install incomplete: %s", strings.Join(errs, "; "))
 	}
+	savePersistenceManifest(absExe, filepath.Join(os.Getenv("HOME"), ".config", "autostart", sanitizeLabel(persistencePrefix)+".desktop"))
 	return nil
 }
 
@@ -271,20 +278,24 @@ func removePersistenceLinux() string {
 	absExe, _ := filepath.Abs(exe)
 	var errs []string
 
+	// The crontab line is matched by the path it was INSTALLED with, not by
+	// where this binary happens to run from now: an updated or relocated
+	// payload left the old @reboot entry behind forever. The in-memory record
+	// covers the same process, the manifest covers a restart, and the current
+	// path is still matched as a last resort.
 	// Remove crontab entry
 	existing, err := exec.Command("crontab", "-l").Output()
 	if err == nil {
-		var newLines []string
-		for _, line := range strings.Split(string(existing), "\n") {
-			if !strings.Contains(line, absExe) {
-				newLines = append(newLines, line)
+		paths := cronRemovalPaths(absExe)
+		remaining := filterCronLines(string(existing), paths)
+		if remaining != string(existing) {
+			cmd := exec.Command("crontab", "-")
+			cmd.Stdin = strings.NewReader(remaining)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				errs = append(errs, fmt.Sprintf("crontab write: %v %s", err, string(out)))
+			} else {
+				persistedCronPath = ""
 			}
-		}
-		newCron := strings.Join(newLines, "\n")
-		cmd := exec.Command("crontab", "-")
-		cmd.Stdin = strings.NewReader(newCron)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			errs = append(errs, fmt.Sprintf("crontab write: %v %s", err, string(out)))
 		}
 	}
 
@@ -300,6 +311,7 @@ func removePersistenceLinux() string {
 	if len(errs) > 0 {
 		return "persistence: Linux entry cleanup incomplete: " + strings.Join(errs, "; ")
 	}
+	clearPersistenceManifest()
 	return "persistence: Linux entries removed (cron+autostart)"
 }
 

@@ -31,14 +31,19 @@ func wakeBeaconLoop() {
 	}
 }
 
-// sleepInterruptible sleeps up to d, returning early on a wake request.
-func sleepInterruptible(d time.Duration) {
+// sleepInterruptible sleeps up to d and reports whether the full duration
+// elapsed (false = a wake request cut it short).
+func sleepInterruptible(d time.Duration) bool {
 	if d <= 0 {
-		return
+		return true
 	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
 	select {
-	case <-time.After(d):
+	case <-timer.C:
+		return true
 	case <-beaconWakeCh:
+		return false
 	}
 }
 

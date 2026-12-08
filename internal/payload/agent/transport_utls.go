@@ -76,7 +76,11 @@ func utlsDialContext(ctx context.Context, network, addr string) (net.Conn, error
 	}
 
 	uconn := utls.UClient(rawConn, cfg, utlsClientHello())
-	if err := uconn.Handshake(); err != nil {
+	// HandshakeContext, not Handshake: the plain call ignores the request
+	// deadline, so a server that accepts TCP and then stalls mid-handshake
+	// pinned the beacon goroutine (and the whole beacon loop) forever -- the
+	// dial timeout only covers the TCP connect.
+	if err := uconn.HandshakeContext(ctx); err != nil {
 		rawConn.Close()
 		return nil, err
 	}

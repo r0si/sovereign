@@ -159,13 +159,41 @@ func recordHTTPRetryAfter(resp *http.Response, now time.Time) {
 	}
 }
 
+// peekHTTPRetryAfter returns the remaining server-requested delay WITHOUT
+// clearing it. The backoff loop peeks before sleeping and consumes only once
+// the sleep actually elapsed: taking the value up front lost the floor whenever
+// the sleep was interrupted (network change, ghost transition), so the next
+// attempt could fire before Retry-After expired and turned a 429 into a retry
+// storm.
+func peekHTTPRetryAfter() time.Duration {
+	return remainingRetryAfter(lastHTTPRetryDeadline.Load(), time.Now())
+}
+
 // takeHTTPRetryAfter returns and clears the remaining server-requested delay.
 func takeHTTPRetryAfter() time.Duration {
-	deadline := lastHTTPRetryDeadline.Swap(0)
+	deadline := lastHTTPRetryDeadline.Load()
 	if deadline <= 0 {
 		return 0
 	}
-	d := time.Until(time.Unix(0, deadline))
+	d := remainingRetryAfter(deadline, time.Now())
+	if d <= 0 {
+		lastHTTPRetryDeadline.Store(0)
+		return 0
+	}
+	lastHTTPRetryDeadline.Store(0)
+	return d
+}
+
+// clearHTTPRetryAfter drops the floor once it has been honoured (or expired).
+func clearHTTPRetryAfter() {
+	lastHTTPRetryDeadline.Store(0)
+}
+
+func remainingRetryAfter(deadlineUnixNano int64, now time.Time) time.Duration {
+	if deadlineUnixNano <= 0 {
+		return 0
+	}
+	d := time.Until(time.Unix(0, deadlineUnixNano))
 	if d <= 0 {
 		return 0
 	}
@@ -558,9 +586,17 @@ func sendTCPBeaconAt(raw, addr, scheme string, body []byte) []byte {
 }
 
 // tryResync applies a server resync signal: a plaintext, MAC-signed envelope
-// carrying the server's current last_seq. If the MAC verifies and the server is
-// ahead, the local counter is fast-forwarded so subsequent beacons are accepted
-// instead of being permanently rejected as replays.
+// carrying the server's current last_seq. If the MAC verifies, the local
+// counter is snapped to it so subsequent beacons are accepted instead of being
+// permanently rejected as replays.
+//
+// It moves in BOTH directions. Only fast-forwarding handled the "we are behind"
+// desync; when our persisted sequence ran AHEAD (a state file written before a
+// send that never reached the server, a restored spool, a server DB rollback)
+// every frame was rejected as a future sequence and the agent never recovered,
+// because the only correction it accepted was one that raised the number.
+// last_seq 0 is left alone: that means the server has no record yet, and
+// snapping to 1 could replay sequence numbers it has already seen.
 func tryResync(body []byte) {
 	var r struct {
 		Seq     uint64 `json:"seq"`
@@ -582,6 +618,8 @@ func tryResync(body []byte) {
 	}
 	seqMu.Lock()
 	next := r.LastSeq + 1
+	// last_seq 0 means the server has no record of this agent's sequence yet;
+	// snapping back to 1 there would replay numbers it may already have seen.
 	changed := r.LastSeq > 0 && beaconSeq != next
 	if changed {
 		beaconSeq = next
@@ -591,7 +629,7 @@ func tryResync(body []byte) {
 		persistBeaconState()
 		inFastMode.Store(true)
 		if Debug {
-			log.Printf("[*] resynced sequence to %d (server last_seq=%d)", beaconSeq, r.LastSeq)
+			log.Printf("[*] resynced sequence to %d (server last_seq=%d)", next, r.LastSeq)
 		}
 	}
 }
