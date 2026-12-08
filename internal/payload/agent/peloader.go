@@ -375,7 +375,10 @@ func reflectDLL(dllData []byte) (uintptr, error) {
 		}
 	}
 
-	protectMemory(allocAddr, sizeOfHeaders, pageReadwrite)
+	if !protectMemory(allocAddr, sizeOfHeaders, pageReadwrite) {
+		logDebugf("[peloader] header page unprotect failed, skipping section setup")
+		return 0, fmt.Errorf("VirtualProtect(headers) failed")
+	}
 	setExecutableSections(allocAddr, dllData[ntOffset+24+uintptr(nt32.fileHeader.sizeOfOptionalHeader):], numberOfSections, is64Bit)
 
 	if !is64Bit {
@@ -498,9 +501,18 @@ func goStringFromPtr(ptr uintptr) string {
 	return string(buf)
 }
 
-func protectMemory(addr uintptr, size uint32, prot uint32) {
+// protectMemory flips the protection of a page range and reports whether the
+// OS accepted it. Callers use it to make a freshly copied section readable or
+// executable, so a silent failure means writing into, or running, a page with
+// the wrong protection.
+func protectMemory(addr uintptr, size uint32, prot uint32) bool {
 	var oldProtect uint32
-	procVirtualProtect.Call(addr, uintptr(size), uintptr(prot), uintptr(unsafe.Pointer(&oldProtect)))
+	ok, _, err := procVirtualProtect.Call(addr, uintptr(size), uintptr(prot), uintptr(unsafe.Pointer(&oldProtect)))
+	if ok == 0 {
+		logDebugf("[peloader] VirtualProtect(addr=%#x size=%d prot=%#x) failed: %v", addr, size, prot, err)
+		return false
+	}
+	return true
 }
 
 func setExecutableSections(imageBase uintptr, sectionData []byte, numSections uint16, is64Bit bool) {

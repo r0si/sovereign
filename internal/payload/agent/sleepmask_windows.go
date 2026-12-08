@@ -62,7 +62,13 @@ func InitSleepMask() bool {
 	smState.storeSensitiveData()
 	smState.ready = true
 
-	procVirtualProtect.Call(ptr, maskBufferSize, pageNoaccess)
+	// Park the buffer NOACCESS before reporting ready: if this fails the mask
+	// protects nothing, so it must not claim to be up.
+	if ok, _, err := procVirtualProtect.Call(ptr, maskBufferSize, pageNoaccess); ok == 0 {
+		smState.ready = false
+		logDebugf("[sleepmask] park NOACCESS failed: %v", err)
+		return false
+	}
 	return true
 }
 
@@ -99,22 +105,20 @@ func (sm *sleepMaskState) writeString(offset *int, s string) {
 }
 
 func sleepMaskEncrypt() {
-	smInitMu.Lock()
-	if !smState.ready {
-		smInitMu.Unlock()
-		return
-	}
-	smInitMu.Unlock()
-
-	smState.mu.Lock()
-	defer smState.mu.Unlock()
-
-	procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, uintptr(pageReadwrite))
-	smState.xorCrypt(smState.buffer)
-	procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, pageNoaccess)
+	cryptParkedConfig()
 }
 
 func sleepMaskDecrypt() {
+	cryptParkedConfig()
+}
+
+// cryptParkedConfig flips the parked buffer to RW, XORs it and parks it again.
+//
+// The protection flips are the mask's whole guarantee, so neither is assumed:
+// a failed unprotect would make the XOR write into a NOACCESS page, and a
+// failed re-park would leave the plaintext C2 config readable for the entire
+// sleep. The first aborts the pass; the second is reported.
+func cryptParkedConfig() {
 	smInitMu.Lock()
 	if !smState.ready {
 		smInitMu.Unlock()
@@ -125,9 +129,14 @@ func sleepMaskDecrypt() {
 	smState.mu.Lock()
 	defer smState.mu.Unlock()
 
-	procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, uintptr(pageReadwrite))
+	if ok, _, err := procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, uintptr(pageReadwrite)); ok == 0 {
+		logDebugf("[sleepmask] unprotect failed, skipping pass: %v", err)
+		return
+	}
 	smState.xorCrypt(smState.buffer)
-	procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, pageNoaccess)
+	if ok, _, err := procVirtualProtect.Call(smState.bufferPtr, maskBufferSize, pageNoaccess); ok == 0 {
+		logDebugf("[sleepmask] re-park NOACCESS failed, config stays readable: %v", err)
+	}
 }
 
 func (sm *sleepMaskState) xorCrypt(buf []byte) {
