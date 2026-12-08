@@ -1100,6 +1100,16 @@ func (s *Server) IsScreenMonitoring(agentID string) bool {
 }
 
 func (s *Server) BroadcastScreenshot(agentID string, base64Data string) {
+	s.BroadcastScreenshotPatch(agentID, base64Data, "")
+}
+
+// BroadcastScreenshotPatch is BroadcastScreenshot with an optional damage
+// rectangle ("x,y,w,h"). A patch is a JPEG of one changed region: the console
+// composites it onto the last full frame instead of repainting the stage, which
+// is what lets the agent send only what changed. The rect travels as data, not
+// as a filter: the cached frame stays the last FULL frame, so a newly opened
+// console still gets a complete picture instead of the newest fragment.
+func (s *Server) BroadcastScreenshotPatch(agentID string, base64Data string, rect string) {
 	mime := "image/png"
 	if strings.HasPrefix(base64Data, "/9j/") {
 		mime = "image/jpeg"
@@ -1113,16 +1123,19 @@ func (s *Server) BroadcastScreenshot(agentID string, base64Data string) {
 		s.screenMonitorImplants[monitorKey] = capturedAt
 	}
 	s.screenMonitorMu.Unlock()
-	s.screenFrameMu.Lock()
-	if s.screenFrames == nil {
-		s.screenFrames = make(map[string]cachedScreenFrame)
+	if rect == "" {
+		// Only a full frame becomes the fallback image.
+		s.screenFrameMu.Lock()
+		if s.screenFrames == nil {
+			s.screenFrames = make(map[string]cachedScreenFrame)
+		}
+		s.screenFrames[monitorKey] = cachedScreenFrame{
+			data:       base64Data,
+			mime:       mime,
+			capturedAt: capturedAt,
+		}
+		s.screenFrameMu.Unlock()
 	}
-	s.screenFrames[monitorKey] = cachedScreenFrame{
-		data:       base64Data,
-		mime:       mime,
-		capturedAt: capturedAt,
-	}
-	s.screenFrameMu.Unlock()
 
 	payload := map[string]string{
 		"type":        "screenshot",
@@ -1130,6 +1143,9 @@ func (s *Server) BroadcastScreenshot(agentID string, base64Data string) {
 		"data":        base64Data,
 		"mime":        mime,
 		"captured_at": capturedAt.Format(time.RFC3339Nano),
+	}
+	if rect != "" {
+		payload["rect"] = rect
 	}
 	message, err := json.Marshal(payload)
 	if err != nil {
@@ -1245,7 +1261,9 @@ func (s *Server) handleScreenFrame(c *gin.Context) {
 	for _, r := range req.Results {
 		if r.Type == "screen_frame" && r.Output != "" {
 			if s.IsScreenMonitoring(req.UUID) {
-				s.BroadcastScreenshot(req.UUID, r.Output)
+				// Filename carries the damage rect of a patch ("x,y,w,h");
+				// empty means a full frame.
+				s.BroadcastScreenshotPatch(req.UUID, r.Output, r.Filename)
 			}
 		}
 	}

