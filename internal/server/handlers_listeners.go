@@ -188,12 +188,15 @@ func (s *Server) startListenerForRecord(l *db.Listener, context string) bool {
 		addr := l.Host + ":" + itoa(l.Port)
 		key = scheme + "://" + addr
 
-		// Skip if this is the main server address (already served)
+		// Skip if this is the main server address (already served). Compared with
+		// the same wildcard/loopback-aware helper the startup path uses: a plain
+		// "host:port" equality missed the seeded 127.0.0.1:8000 row of a server
+		// bound to 0.0.0.0:8000, so creating that listener won the port race and
+		// the main bind later failed with "address already in use".
 		s.configMu.RLock()
 		mainHost, mainPort := s.cfg.Server.Host, s.cfg.Server.Port
 		s.configMu.RUnlock()
-		mainAddr := mainHost + ":" + itoa(mainPort)
-		if addr == mainAddr && (scheme == "http" || scheme == "https") {
+		if listenerOverlapsMainAddr(l.Host, l.Port, mainHost, mainPort) && (scheme == "http" || scheme == "https") {
 			slog.Debug("Listener matches main server address, no extra listener needed",
 				"key", key, "context", context)
 			return true

@@ -265,6 +265,55 @@ func TestCreateListenerReportsTheRealStatus(t *testing.T) {
 	}
 }
 
+// TestStartExtraListenerRefusesAnInFlightReservation: the duplicate-key guard
+// tested `existing != nil`, but the reservation is stored as a nil placeholder,
+// so a concurrent start for the same key slipped past it and raced the binder.
+func TestStartExtraListenerRefusesAnInFlightReservation(t *testing.T) {
+	s := newListenerCRUDTestServer(t)
+	key := "tcp://127.0.0.1:9"
+	s.extraListeners[key] = nil // in-flight reservation
+
+	err := s.startExtraListener(&db.Listener{Name: "racing", Scheme: "tcp", Host: "127.0.0.1", Port: 9}, key, "tcp")
+	if err == nil {
+		t.Fatal("a key with an in-flight reservation was started a second time")
+	}
+	if !strings.Contains(err.Error(), "already") {
+		t.Fatalf("error = %v, want the duplicate-key refusal (a raw bind error means the guard was skipped)", err)
+	}
+	if _, still := s.extraListeners[key]; !still {
+		t.Fatal("the refusal dropped the reservation it did not own")
+	}
+}
+
+// TestStartListenerForRecordTreatsMainAddressAsServed: the create path compared
+// host:port literally while the startup path used the wildcard/loopback-aware
+// helper, so a listener row spelling the main address differently (0.0.0.0 or
+// localhost against a 127.0.0.1 bind) tried to bind a port the main server owns.
+func TestStartListenerForRecordTreatsMainAddressAsServed(t *testing.T) {
+	s := newListenerCRUDTestServer(t) // main bind: 127.0.0.1:8000
+
+	for _, host := range []string{"0.0.0.0", "localhost", "127.0.0.1"} {
+		l := &db.Listener{Name: "main-" + host, Scheme: "http", Type: "http", Host: host, Port: 8000}
+		if !s.startListenerForRecord(l, "test") {
+			t.Fatalf("host %q on the main port was not recognised as already served", host)
+		}
+	}
+	if len(s.extraListeners) != 0 {
+		t.Fatalf("the main address was bound as an extra listener: %v", s.extraListeners)
+	}
+
+	// A different port is not the main address, so it must try to bind.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	busy := &db.Listener{Name: "busy", Scheme: "http", Type: "http", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}
+	if s.startListenerForRecord(busy, "test") {
+		t.Fatal("a row on an occupied non-main port reported itself served")
+	}
+}
+
 // TestAddrServesRow pins the wildcard rules the health check relies on.
 func TestAddrServesRow(t *testing.T) {
 	cases := []struct {

@@ -338,18 +338,18 @@ func (s *Server) startExtraListener(l *db.Listener, key, scheme string) error {
 		s.extraListenersMu.Unlock()
 		return fmt.Errorf("extra listener limit reached (%d)", MaxExtraListeners)
 	}
-	// Reject a duplicate key that already owns a running listener, otherwise
-	// a concurrent POST with the same key would overwrite it and leak the
-	// previously bound socket.
-	if existing := s.extraListeners[key]; existing != nil {
+	// Reject a key that is already taken -- either by a live handle or by an
+	// in-flight reservation. The reservation is stored as a nil placeholder, so
+	// the old `existing != nil` test let a concurrent POST with the same key slip
+	// through the guard and race the binder: the loser got a raw
+	// "address already in use" instead of the intended refusal, and the winner's
+	// handle could be overwritten (leaking the socket).
+	if _, taken := s.extraListeners[key]; taken {
 		s.extraListenersMu.Unlock()
-		return fmt.Errorf("listener already running for key %q", key)
+		return fmt.Errorf("listener already running or starting for key %q", key)
 	}
 	// Reserve placeholder to make the limit check atomic with insertion.
-	// Only reserve when there is no existing (possibly still-starting) entry.
-	if _, exists := s.extraListeners[key]; !exists {
-		s.extraListeners[key] = nil
-	}
+	s.extraListeners[key] = nil
 	s.extraListenersMu.Unlock()
 	var err error
 	defer func() {
