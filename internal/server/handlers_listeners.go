@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
+	"gorm.io/gorm"
 )
 
 // broadcastListenerUpdate notifies operators that the listener registry
@@ -438,6 +439,15 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 		respondError(c, http.StatusNotFound, "listener not found")
 		return
 	}
+	// Bind key of the row as it is NOW, captured before any assignment below.
+	// The stop further down has to target the socket that is currently running,
+	// not the config we are about to start: this used to be computed after the
+	// updates were applied, so an address change stopped the NEW key (nothing
+	// was bound there yet) and left the old listener running on the old
+	// address -- the row said "moved" while the old port stayed bound, and
+	// reusing that port later failed with "address already in use".
+	oldKey := listenerKey(&l)
+
 	var updates struct {
 		Name          string `json:"name"`
 		Scheme        string `json:"scheme"`
@@ -574,7 +584,7 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 	// previously-running listener (not the new one) when its bind address
 	// changes. GORM's Save writes back all fields, so computing the key
 	// afterwards would target the new config and leave the old one orphaned.
-	oldKey := listenerKey(&l)
+	// (oldKey is taken at the top of the handler, before the assignments.)
 	if err := s.db.Save(&l).Error; err != nil {
 		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Listener update"))
 		return
@@ -607,9 +617,12 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 func (s *Server) handleDeleteListener(c *gin.Context) {
 	id := c.Param("id")
 
-	// Check if any agents are using this listener
+	// Check if any agents are using this listener. Tenant-scoped: listeners are
+	// per tenant (the row carries tenant_id and loadListenerScoped enforces it),
+	// so an unscoped count both disclosed how many agents another tenant runs
+	// and refused a delete on the strength of foreign rows.
 	var agentCount int64
-	if err := s.db.Model(&db.Implant{}).Where("listener_id = ?", id).Count(&agentCount).Error; err != nil {
+	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ?", id).Count(&agentCount).Error; err != nil {
 		slog.Error("Failed to count listener agents", "listener_id", id, "err", err)
 		respondError(c, http.StatusInternalServerError, "failed to check agent count")
 		return
@@ -697,28 +710,33 @@ func (s *Server) handleDisableListener(c *gin.Context) {
 }
 
 func (s *Server) handleListenersPage(c *gin.Context) {
+	// Tenant-scoped like the JSON list endpoint: this handler serves the same
+	// rows to the same operators, and an unscoped read showed every tenant's
+	// listeners (host, port, DNS zone) on the page and in its JSON answer.
+	scoped := func() *gorm.DB { return s.tenantScope(s.db.Model(&db.Listener{}), c) }
+
 	var listeners []db.Listener
-	if err := s.db.Order("created_at desc").Limit(500).Find(&listeners).Error; err != nil {
+	if err := scoped().Order("created_at desc").Limit(500).Find(&listeners).Error; err != nil {
 		slog.Error("Failed to list listeners for page", "err", err)
 	}
 
 	var total, enabled, httpC, tcpC, dnsC, icmpC int64
-	if err := s.db.Model(&db.Listener{}).Count(&total).Error; err != nil {
+	if err := scoped().Count(&total).Error; err != nil {
 		slog.Error("Failed to count listeners", "err", err)
 	}
-	if err := s.db.Model(&db.Listener{}).Where("enabled = ?", true).Count(&enabled).Error; err != nil {
+	if err := scoped().Where("enabled = ?", true).Count(&enabled).Error; err != nil {
 		slog.Error("Failed to count enabled listeners", "err", err)
 	}
-	if err := s.db.Model(&db.Listener{}).Where("type = ?", "http").Count(&httpC).Error; err != nil {
+	if err := scoped().Where("type = ?", "http").Count(&httpC).Error; err != nil {
 		slog.Error("Failed to count HTTP listeners", "err", err)
 	}
-	if err := s.db.Model(&db.Listener{}).Where("type = ?", "tcp").Count(&tcpC).Error; err != nil {
+	if err := scoped().Where("type = ?", "tcp").Count(&tcpC).Error; err != nil {
 		slog.Error("Failed to count TCP listeners", "err", err)
 	}
-	if err := s.db.Model(&db.Listener{}).Where("type = ?", "dns").Count(&dnsC).Error; err != nil {
+	if err := scoped().Where("type = ?", "dns").Count(&dnsC).Error; err != nil {
 		slog.Error("Failed to count DNS listeners", "err", err)
 	}
-	if err := s.db.Model(&db.Listener{}).Where("type = ?", "icmp").Count(&icmpC).Error; err != nil {
+	if err := scoped().Where("type = ?", "icmp").Count(&icmpC).Error; err != nil {
 		slog.Error("Failed to count ICMP listeners", "err", err)
 	}
 

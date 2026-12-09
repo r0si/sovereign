@@ -245,7 +245,7 @@ func (s *Server) probeListener(ctx context.Context, ln *db.Listener) *listenerHe
 	case "quic":
 		// Same: QUIC flips running=false permanently on repeated accept
 		// errors, which this surfaces instead of a forever-green row.
-		h.OK, h.Error = s.quicListenerLive(), ""
+		h.OK, h.Error = s.quicListenerLive(ln), ""
 		if !h.OK {
 			h.Error = "QUIC listener not running"
 		}
@@ -270,23 +270,78 @@ func (s *Server) udpListenerLive(ln *db.Listener) bool {
 	if handle != nil {
 		return true
 	}
-	return s.udpConn != nil
+	// The main UDP socket only vouches for the row that describes ITS address.
+	// It used to vouch for every enabled udp row, so a dead extra listener was
+	// reported healthy whenever the main transport happened to be up -- a silent
+	// green in a check whose whole point is honesty.
+	conn := s.udpConn
+	if conn == nil {
+		return false
+	}
+	host, port, ok := splitAddr(conn.LocalAddr())
+	if !ok {
+		return false
+	}
+	return addrServesRow(host, port, ln.Host, ln.Port)
 }
 
-// quicListenerLive mirrors udpListenerLive for QUIC (main listener only;
-// extra QUIC listeners register in extraListeners when started via UI).
-func (s *Server) quicListenerLive() bool {
-	if s.quicListener != nil && s.quicListener.IsRunning() {
+// quicListenerLive mirrors udpListenerLive for QUIC: the per-row handle first,
+// then the main listener only if its bound address is the one the row names.
+func (s *Server) quicListenerLive(ln *db.Listener) bool {
+	s.extraListenersMu.Lock()
+	handle := s.extraListeners[listenerKey(ln)]
+	s.extraListenersMu.Unlock()
+	if handle != nil {
 		return true
 	}
-	s.extraListenersMu.Lock()
-	defer s.extraListenersMu.Unlock()
-	for key, handle := range s.extraListeners {
-		if len(key) >= 7 && key[:7] == "quic://" && handle != nil {
-			return true
-		}
+	if s.quicListener == nil || !s.quicListener.IsRunning() {
+		return false
 	}
-	return false
+	host, port, ok := splitAddr(addrStringer{s.quicListener.Addr()})
+	if !ok {
+		return false
+	}
+	return addrServesRow(host, port, ln.Host, ln.Port)
+}
+
+// addrStringer adapts a "host:port" string to net.Addr.
+type addrStringer struct{ addr string }
+
+func (a addrStringer) Network() string { return "" }
+func (a addrStringer) String() string  { return a.addr }
+
+// splitAddr parses an "host:port" address into its parts.
+func splitAddr(a net.Addr) (string, int, bool) {
+	if a == nil {
+		return "", 0, false
+	}
+	host, portStr, err := net.SplitHostPort(a.String())
+	if err != nil {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return "", 0, false
+	}
+	return host, port, true
+}
+
+// addrServesRow reports whether a socket bound to (boundHost, boundPort) serves
+// the host:port an enabled listener row claims. A wildcard bind serves every
+// host on its port, and a wildcard row is satisfied by any bind on it.
+func addrServesRow(boundHost string, boundPort int, host string, port int) bool {
+	if port <= 0 || boundPort != port {
+		return false
+	}
+	switch boundHost {
+	case "", "0.0.0.0", "::", "[::]":
+		return true
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		return true
+	}
+	return boundHost == host
 }
 
 func probeTCP(ctx context.Context, addr string) bool {
