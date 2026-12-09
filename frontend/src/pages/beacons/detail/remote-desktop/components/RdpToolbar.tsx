@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspaceToolbar } from "@/components/ui/workspace-toolbar";
-import { Compass, Expand, Gauge, LayoutGrid, Maximize2, Monitor, Play, RefreshCw, Square, Users } from "lucide-react";
+import { Compass, Expand, Gauge, LayoutGrid, Maximize2, Monitor, MousePointer2, Play, RefreshCw, Square, Users } from "lucide-react";
 import { isExperimentalDesktop } from "../../components/session-quality";
 import type { ResolutionOption } from "./useRemoteDesktop";
 import type { DisplayInfo, LivePreset, VideoDeviceInfo, VideoSource } from "./useWebRTCLive";
@@ -36,6 +36,9 @@ interface RdpToolbarProps {
   onRefreshDisplays: (force?: boolean) => void;
   differential: boolean;
   onToggleDifferential: (enabled: boolean) => void;
+  // hideTargetCursor stops the capture drawing the target's own pointer.
+  hideTargetCursor: boolean;
+  onToggleHideTargetCursor: (enabled: boolean) => void;
   regionOn: boolean;
   onToggleRegion: (enabled: boolean) => void;
   active: boolean;
@@ -53,6 +56,7 @@ export default memo(function RdpToolbar({
   videoDevices, webcamDevice, onSelectWebcamDevice, onRefreshVideoDevices,
   displays, selectedDisplay, onSelectDisplay, onRefreshDisplays,
   differential, onToggleDifferential, regionOn, onToggleRegion,
+  hideTargetCursor, onToggleHideTargetCursor,
   active, isFullscreen, onToggleFullscreen, versionBlocked, onStart, onStop,
 }: RdpToolbarProps) {
   return (
@@ -216,6 +220,18 @@ export default memo(function RdpToolbar({
             >
               <Gauge className="size-3.5" />
               {t("agents.rdp_differential")}
+            </Button>
+          )}
+          {mode === "live" && videoSource === "screen" && (
+            <Button
+              variant={hideTargetCursor ? "default" : "outline"}
+              size="sm"
+              onClick={() => onToggleHideTargetCursor(!hideTargetCursor)}
+              title={t("agents.rdp_hide_cursor_hint")}
+              aria-pressed={hideTargetCursor}
+            >
+              <MousePointer2 className="size-3.5" />
+              {t("agents.rdp_hide_cursor")}
             </Button>
           )}
           {mode === "live" && videoSource === "screen" && (

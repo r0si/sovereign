@@ -126,6 +126,30 @@ func TestBuildScreenFFmpegArgs(t *testing.T) {
 		t.Fatalf("baseline mode carries the differential filter: %s", baseJoined)
 	}
 
+	// Hide cursor: the target's own pointer must not be drawn into the capture
+	// (the console draws the operator's). Each backend spells the flag
+	// differently, so all three are checked against the platform switch.
+	hideSettings := settings
+	hideSettings.HideCursor = true
+	hideArgs, err := buildScreenFFmpegArgs(hideSettings, 40000, region, true)
+	if err != nil {
+		t.Fatalf("build hide cursor: %v", err)
+	}
+	hideJoined := strings.Join(hideArgs, " ")
+	switch runtime.GOOS {
+	case "windows", "linux":
+		if !strings.Contains(hideJoined, "-draw_mouse 0") {
+			t.Fatalf("hide cursor did not reach the capture: %s", hideJoined)
+		}
+		if strings.Contains(baseJoined, "-draw_mouse 0") {
+			t.Fatalf("baseline must draw the pointer: %s", baseJoined)
+		}
+	case "darwin":
+		if !strings.Contains(hideJoined, "-capture_cursor 0") {
+			t.Fatalf("hide cursor did not reach avfoundation: %s", hideJoined)
+		}
+	}
+
 	if _, err := buildScreenFFmpegArgs(settings, 0, screenRect{}, false); err == nil {
 		t.Fatal("invalid port must fail")
 	}

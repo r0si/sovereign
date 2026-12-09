@@ -69,6 +69,11 @@ type webRTCSettings struct {
 	// (mpdecimate), so a static desktop stops costing a full frame rate while
 	// every changed frame is still sent.
 	Differential bool `json:"differential"`
+	// HideCursor stops the capture from drawing the target's own mouse pointer
+	// (gdigrab -draw_mouse 0 / x11grab / avfoundation). The console draws the
+	// operator's pointer instead, so the two do not double up -- and the
+	// pointer is not baked into every frame the operator sees.
+	HideCursor bool `json:"hide_cursor"`
 	// Audio streams the target's microphone (or the first capture device) as
 	// Opus on the same peer connection. The track is always negotiated; this
 	// flag only controls whether a capture process is running.
@@ -125,6 +130,8 @@ type webRTCSignal struct {
 	// BitrateKbps/FPS adjust the live video encoder.
 	BitrateKbps int `json:"bitrate_kbps,omitempty"`
 	FPS         int `json:"fps,omitempty"`
+	// HideCursor toggles whether the capture draws the target's own pointer.
+	HideCursor *bool `json:"hide_cursor,omitempty"`
 	// Keyword watch config: operator configures terms / interval / sources.
 	Keywords      []string `json:"keywords,omitempty"`
 	MinIntervalMs int      `json:"min_interval_ms,omitempty"`
@@ -733,6 +740,32 @@ func (s *agentWebRTCSession) setDifferential(enabled bool) {
 	}
 }
 
+// setHideCursor switches whether the capture draws the target's own pointer.
+// Like differential, a running pipeline is restarted against the new flag; the
+// value simply applies when the stream has not started yet.
+func (s *agentWebRTCSession) setHideCursor(enabled bool) {
+	s.settingsMu.Lock()
+	changed := s.settings.HideCursor != enabled
+	s.settings.HideCursor = enabled
+	s.settingsMu.Unlock()
+
+	_ = s.sendJSON(map[string]any{"type": "hide_cursor", "enabled": enabled})
+	if !changed {
+		return
+	}
+	s.cmdMu.Lock()
+	running := s.cmd != nil
+	s.cmdMu.Unlock()
+	if !running {
+		return
+	}
+	s.stopCapture()
+	if err := s.startRTPPipeline(); err != nil {
+		_ = s.sendJSON(map[string]any{"type": "error", "reason": "hide cursor switch: " + err.Error()})
+		s.stop("hide cursor switch failed")
+	}
+}
+
 func normalizeWebRTCQuality(bitrateKbps, fps int) (int, int, error) {
 	if bitrateKbps < webRTCMinBitrateKbps || bitrateKbps > webRTCMaxBitrateKbps {
 		return 0, 0, fmt.Errorf("bitrate_kbps must be 500-8000")
@@ -1030,6 +1063,11 @@ func (s *agentWebRTCSession) readLoop() {
 				continue
 			}
 			s.setDifferential(*msg.Enabled)
+		case "hide_cursor":
+			if msg.HideCursor == nil {
+				continue
+			}
+			s.setHideCursor(*msg.HideCursor)
 		case "quality":
 			s.setQuality(msg.BitrateKbps, msg.FPS)
 		case "audio":
@@ -1265,18 +1303,29 @@ func (s *agentWebRTCSession) stop(reason string) {
 	})
 }
 
+func drawMouseFlag(settings webRTCSettings) string {
+	if settings.HideCursor {
+		return "0"
+	}
+	return "1"
+}
+
 func buildScreenFFmpegArgs(settings webRTCSettings, rtpPort int, capture screenRect, hasCapture bool) ([]string, error) {
 	if rtpPort <= 0 || rtpPort > 65535 {
 		return nil, fmt.Errorf("invalid RTP port")
 	}
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	// hide_cursor drops the target's pointer from the capture: the console draws
+	// the operator's own pointer, and baking the target's into every frame both
+	// doubles it and leaks where the real mouse is.
+	drawMouse := drawMouseFlag(settings)
 	switch runtime.GOOS {
 	case "windows":
 		// gdigrab captures the whole desktop by default. A selected monitor is
 		// a region of it: -offset_x/-offset_y move into the virtual desktop
 		// (negative for a monitor left of / above the primary) and -video_size
 		// bounds it.
-		args = append(args, "-f", "gdigrab", "-framerate", fmt.Sprintf("%d", settings.FPS), "-draw_mouse", "1")
+		args = append(args, "-f", "gdigrab", "-framerate", fmt.Sprintf("%d", settings.FPS), "-draw_mouse", drawMouse)
 		if hasCapture {
 			args = append(args,
 				"-offset_x", fmt.Sprintf("%d", capture.X),
@@ -1299,10 +1348,10 @@ func buildScreenFFmpegArgs(settings webRTCSettings, rtpPort int, capture screenR
 			offset = fmt.Sprintf("+%d,%d", capture.X, capture.Y)
 		}
 		args = append(args, "-f", "x11grab", "-framerate", fmt.Sprintf("%d", settings.FPS),
-			"-draw_mouse", "1", "-video_size", size, "-i", display+offset)
+			"-draw_mouse", drawMouse, "-video_size", size, "-i", display+offset)
 	case "darwin":
 		args = append(args, "-f", "avfoundation", "-framerate", fmt.Sprintf("%d", settings.FPS),
-			"-capture_cursor", "1", "-i", "1:none")
+			"-capture_cursor", drawMouse, "-i", "1:none")
 	default:
 		return nil, fmt.Errorf("unsupported platform %s", runtime.GOOS)
 	}

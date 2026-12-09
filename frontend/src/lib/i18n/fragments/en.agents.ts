@@ -1092,6 +1092,9 @@ export const enAgents: Record<string, string> = {
   "agents.rdp_fullscreen_shortcut": "Fullscreen (Ctrl+Shift+F)",
   "agents.rdp_connection": "Connection",
   "agents.rdp_differential": "Only changes",
+  "agents.rdp_hide_cursor": "Hide target cursor",
+  "agents.rdp_hide_cursor_hint":
+    "Stop drawing the target's own mouse pointer into the stream; the console shows your pointer instead. Restarts the capture pipeline when toggled.",
   "agents.rdp_differential_hint":
     "Suppress unchanged frames: a static desktop costs one keyframe, and every changed frame is still sent. Restarts the capture pipeline when toggled.",
   "agents.rdp_disconnected": "Disconnected",

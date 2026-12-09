@@ -54,6 +54,8 @@ export default function RemoteDesktopPage() {
         onRefreshVideoDevices={rdp.requestVideoDevices}
         differential={rdp.differential}
         onToggleDifferential={rdp.toggleDifferential}
+        hideTargetCursor={rdp.hideTargetCursor}
+        onToggleHideTargetCursor={rdp.toggleHideTargetCursor}
         regionOn={rdp.regionOn}
         onToggleRegion={rdp.toggleRegion}
         active={rdp.sessionActive}

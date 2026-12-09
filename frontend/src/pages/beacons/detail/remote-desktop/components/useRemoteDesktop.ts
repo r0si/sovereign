@@ -131,6 +131,11 @@ export function useRemoteDesktop(agentId: string) {
     inputCapabilities: liveInputCapabilities,
     differential: liveDifferential,
     toggleDifferential: liveToggleDifferential,
+    // The target's own pointer in the capture (distinct from hideCursor below,
+    // which hides the pointer the console draws). Destructured under a live*
+    // name because `hideCursor` is already a local callback further down.
+    hideCursor: liveHideCursorTarget,
+    toggleHideCursor: liveToggleHideCursorTarget,
     audioOn: liveAudioOn,
     audioMuted: liveAudioMuted,
     audioVolume: liveAudioVolume,
@@ -773,6 +778,10 @@ export function useRemoteDesktop(agentId: string) {
     startMonitoring, stopMonitoring, handleStart, handleStop,
     handleClick, handleMouseMove, handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel, handleLostPointerCapture,
     handleContextMenu, handleMouseDown, handleWheel, hideCursor,
+    // The target's own pointer in the capture (distinct from hideCursor above,
+    // which hides the pointer the console draws).
+    hideTargetCursor: liveHideCursorTarget,
+    toggleHideTargetCursor: liveToggleHideCursorTarget,
     toggleFullscreen,
     setNativeWidth, setNativeHeight,
     mode, setMode,

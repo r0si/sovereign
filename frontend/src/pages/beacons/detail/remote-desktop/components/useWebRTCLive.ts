@@ -342,6 +342,10 @@ export function useWebRTCLive(agentId: string) {
   // Change-only capture (mpdecimate): suppress unchanged frames, still send
   // every changed one. Toggling restarts the agent's pipeline.
   const [differential, setDifferential] = useState(false);
+  // Hide the target's own pointer from the capture: the console draws the
+  // operator's pointer, so drawing both doubles it and shows where the real
+  // mouse sits. Toggling restarts the agent's pipeline.
+  const [hideCursor, setHideCursor] = useState(false);
   // Live audio: the Opus track is always negotiated; this flag starts/stops the
   // target's capture. The element starts muted because browsers block autoplay
   // with sound until the operator interacts.
@@ -794,6 +798,11 @@ export function useWebRTCLive(agentId: string) {
   const toggleDifferential = useCallback((enabled: boolean) => {
     setDifferential(enabled);
     sendSignal({ type: "differential", enabled });
+  }, [sendSignal]);
+
+  const toggleHideCursor = useCallback((enabled: boolean) => {
+    setHideCursor(enabled);
+    sendSignal({ type: "hide_cursor", hide_cursor: enabled });
   }, [sendSignal]);
 
   const toggleAudio = useCallback((enabled: boolean) => {
@@ -1401,6 +1410,8 @@ export function useWebRTCLive(agentId: string) {
     inputCapabilities,
     differential,
     toggleDifferential,
+    hideCursor,
+    toggleHideCursor,
     audioOn,
     audioMuted,
     audioVolume,
