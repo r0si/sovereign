@@ -16,7 +16,9 @@ import (
 // broadcast. agent_groups carries its own tenant_id, so the lookup is scoped now.
 func TestEmergencyStopRejectsAForeignGroup(t *testing.T) {
 	s := mustTenantServer(t)
-	foreign := db.AgentGroup{Name: "their-group", TenantID: 2}
+	// The id is app-generated for groups, so it has to be set explicitly or the
+	// handler reads an empty group_id and silently kills the whole fleet.
+	foreign := db.AgentGroup{ID: "group-theirs", Name: "their-group", TenantID: 2}
 	if err := s.db.Create(&foreign).Error; err != nil {
 		t.Fatalf("seed group: %v", err)
 	}
