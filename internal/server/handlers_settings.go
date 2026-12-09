@@ -1030,18 +1030,34 @@ func (s *Server) handleGetSettingsWebhooks(c *gin.Context) {
 
 func (s *Server) handleSaveSettingsWebhooks(c *gin.Context) {
 	var req struct {
-		Notifications interface{} `json:"notifications"`
+		// Raw so the SHAPE can be checked before it is stored: any non-array value
+		// was persisted verbatim, and the GET then failed to unmarshal it, leaving
+		// the notifications page answering 500 until someone repaired the row by
+		// hand.
+		Notifications *json.RawMessage `json:"notifications"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, "invalid request")
 		return
 	}
-	data, err := json.Marshal(req.Notifications)
-	if err != nil {
-		respondError(c, http.StatusBadRequest, "failed to marshal notifications")
-		return
+	// An absent list (or an explicit null) means "no targets", which the GET
+	// reports as [] -- storing the literal "null" made the two empty states
+	// disagree.
+	payload := "[]"
+	if req.Notifications != nil {
+		var targets []json.RawMessage
+		if err := json.Unmarshal(*req.Notifications, &targets); err != nil {
+			respondError(c, http.StatusBadRequest, "notifications must be an array of targets")
+			return
+		}
+		data, err := json.Marshal(targets)
+		if err != nil || len(targets) == 0 {
+			payload = "[]"
+		} else {
+			payload = string(data)
+		}
 	}
-	cfg := db.ServerConfig{Key: "notification_targets", Value: string(data), UpdatedAt: time.Now()}
+	cfg := db.ServerConfig{Key: "notification_targets", Value: payload, UpdatedAt: time.Now()}
 	if err := s.db.Save(&cfg).Error; err != nil {
 		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Notification config"))
 		return
