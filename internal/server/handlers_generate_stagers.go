@@ -79,7 +79,7 @@ func (s *Server) bindStagerForm(c *gin.Context) (*stagerGenerateForm, error) {
 	}
 
 	if !isDNS {
-		resolved, err := s.resolveListener(form.ListenerID)
+		resolved, err := s.resolveListenerForRequest(c, form.ListenerID)
 		if err != nil {
 			return nil, fmt.Errorf("invalid listener configuration")
 		}

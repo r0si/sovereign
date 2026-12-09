@@ -63,7 +63,7 @@ func (s *Server) handleGeneratePS1(c *gin.Context) {
 		return
 	}
 
-	resolved, err := s.resolveListener(form.ListenerID)
+	resolved, err := s.resolveListenerForRequest(c, form.ListenerID)
 	if err != nil {
 		respondError(c, http.StatusBadRequest, "Invalid listener configuration")
 		return
@@ -190,7 +190,7 @@ func (s *Server) handleGenerateOneLiner(c *gin.Context) {
 	}
 
 	if !isP2P && !isDNS {
-		resolved, err := s.resolveListener(form.ListenerID)
+		resolved, err := s.resolveListenerForRequest(c, form.ListenerID)
 		if err != nil {
 			respondError(c, http.StatusBadRequest, "Invalid listener configuration")
 			return

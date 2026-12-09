@@ -223,7 +223,7 @@ func (s *Server) parseBinaryForm(c *gin.Context) (*binaryGenForm, bool) {
 	}
 
 	if !isP2P && !isDNS {
-		resolved, err := s.resolveListener(form.ListenerID)
+		resolved, err := s.resolveListenerForRequest(c, form.ListenerID)
 		if err != nil {
 			respondError(c, http.StatusBadRequest, "Invalid listener configuration")
 			return nil, false

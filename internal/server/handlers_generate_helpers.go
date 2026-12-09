@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/obfuscation"
 )
@@ -107,9 +108,27 @@ type resolvedListener struct {
 // For TCP/TLS:    C2URL = "scheme://host:port", Protocol = "tcp"
 // For DNS:        C2URL = "dns://host", Protocol = "dns", DNSDomain/DNSServer set
 // For gRPC/SSH/WSS/ICMP: Protocol matches transport
+// resolveListener resolves a listener for a SYSTEM path (an implant's own beacon,
+// a signed staging token) where the id is already trusted and there is no caller.
 func (s *Server) resolveListener(listenerID uint) (*resolvedListener, error) {
+	return s.resolveListenerWith(nil, listenerID)
+}
+
+// resolveListenerForRequest resolves a listener for an operator request. The id
+// comes from the form body, so it is tenant-scoped: another tenant's listener
+// answers "not found" like every other scoped read, instead of resolving into a
+// generated payload that points at (and discloses) their listener.
+func (s *Server) resolveListenerForRequest(c *gin.Context, listenerID uint) (*resolvedListener, error) {
+	return s.resolveListenerWith(c, listenerID)
+}
+
+func (s *Server) resolveListenerWith(c *gin.Context, listenerID uint) (*resolvedListener, error) {
+	q := s.db
+	if c != nil {
+		q = s.tenantScope(q, c)
+	}
 	var listener db.Listener
-	if err := s.db.First(&listener, listenerID).Error; err != nil || !listener.Enabled {
+	if err := q.First(&listener, listenerID).Error; err != nil || !listener.Enabled {
 		return nil, fmt.Errorf("listener not found or disabled")
 	}
 
@@ -135,10 +154,17 @@ func (s *Server) resolveListener(listenerID uint) (*resolvedListener, error) {
 		r.Protocol = "tcp"
 		r.BeaconTransport = "tcp"
 	case "dns":
-		r.C2URL = fmt.Sprintf("dns://%s", listener.Host)
+		// The zone the server BINDS (and keys the listener by) is DNSDomain, not
+		// Host. Reporting Host here handed out a domain the listener never
+		// answered once the two drifted apart.
+		zone := listener.DNSDomain
+		if zone == "" {
+			zone = listener.Host
+		}
+		r.C2URL = fmt.Sprintf("dns://%s", zone)
 		r.Protocol = "dns"
 		r.BeaconTransport = "dns"
-		r.DNSDomain = listener.Host
+		r.DNSDomain = zone
 		r.DNSServer = listener.Host
 	case "grpc", "grpcs":
 		r.C2URL = fmt.Sprintf("%s://%s:%d", sch, listener.Host, listener.Port)
@@ -153,7 +179,13 @@ func (s *Server) resolveListener(listenerID uint) (*resolvedListener, error) {
 		r.Protocol = listener.Type
 		r.BeaconTransport = "wss"
 	case "icmp":
-		r.C2URL = fmt.Sprintf("icmp://%s", listener.Host)
+		// Same as DNS: the bind uses ICMPAddr, so that is the address an implant
+		// must aim at.
+		icmpAddr := listener.ICMPAddr
+		if icmpAddr == "" {
+			icmpAddr = listener.Host
+		}
+		r.C2URL = fmt.Sprintf("icmp://%s", icmpAddr)
 		r.Protocol = "icmp"
 		r.BeaconTransport = "icmp"
 	case "mtls":
@@ -173,18 +205,31 @@ func (s *Server) resolveListener(listenerID uint) (*resolvedListener, error) {
 	return r, nil
 }
 
-// Listener cache (optimization)
+// Listener cache (optimization). Keyed by TENANT: one global slice listed every
+// tenant's listeners (host, port, name) in the generate and infrastructure
+// pickers, and a picker entry the operator could never resolve was the visible
+// symptom.
 var (
-	listenerCache     []db.Listener
-	listenerCacheTime time.Time
-	listenerCacheMu   sync.RWMutex
-	listenerCacheTTL  = 30 * time.Second
+	listenerCacheByTenant = map[uint]listenerCacheEntry{}
+	listenerCacheMu       sync.RWMutex
+	listenerCacheTTL      = 30 * time.Second
 )
 
-func (s *Server) getListeners() []db.Listener {
+type listenerCacheEntry struct {
+	at        time.Time
+	listeners []db.Listener
+}
+
+// getListeners returns the enabled listeners the caller may use. A failed tenant
+// lookup lists nothing (fail closed), matching tenantScope.
+func (s *Server) getListeners(c *gin.Context) []db.Listener {
+	tid, ok := s.resolveTenant(c)
+	if !ok {
+		return nil
+	}
 	listenerCacheMu.RLock()
-	if time.Since(listenerCacheTime) < listenerCacheTTL {
-		result := listenerCache
+	if e, hit := listenerCacheByTenant[tid]; hit && time.Since(e.at) < listenerCacheTTL {
+		result := e.listeners
 		listenerCacheMu.RUnlock()
 		return result
 	}
@@ -193,17 +238,21 @@ func (s *Server) getListeners() []db.Listener {
 	listenerCacheMu.Lock()
 	defer listenerCacheMu.Unlock()
 
-	// Double-check after acquiring write lock
-	if time.Since(listenerCacheTime) < listenerCacheTTL {
-		return listenerCache
+	if e, hit := listenerCacheByTenant[tid]; hit && time.Since(e.at) < listenerCacheTTL {
+		return e.listeners
 	}
 
-	if err := s.db.Select("id", "name", "host", "port", "scheme", "type", "protocol").
-		Where("enabled = ?", true).Limit(500).Find(&listenerCache).Error; err != nil {
+	q := s.db.Select("id", "name", "host", "port", "scheme", "type", "protocol").
+		Where("enabled = ?", true)
+	if tid != 0 {
+		q = q.Where("tenant_id = ?", tid)
+	}
+	var loaded []db.Listener
+	if err := q.Limit(500).Find(&loaded).Error; err != nil {
 		slog.Error("Failed to load listener cache for payload gen", "err", err)
 	}
-	listenerCacheTime = time.Now()
-	return listenerCache
+	listenerCacheByTenant[tid] = listenerCacheEntry{at: time.Now(), listeners: loaded}
+	return loaded
 }
 
 func (s *Server) implantDataDir() string {

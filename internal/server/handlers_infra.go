@@ -38,7 +38,7 @@ type acmeProvisionRequest struct {
 }
 
 func (s *Server) handleInfrastructurePage(c *gin.Context) {
-	listeners := s.getListeners()
+	listeners := s.getListeners(c)
 	s.renderPageOrJSON(c, gin.H{
 		"Title":     "Infrastructure Automation",
 		"ActiveNav": "infrastructure",

@@ -381,7 +381,7 @@ func (s *Server) handleDeleteProfile(c *gin.Context) {
 }
 
 func (s *Server) handleGeneratePage(c *gin.Context) {
-	listeners := s.getListeners()
+	listeners := s.getListeners(c)
 	presetsJSON, ok := marshalJSONSafe(payload.ListProfilePresets(s.implantDataDir()))
 	if !ok {
 		respondError(c, http.StatusInternalServerError, "failed to marshal presets")

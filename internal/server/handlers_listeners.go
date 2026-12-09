@@ -579,12 +579,21 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 	}
 	// Keep protocol-specific fields consistent with Host for port-less schemes
 	// when the operator edited only host (UI exposes Host for DNS/ICMP too).
+	// DNSDomain/ICMPAddr are what the bind and the listener key use, so a Host
+	// edit has to move them: only filling them when they were empty left the old
+	// zone/address bound while resolveListener advertised the new Host.
 	switch l.Scheme {
 	case "dns":
+		if updates.DNSDomain == "" && updates.Host != "" {
+			l.DNSDomain = l.Host
+		}
 		if l.DNSDomain == "" {
 			l.DNSDomain = l.Host
 		}
 	case "icmp":
+		if updates.ICMPAddr == "" && updates.Host != "" {
+			l.ICMPAddr = l.Host
+		}
 		if l.ICMPAddr == "" {
 			l.ICMPAddr = l.Host
 			if l.Host == "" {
