@@ -283,9 +283,11 @@ type Server struct {
 	// NTLM relay session tracking
 	ntlmRelays *ntlmRelayStore
 
-	// Bulk operation history ring buffer
+	// Bulk operation history ring buffer. bulkHistorySeq feeds the row ids, which
+	// must stay unique after the ring wraps (the console keys its list by them).
 	placementsCache placementsCache
 	bulkHistory     []BulkResult
+	bulkHistorySeq  uint64
 	bulkHistoryMu   sync.Mutex
 
 	// Per-agent task queue depth tracking (agentID → pending task count)

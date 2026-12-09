@@ -626,7 +626,12 @@ func (s *Server) broadcastAgentDataUpdate(agentID string, data map[string]interf
 		slog.Error("Failed to marshal agent data update", "err", err)
 		return
 	}
-	s.broadcastToTenantWhere(notification, agentID, false, func(sub wsSubscriber) bool { return sub.CanViewAgents })
+	// Reliable: these are operator edits and agent-reported settings (notes, tags,
+	// sleep interval, auto_adapt). There is no other frame that tells a console the
+	// value changed, so a dropped update leaves a stale label on screen until an
+	// unrelated refetch. The volume is one frame per operator action or per task
+	// result, so the reliable policy costs nothing in practice.
+	s.broadcastToTenantWhere(notification, agentID, true, func(sub wsSubscriber) bool { return sub.CanViewAgents })
 }
 
 // broadcastShellOutput delivers unsolicited interactive-shell bytes. These
@@ -773,9 +778,14 @@ func truncateString(s string, max int) string {
 func (s *Server) pushBulkResult(r BulkResult) {
 	s.bulkHistoryMu.Lock()
 	defer s.bulkHistoryMu.Unlock()
+	// Monotonic id. Deriving it from len(s.bulkHistory)+1 handed every row the same
+	// id once the ring filled (trim to 49, id 50, forever after), and the console
+	// keys the history list by it, so React received duplicate keys and could
+	// render the wrong row for a command.
+	s.bulkHistorySeq++
+	r.ID = int(s.bulkHistorySeq)
 	if len(s.bulkHistory) >= maxBulkHistory {
 		s.bulkHistory = s.bulkHistory[1:]
 	}
-	r.ID = len(s.bulkHistory) + 1
 	s.bulkHistory = append(s.bulkHistory, r)
 }
