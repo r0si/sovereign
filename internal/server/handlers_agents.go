@@ -316,7 +316,13 @@ func (s *Server) handleAgentDetail(c *gin.Context) {
 }
 
 func (s *Server) listAgentScreenshots(agentID string) ([]string, error) {
-	screenshotDir := filepath.Join(s.rawDataDir(), "screenshots", agentID)
+	// safeJoin like every other per-agent file path in this tree: the id travels
+	// from a URL parameter (and an implant picks its own uuid at registration), so
+	// a "../.." id must not turn into a directory listing somewhere else.
+	screenshotDir := safeJoin(filepath.Join(s.rawDataDir(), "screenshots"), agentID)
+	if screenshotDir == "" {
+		return nil, fmt.Errorf("invalid agent id")
+	}
 	files, err := os.ReadDir(screenshotDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -541,6 +547,17 @@ func (s *Server) deleteAgentRecord(id string) bool {
 	// lportfwdTargets carry the (now deleted) agent's dial target and the
 	// sockets would linger until process exit otherwise.
 	s.cleanupLPortFwdForAgent(id)
+	// Drop the screen-monitor registries for the deleted agent. A cached frame is
+	// a whole base64 JPEG and the slot keeps answering "still streaming" to code
+	// that gates on it; without this, deleting a monitored agent left both behind
+	// until the daily sweep (or, for the frame, forever on a busy server).
+	monitorKey := strings.ToLower(id)
+	s.screenMonitorMu.Lock()
+	s.ensureScreenMonitorMapsLocked()
+	delete(s.screenMonitorImplants, monitorKey)
+	delete(s.screenMonitorOps, monitorKey)
+	s.screenMonitorMu.Unlock()
+	s.dropCachedScreenFrame(monitorKey)
 	screenshotsDir := safeJoin(filepath.Join(s.rawDataDir(), "screenshots"), id)
 	if screenshotsDir != "" {
 		if err := os.RemoveAll(screenshotsDir); err != nil {
