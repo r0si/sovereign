@@ -153,7 +153,10 @@ func (s *Server) handleCampaignDelete(c *gin.Context) {
 func (s *Server) handleCampaignMitre(c *gin.Context) {
 	id := c.Param("id")
 	var campaign db.Campaign
-	if !s.findOrFailPreload(c, &campaign, id, "campaign", "Agents") {
+	// Tenant-scoped like every other campaign read. This one used the
+	// context-ignoring findOrFailPreload, so /campaigns/:id/mitre answered with
+	// another tenant's campaign name, phase counts and timeline.
+	if !s.loadCampaignScoped(c, &campaign, id, "Agents") {
 		return
 	}
 
@@ -472,12 +475,15 @@ func (s *Server) handleMitreTimeline(c *gin.Context) {
 
 	var tasks []db.Task
 	if len(agentIDs) > 0 {
-		if err := s.db.Where("agent_id IN ?", agentIDs).Order("created_at asc").Limit(CampaignTaskLimit).Find(&tasks).Error; err != nil {
+		if err := s.tenantScope(s.db, c).Where("agent_id IN ?", agentIDs).Order("created_at asc").Limit(CampaignTaskLimit).Find(&tasks).Error; err != nil {
 			handleQueryError(c, err, "Failed to query campaign timeline tasks")
 			return
 		}
 	} else {
-		if err := s.db.Order("created_at asc").Limit(MITRETimelineLimit).Find(&tasks).Error; err != nil {
+		// The fallback is a fleet-wide task list, so it carries the tenant scope
+		// the comment above promises. It used the bare pool handle: every tenant's
+		// task types, agent ids and timings were returned to any operator.
+		if err := s.tenantScope(s.db, c).Order("created_at asc").Limit(MITRETimelineLimit).Find(&tasks).Error; err != nil {
 			handleQueryError(c, err, "Failed to query MITRE timeline tasks")
 			return
 		}

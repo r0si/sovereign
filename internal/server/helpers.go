@@ -309,18 +309,10 @@ func (s *Server) roleGrantsOperator(role string) bool {
 	return db.IsCustomRole(s.db, role)
 }
 
-// findOrFailPreload fetches a record with preloaded associations by primary key.
-func (s *Server) findOrFailPreload(c *gin.Context, dest interface{}, id, entityName string, preloads ...string) bool {
-	q := s.db
-	for _, p := range preloads {
-		q = q.Preload(p)
-	}
-	if err := q.First(dest, "id = ?", id).Error; err != nil {
-		respondError(c, http.StatusNotFound, entityName+" not found")
-		return false
-	}
-	return true
-}
+// findOrFailPreload was removed: it took a *gin.Context and then ignored it for
+// scoping (a plain First by id), so /campaigns/:id/mitre served any tenant's
+// campaign to whoever guessed an id. Use loadXScoped (tenantScope + Preload) for
+// a lookup that must respect visibility.
 
 // currentUserID extracts the authenticated operator's user id. Returns false
 // (no response written — the caller decides the status) when the auth

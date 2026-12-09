@@ -54,9 +54,12 @@ func (s *Server) handleEmergencyStop(c *gin.Context) {
 	query := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("status != ?", "offline")
 
 	if groupID != "" {
-		// Group-scoped kill: only kill agents in the specified group
+		// Group-scoped kill: only kill agents in the specified group. The group
+		// itself is tenant-scoped (agent_groups carries its own tenant_id), so a
+		// foreign id answers 404 here instead of being accepted and reported in
+		// the audit/broadcast as if it were the caller's own group.
 		var group db.AgentGroup
-		if err := s.db.Where("id = ?", groupID).First(&group).Error; err != nil {
+		if err := s.tenantScope(s.db.Model(&db.AgentGroup{}), c).First(&group, "id = ?", groupID).Error; err != nil {
 			respondError(c, http.StatusNotFound, "Agent group not found")
 			return
 		}
