@@ -250,6 +250,20 @@ func (s *Server) findApprovableAIIntent(c *gin.Context) (db.AIExecutionIntent, a
 	return intent, principal, true
 }
 
+// intentTerminalStatus reports how an executed approval intent ended. A tool that
+// answered with an error is not a success: recording it as "executed" told every
+// later reader -- the intent history, the operator-action log, an auditor -- that
+// the action landed when it had been refused.
+func intentTerminalStatus(result string) string {
+	var body map[string]interface{}
+	if err := json.Unmarshal([]byte(result), &body); err == nil {
+		if _, failed := body["error"]; failed {
+			return "failed"
+		}
+	}
+	return "executed"
+}
+
 func (s *Server) handleAIIntentApprove(c *gin.Context) {
 	intent, principal, ok := s.findApprovableAIIntent(c)
 	if !ok {
@@ -271,7 +285,8 @@ func (s *Server) handleAIIntentApprove(c *gin.Context) {
 		Principal: principal, SessionID: intent.SessionID, RunID: intent.RunID, ApprovedIntent: true,
 	}, intent.ToolName, intent.Arguments)
 	summary := truncateString(result, 500)
-	intent.Status, intent.DecidedBy, intent.DecidedAt = "executed", principal.Username, &now
+	finalStatus := intentTerminalStatus(result)
+	intent.Status, intent.DecidedBy, intent.DecidedAt = finalStatus, principal.Username, &now
 	intent.Result, intent.ResultDigest, intent.UpdatedAt = result, summary, time.Now()
 	var resultBody map[string]interface{}
 	if json.Unmarshal([]byte(result), &resultBody) == nil {
@@ -287,7 +302,7 @@ func (s *Server) handleAIIntentApprove(c *gin.Context) {
 	s.appendAIRunEvent(intent.RunID, "tool_result", result)
 	s.finishRunIfNoPendingIntents(intent.RunID)
 	s.LogOperatorAction(c, OperatorAction{Action: "ai_intent_approve", Resource: "ai", TargetID: intent.ID, RiskLevel: intent.Risk, Details: intent.ArgumentsDigest})
-	respond(c, gin.H{"id": intent.ID, "status": "executed", "result": summary})
+	respond(c, gin.H{"id": intent.ID, "status": finalStatus, "result": summary})
 }
 
 func (s *Server) handleAIIntentReject(c *gin.Context) {
