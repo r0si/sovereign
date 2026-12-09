@@ -148,7 +148,9 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
       const rect = next.rect ?? null;
       const display = rect ? compositor.draw(next.data, rect) : Promise.resolve(next.data);
       void display.then((resolved) => {
-        if (!mountedRef.current) return;
+        // null means the compositor could not show this input (a patch with no
+        // base frame). Keep the current picture and wait for the next keyframe.
+        if (!mountedRef.current || !resolved) return;
         // Viewer and gallery keep SEPARATE object URLs on purpose: the viewer
         // revokes its previous URL on every frame, which must not break the
         // gallery thumbnail of that same frame. (Two URLs to one Blob share

@@ -29,9 +29,31 @@ export function parseRect(raw?: string | null): Rect | null {
   return { x, y, w, h };
 }
 
+/**
+ * clampPatch clips a damage rectangle to the canvas it will be painted into.
+ * It returns null when nothing of the patch lands inside: a stale rect from a
+ * previous resolution would otherwise draw a fragment over the wrong pixels.
+ */
+export function clampPatch(rect: Rect, width: number, height: number): Rect | null {
+  if (width <= 0 || height <= 0) return null;
+  // The patch's own origin must land inside the frame. Clamping a fully
+  // out-of-frame origin onto the last column would paint a one-pixel sliver
+  // instead of reporting that the rect does not belong to this canvas.
+  if (rect.x < 0 || rect.y < 0 || rect.x >= width || rect.y >= height) return null;
+  const w = Math.min(rect.w, width - rect.x);
+  const h = Math.min(rect.h, height - rect.y);
+  if (w <= 0 || h <= 0) return null;
+  return { x: rect.x, y: rect.y, w, h };
+}
+
 export interface FrameCompositor {
-  /** Draw one frame; rect null means "this is a full frame". Returns the displayable URL. */
-  draw: (src: string, rect: Rect | null) => Promise<string>;
+  /**
+   * Draw one frame; rect null means "this is a full frame". Returns the
+   * displayable URL, or null when the input cannot be displayed: a patch that
+   * arrives before any full frame has no base to composite onto, and showing the
+   * fragment alone would replace the viewer with a 64 px corner.
+   */
+  draw: (src: string, rect: Rect | null) => Promise<string | null>;
   /** Forget the accumulated frame (agent switch, stream stop). */
   reset: () => void;
 }
@@ -56,7 +78,7 @@ export function useFrameCompositor(): FrameCompositor {
 
   useEffect(() => () => { release(); }, [release]);
 
-  const draw = useCallback(async (src: string, rect: Rect | null): Promise<string> => {
+  const draw = useCallback(async (src: string, rect: Rect | null): Promise<string | null> => {
     const gen = generationRef.current;
     const img = new Image();
     img.src = src;
@@ -69,6 +91,14 @@ export function useFrameCompositor(): FrameCompositor {
     if (gen !== generationRef.current) return src;
 
     let canvas = canvasRef.current;
+    if (rect && !canvas) {
+      // No base frame to composite onto yet: the stream just started, the
+      // operator switched agents, or the console was opened mid-stream. Creating
+      // a canvas here would size it to the PATCH, so the viewer would show one
+      // damage rectangle blown up to full size. Drop it and let the agent's next
+      // keyframe establish the baseline.
+      return null;
+    }
     if (!canvas || !rect) {
       canvas = document.createElement("canvas");
       canvas.width = img.naturalWidth;
@@ -76,19 +106,20 @@ export function useFrameCompositor(): FrameCompositor {
       canvasRef.current = canvas;
     }
     const ctx = canvas.getContext("2d");
-    if (!ctx) return src;
+    if (!ctx) return rect ? null : src;
     if (rect) {
       // Clamp so a stale rect from a previous resolution cannot paint outside.
-      const w = Math.min(rect.w, canvas.width - rect.x);
-      const h = Math.min(rect.h, canvas.height - rect.y);
-      if (w <= 0 || h <= 0) return src;
-      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, rect.x, rect.y, w, h);
+      const target = clampPatch(rect, canvas.width, canvas.height);
+      if (!target) return null;
+      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, target.x, target.y, target.w, target.h);
     } else {
       ctx.drawImage(img, 0, 0);
     }
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    if (!blob || gen !== generationRef.current) return src;
+    // A patch that could not be re-encoded is not displayable on its own; a full
+    // frame still is.
+    if (!blob || gen !== generationRef.current) return rect ? null : src;
     release();
     const url = URL.createObjectURL(blob);
     ownedUrlRef.current = url;

@@ -100,6 +100,21 @@ func sendScreenFrame(data []byte) bool {
 	return sendScreenPayload(data, "/api/v1/screen_frame")
 }
 
+// sendScreenKeyframe always puts a full frame on the wire.
+//
+// The dedupe in sendScreenFrame must not apply here: a keyframe exists to
+// REPAIR the console (it fires every screenKeyframeEvery frames, and after a
+// lost patch). On a static desktop the repair frame is byte-identical to the
+// last one, so the dedupe would answer "already delivered" and the console
+// would keep the stale picture until something on screen changed -- exactly
+// the case the periodic refresh was added for.
+func sendScreenKeyframe(data []byte) bool {
+	lastScreenFrameMu.Lock()
+	lastScreenFrameHash = screenFrameHash(data)
+	lastScreenFrameMu.Unlock()
+	return sendScreenPayload(data, "/api/v1/screen_frame")
+}
+
 // sendScreenPatch delivers one damage rectangle. The rect travels in the
 // envelope so the console can composite it onto the last full frame instead of
 // repainting the whole stage.

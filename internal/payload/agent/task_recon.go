@@ -81,7 +81,7 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		// patches onto a picture that was never delivered -- a corrupted view
 		// until the periodic keyframe. A nil baseline plans a keyframe.
 		var prev *image.RGBA
-		if sendScreenFrame(firstJPEG) {
+		if sendScreenKeyframe(firstJPEG) {
 			prev = first
 		}
 		// Video mode: use FPS-derived interval when codec is h264 and FPS>1
@@ -99,7 +99,13 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		// encode per tick, and any cursor blink made every frame "different".
 		// Now each capture is diffed against the previous one and only the
 		// changed tiles are encoded; nothing changed means nothing is sent.
+		//
+		// sentSinceKeyframe drives the periodic repair: a keyframe is only due
+		// when a patch or frame actually went out since the last one. A desktop
+		// that sent nothing cannot have lost a patch, so refreshing it would
+		// cost a full frame every screenKeyframeEvery ticks forever.
 		frameIndex := 1
+		sentSinceKeyframe := false
 		curQuality := quality
 		for {
 			<-timer.C
@@ -113,13 +119,16 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 				return
 			}
 			cur := flattenRGBA(raw)
-			plan := planScreenFrame(prev, cur, false, frameIndex)
+			refreshDue := frameIndex%screenKeyframeEvery == 0 && sentSinceKeyframe
+			plan := planScreenFrame(prev, cur, false, refreshDue)
 			frameIndex++
 			if plan.Changed {
 				sent := false
 				if plan.Keyframe {
 					if data, encErr := encodeJPEG(cur, curQuality); encErr == nil {
-						sent = sendScreenFrame(data)
+						// Not sendScreenFrame: a repair keyframe must go out even
+						// when it is byte-identical to the last full frame.
+						sent = sendScreenKeyframe(data)
 					}
 				} else {
 					sent = sendScreenPatches(cur, plan.Rects, curQuality)
@@ -127,6 +136,7 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 				// Advance the baseline only when every part was delivered: a
 				// failed send must be retried, not swallowed.
 				if sent {
+					sentSinceKeyframe = !plan.Keyframe
 					if prev == nil || !prev.Bounds().Size().Eq(cur.Bounds().Size()) {
 						prev = image.NewRGBA(image.Rect(0, 0, cur.Bounds().Dx(), cur.Bounds().Dy()))
 					}

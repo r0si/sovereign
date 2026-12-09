@@ -106,12 +106,12 @@ func TestAdaptStreamQuality(t *testing.T) {
 func TestPlanScreenFrame(t *testing.T) {
 	base := paintFrame(256, 128, image.Rect(0, 0, 0, 0))
 
-	if plan := planScreenFrame(base, base, false, 1); plan.Changed {
+	if plan := planScreenFrame(base, base, false, false); plan.Changed {
 		t.Fatalf("identical frames planned a send: %+v", plan)
 	}
 
 	changed := paintFrame(256, 128, image.Rect(0, 0, 64, 64))
-	plan := planScreenFrame(base, changed, false, 1)
+	plan := planScreenFrame(base, changed, false, false)
 	if !plan.Changed || plan.Keyframe || len(plan.Rects) != 1 {
 		t.Fatalf("delta plan = %+v, want one rect", plan)
 	}
@@ -119,22 +119,49 @@ func TestPlanScreenFrame(t *testing.T) {
 		t.Fatalf("rect = %+v, want the top-left tile", r)
 	}
 
-	if plan := planScreenFrame(base, changed, false, screenKeyframeEvery); !plan.Keyframe {
-		t.Fatalf("frame %d must be a keyframe: %+v", screenKeyframeEvery, plan)
+	// The periodic repair is a keyframe even when nothing changed, because the
+	// caller only asks for it after a send that the console may have missed.
+	if plan := planScreenFrame(base, base, false, true); !plan.Keyframe {
+		t.Fatalf("a due refresh must be a keyframe: %+v", plan)
 	}
-	if plan := planScreenFrame(nil, changed, false, 1); !plan.Keyframe {
+	if plan := planScreenFrame(nil, changed, false, false); !plan.Keyframe {
 		t.Fatal("the first frame must be a keyframe")
 	}
-	if plan := planScreenFrame(base, changed, true, 1); !plan.Keyframe {
+	if plan := planScreenFrame(base, changed, true, false); !plan.Keyframe {
 		t.Fatal("forceKeyframe must produce a keyframe")
 	}
-	if plan := planScreenFrame(base, nil, false, 1); plan.Changed {
+	if plan := planScreenFrame(base, nil, false, false); plan.Changed {
 		t.Fatal("a failed capture must not be sent")
 	}
 	// A size change invalidates the comparison and must resend everything.
 	other := paintFrame(128, 128, image.Rect(0, 0, 0, 0))
-	if plan := planScreenFrame(base, other, false, 1); !plan.Keyframe {
+	if plan := planScreenFrame(base, other, false, false); !plan.Keyframe {
 		t.Fatalf("resized frame must be a keyframe: %+v", plan)
+	}
+}
+
+// TestPlanScreenFrameCollapsesFragmentedDamage: every patch is its own message,
+// so a full-screen change must collapse into one keyframe instead of hundreds of
+// patch messages. The previous version sent one message per 64 px cell.
+func TestPlanScreenFrameCollapsesFragmentedDamage(t *testing.T) {
+	base := paintFrame(640, 384, image.Rect(0, 0, 0, 0))
+	// 10x6 tiles at 64 px: 60 cells, above screenMaxPatches.
+	full := paintFrame(640, 384, image.Rect(0, 0, 640, 384))
+	if plan := planScreenFrame(base, full, false, false); !plan.Keyframe {
+		t.Fatalf("full-screen damage must be a keyframe, got %d rects", len(plan.Rects))
+	}
+
+	// Damaged area alone (few large rects) is enough to prefer one frame: five
+	// coalesced 640x64 bands are 83% of the frame.
+	wide := paintFrame(640, 384, image.Rect(0, 0, 640, 320))
+	if plan := planScreenFrame(base, wide, false, false); !plan.Keyframe {
+		t.Fatalf("83%% damaged area must be a keyframe, got %d rects", len(plan.Rects))
+	}
+
+	// A small change stays a patch: the cap must not disable delta streaming.
+	small := paintFrame(640, 384, image.Rect(0, 0, 64, 64))
+	if plan := planScreenFrame(base, small, false, false); plan.Keyframe || len(plan.Rects) != 1 {
+		t.Fatalf("a small change must stay a patch: %+v", plan)
 	}
 }
 
