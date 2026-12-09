@@ -138,8 +138,36 @@ func TestPlanScreenFrame(t *testing.T) {
 	}
 }
 
-// TestEncodeTileRectIsAValidJPEGOfTheRect proves a patch decodes on its own and
-// carries only the rect's pixels.
+// TestScreenFrameDedupeResets pins the restart behaviour: a new stream must not
+// be deduped against the previous stream's last frame, or the console stays
+// blank until the screen changes.
+func TestScreenFrameDedupeResets(t *testing.T) {
+	resetScreenFrameDedupe()
+	t.Cleanup(resetScreenFrameDedupe)
+
+	if !shouldSendScreenFrame("frame-a") {
+		t.Fatal("the first frame of a stream must be sent")
+	}
+	if shouldSendScreenFrame("frame-a") {
+		t.Fatal("an identical frame must be deduped")
+	}
+	if !shouldSendScreenFrame("frame-b") {
+		t.Fatal("a different frame must be sent")
+	}
+	resetScreenFrameDedupe()
+	if !shouldSendScreenFrame("frame-b") {
+		t.Fatal("after a reset the same frame must be sent again")
+	}
+}
+
+// TestSendScreenPatchesEmptyIsNotDelivered: with no rects there is nothing to
+// patch, so the caller must not advance its baseline.
+func TestSendScreenPatchesEmptyIsNotDelivered(t *testing.T) {
+	if sendScreenPatches(paintFrame(64, 64, image.Rect(0, 0, 0, 0)), nil, 70) {
+		t.Fatal("an empty patch set reported delivery")
+	}
+}
+
 func TestEncodeTileRectIsAValidJPEGOfTheRect(t *testing.T) {
 	img := paintFrame(128, 128, image.Rect(64, 64, 128, 128))
 	data, err := encodeTileRect(img, tileRect{X: 64, Y: 64, W: 64, H: 64}, 80)

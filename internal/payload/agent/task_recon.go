@@ -53,6 +53,10 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		res.Output = fmt.Sprintf("screen stream already running (interval=%ds quality=%d codec=%s fps=%d)", intervalSec, quality, vs.Codec, vs.FPS)
 		return
 	}
+	// A new stream starts from a clean dedupe slate: comparing its first frame
+	// against the previous stream's last one would show the operator nothing
+	// until the screen changed.
+	resetScreenFrameDedupe()
 	// Capture synchronously first so we never report "started" on a stream
 	// that cannot produce frames (headless/DUMMY display, no grabber, etc.).
 	firstRaw, err := captureScreenForDisplay(display)
@@ -72,7 +76,14 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		if atomic.LoadInt32(&screenStreaming) != 1 {
 			return
 		}
-		sendScreenFrame(firstJPEG)
+		// The baseline may only be a frame the console actually received. A
+		// failed first send would otherwise make the next 20 delta frames
+		// patches onto a picture that was never delivered -- a corrupted view
+		// until the periodic keyframe. A nil baseline plans a keyframe.
+		var prev *image.RGBA
+		if sendScreenFrame(firstJPEG) {
+			prev = first
+		}
 		// Video mode: use FPS-derived interval when codec is h264 and FPS>1
 		interval := time.Duration(intervalSec) * time.Second
 		if vs.Codec == "h264" && vs.FPS > 1 {
@@ -88,9 +99,6 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 		// encode per tick, and any cursor blink made every frame "different".
 		// Now each capture is diffed against the previous one and only the
 		// changed tiles are encoded; nothing changed means nothing is sent.
-		// The baseline starts at the frame already delivered above, so the
-		// first tick does not re-send it.
-		prev := first
 		frameIndex := 1
 		curQuality := quality
 		for {
@@ -119,7 +127,7 @@ func handleScreenStreamStart(task Task, res *TaskResult) {
 				// Advance the baseline only when every part was delivered: a
 				// failed send must be retried, not swallowed.
 				if sent {
-					if !prev.Bounds().Size().Eq(cur.Bounds().Size()) {
+					if prev == nil || !prev.Bounds().Size().Eq(cur.Bounds().Size()) {
 						prev = image.NewRGBA(image.Rect(0, 0, cur.Bounds().Dx(), cur.Bounds().Dy()))
 					}
 					copy(prev.Pix, cur.Pix)
@@ -144,20 +152,25 @@ func encodeJPEG(img *image.RGBA, quality int) ([]byte, error) {
 }
 
 // sendScreenPatches encodes and delivers one damage rectangle per message so a
-// patch carries only the pixels that changed. It reports whether any patch
-// reached the C2.
+// patch carries only the pixels that changed. It reports whether EVERY rect
+// reached the C2: the caller advances its damage baseline on true, and patches
+// are not retried individually, so a partial delivery would leave the missing
+// regions stale until the next keyframe.
 func sendScreenPatches(img *image.RGBA, rects []tileRect, quality int) bool {
-	sent := false
+	if len(rects) == 0 {
+		return false
+	}
+	delivered := 0
 	for _, r := range rects {
 		data, err := encodeTileRect(img, r, quality)
 		if err != nil || len(data) == 0 {
 			continue
 		}
 		if sendScreenPatch(data, r) {
-			sent = true
+			delivered++
 		}
 	}
-	return sent
+	return delivered == len(rects)
 }
 
 func parseScreenStreamSettings(command string) (intervalSec int, quality int) {
@@ -237,6 +250,7 @@ func parseVideoSettings(command string) VideoSettings {
 
 func handleScreenStreamStop(task Task, res *TaskResult) {
 	atomic.StoreInt32(&screenStreaming, 0)
+	resetScreenFrameDedupe()
 	res.Output = "screen stream stopped"
 }
 

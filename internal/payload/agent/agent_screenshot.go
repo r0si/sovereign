@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 func sendScreenStreamError(msg string) {
@@ -52,7 +53,13 @@ func sendScreenStreamError(msg string) {
 	}
 }
 
-var lastScreenFrameHash string
+// lastScreenFrameHash dedupes byte-identical frames. Guarded by a mutex: the
+// stream goroutine writes it while the start/stop task handlers reset it, and
+// an unguarded string is a data race the race job would flag.
+var (
+	lastScreenFrameMu   sync.Mutex
+	lastScreenFrameHash string
+)
 
 func screenFrameHash(data []byte) string {
 	if len(data) < 1024 {
@@ -62,15 +69,34 @@ func screenFrameHash(data []byte) string {
 	return fmt.Sprintf("%d:%x:%x", len(data), data[:256], data[len(data)-256:])
 }
 
+// shouldSendScreenFrame records h and reports whether it differs from the last
+// one. A duplicate is not a failure: the console already holds that frame.
+func shouldSendScreenFrame(h string) bool {
+	lastScreenFrameMu.Lock()
+	defer lastScreenFrameMu.Unlock()
+	if h == lastScreenFrameHash {
+		return false
+	}
+	lastScreenFrameHash = h
+	return true
+}
+
+// resetScreenFrameDedupe forgets the last frame so a (re)started stream is not
+// deduped against the previous stream's final frame -- that would leave the
+// console blank until something changed on screen.
+func resetScreenFrameDedupe() {
+	lastScreenFrameMu.Lock()
+	lastScreenFrameHash = ""
+	lastScreenFrameMu.Unlock()
+}
+
 func sendScreenFrame(data []byte) bool {
 	// Dirty-rect lite: skip identical frames (static desktop) — saves 80% bandwidth
-	h := screenFrameHash(data)
-	if h == lastScreenFrameHash {
+	if !shouldSendScreenFrame(screenFrameHash(data)) {
 		// Nothing new reached the wire, but the caller's baseline is still
 		// valid: the frame it produced is already on the client.
 		return true
 	}
-	lastScreenFrameHash = h
 	return sendScreenPayload(data, "/api/v1/screen_frame")
 }
 
