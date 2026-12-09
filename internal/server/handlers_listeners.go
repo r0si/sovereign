@@ -198,28 +198,16 @@ func (s *Server) startListenerForRecord(l *db.Listener, context string) bool {
 				"key", key, "context", context)
 			return true
 		}
-	}
 
-	// A key this server already holds is OUR socket, not a conflict. Without
-	// this check a second start (Enable on a listener that is already running, or
-	// an update that keeps the address) ran isPortAvailable against a port we own
-	// and reported "port not available", so the row was persisted as "stopped"
-	// while the socket kept serving beacons.
-	s.extraListenersMu.Lock()
-	_, alreadyBound := s.extraListeners[key]
-	s.extraListenersMu.Unlock()
-	if alreadyBound {
-		slog.Debug("Listener already bound by this server", "key", key, "context", context)
-		return true
-	}
-
-	// Port availability only applies to the schemes that bind a TCP/UDP port;
-	// DNS and ICMP keys are port-less. This runs after the "we already own this
-	// key" check above, which is what keeps a re-enable from failing on itself.
-	if scheme != "dns" && scheme != "icmp" && !isPortAvailable(l.Host, l.Port) {
-		slog.Warn("Port not available for listener, skipping",
-			"key", key, "context", context)
-		return false
+		// Check port availability. A port this server already holds reads as
+		// unavailable, which is the honest answer for THIS call: the caller is
+		// asking whether it can bind now. Callers that mean "the row is already
+		// served, do not touch it" check that themselves before calling here.
+		if !isPortAvailable(l.Host, l.Port) {
+			slog.Warn("Port not available for listener, skipping",
+				"key", key, "context", context)
+			return false
+		}
 	}
 
 	if err := s.startExtraListener(l, key, scheme); err != nil {
@@ -425,7 +413,13 @@ func (s *Server) handleCreateListener(c *gin.Context) {
 	// already served by the main HTTP server); otherwise it is marked stopped
 	// so the operator sees a truthful status instead of a dead "running" row.
 	if !s.startListenerForRecord(&l, "created") {
-		s.db.Model(&l).Update("status", "stopped")
+		// Mutate the copy that goes back to the caller too: the response used to
+		// say "running" for a listener whose bind had just failed, and the
+		// console table renders exactly this object.
+		l.Status = "stopped"
+		if err := s.db.Model(&l).Update("status", "stopped").Error; err != nil {
+			slog.Error("Failed to persist listener status", "listener_id", l.ID, "err", err)
+		}
 	}
 	s.syncListenerProbe(&l)
 
@@ -613,13 +607,26 @@ func (s *Server) handleUpdateListener(c *gin.Context) {
 	if changed {
 		s.stopExtraListener(oldKey)
 	}
-	if l.Enabled {
+	// Restart only when the restart is actually needed. The old code called the
+	// start path for every enabled row, so editing e.g. only the notes probed the
+	// port this very row holds, read "port not available", and flipped a live
+	// listener to status "stopped" -- the status column stopped describing the
+	// listener after any metadata edit.
+	switch {
+	case !l.Enabled:
+		s.stopExtraListener(oldKey)
+	case changed:
 		if !s.startListenerForRecord(&l, "updated") {
 			l.Status = "stopped"
 			s.db.Model(&l).Update("status", "stopped")
 		}
-	} else if updates.Enabled != nil && !*updates.Enabled {
-		s.stopExtraListener(oldKey)
+	case l.Status == "running":
+		// Already served and nothing restart-relevant changed: keep it.
+	default:
+		if !s.startListenerForRecord(&l, "updated") {
+			l.Status = "stopped"
+			s.db.Model(&l).Update("status", "stopped")
+		}
 	}
 	s.syncListenerProbe(&l)
 
@@ -682,6 +689,15 @@ func (s *Server) handleEnableListener(c *gin.Context) {
 	l, ok := s.loadListenerScoped(c, id)
 	if !ok {
 		respondError(c, http.StatusNotFound, "listener not found")
+		return
+	}
+	// Already enabled AND already served: a second Enable must not run the start
+	// path, which probes the port this row is holding, reads "port not
+	// available", and persists "stopped" over a live listener.
+	if l.Enabled && l.Status == "running" {
+		s.broadcastListenerUpdate("enabled", &l)
+		s.LogAuditRecord(c, "listener_enable", "listener", id, l.Name+" "+l.Scheme, true, nil)
+		respond(c, gin.H{"message": "Listener enabled"})
 		return
 	}
 	l.Enabled = true

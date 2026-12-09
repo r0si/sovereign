@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -151,7 +152,7 @@ func TestEnablingAnAlreadyBoundListenerKeepsRunningStatus(t *testing.T) {
 
 	listener := db.Listener{
 		Name: "re-enable", Scheme: "http", Type: "http", Protocol: "http",
-		Host: "127.0.0.1", Port: port, Status: "stopped",
+		Host: "127.0.0.1", Port: port, Status: "running", Enabled: true,
 	}
 	if err := s.db.Create(&listener).Error; err != nil {
 		t.Fatalf("seed listener: %v", err)
@@ -178,6 +179,89 @@ func TestEnablingAnAlreadyBoundListenerKeepsRunningStatus(t *testing.T) {
 	}
 	if _, still := s.extraListeners[listenerKey(&listener)]; !still {
 		t.Fatal("the registration was dropped by a re-enable")
+	}
+}
+
+// TestUpdatingMetadataKeepsALiveListenerRunning: the update path restarted every
+// enabled listener, so editing only the notes probed the port the row itself
+// holds, read "port not available", and persisted "stopped" over a live
+// listener.
+func TestUpdatingMetadataKeepsALiveListenerRunning(t *testing.T) {
+	s := newListenerCRUDTestServer(t)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	listener := db.Listener{
+		Name: "metadata-only", Scheme: "http", Type: "http", Protocol: "http",
+		Host: "127.0.0.1", Port: port, Status: "running", Enabled: true,
+	}
+	if err := s.db.Create(&listener).Error; err != nil {
+		t.Fatalf("seed listener: %v", err)
+	}
+	handle := &stubCloser{}
+	s.extraListeners[listenerKey(&listener)] = handle
+
+	w, c := newJSONRequest(http.MethodPut, "/", `{"notes":"touched"}`)
+	c.Params = gin.Params{{Key: "id", Value: itoa(int(listener.ID))}}
+	s.handleUpdateListener(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+	}
+	if handle.closed {
+		t.Fatal("a metadata-only update closed the live socket")
+	}
+	var stored db.Listener
+	if err := s.db.First(&stored, listener.ID).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if stored.Status != "running" {
+		t.Fatalf("status = %q, want running: nothing restart-relevant changed", stored.Status)
+	}
+	if stored.Notes != "touched" {
+		t.Fatalf("notes = %q, want the edit applied", stored.Notes)
+	}
+}
+
+// TestCreateListenerReportsTheRealStatus: when the bind fails the handler marked
+// the row "stopped" in the database but answered with the pre-bind copy, so the
+// console table (which renders exactly that object) showed a dead listener as
+// running until the next reload.
+func TestCreateListenerReportsTheRealStatus(t *testing.T) {
+	s := newListenerCRUDTestServer(t)
+
+	// Occupy the port so the bind genuinely fails.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	body := fmt.Sprintf(`{"name":"no-room","scheme":"http","host":"127.0.0.1","port":%d}`, port)
+	w, c := newJSONRequest(http.MethodPost, "/", body)
+	s.handleCreateListener(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Listener db.Listener `json:"listener"`
+	}
+	unmarshalData(t, w.Body.Bytes(), &resp)
+	if resp.Listener.Status != "stopped" {
+		t.Fatalf("response status = %q, want stopped: the bind failed", resp.Listener.Status)
+	}
+
+	var stored db.Listener
+	if err := s.db.First(&stored, resp.Listener.ID).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if stored.Status != "stopped" {
+		t.Fatalf("stored status = %q, want stopped", stored.Status)
 	}
 }
 
