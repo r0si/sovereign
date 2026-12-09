@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -248,6 +249,73 @@ func (s *Server) handleSettingsPage(c *gin.Context) {
 // the validation and the save then form one atomic window, and the file
 // watcher's reload (which takes the same lock) can never observe a
 // half-applied form of the operator's edit.
+// maxSettingsBodyBytes bounds a settings body read. The malleable profile page
+// submits a few KiB of headers; anything near this cap is not a settings form.
+const maxSettingsBodyBytes = 1 << 20
+
+// requestValues reads a settings submission regardless of its body shape.
+//
+// The console posts JSON while the original server-rendered settings page posted
+// a form. The handlers only called c.PostForm, which reads NOTHING from a JSON
+// body, so every console save silently applied nothing (or cleared the fields it
+// assigned unconditionally) and still answered "saved": the password page always
+// answered "Current password incorrect", the agent/server pages changed nothing,
+// and the malleable page turned the profile OFF because
+// `PostForm("enabled") == "true"` was false for an absent field.
+//
+// present reports whether the key was submitted at all, so an omitted field can
+// keep its current value instead of being wiped by omission.
+func requestValues(c *gin.Context) (values map[string]string, present map[string]bool) {
+	values = map[string]string{}
+	present = map[string]bool{}
+	if c == nil || c.Request == nil {
+		return values, present
+	}
+	if strings.Contains(c.ContentType(), "application/json") {
+		body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxSettingsBodyBytes))
+		if err != nil || len(body) == 0 {
+			return values, present
+		}
+		var decoded map[string]interface{}
+		if err := json.Unmarshal(body, &decoded); err != nil {
+			return values, present
+		}
+		for k, v := range decoded {
+			present[k] = true
+			switch t := v.(type) {
+			case string:
+				values[k] = t
+			case bool:
+				values[k] = strconv.FormatBool(t)
+			case float64:
+				values[k] = strconv.FormatFloat(t, 'f', -1, 64)
+			case nil:
+				values[k] = ""
+			}
+		}
+		return values, present
+	}
+	if err := c.Request.ParseForm(); err == nil {
+		for k, vs := range c.Request.PostForm {
+			if len(vs) > 0 {
+				values[k] = vs[0]
+				present[k] = true
+			}
+		}
+	}
+	return values, present
+}
+
+// settingsBool accepts every spelling a checkbox or a JSON boolean can produce.
+func settingsBool(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true", "1", "on", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Server) validateAndSaveConfigLocked(c *gin.Context, action string) bool { // config-lock: caller holds the write lock
 	if err := s.cfg.Validate(); err != nil {
 		slog.Warn("Config validation failed before save", "action", action, "err", err)
@@ -266,62 +334,86 @@ func (s *Server) validateAndSaveConfigLocked(c *gin.Context, action string) bool
 }
 
 func (s *Server) handleSaveAgentConfig(c *gin.Context) {
-	interval := c.PostForm("interval")
-	jitter := c.PostForm("jitter")
-	userAgent := c.PostForm("user_agent")
-	skipTLS := c.PostForm("skip_tls")
-	workingStart := c.PostForm("working_start")
-	workingEnd := c.PostForm("working_end")
-	workingTZ := c.PostForm("working_tz")
+	values, present := requestValues(c)
 
-	s.configMu.Lock()
-	if interval != "" {
-		var intInterval int
-		if _, err := fmt.Sscanf(interval, "%d", &intInterval); err == nil && intInterval >= 0 {
-			s.cfg.Implant.DefaultInterval = intInterval
+	// Parse and range-check BEFORE mutating the live config: the old body ignored
+	// a value it could not parse and still answered "saved successfully", so a
+	// typo looked like a successful save.
+	var (
+		intInterval, intJitter int
+		hasInterval, hasJitter bool
+	)
+	if present["interval"] {
+		v, err := strconv.Atoi(strings.TrimSpace(values["interval"]))
+		if err != nil || v < 0 {
+			respondError(c, http.StatusBadRequest, "interval must be a non-negative integer")
+			return
 		}
+		intInterval, hasInterval = v, true
 	}
-
-	if jitter != "" {
-		var intJitter int
-		if _, err := fmt.Sscanf(jitter, "%d", &intJitter); err == nil && intJitter >= 0 && intJitter <= 100 {
-			s.cfg.Implant.DefaultJitter = intJitter
+	if present["jitter"] {
+		v, err := strconv.Atoi(strings.TrimSpace(values["jitter"]))
+		if err != nil || v < 0 || v > 100 {
+			respondError(c, http.StatusBadRequest, "jitter must be an integer between 0 and 100")
+			return
 		}
+		intJitter, hasJitter = v, true
 	}
-
-	if userAgent != "" {
-		if len(userAgent) > 256 || !isPrintableASCII(userAgent) {
-			s.configMu.Unlock()
+	if present["user_agent"] && values["user_agent"] != "" {
+		if len(values["user_agent"]) > 256 || !isPrintableASCII(values["user_agent"]) {
 			respondError(c, http.StatusBadRequest, "Invalid user agent")
 			return
 		}
-		s.cfg.Implant.DefaultUA = userAgent
+	}
+	var capMs int
+	hasCap := false
+	if present["max_random_interval_ms"] && strings.TrimSpace(values["max_random_interval_ms"]) != "" {
+		v, err := strconv.Atoi(strings.TrimSpace(values["max_random_interval_ms"]))
+		if err != nil {
+			respondError(c, http.StatusBadRequest, "max_random_interval_ms must be an integer")
+			return
+		}
+		capMs, hasCap = clampMaxRandomIntervalMs(v), true
 	}
 
-	s.cfg.Implant.DefaultSkipTLS = skipTLS == "true" || skipTLS == "1"
+	s.configMu.Lock()
+	if hasInterval {
+		s.cfg.Implant.DefaultInterval = intInterval
+	}
+	if hasJitter {
+		s.cfg.Implant.DefaultJitter = intJitter
+	}
+	if present["user_agent"] && values["user_agent"] != "" {
+		s.cfg.Implant.DefaultUA = values["user_agent"]
+	}
+	// Omitted fields keep their current value: an absent skip_tls used to mean
+	// "false", which silently disarmed the fleet default on any partial save.
+	if present["skip_tls"] {
+		s.cfg.Implant.DefaultSkipTLS = settingsBool(values["skip_tls"])
+	}
+	if present["working_start"] {
+		s.cfg.Implant.DefaultWorkingStart = values["working_start"]
+	}
+	if present["working_end"] {
+		s.cfg.Implant.DefaultWorkingEnd = values["working_end"]
+	}
+	if present["working_tz"] {
+		s.cfg.Implant.DefaultWorkingTZ = values["working_tz"]
+	}
 
-	s.cfg.Implant.DefaultWorkingStart = workingStart
-	s.cfg.Implant.DefaultWorkingEnd = workingEnd
-	s.cfg.Implant.DefaultWorkingTZ = workingTZ
-
-	// Fleet-default beacon timing randomization. Backwards-safe: an omitted
-	// value (older client / form that does not expose the field) leaves the
-	// current setting untouched rather than clobbering it, so this cannot reset
-	// a fleet default an operator set via config.yaml. An explicit recognized
+	// Fleet-default beacon timing randomization. An omitted value leaves the
+	// current setting untouched rather than clobbering it; an explicit recognized
 	// mode is applied; garbage (normalizes to "") is ignored rather than
 	// persisted, keeping the value within the set Validate() will accept.
-	if rawRand := c.PostForm("beacon_randomization"); rawRand != "" {
+	if rawRand := values["beacon_randomization"]; present["beacon_randomization"] && rawRand != "" {
 		if mode := normalizeBeaconRandomization(rawRand); mode != "" {
 			s.cfg.Implant.BeaconRandomization = mode
 		}
 	}
-	// Cap: empty keeps current; a typed number (including 0 = uncap) is applied
-	// and clamped, so a single save cannot push it out of range.
-	if rawCap := c.PostForm("max_random_interval_ms"); rawCap != "" {
-		var capMs int
-		if _, err := fmt.Sscanf(rawCap, "%d", &capMs); err == nil {
-			s.cfg.Implant.MaxRandomIntervalMs = clampMaxRandomIntervalMs(capMs)
-		}
+	// A typed number (including 0 = uncap) is applied and clamped, so a single
+	// save cannot push it out of range.
+	if hasCap {
+		s.cfg.Implant.MaxRandomIntervalMs = capMs
 	}
 
 	if !s.validateAndSaveConfigLocked(c, "agent_config") {
@@ -373,9 +465,13 @@ func (s *Server) handleChangePassword(c *gin.Context) {
 		return
 	}
 
-	current := c.PostForm("current_password")
-	newPass := c.PostForm("new_password")
-	confirm := c.PostForm("confirm_password")
+	// Both body shapes: the console posts JSON, and reading only the form made
+	// every console password change answer "Current password incorrect" (the
+	// current password arrived as an empty string).
+	values, _ := requestValues(c)
+	current := values["current_password"]
+	newPass := values["new_password"]
+	confirm := values["confirm_password"]
 
 	if newPass != confirm {
 		respondError(c, http.StatusBadRequest, "Passwords do not match")
@@ -466,43 +562,61 @@ func (s *Server) handleChangePassword(c *gin.Context) {
 }
 
 func (s *Server) handleSaveServerConfig(c *gin.Context) {
-	logLevel := c.PostForm("log_level")
-	tcpEnabled := c.PostForm("tcp_enabled")
-	tcpAddr := c.PostForm("tcp_addr")
-	offlineThreshold := c.PostForm("offline_threshold")
-	sessionMaxAge := c.PostForm("session_max_age")
-	cleanupRetention := c.PostForm("cleanup_retention")
+	values, present := requestValues(c)
+
+	// Validate before mutating: an unparsable or out-of-range value used to be
+	// ignored silently and the handler still answered "saved".
+	if present["log_level"] && values["log_level"] != "" {
+		switch values["log_level"] {
+		case "debug", "info", "warn", "error":
+		default:
+			respondError(c, http.StatusBadRequest, "log_level must be debug, info, warn or error")
+			return
+		}
+	}
+	intInRange := func(key, label string, min, max int) (int, bool, bool) {
+		if !present[key] || strings.TrimSpace(values[key]) == "" {
+			return 0, false, true
+		}
+		v, err := strconv.Atoi(strings.TrimSpace(values[key]))
+		if err != nil || v < min || v > max {
+			respondError(c, http.StatusBadRequest,
+				fmt.Sprintf("%s must be an integer between %d and %d", label, min, max))
+			return 0, false, false
+		}
+		return v, true, true
+	}
+	offline, hasOffline, ok := intInRange("offline_threshold", "offline_threshold", MinOfflineThresholdSec, MaxOfflineThresholdSec)
+	if !ok {
+		return
+	}
+	sessionAge, hasSessionAge, ok := intInRange("session_max_age", "session_max_age", MinSessionMaxAgeHours, MaxSessionMaxAgeHours)
+	if !ok {
+		return
+	}
+	retention, hasRetention, ok := intInRange("cleanup_retention", "cleanup_retention", MinCleanupRetentionDays, MaxCleanupRetentionDays)
+	if !ok {
+		return
+	}
 
 	s.configMu.Lock()
-	validLevels := map[string]bool{"debug": true, "info": true, "warn": true, "error": true}
-	if logLevel != "" && validLevels[logLevel] {
-		s.cfg.Logging.Level = logLevel
+	if present["log_level"] && values["log_level"] != "" {
+		s.cfg.Logging.Level = values["log_level"]
 	}
-
-	if tcpEnabled != "" {
-		s.cfg.Server.TCPEnabled = tcpEnabled == "true" || tcpEnabled == "1"
+	if present["tcp_enabled"] {
+		s.cfg.Server.TCPEnabled = settingsBool(values["tcp_enabled"])
 	}
-
-	if tcpAddr != "" {
-		s.cfg.Server.TCPAddr = tcpAddr
+	if present["tcp_addr"] && values["tcp_addr"] != "" {
+		s.cfg.Server.TCPAddr = values["tcp_addr"]
 	}
-
-	if offlineThreshold != "" {
-		if v, err := strconv.Atoi(offlineThreshold); err == nil && v >= MinOfflineThresholdSec && v <= MaxOfflineThresholdSec {
-			s.cfg.Server.OfflineThreshold = v
-		}
+	if hasOffline {
+		s.cfg.Server.OfflineThreshold = offline
 	}
-
-	if sessionMaxAge != "" {
-		if v, err := strconv.Atoi(sessionMaxAge); err == nil && v >= MinSessionMaxAgeHours && v <= MaxSessionMaxAgeHours {
-			s.cfg.Server.SessionMaxAgeHours = v
-		}
+	if hasSessionAge {
+		s.cfg.Server.SessionMaxAgeHours = sessionAge
 	}
-
-	if cleanupRetention != "" {
-		if v, err := strconv.Atoi(cleanupRetention); err == nil && v >= MinCleanupRetentionDays && v <= MaxCleanupRetentionDays {
-			s.cfg.Server.CleanupRetentionDays = v
-		}
+	if hasRetention {
+		s.cfg.Server.CleanupRetentionDays = retention
 	}
 
 	if !s.validateAndSaveConfigLocked(c, "server_config") {
@@ -517,24 +631,44 @@ func (s *Server) handleSaveServerConfig(c *gin.Context) {
 }
 
 func (s *Server) handleSaveMalleableProfile(c *gin.Context) {
-	s.configMu.Lock()
-	s.cfg.Malleable.Enabled = c.PostForm("enabled") == "true"
-	if sc := c.PostForm("status_code"); sc != "" {
-		if v, err := strconv.Atoi(sc); err == nil && v >= MinHTTPStatusCode && v <= MaxHTTPStatusCode {
-			s.cfg.Malleable.StatusCode = v
-		}
-	}
-	if ct := c.PostForm("content_type"); ct != "" {
-		s.cfg.Malleable.ContentType = ct
-	}
-	s.cfg.Malleable.Prepend = c.PostForm("prepend")
-	s.cfg.Malleable.Append = c.PostForm("append")
-	s.cfg.Malleable.RequestPrepend = c.PostForm("request_prepend")
-	s.cfg.Malleable.RequestAppend = c.PostForm("request_append")
+	values, present := requestValues(c)
 
-	if headersText := c.PostForm("headers_text"); headersText != "" {
+	s.configMu.Lock()
+	// Omitted fields keep their current value. `PostForm("enabled") == "true"` was
+	// false for an ABSENT field, so a console save (which posts JSON, unread here)
+	// silently turned the profile OFF and cleared the cover it could not see.
+	if present["enabled"] {
+		s.cfg.Malleable.Enabled = settingsBool(values["enabled"])
+	}
+	if present["status_code"] && strings.TrimSpace(values["status_code"]) != "" {
+		v, err := strconv.Atoi(strings.TrimSpace(values["status_code"]))
+		if err != nil || v < MinHTTPStatusCode || v > MaxHTTPStatusCode {
+			s.configMu.Unlock()
+			respondError(c, http.StatusBadRequest,
+				fmt.Sprintf("status_code must be an integer between %d and %d", MinHTTPStatusCode, MaxHTTPStatusCode))
+			return
+		}
+		s.cfg.Malleable.StatusCode = v
+	}
+	if present["content_type"] && values["content_type"] != "" {
+		s.cfg.Malleable.ContentType = values["content_type"]
+	}
+	if present["prepend"] {
+		s.cfg.Malleable.Prepend = values["prepend"]
+	}
+	if present["append"] {
+		s.cfg.Malleable.Append = values["append"]
+	}
+	if present["request_prepend"] {
+		s.cfg.Malleable.RequestPrepend = values["request_prepend"]
+	}
+	if present["request_append"] {
+		s.cfg.Malleable.RequestAppend = values["request_append"]
+	}
+
+	parseHeaderLines := func(text string) map[string]string {
 		headers := make(map[string]string)
-		for _, line := range strings.Split(headersText, "\n") {
+		for _, line := range strings.Split(text, "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue
@@ -547,27 +681,17 @@ func (s *Server) handleSaveMalleableProfile(c *gin.Context) {
 				}
 			}
 		}
-		if len(headers) > 0 {
+		return headers
+	}
+	// An empty box keeps the stored headers (the console always submits the field),
+	// which is what lets an operator edit one line without retyping the rest.
+	if headersText := values["headers_text"]; present["headers_text"] && headersText != "" {
+		if headers := parseHeaderLines(headersText); len(headers) > 0 {
 			s.cfg.Malleable.Headers = headers
 		}
 	}
-
-	if reqHeadersText := c.PostForm("request_headers_text"); reqHeadersText != "" {
-		headers := make(map[string]string)
-		for _, line := range strings.Split(reqHeadersText, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			if idx := strings.Index(line, ":"); idx > 0 {
-				k := strings.TrimSpace(line[:idx])
-				v := strings.TrimSpace(line[idx+1:])
-				if k != "" {
-					headers[k] = v
-				}
-			}
-		}
-		if len(headers) > 0 {
+	if reqHeadersText := values["request_headers_text"]; present["request_headers_text"] && reqHeadersText != "" {
+		if headers := parseHeaderLines(reqHeadersText); len(headers) > 0 {
 			s.cfg.Malleable.RequestHeaders = headers
 		}
 	}
