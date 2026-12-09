@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -175,6 +176,24 @@ func splitAgentTags(raw string) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// normalizeTagAssignment validates and canonicalises a caller-supplied tag list
+// ("b, a ,, b" -> "b, a"). It keeps the stored assignment consistent with the
+// definitions the console renders ("a, b" is split and trimmed on both sides) and
+// rejects what an operator cannot have meant: names longer than the definition
+// limit and control characters.
+func normalizeTagAssignment(raw string) (string, error) {
+	names := splitAgentTags(raw)
+	if len(names) == 0 {
+		return "", nil
+	}
+	for _, name := range names {
+		if !validTagName(name) {
+			return "", fmt.Errorf("invalid tag name %q (max %d chars, no control characters)", name, maxTagNameLen)
+		}
+	}
+	return strings.Join(names, ", "), nil
 }
 
 func (s *Server) handleAgentTags(c *gin.Context) {

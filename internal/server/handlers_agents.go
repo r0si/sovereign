@@ -387,41 +387,51 @@ func (s *Server) handleUpdateNote(c *gin.Context) {
 
 	if strings.Contains(c.ContentType(), "application/json") {
 		var req struct {
-			Notes string `json:"notes"`
-			Tags  string `json:"tags"`
+			// Pointers: an explicit "" CLEARS the field. Binding plain strings made
+			// "" mean "leave it alone", so wiping the notes box in the console and
+			// pressing Save changed nothing and the old text came back.
+			Notes *string `json:"notes"`
+			Tags  *string `json:"tags"`
 		}
 		if err := c.ShouldBindJSON(&req); err == nil {
-			if req.Notes != "" {
-				if len(req.Notes) > MaxNotesLength {
+			if req.Notes != nil {
+				if len(*req.Notes) > MaxNotesLength {
 					respondError(c, http.StatusBadRequest, fmt.Sprintf("notes too long (max %d characters)", MaxNotesLength))
 					return
 				}
-				updates["notes"] = req.Notes
+				updates["notes"] = *req.Notes
 			}
-			if req.Tags != "" {
-				if len(req.Tags) > MaxNotesLength {
-					respondError(c, http.StatusBadRequest, fmt.Sprintf("tags too long (max %d characters)", MaxNotesLength))
+			if req.Tags != nil {
+				normalized, err := normalizeTagAssignment(*req.Tags)
+				if err != nil {
+					respondError(c, http.StatusBadRequest, err.Error())
 					return
 				}
-				updates["tags"] = req.Tags
+				updates["tags"] = normalized
 			}
 		}
 	} else {
-		note := c.PostForm("notes")
-		tags := c.PostForm("tags")
-		if note != "" {
+		// Form bodies cannot tell "absent" from "empty" through PostForm alone, so
+		// the parsed map decides: a field that was SENT is applied even when empty.
+		if err := c.Request.ParseForm(); err != nil {
+			respondError(c, http.StatusBadRequest, "invalid form body")
+			return
+		}
+		if vals, ok := c.Request.PostForm["notes"]; ok && len(vals) > 0 {
+			note := vals[0]
 			if len(note) > MaxNotesLength {
 				respondError(c, http.StatusBadRequest, fmt.Sprintf("notes too long (max %d characters)", MaxNotesLength))
 				return
 			}
 			updates["notes"] = note
 		}
-		if tags != "" {
-			if len(tags) > MaxNotesLength {
-				respondError(c, http.StatusBadRequest, fmt.Sprintf("tags too long (max %d characters)", MaxNotesLength))
+		if vals, ok := c.Request.PostForm["tags"]; ok && len(vals) > 0 {
+			normalized, err := normalizeTagAssignment(vals[0])
+			if err != nil {
+				respondError(c, http.StatusBadRequest, err.Error())
 				return
 			}
-			updates["tags"] = tags
+			updates["tags"] = normalized
 		}
 	}
 
