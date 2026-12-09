@@ -150,19 +150,49 @@ func (s *Server) handleAPITagDelete(c *gin.Context) {
 	respond(c, gin.H{})
 }
 
+// splitAgentTags parses the comma-separated tag list stored on implants.tags.
+//
+// That column is the real assignment: no production path ever writes the
+// agent_tag_assignments join table (only a test did), which is why the read
+// endpoints below used to answer "no tags" for every agent. agent_tags is the
+// per-tenant INVENTORY of tag definitions (id, name, colour); this is the
+// assignment.
+func splitAgentTags(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	out := make([]string, 0, 4)
+	for _, part := range strings.Split(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
+}
+
 func (s *Server) handleAgentTags(c *gin.Context) {
 	id := c.Param("id")
 	// The agent id comes from the URL: verify it belongs to the caller before disclosing which
 	// tags (i.e. which classification) another tenant put on their host.
-	if _, ok := s.getAgentOrFail(c, id); !ok {
+	agent, ok := s.getAgentOrFail(c, id)
+	if !ok {
+		return
+	}
+	names := splitAgentTags(agent.Tags)
+	if len(names) == 0 {
+		respond(c, gin.H{"tags": []db.AgentTag{}})
 		return
 	}
 	var tags []db.AgentTag
-	if err := s.db.Table("agent_tags").
-		Joins("JOIN agent_tag_assignments ON agent_tag_assignments.agent_tag_id = agent_tags.id").
-		Where("agent_tag_assignments.implant_id = ?", id).
-		Order("agent_tags.name asc").
-		Find(&tags).Error; err != nil {
+	if err := s.tenantScope(s.db.Model(&db.AgentTag{}), c).
+		Where("name IN ?", names).Order("name asc").Find(&tags).Error; err != nil {
 		handleQueryError(c, err, "Failed to load agent tags")
 		return
 	}
@@ -180,34 +210,55 @@ func (s *Server) handleBatchAgentTags(c *gin.Context) {
 		return
 	}
 
-	type agentTagsRow struct {
-		AgentID string `gorm:"column:agent_id"`
-		TagID   string `gorm:"column:tag_id"`
-		Name    string `gorm:"column:name"`
-		Color   string `gorm:"column:color"`
+	// The id list is caller-supplied, so it is narrowed to the agents this caller
+	// can see before their tags are read.
+	var agents []struct {
+		ID   string
+		Tags string
 	}
-	// Same rule for the batch form: the id list is caller-supplied, so narrow it to the agents
-	// this caller can see before reading their tags.
-	visible := s.db.Model(&db.Implant{}).Select("id")
-	visible = s.tenantScope(visible, c)
-	var rows []agentTagsRow
-	if err := s.db.Table("agent_tag_assignments").
-		Select("agent_tag_assignments.implant_id as agent_id, agent_tags.id as tag_id, agent_tags.name, agent_tags.color").
-		Joins("JOIN agent_tags ON agent_tags.id = agent_tag_assignments.agent_tag_id").
-		Where("agent_tag_assignments.implant_id IN ?", req.AgentIDs).
-		Where("agent_tag_assignments.implant_id IN (?)", visible).
-		Find(&rows).Error; err != nil {
+	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).
+		Select("id", "tags").Where("id IN ?", req.AgentIDs).Find(&agents).Error; err != nil {
 		handleQueryError(c, err, "Failed to load agent tags")
 		return
 	}
 
-	tagsByAgent := make(map[string][]gin.H)
-	for _, r := range rows {
-		tagsByAgent[r.AgentID] = append(tagsByAgent[r.AgentID], gin.H{
-			"id":    r.TagID,
-			"name":  r.Name,
-			"color": r.Color,
-		})
+	nameSet := make(map[string]struct{})
+	for _, a := range agents {
+		for _, n := range splitAgentTags(a.Tags) {
+			nameSet[n] = struct{}{}
+		}
+	}
+	byName := make(map[string]db.AgentTag, len(nameSet))
+	if len(nameSet) > 0 {
+		names := make([]string, 0, len(nameSet))
+		for n := range nameSet {
+			names = append(names, n)
+		}
+		// One lookup for every name in play, instead of one per agent.
+		var defs []db.AgentTag
+		if err := s.tenantScope(s.db.Model(&db.AgentTag{}), c).Where("name IN ?", names).Find(&defs).Error; err != nil {
+			handleQueryError(c, err, "Failed to load agent tags")
+			return
+		}
+		for _, def := range defs {
+			byName[def.Name] = def
+		}
+	}
+
+	tagsByAgent := make(map[string][]gin.H, len(agents))
+	for _, a := range agents {
+		for _, n := range splitAgentTags(a.Tags) {
+			def, ok := byName[n]
+			if !ok {
+				// A name with no definition in this tenant: nothing to render.
+				continue
+			}
+			tagsByAgent[a.ID] = append(tagsByAgent[a.ID], gin.H{
+				"id":    def.ID,
+				"name":  def.Name,
+				"color": def.Color,
+			})
+		}
 	}
 
 	respond(c, tagsByAgent)

@@ -21,15 +21,17 @@ func TestAgentTagsAreTenantScoped(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := mustTenantServer(t)
 
-	agent := db.Implant{ID: "tag-victim", Hostname: "victim", Status: "online", TenantID: 1, LastSeen: time.Now()}
+	agent := db.Implant{ID: "tag-victim", Hostname: "victim", Status: "online", TenantID: 1, LastSeen: time.Now(), Tags: "sekrit-tag"}
 	if err := s.db.Create(&agent).Error; err != nil {
 		t.Fatal(err)
 	}
-	tag := db.AgentTag{Name: "sekrit-tag", Color: "#ff0000"}
+	// Seeded the way production stores it: the assignment is the comma-separated
+	// implants.tags column, and agent_tags is the tenant's tag inventory. The old
+	// version filled agent_tag_assignments by hand -- a table NO production path
+	// writes, which is how the read endpoints kept answering "no tags" while this
+	// test stayed green.
+	tag := db.AgentTag{ID: "tag-def-1", Name: "sekrit-tag", Color: "#ff0000", TenantID: 1}
 	if err := s.db.Create(&tag).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := s.db.Create(&db.AgentTagAssignment{AgentTagID: tag.ID, ImplantID: agent.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
 

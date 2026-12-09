@@ -593,8 +593,24 @@ func (s *Server) implantListQuery(c *gin.Context) *gorm.DB {
 		query = filtered
 	}
 	if tagID := c.Query("tag_id"); tagID != "" {
-		query = query.Joins("JOIN agent_tag_assignments ON agent_tag_assignments.implant_id = implants.id").
-			Where("agent_tag_assignments.agent_tag_id = ?", tagID)
+		// Agent tags are stored as the comma-separated implants.tags column; the
+		// agent_tag_assignments join this filter used to build is never written by
+		// any production path, so filtering by a real tag always answered "no
+		// agents". Match the tag's NAME inside the delimited list instead (the
+		// padding keeps "foo" from matching "foobar").
+		var tag db.AgentTag
+		if err := s.tenantScope(s.db.Model(&db.AgentTag{}), c).First(&tag, "id = ?", tagID).Error; err != nil {
+			// Unknown or foreign tag: nothing can carry it.
+			query = query.Where("1 = 0")
+		} else {
+			// Normalise only the SEPARATORS ("a, b" and "a ,b" both become "a,b"),
+			// never the names themselves: stripping every space would make a tag
+			// called "my tag" indistinguishable from "mytag".
+			pattern := "%," + escapeLike(tag.Name) + ",%"
+			query = query.Where(
+				"(',' || REPLACE(REPLACE(COALESCE(implants.tags, ''), ', ', ','), ' ,', ',') || ',') LIKE ? ESCAPE '\\'",
+				pattern)
+		}
 	}
 	return query
 }

@@ -21,6 +21,10 @@ func newTagsTestServer(t *testing.T) *Server {
 	return &Server{db: testutil.SetupTestDB(t)}
 }
 
+// seedTagAssignment seeds a tag definition plus an agent that carries it the way
+// production does: the comma-separated implants.tags column. agent_tag_assignments
+// is never written by the server, so seeding it by hand made the read endpoints
+// look correct while every real deployment returned "no tags".
 func seedTagAssignment(t *testing.T, s *Server) (tag db.AgentTag, agent db.Implant) {
 	t.Helper()
 	now := time.Now()
@@ -28,12 +32,9 @@ func seedTagAssignment(t *testing.T, s *Server) (tag db.AgentTag, agent db.Impla
 	if err := s.db.Create(&tag).Error; err != nil {
 		t.Fatalf("create tag: %v", err)
 	}
-	agent = db.Implant{ID: util.NewString(), Hostname: "host-a", IP: "10.0.0.1", LastSeen: now}
+	agent = db.Implant{ID: util.NewString(), Hostname: "host-a", IP: "10.0.0.1", LastSeen: now, Tags: tag.Name}
 	if err := s.db.Create(&agent).Error; err != nil {
 		t.Fatalf("create agent: %v", err)
-	}
-	if err := s.db.Create(&db.AgentTagAssignment{AgentTagID: tag.ID, ImplantID: agent.ID}).Error; err != nil {
-		t.Fatalf("create assignment: %v", err)
 	}
 	return tag, agent
 }
@@ -99,7 +100,13 @@ func TestHandleAgentTags_ReturnsTags(t *testing.T) {
 
 func TestHandleAPITagDelete_ClearsAssignments(t *testing.T) {
 	s := newTagsTestServer(t)
-	tag, _ := seedTagAssignment(t, s)
+	tag, agent := seedTagAssignment(t, s)
+	// The join table is legacy: this row exercises the Clear() call the delete
+	// handler makes, which stays a defensive cleanup even though nothing else
+	// writes it.
+	if err := s.db.Create(&db.AgentTagAssignment{AgentTagID: tag.ID, ImplantID: agent.ID}).Error; err != nil {
+		t.Fatalf("seed legacy assignment: %v", err)
+	}
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

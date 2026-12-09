@@ -132,7 +132,9 @@ func TestTagReads_QueryFailureIsNotAnEmptyList(t *testing.T) {
 
 	t.Run("agent tags", func(t *testing.T) {
 		s := mustTenantServer(t)
-		if err := s.db.Create(&db.Implant{ID: "a1", TenantID: 1, Hostname: "host-1"}).Error; err != nil {
+		// The agent must actually CARRY a tag, or the handler has nothing to look
+		// up and correctly answers "no tags" (200) without touching agent_tags.
+		if err := s.db.Create(&db.Implant{ID: "a1", TenantID: 1, Hostname: "host-1", Tags: "critical"}).Error; err != nil {
 			t.Fatalf("seed agent: %v", err)
 		}
 		if err := s.db.Migrator().DropTable("agent_tags"); err != nil {
