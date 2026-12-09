@@ -138,7 +138,17 @@ func (s *Server) handleCancelOneShotTask(c *gin.Context) {
 		respondError(c, http.StatusNotFound, "pending task not found")
 		return
 	}
-	s.LogAuditRecord(c, "oneshot_cancel", "agent", id, "", true, nil)
+	// The audit row records the AGENT that owned the schedule, not the one-shot
+	// row's own id: writing the id there attributed the cancellation to an agent
+	// that has nothing to do with it (and made the real agent's history gap).
+	// The one-shot id goes into the details instead.
+	auditAgent := ""
+	var row db.OneShotTask
+	if err := s.db.Where("id = ? AND agent_id IN (?)", id, sub).First(&row).Error; err == nil {
+		auditAgent = row.AgentID
+	}
+	s.LogAuditRecord(c, "oneshot_cancel", "agent", auditAgent,
+		fmt.Sprintf("one-shot #%s cancelled", id), true, nil)
 	respond(c, gin.H{})
 }
 
