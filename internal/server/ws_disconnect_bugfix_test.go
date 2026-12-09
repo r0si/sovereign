@@ -17,12 +17,15 @@ func newBroadcastCapture(t *testing.T, s *Server, tenantID uint) *wsClientConn {
 	t.Helper()
 	serverSide, _ := newTestWSPair(t)
 	client := &wsClientConn{
-		conn:          serverSide,
-		session:       UserSession{Username: "capture-operator"},
-		tenantID:      tenantID,
-		canViewAgents: true,
-		ch:            make(chan []byte, 8),
-		done:          make(chan struct{}),
+		conn:            serverSide,
+		session:         UserSession{Username: "capture-operator"},
+		tenantID:        tenantID,
+		canViewAgents:   true,
+		canViewTasks:    true,
+		canViewScreen:   true,
+		canViewPresence: true,
+		ch:              make(chan []byte, 8),
+		done:            make(chan struct{}),
 	}
 	if s.wsClients == nil {
 		s.wsClients = make(map[*websocket.Conn]*wsClientConn)
