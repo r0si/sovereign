@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -269,6 +270,43 @@ func (s *Server) markBeaconProcessed(req beaconRequest) {
 	s.beaconDedup(req, true)
 }
 
+// sweepBeaconDedupCaches drops expired beacons from the dedupe cache and rebuilds
+// its FIFO.
+//
+// The map used to be trimmed here while beaconDedupOrder was left alone, so once a
+// sweep dropped the cache below MaxBeaconDedupEntries the eviction path (which is
+// the only other place that trims the FIFO) stopped running: the slice then grew
+// by one entry per beacon for the life of the process. Rebuilding it from the live
+// map keeps the two structures describing the same set, and sorting by timestamp
+// preserves the oldest-first order evictDedupOldest relies on.
+func (s *Server) sweepBeaconDedupCaches(now time.Time) {
+	s.beaconDedupMu.Lock()
+	if len(s.beaconDedupCache) > 0 || len(s.beaconDedupOrder) > 0 {
+		s.beaconDedupOrder = s.beaconDedupOrder[:0]
+		s.beaconDedupHead = 0
+		for k, t := range s.beaconDedupCache {
+			if now.Sub(t) > BeaconDedupStaleAge {
+				delete(s.beaconDedupCache, k)
+				continue
+			}
+			s.beaconDedupOrder = append(s.beaconDedupOrder, dedupStamp{key: k, at: t})
+		}
+		slices.SortFunc(s.beaconDedupOrder, func(a, b dedupStamp) int { return a.at.Compare(b.at) })
+	}
+	s.beaconDedupMu.Unlock()
+
+	// Early comments and the rebuild above live in the same sweep so the two
+	// structures cannot drift apart during observation.
+	s.pwdChangeTimesMu.Lock()
+	for k, t := range s.pwdChangeTimes {
+		if now.Sub(t) > PwdChangeCleanupInterval {
+			delete(s.pwdChangeTimes, k)
+		}
+	}
+	s.pwdChangeTimesMu.Unlock()
+}
+
+// resultDedup checks a result id and, when record is true, marks it committed.
 func (s *Server) resultDedup(agentID string, r taskResult, record bool) bool {
 	if r.ResultID == "" {
 		return false

@@ -618,22 +618,7 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 		for {
 			select {
 			case <-ticker.C:
-				s.beaconDedupMu.Lock()
-				now := time.Now()
-				for k, t := range s.beaconDedupCache {
-					if now.Sub(t) > BeaconDedupStaleAge {
-						delete(s.beaconDedupCache, k)
-					}
-				}
-				s.beaconDedupMu.Unlock()
-
-				s.pwdChangeTimesMu.Lock()
-				for k, t := range s.pwdChangeTimes {
-					if now.Sub(t) > PwdChangeCleanupInterval {
-						delete(s.pwdChangeTimes, k)
-					}
-				}
-				s.pwdChangeTimesMu.Unlock()
+				s.sweepBeaconDedupCaches(time.Now())
 			case <-s.ctx.Done():
 				return
 			}
