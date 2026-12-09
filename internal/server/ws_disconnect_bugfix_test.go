@@ -101,6 +101,13 @@ func TestTaskOutputStreamMarksTheCompletionFrameReliable(t *testing.T) {
 	if s.ctx == nil {
 		s.ctx = context.Background()
 	}
+	// The tenant fan-out resolves the audience through the agent row; without it
+	// every non-legacy socket is filtered out.
+	if err := s.db.Create(&db.Implant{
+		ID: "agent-stream", TenantID: 1, Hostname: "h", Status: "online", LastSeen: time.Now(),
+	}).Error; err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
 	client := newBroadcastCapture(t, s, 1)
 
 	// Two frames: the first fills the queue early so the second hits a full client
