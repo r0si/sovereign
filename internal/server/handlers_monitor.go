@@ -634,14 +634,10 @@ func (s *Server) handleUpdateAlertRule(c *gin.Context) {
 		return
 	}
 
-	if updates.Name != nil {
-		if strings.TrimSpace(*updates.Name) == "" {
-			respondError(c, http.StatusBadRequest, "name cannot be empty")
-			return
-		}
+	if updates.Name != nil && strings.TrimSpace(*updates.Name) != "" {
 		rule.Name = *updates.Name
 	}
-	if updates.Description != nil {
+	if updates.Description != nil && *updates.Description != "" {
 		rule.Description = *updates.Description
 	}
 	if updates.Threshold != nil {
