@@ -605,9 +605,12 @@ func (s *Server) handleWSBeaconDisconnect(agentID string) {
 			slog.Error("Failed to mark agent stale", "agent_id", agentID, "error", err)
 		}
 		s.recordAgentStatusEvent(agentID, "stale")
-		if s.suppressAgentStatusEvent(agentID) {
-			s.broadcastAgentOffline(agent, "stale")
-		}
+		// broadcastAgentOffline applies the 60s status cooldown ITSELF. Gating here
+		// as well consumed the window first, so the inner check always saw a
+		// just-recorded event and returned false: the agent went stale in the
+		// database while every operator socket kept showing it online until a
+		// refetch happened for some other reason.
+		s.broadcastAgentOffline(agent, "stale")
 	}
 }
 
