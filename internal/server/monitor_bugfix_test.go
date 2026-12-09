@@ -139,6 +139,47 @@ func TestReapedStreamsReleaseTheirFrames(t *testing.T) {
 	}
 }
 
+// TestResolvedAlertIsTerminal pins the alert lifecycle. Acknowledging a resolved
+// alert used to answer 200 with the row still resolved, so the operator saw
+// "Resolved" after clicking Acknowledge; and the reverse order silently moved a
+// closed incident back into the open queue. Repeating the current state stays a
+// successful no-op so a double click is not an error.
+func TestResolvedAlertIsTerminal(t *testing.T) {
+	s := mustTenantServer(t)
+	rule := seedAlertRule(t, s, 1, "offline", "agent_offline", true)
+	alert := seedAlert(t, s, 1, rule.ID, "critical", "term-a", "host-a")
+
+	c, w := alertCtxFor(s, t, "al-op", "operator", 1, alert.ID)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+	s.handleResolveAlert(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("resolve: %d %s", w.Code, w.Body.String())
+	}
+
+	// Acknowledging a resolved alert is refused instead of lying.
+	c, w = alertCtxFor(s, t, "al-op", "operator", 1, alert.ID)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+	s.handleAcknowledgeAlert(c)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("acknowledge a resolved alert: status = %d, want 409 (%s)", w.Code, w.Body.String())
+	}
+	var stored db.Alert
+	if err := s.db.First(&stored, "id = ?", alert.ID).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if stored.Status != "resolved" {
+		t.Fatalf("status = %q, want it to stay resolved", stored.Status)
+	}
+
+	// Repeating the current state succeeds quietly.
+	c, w = alertCtxFor(s, t, "al-op", "operator", 1, alert.ID)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+	s.handleResolveAlert(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("resolving twice: status = %d, want 200", w.Code)
+	}
+}
+
 // TestUpdateAlertRuleIsPartialSafe pins the update contract: the endpoint used to
 // bind plain values, so a PUT carrying only a name zeroed the threshold (every
 // rule then fires on any value above 0) and set enabled to false (silently

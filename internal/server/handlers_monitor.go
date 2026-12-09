@@ -676,17 +676,45 @@ func (s *Server) handleDeleteAlertRule(c *gin.Context) {
 	respond(c, gin.H{})
 }
 
-func (s *Server) handleAcknowledgeAlert(c *gin.Context) {
+// alertTransitions is the forward-only lifecycle of an alert. "resolved" is
+// terminal: re-acknowledging a resolved alert used to answer 200 while the feed
+// still showed it resolved, so the operator saw "Resolved" after clicking
+// Acknowledge and the moment the incident was actually closed was rewritten to
+// the acknowledge time.
+var alertTransitions = map[string][]string{
+	"active":       {"acknowledged", "resolved"},
+	"acknowledged": {"resolved"},
+}
+
+// transitionAlert moves one alert to `to`, or reports why it cannot. Repeating
+// the current state is a successful no-op, so a double click or a retried
+// request does not look like a failure.
+func (s *Server) transitionAlert(c *gin.Context, to string) {
 	if !s.requireOperator(c) {
 		return
 	}
-	id := c.Param("id")
 	var alert db.Alert
-	if !s.loadAlertScoped(c, &alert, id) {
+	if !s.loadAlertScoped(c, &alert, c.Param("id")) {
+		return
+	}
+	if alert.Status == to {
+		respond(c, gin.H{"alert": alert})
+		return
+	}
+	allowed := false
+	for _, next := range alertTransitions[alert.Status] {
+		if next == to {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		respondError(c, http.StatusConflict,
+			fmt.Sprintf("alert is %s; it cannot move to %s", alert.Status, to))
 		return
 	}
 
-	alert.Status = "acknowledged"
+	alert.Status = to
 	if err := s.db.Save(&alert).Error; err != nil {
 		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Alert rule operation"))
 		return
@@ -695,23 +723,12 @@ func (s *Server) handleAcknowledgeAlert(c *gin.Context) {
 	respond(c, gin.H{"alert": alert})
 }
 
+func (s *Server) handleAcknowledgeAlert(c *gin.Context) {
+	s.transitionAlert(c, "acknowledged")
+}
+
 func (s *Server) handleResolveAlert(c *gin.Context) {
-	if !s.requireOperator(c) {
-		return
-	}
-	id := c.Param("id")
-	var alert db.Alert
-	if !s.loadAlertScoped(c, &alert, id) {
-		return
-	}
-
-	alert.Status = "resolved"
-	if err := s.db.Save(&alert).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Alert rule operation"))
-		return
-	}
-
-	respond(c, gin.H{"alert": alert})
+	s.transitionAlert(c, "resolved")
 }
 
 func (s *Server) handleGetAgentStatus(c *gin.Context) {
