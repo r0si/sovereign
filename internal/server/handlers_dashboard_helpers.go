@@ -33,7 +33,9 @@ func (s *Server) handleDashboard(c *gin.Context) {
 	// Multi-tenant scoping: subqueries filter by tenant when the operator is
 	// tenant-scoped; a tid of 0 (legacy/unscoped) matches every row via the
 	// second placeholder, preserving pre-multi-tenant counts.
-	s.db.Raw(`
+	// Checked: a broken statement here used to leave every counter at 0 and look
+	// like an empty fleet instead of a query error.
+	if err := s.db.Raw(`
 		SELECT
 			(SELECT COUNT(*) FROM implants WHERE (tenant_id = ? OR ? = 0) AND deleted_at IS NULL) AS total_agents,
 			(SELECT COUNT(*) FROM implants WHERE last_seen > ? AND (tenant_id = ? OR ? = 0) AND deleted_at IS NULL) AS online_agents,
@@ -47,7 +49,9 @@ func (s *Server) handleDashboard(c *gin.Context) {
 			(SELECT COUNT(*) FROM socks_sessions WHERE (? = 0 OR agent_id IN (SELECT id FROM implants WHERE tenant_id = ?))) AS total_socks,
 			(SELECT COUNT(*) FROM listeners WHERE (tenant_id = ? OR ? = 0)) AS total_listeners
 	`, tid, tid, offlineCutoff, tid, tid, todayStart, tid, tid, tid, tid, tid, tid, tid, tid,
-		tid, tid, tid, tid, tid, tid, tid, tid, tid, tid).Scan(&counts)
+		tid, tid, tid, tid, tid, tid, tid, tid, tid, tid).Scan(&counts).Error; err != nil {
+		slog.Error("Dashboard: failed to count fleet totals", "err", err)
+	}
 
 	// Online agent list (recently active) - optimized with SELECT
 	var recentAgents []db.Implant
@@ -147,7 +151,11 @@ func (s *Server) getNavStats(c *gin.Context) gin.H {
 	online = as.Online
 	stale = as.Stale
 	offlineAgents = as.Offline
-	if err := s.db.Model(&db.Listener{}).Where("enabled = ?", true).Count(&listenerCount).Error; err != nil {
+	// Tenant-scoped like the agent and task counts above: the nav badge is fleet
+	// metadata, and an unscoped count showed a tenant operator how many enabled
+	// listeners the OTHER tenants run (the dashboard's own TotalListeners is
+	// scoped, so the two numbers disagreed on the same page).
+	if err := s.tenantScope(s.db.Model(&db.Listener{}), c).Where("enabled = ?", true).Count(&listenerCount).Error; err != nil {
 		slog.Error("Failed to count listeners", "err", err)
 	}
 	if tid != 0 {

@@ -1410,6 +1410,7 @@ func (s *Server) rejectExpiredApprovals() {
 			}
 		}
 	}
+	rejected := 0
 	for _, task := range stale {
 		if !flipped[task.ID] {
 			continue
@@ -1418,14 +1419,24 @@ func (s *Server) rejectExpiredApprovals() {
 		task.Error = approvalExpiredError
 		s.broadcastTaskUpdate(task.AgentID, task)
 		s.decPendingTasks(task.AgentID)
+		rejected++
 	}
-	s.LogAuditRecord(nil, "approval_expired", "task", "", "auto-rejected stale approvals", true, nil)
+	// Report what actually happened. The sweep used to announce len(stale) --
+	// every row it FOUND -- even when a concurrent approve/reject had already
+	// moved some of them, so the operator was told more prompts had expired than
+	// were cancelled.
+	if rejected == 0 {
+		slog.Info("Expired approvals were already resolved by another path", "found", len(stale))
+		return
+	}
+	s.LogAuditRecord(nil, "approval_expired", "task", "",
+		fmt.Sprintf("auto-rejected %d stale approval(s)", rejected), true, nil)
 	s.DispatchNotification(&db.Notification{
 		Type: "approval_expired", Title: "Stale task approvals auto-rejected",
-		Message:  fmt.Sprintf("%d tasks awaited approval past expiry and were cancelled", len(stale)),
+		Message:  fmt.Sprintf("%d tasks awaited approval past expiry and were cancelled", rejected),
 		Severity: "warning",
 	})
-	slog.Info("Auto-rejected expired approvals", "count", len(stale))
+	slog.Info("Auto-rejected expired approvals", "count", rejected, "examined", len(stale))
 }
 
 // updateTaskBacklogMetrics refreshes per-agent backlog gauges and warns when
