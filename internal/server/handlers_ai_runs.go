@@ -810,6 +810,38 @@ func (s *Server) handleAIRunCancel(c *gin.Context) {
 	respond(c, gin.H{})
 }
 
+// aiIntentExecutingTTL bounds an approval intent that was claimed for execution.
+// Execution runs synchronously inside the approve handler, so anything still
+// "executing" after this window lost its handler: a panic after the claim, a
+// crash between claim and save, or a restart mid-execution.
+const aiIntentExecutingTTL = 15 * time.Minute
+
+// aiIntentPendingTTL bounds how long an undecided intent stays actionable.
+const aiIntentPendingTTL = 24 * time.Hour
+
+// reclaimStaleAIIntents expires approval intents whose handler is gone.
+//
+// Only "pending" intents used to be swept, so an intent claimed as "executing"
+// never left that state: the listing asks for "pending" and therefore never showed
+// it, the approve endpoint refuses it (not pending), and nothing else referenced
+// it. It is reclaimed on the read path as well as by the sweeps, because a
+// wedged row must not need a restart to clear.
+func (s *Server) reclaimStaleAIIntents(now time.Time) {
+	if s.db == nil {
+		return
+	}
+	if err := s.db.Model(&db.AIExecutionIntent{}).
+		Where("status = ? AND updated_at < ?", "executing", now.Add(-aiIntentExecutingTTL)).
+		Updates(map[string]interface{}{"status": "timed_out", "updated_at": now}).Error; err != nil {
+		slog.Warn("AI intents: failed to reclaim stale executing intents", "err", err)
+	}
+	if err := s.db.Model(&db.AIExecutionIntent{}).
+		Where("status = ? AND created_at < ?", "pending", now.Add(-aiIntentPendingTTL)).
+		Updates(map[string]interface{}{"status": "timed_out", "updated_at": now}).Error; err != nil {
+		slog.Warn("AI intents: failed to time out stale pending intents", "err", err)
+	}
+}
+
 func (s *Server) initializeAIRuns() {
 	if s.aiRuns == nil {
 		s.aiRuns = newAIRunBroker()
@@ -827,9 +859,7 @@ func (s *Server) initializeAIRuns() {
 	s.configMu.RUnlock()
 	cutoff := now.AddDate(0, 0, -retention)
 	s.db.Where("created_at < ?", cutoff).Delete(&db.AIChatRunEvent{})
-	s.db.Model(&db.AIExecutionIntent{}).Where("status = ? AND created_at < ?", "pending", now.Add(-24*time.Hour)).Updates(map[string]interface{}{
-		"status": "timed_out", "updated_at": now,
-	})
+	s.reclaimStaleAIIntents(now)
 	s.migrateLegacyAIStorage()
 	s.initializeAIKnowledgeIndex()
 	if s.ctx != nil {
@@ -847,9 +877,7 @@ func (s *Server) initializeAIRuns() {
 				select {
 				case <-ticker.C:
 					s.db.Where("created_at < ?", time.Now().AddDate(0, 0, -retention)).Delete(&db.AIChatRunEvent{})
-					s.db.Model(&db.AIExecutionIntent{}).Where("status = ? AND created_at < ?", "pending", time.Now().Add(-24*time.Hour)).Updates(map[string]interface{}{
-						"status": "timed_out", "updated_at": time.Now(),
-					})
+					s.reclaimStaleAIIntents(time.Now())
 				case <-s.ctx.Done():
 					return
 				}

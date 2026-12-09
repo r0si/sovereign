@@ -202,6 +202,10 @@ func (s *Server) handleAIIntentsList(c *gin.Context) {
 		respondError(c, http.StatusForbidden, "AI use permission required")
 		return
 	}
+	// Read-path eviction: an intent whose execution handler died must clear here,
+	// not only on the daily sweep, or the queue keeps answering with a decision
+	// nobody can make.
+	s.reclaimStaleAIIntents(time.Now())
 	query := s.db.Where("tenant_id = ?", principal.TenantID)
 	if status := strings.TrimSpace(c.Query("status")); status != "" {
 		query = query.Where("status = ?", status)
