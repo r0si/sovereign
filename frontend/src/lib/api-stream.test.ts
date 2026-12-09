@@ -64,6 +64,24 @@ describe("pollTask streaming", () => {
     expect(final.status).toBe("completed");
   });
 
+  it("falls back to the authoritative read when a streamed chunk is missing", async () => {
+    // Chunks are droppable on the server, so each carries a seq. A gap means the
+    // client holds a silent hole: it must stop accumulating and let the REST read
+    // provide the full result instead of showing truncated output.
+    completed = true;
+    const p = pollTask("agent-1", 1, { intervalMs: 60000, timeoutMs: 60000 });
+
+    await Promise.resolve();
+    emit({ type: "task_output", task_id: 1, chunk: "first-", done: false, seq: 0 });
+    await Promise.resolve();
+    // seq 1 never arrives.
+    emit({ type: "task_output", task_id: 1, chunk: "third", done: false, seq: 2 });
+
+    const final = await p;
+    expect(final.result).toBe("FULL-RESULT");
+    expect(final.status).toBe("completed");
+  });
+
   it("completes on task_update even without streaming frames", async () => {
     const seen: Array<{ status: string; result?: string }> = [];
     const p = pollTask("agent-1", 1, {

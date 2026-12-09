@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,8 +88,51 @@ func TestBeaconDisconnectBroadcastsStaleStatus(t *testing.T) {
 	}
 }
 
-// TestBeaconDisconnectStillRespectsTheCooldown: the cooldown must still apply, or
-// a flapping transport would spam every operator socket.
+// TestTaskOutputStreamMarksTheCompletionFrameReliable: the task_update that opens
+// the stream carries result_complete=false, so done:true is the only signal that
+// the stream ended. Chunks stay droppable (a slow socket is not disconnected
+// mid-stream), but dropping the last one left the operator waiting on a finished
+// task.
+func TestTaskOutputStreamMarksTheCompletionFrameReliable(t *testing.T) {
+	s := mustTenantServer(t)
+	if s.ctx == nil {
+		s.ctx = context.Background()
+	}
+	client := newBroadcastCapture(t, s, 1)
+
+	// Two frames: the first fills the queue early so the second hits a full client
+	// only if it were droppable. Here both fit; the assertion is on the frames.
+	result := strings.Repeat("a", TaskOutputFrameSize) + "tail"
+	s.broadcastTaskOutputFrames("agent-stream", db.Task{ID: 7, AgentID: "agent-stream", Result: result})
+
+	frames := drainFrames(client)
+	if len(frames) < 2 {
+		t.Fatalf("expected at least 2 frames, got %d", len(frames))
+	}
+	for i, f := range frames {
+		if f["type"] != "task_output" {
+			t.Fatalf("frame %d type = %v", i, f["type"])
+		}
+		if got, ok := f["seq"].(float64); !ok || int(got) != i {
+			t.Fatalf("frame %d seq = %v, want %d", i, f["seq"], i)
+		}
+		done, _ := f["done"].(bool)
+		if done != (i == len(frames)-1) {
+			t.Fatalf("frame %d done = %v (last=%v)", i, done, i == len(frames)-1)
+		}
+	}
+	// The last frame is the one the client needs; with a full queue a droppable
+	// frame is discarded and a reliable one costs the socket instead.
+	full := newBroadcastCapture(t, s, 1)
+	for i := 0; i < cap(full.ch); i++ {
+		full.ch <- []byte(`{"type":"filler"}`)
+	}
+	s.broadcastTaskOutputFrames("agent-stream", db.Task{ID: 7, AgentID: "agent-stream", Result: result})
+	if s.wsSlowClientDrops.Load() == 0 {
+		t.Fatal("the completion frame was dropped silently instead of costing the socket")
+	}
+}
+
 func TestBeaconDisconnectStillRespectsTheCooldown(t *testing.T) {
 	s := mustTenantServer(t)
 	if s.ctx == nil {

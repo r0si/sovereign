@@ -716,6 +716,7 @@ const TaskOutputFrameSize = 16 * 1024
 // final frame carries done:true so clients know the stream is complete.
 func (s *Server) broadcastTaskOutputFrames(agentID string, task db.Task) {
 	result := task.Result
+	seq := 0
 	for start := 0; start < len(result); {
 		end := start + TaskOutputFrameSize
 		if end >= len(result) {
@@ -733,21 +734,31 @@ func (s *Server) broadcastTaskOutputFrames(agentID string, task db.Task) {
 				end = start + TaskOutputFrameSize
 			}
 		}
+		isLast := end >= len(result)
 		frame := map[string]interface{}{
 			"type":     "task_output",
 			"agent_id": agentID,
 			"task_id":  task.ID,
 			"chunk":    result[start:end],
-			"done":     end >= len(result),
+			"done":     isLast,
+			// Ordered index so a client that receives a gap can tell it apart from a
+			// short result and refetch instead of showing a silent hole.
+			"seq": seq,
 		}
 		raw, err := json.Marshal(frame)
 		if err != nil {
 			slog.Error("Failed to marshal task output frame", "err", err)
 			return
 		}
-		s.broadcastToTenantWhere(raw, agentID, false, func(sub wsSubscriber) bool {
+		// The FINAL frame is reliable: the task_update that opened this stream
+		// carried result_complete=false, so done:true is the only signal that the
+		// stream ended. Dropping it left the operator waiting on a finished task.
+		// Chunks stay droppable (a slow client is not disconnected mid-stream); seq
+		// tells it whether what it holds is contiguous.
+		s.broadcastToTenantWhere(raw, agentID, isLast, func(sub wsSubscriber) bool {
 			return sub.CanViewTasks
 		})
+		seq++
 		start = end
 	}
 }

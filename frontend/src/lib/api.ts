@@ -555,6 +555,7 @@ function pollTaskWithCancel(
 
     try {
       let streamedOutput = "";
+      let streamedSeq = 0;
       unsub = subscribeTyped(["task_update", "task_output"], (ev) => {
         if (Number(ev.task_id) !== taskId) return;
         wsLive = true;
@@ -582,6 +583,18 @@ function pollTaskWithCancel(
         }
         // Ordered streaming frame for large shell results: deliver the
         // accumulated output so callers can render incrementally.
+        //
+        // Chunks are droppable by design (a slow socket is not disconnected
+        // mid-stream), so the server stamps each one with a `seq`. A gap means a
+        // chunk was discarded: finishing here falls through to the authoritative
+        // REST read instead of showing a silently truncated result. Servers that
+        // predate the field omit it, and the check is skipped.
+        const seq = "seq" in ev ? Number(ev.seq) : undefined;
+        if (seq !== undefined && Number.isFinite(seq) && seq !== streamedSeq) {
+          finish({ id: taskId, status: "completed", result: streamedOutput } as TaskStatus);
+          return;
+        }
+        streamedSeq = seq !== undefined && Number.isFinite(seq) ? seq + 1 : streamedSeq + 1;
         streamedOutput += String(ev.chunk ?? "");
         wsResult = streamedOutput;
         opts.onStatus?.({

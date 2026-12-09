@@ -24,6 +24,8 @@ interface TaskOutputEvent {
   task_id: number | string;
   chunk?: string;
   done?: boolean;
+  /** Ordered index of this chunk; absent on servers that predate gap detection. */
+  seq?: number;
   agent_id?: number | string;
 }
 
