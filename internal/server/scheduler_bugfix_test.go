@@ -69,6 +69,28 @@ func TestOneShotCancelAuditsTheOwningAgent(t *testing.T) {
 	}
 }
 
+// TestCreateOneShotRejectsAnUnknownType: an unknown task type used to be stored
+// and only fail at dispatch time, hours later, as an "error" row nobody was told
+// about. The create path answers immediately instead.
+func TestCreateOneShotRejectsAnUnknownType(t *testing.T) {
+	s := mustTenantServer(t)
+	seedTenantAgent(t, s, "sched-agent", 1)
+
+	c, w := tenantScopedAdminContext(s, t, "sched-op", 1)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(
+		`{"agent_id":"sched-agent","type":"not_a_real_task","command":"x"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	s.handleCreateOneShotTask(c)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for an unknown task type (%s)", w.Code, w.Body.String())
+	}
+	var count int64
+	s.db.Model(&db.OneShotTask{}).Count(&count)
+	if count != 0 {
+		t.Fatalf("%d rows were stored for a rejected type", count)
+	}
+}
+
 // TestOneShotCancelStaysInsideTheTenant: a cancel by id must not reach another
 // tenant's schedule, and the refusal must not mutate it.
 func TestOneShotCancelStaysInsideTheTenant(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 )
 
@@ -66,6 +67,13 @@ func (s *Server) handleCreateOneShotTask(c *gin.Context) {
 	taskType := req.Type
 	if taskType == "" {
 		taskType = "shell"
+	}
+	// Reject a type no agent implements at scheduling time. It used to be
+	// accepted, stored, and only fail at dispatch -- possibly hours later, as an
+	// "error" row the operator had to notice on their own.
+	if !IsKnownTaskType(taskType) && !protocol.ValidTaskType(taskType) {
+		respondError(c, http.StatusBadRequest, "unknown task type: "+taskType)
+		return
 	}
 	if req.CredentialID != nil {
 		if !requireCredentialReferencePermission(c, req.CredentialID) {
