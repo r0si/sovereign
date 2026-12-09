@@ -57,11 +57,14 @@ func TestScreenMonitorSweepFreesSlots(t *testing.T) {
 	s.screenMonitorMu.Unlock()
 
 	s.screenMonitorMu.Lock()
-	dropped := s.sweepScreenMonitorsLocked(now)
+	dropped, keys := s.sweepScreenMonitorsLocked(now)
 	remaining := len(s.screenMonitorImplants)
 	s.screenMonitorMu.Unlock()
 	if dropped != 1 {
 		t.Fatalf("dropped %d entries, want 1", dropped)
+	}
+	if len(keys) != 1 || keys[0] != "a" {
+		t.Fatalf("dropped keys = %v, want [a]: the caller releases their cached frames", keys)
 	}
 	if remaining != 1 {
 		t.Fatalf("remaining = %d, want 1", remaining)

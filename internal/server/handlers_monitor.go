@@ -617,11 +617,16 @@ func (s *Server) handleUpdateAlertRule(c *gin.Context) {
 		return
 	}
 
+	// Every field is a pointer: this handler must only touch what the caller
+	// sent. Binding plain values made a partial update destructive -- an
+	// omitted threshold became 0 (and every rule fires on any value > 0), and an
+	// omitted enabled became false (silently disarming the rule). The create
+	// path already used a pointer for exactly this reason.
 	var updates struct {
-		Name        string  `json:"name"`
-		Threshold   float64 `json:"threshold"`
-		Enabled     bool    `json:"enabled"`
-		Description string  `json:"description"`
+		Name        *string  `json:"name"`
+		Threshold   *float64 `json:"threshold"`
+		Enabled     *bool    `json:"enabled"`
+		Description *string  `json:"description"`
 	}
 
 	if err := c.ShouldBindJSON(&updates); err != nil {
@@ -629,14 +634,22 @@ func (s *Server) handleUpdateAlertRule(c *gin.Context) {
 		return
 	}
 
-	if updates.Name != "" {
-		rule.Name = updates.Name
+	if updates.Name != nil {
+		if strings.TrimSpace(*updates.Name) == "" {
+			respondError(c, http.StatusBadRequest, "name cannot be empty")
+			return
+		}
+		rule.Name = *updates.Name
 	}
-	if updates.Description != "" {
-		rule.Description = updates.Description
+	if updates.Description != nil {
+		rule.Description = *updates.Description
 	}
-	rule.Threshold = updates.Threshold
-	rule.Enabled = updates.Enabled
+	if updates.Threshold != nil {
+		rule.Threshold = *updates.Threshold
+	}
+	if updates.Enabled != nil {
+		rule.Enabled = *updates.Enabled
+	}
 
 	if err := s.db.Save(&rule).Error; err != nil {
 		respondError(c, http.StatusInternalServerError, sanitizeError(err, "Alert rule operation"))
@@ -716,11 +729,15 @@ func (s *Server) handleGetAgentStatus(c *gin.Context) {
 	// Per-agent thresholds (long-sleep agents use 3x their interval), counted
 	// in Go so the math stays identical across sqlite/postgres. Column-light:
 	// only what the status computation needs.
+	//
+	// Tenant-scoped like every other fleet query in this file: the counters are
+	// fleet metadata, so an unscoped read told a tenant operator how many agents
+	// the OTHER tenants run (and made their dashboard totals wrong).
 	var rows []struct {
 		LastSeen        time.Time
 		CurrentInterval int
 	}
-	if err := s.db.Model(&db.Implant{}).Select("last_seen, current_interval").Find(&rows).Error; err != nil {
+	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Select("last_seen, current_interval").Find(&rows).Error; err != nil {
 		slog.Error("Failed to query agent status stats", "err", err)
 		respondError(c, http.StatusInternalServerError, "Failed to query agent status stats")
 		return
@@ -907,20 +924,32 @@ func (s *Server) handleStartScreenMonitor(c *gin.Context) {
 	}
 	// Reap dead streams first: a crashed agent must not hold a slot (or be
 	// reported as still streaming) forever.
-	if dropped := s.sweepScreenMonitorsLocked(time.Now()); dropped > 0 {
-		slog.Info("Dropped stale screen monitoring entries", "dropped", dropped)
+	staleCount, staleKeys := s.sweepScreenMonitorsLocked(time.Now())
+	if staleCount > 0 {
+		slog.Info("Dropped stale screen monitoring entries", "dropped", staleCount)
 	}
 	if len(s.screenMonitorImplants) >= MaxScreenMonitors {
 		s.screenMonitorMu.Unlock()
+		// Release the reaped frames even though the request is refused, or a
+		// doomed start keeps the JPEGs alive.
+		for _, key := range staleKeys {
+			s.dropCachedScreenFrame(key)
+		}
 		respondError(c, http.StatusTooManyRequests, "screen monitor limit reached")
 		return
 	}
 	if inFlight := s.reserveScreenMonitorOp(monitorKey, "start"); inFlight != "" {
 		s.screenMonitorMu.Unlock()
+		for _, key := range staleKeys {
+			s.dropCachedScreenFrame(key)
+		}
 		respondError(c, http.StatusConflict, "screen monitor "+inFlight+" already in progress for this agent")
 		return
 	}
 	s.screenMonitorMu.Unlock()
+	for _, key := range staleKeys {
+		s.dropCachedScreenFrame(key)
+	}
 
 	streamCmd := interval + "," + quality
 	if width > 0 {
@@ -1039,6 +1068,9 @@ func (s *Server) handleStopScreenMonitor(c *gin.Context) {
 	delete(s.screenMonitorImplants, monitorKey)
 	delete(s.screenMonitorOps, monitorKey)
 	s.screenMonitorMu.Unlock()
+	// The stream is over, so its cached frame goes with it: an entry holds a
+	// whole base64 JPEG and nothing reclaims it before the daily sweep.
+	s.dropCachedScreenFrame(monitorKey)
 
 	s.broadcastTaskUpdate(id, *stopTask)
 
@@ -1059,17 +1091,20 @@ func (s *Server) handleStopScreenMonitor(c *gin.Context) {
 const screenMonitorStaleAfter = 2 * time.Minute
 
 // sweepScreenMonitorsLocked drops stale stream entries and reports how many were
-// removed. Callers must hold screenMonitorMu.
-func (s *Server) sweepScreenMonitorsLocked(now time.Time) int {
+// removed, plus the keys it dropped so the caller can release their cached
+// frames AFTER unlocking: a cached frame is a whole base64 JPEG, and
+// dropCachedScreenFrame takes screenFrameMu, which must never be held together
+// with screenMonitorMu. Callers must hold screenMonitorMu.
+func (s *Server) sweepScreenMonitorsLocked(now time.Time) (int, []string) {
 	cutoff := now.Add(-screenMonitorStaleAfter)
-	dropped := 0
+	var dropped []string
 	for key, lastFrame := range s.screenMonitorImplants {
 		if lastFrame.Before(cutoff) {
 			delete(s.screenMonitorImplants, key)
-			dropped++
+			dropped = append(dropped, key)
 		}
 	}
-	return dropped
+	return len(dropped), dropped
 }
 
 // dropCachedScreenFrame forgets the last relayed frame for an agent. It is only
@@ -1167,9 +1202,13 @@ func (s *Server) latestScreenFrame(agentID string) (cachedScreenFrame, bool) {
 // was already running fails on the agent. The monitor slot is released so the
 // operator can retry immediately instead of being blocked by stale server state.
 func (s *Server) BroadcastScreenMonitorError(agentID, errorMessage string) {
+	monitorKey := strings.ToLower(agentID)
 	s.screenMonitorMu.Lock()
-	delete(s.screenMonitorImplants, strings.ToLower(agentID))
+	delete(s.screenMonitorImplants, monitorKey)
 	s.screenMonitorMu.Unlock()
+	// The stream died: its cached frame is a whole base64 JPEG that nothing
+	// reclaims before the daily sweep.
+	s.dropCachedScreenFrame(monitorKey)
 
 	payload := map[string]string{
 		"type":     "screen_stream_error",

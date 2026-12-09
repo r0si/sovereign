@@ -130,58 +130,78 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
   const captureBusyRef = useRef(false);
   const actionAbortRef = useRef<AbortController | null>(null);
   const frameRafRef = useRef<number | null>(null);
-  const pendingFrameRef = useRef<{ data: string; width?: number; height?: number; windowName: string; rect?: Rect | null } | null>(null);
+  const pendingFrameRef = useRef<Array<{ data: string; width?: number; height?: number; windowName: string; rect?: Rect | null }>>([]);
+
+  type PendingFrame = { data: string; width?: number; height?: number; windowName: string; rect?: Rect | null };
+  const applyFrame = useCallback(async (next: PendingFrame) => {
+    if (next.data === lastFrameRef.current && !next.rect) return;
+
+    lastFrameRef.current = next.data;
+    // A damage patch is a fragment of the desktop, not a frame: composite it
+    // onto the accumulated image before showing it, otherwise the viewer
+    // would replace the picture with a 64 px corner.
+    const rect = next.rect ?? null;
+    const display = rect ? compositor.draw(next.data, rect) : Promise.resolve<string | null>(next.data);
+    const resolved = await display;
+    // null means the compositor could not show this input (a patch with no
+    // base frame). Keep the current picture and wait for the next keyframe.
+    if (!mountedRef.current || !resolved) return;
+    // Viewer and gallery keep SEPARATE object URLs on purpose: the viewer
+    // revokes its previous URL on every frame, which must not break the
+    // gallery thumbnail of that same frame. (Two URLs to one Blob share
+    // the bytes -- handles are cheap, no data is duplicated.)
+    const sharedBlob = dataUrlToBlob(resolved);
+    const blobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
+    setScreenshot((prev) => { if (prev) revokeBlobUrl(prev); return blobUrl; });
+    if (next.width && next.height) setResolution({ width: next.width, height: next.height });
+    // Only a full frame is a capture. A patch is an incremental update, and one
+    // gallery entry per patch flooded the capped gallery with near-identical
+    // thumbnails and evicted the real screenshots.
+    if (rect) return;
+    const galleryBlobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
+    setScreenshotGallery((previous) => {
+      const nextGallery = [
+        {
+          id: String(++galleryIdRef.current),
+          data: galleryBlobUrl,
+          timestamp: nowTime(),
+          width: next.width,
+          height: next.height,
+          window_name: next.windowName,
+        },
+        ...previous,
+      ].slice(0, GALLERY_CAP);
+      // Revoke evicted blob URLs to free memory
+      if (previous.length >= GALLERY_CAP) {
+        const evicted = previous.slice(GALLERY_CAP - 1);
+        evicted.forEach((item) => revokeBlobUrl(item.data));
+      }
+      return nextGallery;
+    });
+  }, [compositor]);
 
   const commitFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string; rect?: Rect | null }) => {
-    pendingFrameRef.current = { data: fullData, ...extras };
+    // Patches are INCREMENTAL, so they queue: keeping only the newest pending
+    // frame (the right rule for full frames) silently discarded every patch that
+    // arrived within the same animation frame, leaving those regions stale until
+    // the agent's next keyframe. A full frame supersedes everything queued
+    // before it, because it repaints the whole stage.
+    if (extras.rect) pendingFrameRef.current.push({ data: fullData, ...extras });
+    else pendingFrameRef.current = [{ data: fullData, ...extras }];
     if (frameRafRef.current !== null) return;
     frameRafRef.current = requestAnimationFrame(() => {
       frameRafRef.current = null;
-      const next = pendingFrameRef.current;
-      pendingFrameRef.current = null;
-      if (!next || (next.data === lastFrameRef.current && !next.rect)) return;
-
-      lastFrameRef.current = next.data;
-      // A damage patch is a fragment of the desktop, not a frame: composite it
-      // onto the accumulated image before showing it, otherwise the viewer
-      // would replace the picture with a 64 px corner.
-      const rect = next.rect ?? null;
-      const display = rect ? compositor.draw(next.data, rect) : Promise.resolve(next.data);
-      void display.then((resolved) => {
-        // null means the compositor could not show this input (a patch with no
-        // base frame). Keep the current picture and wait for the next keyframe.
-        if (!mountedRef.current || !resolved) return;
-        // Viewer and gallery keep SEPARATE object URLs on purpose: the viewer
-        // revokes its previous URL on every frame, which must not break the
-        // gallery thumbnail of that same frame. (Two URLs to one Blob share
-        // the bytes -- handles are cheap, no data is duplicated.)
-        const sharedBlob = dataUrlToBlob(resolved);
-        const blobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
-        const galleryBlobUrl = sharedBlob ? URL.createObjectURL(sharedBlob) : dataUrlToBlobUrl(resolved);
-        setScreenshot((prev) => { if (prev) revokeBlobUrl(prev); return blobUrl; });
-        if (next.width && next.height) setResolution({ width: next.width, height: next.height });
-        setScreenshotGallery((previous) => {
-          const nextGallery = [
-            {
-              id: String(++galleryIdRef.current),
-              data: galleryBlobUrl,
-              timestamp: nowTime(),
-              width: next.width,
-              height: next.height,
-              window_name: next.windowName,
-            },
-            ...previous,
-          ].slice(0, GALLERY_CAP);
-          // Revoke evicted blob URLs to free memory
-          if (previous.length >= GALLERY_CAP) {
-            const evicted = previous.slice(GALLERY_CAP - 1);
-            evicted.forEach((item) => revokeBlobUrl(item.data));
-          }
-          return nextGallery;
+      const batch = pendingFrameRef.current;
+      pendingFrameRef.current = [];
+      if (batch.length === 0) return;
+      // Applied in arrival order: a later patch carries later pixels.
+      void batch
+        .reduce((chain: Promise<void>, next) => chain.then(() => applyFrame(next)), Promise.resolve())
+        .catch(() => {
+          /* a frame that cannot be applied is skipped, never fatal */
         });
-      });
     });
-  }, [compositor]);
+  }, [applyFrame]);
 
   const recordFrame = useCallback((fullData: string, extras: { width?: number; height?: number; windowName: string; rect?: Rect | null }, live: boolean) => {
     frameSequenceRef.current += 1;
@@ -489,6 +509,9 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
       actionAbortRef.current?.abort();
       compositor.reset();
       if (frameRafRef.current !== null) cancelAnimationFrame(frameRafRef.current);
+      // Frames queued for a flush that will never happen must not be applied
+      // after unmount.
+      pendingFrameRef.current = [];
       if (monitoringRef.current && prevIdRef.current) {
         monitoringRef.current = false;
         void api.post(paths.agents.screenStop(prevIdRef.current), {}).catch(() => {});
