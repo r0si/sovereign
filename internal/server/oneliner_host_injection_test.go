@@ -61,7 +61,11 @@ func TestOneLinerRejectsSpoofedHost(t *testing.T) {
 	// instead of writing a relative "payloads" directory into the package tree.
 	s.cfg.Server.DataDir = t.TempDir()
 	seedMissingAPIAdmin(t, s)
-	if err := s.db.Create(&db.Listener{Name: "ol", Scheme: "http", Host: "0.0.0.0", Port: 8080, Enabled: true}).Error; err != nil {
+	// The listener must belong to the caller's tenant: the payload generators now
+	// resolve the form's listener_id through the tenant scope, so a tenant-0 row
+	// with a tenant-1 principal is "not found" (that is the fix, not this test's
+	// subject).
+	if err := s.db.Create(&db.Listener{Name: "ol", Scheme: "http", Host: "0.0.0.0", Port: 8080, Enabled: true, TenantID: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 
