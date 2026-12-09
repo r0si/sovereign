@@ -198,13 +198,28 @@ func (s *Server) startListenerForRecord(l *db.Listener, context string) bool {
 				"key", key, "context", context)
 			return true
 		}
+	}
 
-		// Check port availability
-		if !isPortAvailable(l.Host, l.Port) {
-			slog.Warn("Port not available for listener, skipping",
-				"key", key, "context", context)
-			return false
-		}
+	// A key this server already holds is OUR socket, not a conflict. Without
+	// this check a second start (Enable on a listener that is already running, or
+	// an update that keeps the address) ran isPortAvailable against a port we own
+	// and reported "port not available", so the row was persisted as "stopped"
+	// while the socket kept serving beacons.
+	s.extraListenersMu.Lock()
+	_, alreadyBound := s.extraListeners[key]
+	s.extraListenersMu.Unlock()
+	if alreadyBound {
+		slog.Debug("Listener already bound by this server", "key", key, "context", context)
+		return true
+	}
+
+	// Port availability only applies to the schemes that bind a TCP/UDP port;
+	// DNS and ICMP keys are port-less. This runs after the "we already own this
+	// key" check above, which is what keeps a re-enable from failing on itself.
+	if scheme != "dns" && scheme != "icmp" && !isPortAvailable(l.Host, l.Port) {
+		slog.Warn("Port not available for listener, skipping",
+			"key", key, "context", context)
+		return false
 	}
 
 	if err := s.startExtraListener(l, key, scheme); err != nil {

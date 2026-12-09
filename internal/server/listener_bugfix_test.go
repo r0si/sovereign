@@ -134,6 +134,53 @@ func TestUDPHealthChecksTheRowsOwnAddress(t *testing.T) {
 	}
 }
 
+// TestEnablingAnAlreadyBoundListenerKeepsRunningStatus: Enable on a listener this
+// server already serves probed the port it owns, read "port not available" and
+// persisted status "stopped" while the socket kept serving beacons.
+func TestEnablingAnAlreadyBoundListenerKeepsRunningStatus(t *testing.T) {
+	s := newListenerCRUDTestServer(t)
+
+	// Occupy a real port so the availability probe is honest (the old code path
+	// only failed when something actually held the socket).
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	listener := db.Listener{
+		Name: "re-enable", Scheme: "http", Type: "http", Protocol: "http",
+		Host: "127.0.0.1", Port: port, Status: "stopped",
+	}
+	if err := s.db.Create(&listener).Error; err != nil {
+		t.Fatalf("seed listener: %v", err)
+	}
+	handle := &stubCloser{}
+	s.extraListeners[listenerKey(&listener)] = handle
+
+	w, c := newJSONRequest(http.MethodPost, "/", "")
+	c.Params = gin.Params{{Key: "id", Value: itoa(int(listener.ID))}}
+	s.handleEnableListener(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+	}
+
+	var stored db.Listener
+	if err := s.db.First(&stored, listener.ID).Error; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if stored.Status != "running" {
+		t.Fatalf("status = %q, want running: the socket this server already holds is not a port conflict", stored.Status)
+	}
+	if handle.closed {
+		t.Fatal("the live handle was closed by a re-enable")
+	}
+	if _, still := s.extraListeners[listenerKey(&listener)]; !still {
+		t.Fatal("the registration was dropped by a re-enable")
+	}
+}
+
 // TestAddrServesRow pins the wildcard rules the health check relies on.
 func TestAddrServesRow(t *testing.T) {
 	cases := []struct {
