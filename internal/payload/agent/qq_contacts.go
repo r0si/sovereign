@@ -30,11 +30,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	_ "modernc.org/sqlite"
 )
 
 const (
@@ -219,10 +222,12 @@ func qqTableContacts(db *sql.DB, table, kind, source string) []qqContact {
 		}
 		return `IFNULL(CAST("` + name + `" AS TEXT),'')`
 	}
+	// #nosec G201 -- table and column names come from this database's own schema
+	// (PRAGMA table_info), never request input, and every one is double-quoted.
 	query := fmt.Sprintf(`SELECT %s, %s, %s, %s FROM "%s" LIMIT %d`,
-		expr(uin), expr(nick), expr(remark), expr(alias), table, qqMaxRowsPerTable)
+		expr(uin), expr(nick), expr(remark), expr(alias), quoteSQLiteIdent(table), qqMaxRowsPerTable)
 
-	rows, err := db.Query(query) // #nosec G201 -- table and column names come from this database's own schema (PRAGMA), never request input.
+	rows, err := db.Query(query)
 	if err != nil {
 		return nil
 	}
@@ -296,9 +301,64 @@ func qqTableNames(db *sql.DB) []string {
 	return out
 }
 
+// qqOpenDB opens one QQ database for reading. The live client keeps its files open
+// and locked in some builds, so a read-only open is tried first and a temp copy is
+// used when the driver cannot open the original; the returned cleanup closes the
+// handle and removes the copy.
+//
+// This is deliberately not shared with the WeChat collector: that file belongs to
+// the same optional module but a build that keeps one and drops the other must
+// still compile.
+func qqOpenDB(path string) (*sql.DB, func(), error) {
+	dsn := "file:" + strings.ReplaceAll(filepath.ToSlash(path), "?", "%3f") + "?mode=ro"
+	if db, err := sql.Open("sqlite", dsn); err == nil {
+		if pingErr := db.Ping(); pingErr == nil {
+			return db, func() { _ = db.Close() }, nil
+		}
+		_ = db.Close()
+	}
+	tmp, err := os.CreateTemp("", "qq-contacts-*.db")
+	if err != nil {
+		return nil, func() {}, err
+	}
+	tmpPath := tmp.Name()
+	_ = tmp.Close()
+	if err := copyFileInto(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return nil, func() {}, err
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(tmpPath)+"?mode=ro")
+	if err != nil {
+		_ = os.Remove(tmpPath)
+		return nil, func() {}, err
+	}
+	return db, func() {
+		_ = db.Close()
+		_ = os.Remove(tmpPath)
+	}, nil
+}
+
+// copyFileInto copies src to dst (which already exists) byte for byte.
+func copyFileInto(dst, src string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
+
 // qqReadDBContacts reads every contact-shaped table of one database.
 func qqReadDBContacts(dbPath string) []qqContact {
-	db, cleanup, err := openWeChatDB(dbPath)
+	db, cleanup, err := qqOpenDB(dbPath)
 	if err != nil {
 		return nil
 	}
