@@ -407,7 +407,7 @@ func wechatDBTalkerIDs(db *sql.DB) []string {
 		}
 		switch {
 		case cols["strtalker"]:
-			rows, err := db.Query(`SELECT StrTalker FROM "`+table+
+			rows, err := db.Query(`SELECT StrTalker FROM "`+table+ // #nosec G202 -- `table` is one of two fixed internal spellings (MSG/message), never request input.
 				`" WHERE StrTalker IS NOT NULL AND StrTalker != '' LIMIT ?`, wechatMaxDerivedRows)
 			if err != nil {
 				continue
@@ -424,7 +424,7 @@ func wechatDBTalkerIDs(db *sql.DB) []string {
 			// wxid) and INTEGER on MSG (resolved through Name2ID). Read it as text and
 			// decide per row instead of assuming one layout.
 			idx := wechatName2IDIndex(db)
-			rows, err := db.Query(`SELECT CAST(TalkerId AS TEXT) FROM "`+table+
+			rows, err := db.Query(`SELECT CAST(TalkerId AS TEXT) FROM "`+table+ // #nosec G202 -- `table` is one of two fixed internal spellings (MSG/message), never request input.
 				`" WHERE TalkerId IS NOT NULL LIMIT ?`, wechatMaxDerivedRows)
 			if err != nil {
 				continue
