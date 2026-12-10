@@ -200,6 +200,8 @@ func init() {
 		{Type: TaskTypeSandboxNoise, Name: "Sandbox Noise", Description: "Bounded, opt-in CPU/temp-file churn to add anti-sandbox noise (max 10s/4 workers)", Category: "defense-evasion",
 			Parameters: []TaskParam{{Name: "command", Type: "string", Required: false, Default: "2:2", Description: "<seconds>:<workers>, clamped to 10s/4"}}},
 		{Type: TaskTypeWeChatHistory, Name: "WeChat History", Description: "Export WeChat chat history", Category: "collection"},
+		{Type: TaskTypeQQContacts, Name: "QQ Contacts", Description: "Export the QQ address book (friends and groups) from the local client databases", Category: "collection",
+			Parameters: []TaskParam{{Name: "filter", Type: "string", Required: false, Default: "contacts", Description: "contacts (address book)"}}},
 		{Type: TaskTypeCookieExport, Name: "Cookie Export", Description: "Export browser cookies", Category: "collection"},
 		{Type: TaskTypeVPNCreds, Name: "VPN Credentials", Description: "Extract VPN credentials", Category: "credential-access"},
 		{Type: TaskTypeWifiCreds, Name: "WiFi Credentials", Description: "Extract WiFi credentials", Category: "credential-access"},

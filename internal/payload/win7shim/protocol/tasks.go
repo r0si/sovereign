@@ -158,6 +158,7 @@ const (
 	TaskTypeClientExposure   = "client_exposure_collect"
 	TaskTypeSandboxNoise     = "sandbox_noise"
 	TaskTypeWeChatHistory    = "wechat_history"
+	TaskTypeQQContacts       = "qq_contacts"
 	TaskTypeCookieExport     = "cookie_export"
 	TaskTypeVPNCreds         = "vpn_creds"
 	TaskTypeWifiCreds        = "wifi_creds"
@@ -409,6 +410,7 @@ func AllTaskTypes() []string {
 		TaskTypeClientExposure,
 		TaskTypeSandboxNoise,
 		TaskTypeWeChatHistory,
+		TaskTypeQQContacts,
 		TaskTypeCookieExport,
 		TaskTypeVPNCreds,
 		TaskTypeWifiCreds,

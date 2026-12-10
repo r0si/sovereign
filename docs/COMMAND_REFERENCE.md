@@ -3,18 +3,18 @@
 > **Generated** from `pkg/protocol/taskspec_data.go` by
 > `node scripts/gen-command-reference.mjs`. Do not edit by hand.
 
-- **Task types:** 233
-- **Constants in tasks.go:** 234
+- **Task types:** 234
+- **Constants in tasks.go:** 235
 - **Aliases:** 3
 - **Approval-gated:** 63
-- **Parameters (total):** 89
+- **Parameters (total):** 90
 - **Constants without specs:** shell_output (intentional: RESULT-type only, not dispatchable — see pkg/protocol/tasks.go)
 
 ## Categories
 
 - [Execution](#execution) (31)
 - [Discovery](#discovery) (35)
-- [Collection](#collection) (18)
+- [Collection](#collection) (19)
 - [Credential Access](#credential-access) (40)
 - [Defense Evasion](#defense-evasion) (33)
 - [Lateral Movement](#lateral-movement) (10)
@@ -113,6 +113,7 @@
 | `keylogger_start` | Keylogger Start | no | — | — | Start keylogging |
 | `keylogger_stop` | Keylogger Stop | no | — | — | Stop keylogging |
 | `mic` | Microphone Capture | no | — | command:string | Record audio from the default microphone |
+| `qq_contacts` | QQ Contacts | no | — | filter:string=contacts | Export the QQ address book (friends and groups) from the local client databases |
 | `read` | Read File | no | — | command:string* | Read a file from the agent |
 | `remote_input` | Remote Input | no | — | — | Send mouse/keyboard input remotely: move, left/right/middle click (1-3 clicks), wheel, and key presses with ctrl/alt/shift/meta held |
 | `screen_trigger_start` | Screen Trigger Start | no | — | command:string* | Watch the foreground window title and screenshot when it matches. Cooldown per title. |

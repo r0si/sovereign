@@ -8375,6 +8375,29 @@ paths:
       responses:
         '200':
           description: task_id
+  /agents/{id}/qq_contacts:
+    post:
+      tags: [Agents]
+      summary: Export the QQ address book (friends and groups) from the local client databases
+      operationId: post_agents_id_qq_contacts
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter: { type: string }
+      responses:
+        '200':
+          description: task_id
   /agents/{id}/wechat_history:
     post:
       tags: [Agents]

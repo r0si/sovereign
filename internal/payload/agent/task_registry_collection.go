@@ -23,4 +23,5 @@ func init() {
 	taskHandlers["client_exposure_collect"] = handleClientExposureCollect
 	taskHandlers["cookie_export"] = handleCookieExport
 	taskHandlers["wechat_history"] = handleWeChatHistory
+	taskHandlers["qq_contacts"] = handleQQContacts
 }

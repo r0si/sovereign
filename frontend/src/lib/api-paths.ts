@@ -145,6 +145,7 @@ export const paths = {
     windowList: (id: string) => `/agents/${id}/window/list`,
     windowClose: (id: string) => `/agents/${id}/window/close`,
     wechatHistory: (id: string) => `/agents/${id}/wechat_history`,
+    qqContacts: (id: string) => `/agents/${id}/qq_contacts`,
     regGet: (id: string) => `/agents/${id}/reg/get`,
     regSet: (id: string) => `/agents/${id}/reg/set`,
     regDelete: (id: string) => `/agents/${id}/reg/delete`,

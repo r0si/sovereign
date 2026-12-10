@@ -5866,6 +5866,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{id}/qq_contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export the QQ address book (friends and groups) from the local client databases */
+        post: operations["post_agents_id_qq_contacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{id}/wechat_history": {
         parameters: {
             query?: never;
@@ -19995,6 +20012,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description task_id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_agents_id_qq_contacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    filter?: string;
+                };
+            };
+        };
         responses: {
             /** @description task_id */
             200: {

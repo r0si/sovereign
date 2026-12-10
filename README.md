@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted, open-source command and control (C2) that ships as one binary.** <!--fact:tasks-->233<!--/fact--> implant tasks, 9 transports, a server-side payload factory and an AI copilot — with signed releases and hot updates that roll back on failure.
+**Self-hosted, open-source command and control (C2) that ships as one binary.** <!--fact:tasks-->234<!--/fact--> implant tasks, 9 transports, a server-side payload factory and an AI copilot — with signed releases and hot updates that roll back on failure.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -45,7 +45,7 @@ Bare binaries need an external PostgreSQL DSN in `config.yaml`.
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |
 | 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a scripting engine, workflow automation and a full OpenAPI surface. |
 
-<!--fact:tasks-->233<!--/fact--> task specs live in one shared registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token/credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, surveillance and recon. Per-OS matrix: [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) · per-task reference: [docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md).
+<!--fact:tasks-->234<!--/fact--> task specs live in one shared registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token/credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, surveillance and recon. Per-OS matrix: [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) · per-task reference: [docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md).
 
 ## Configuration
 
