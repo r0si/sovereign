@@ -212,7 +212,9 @@ jobs:
 
           password='ReleaseSmoke-Only-2026!'
           mkdir -p "$work/data"
-          sed "s|  default_password: \"\"|  default_password: \"$password\"|" \
+          # Replace whatever the template ships (the project default is admin),
+          # so this disposable database gets its own throwaway credential.
+          sed "s|^  default_password:.*|  default_password: \"$password\"|" \
             config.example.yaml > "$work/config.yaml"
           grep -Fq "default_password: \"$password\"" "$work/config.yaml"
           chmod 777 "$work/data"

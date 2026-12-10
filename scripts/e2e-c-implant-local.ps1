@@ -108,7 +108,7 @@ try {
     $cfg = $cfg -replace '(?m)^([ \t]*)data_dir: data\b', "`${1}data_dir: $WorkDir/data"
     $cfg = $cfg -replace '(?m)^(\s*)dsn: .*$', "`${1}dsn: `"$Dsn`""
     $cfg = $cfg -replace '(?m)^(\s*)beacon_key: ""', "`${1}beacon_key: `"$BeaconKey`""
-    $cfg = $cfg -replace '(?m)^(\s*)default_password: ""', "`${1}default_password: `"$Password`""
+    $cfg = $cfg -replace '(?m)^(\s*)default_password: .*', "`${1}default_password: `"$Password`""
     # The two-man rule is a server-side gate with its own tests; this script
     # drives the implant, so high-impact types (usb_drop) must reach it
     # directly instead of parking in pending_approval (the documented

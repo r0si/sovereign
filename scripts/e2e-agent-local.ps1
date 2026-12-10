@@ -214,7 +214,7 @@ try {
     # database can be dropped without touching the repo.
     $cfg = $cfg -replace '(?m)^(\s*)dsn: .*', "`${1}dsn: `"$PgDsn`""
     $cfg = $cfg -replace '(?m)^(\s*)beacon_key: ""', "`${1}beacon_key: `"$BeaconKey`""
-    $cfg = $cfg -replace '(?m)^(\s*)default_password: ""', "`${1}default_password: `"$Password`""
+    $cfg = $cfg -replace '(?m)^(\s*)default_password: .*', "`${1}default_password: `"$Password`""
     if ($cfg -notmatch "port: $Port" -or $cfg -notmatch 'tls_enabled: false' -or
         $cfg -notmatch 'require_tls_for_auth: false' -or $cfg -notmatch [regex]::Escape("data_dir: $WorkDir/data") -or
         $cfg -notmatch [regex]::Escape("dsn: `"$PgDsn`"") -or
