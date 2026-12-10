@@ -733,7 +733,7 @@ export const enAgents: Record<string, string> = {
   "agents.wechat_col_wxid": "WXID",
   "agents.wechat_col_nickname": "Nickname",
   "agents.wechat_col_remark": "Remark",
-  "agents.wechat_col_alias": "Alias",
+  "agents.wechat_col_alias": "WeChat ID",
   "agents.wechat_col_contact_type": "Type",
   "agents.keylog_title": "Keylogger",
   "agents.keylog_active": "Active",

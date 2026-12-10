@@ -258,19 +258,57 @@ type wechatContact struct {
 	Type     int    `json:"type"`
 }
 
+// wechatAliasFor applies WeChat's own display rule: a contact without a custom
+// 微信号 shows its wxid. Room/公众号 ids (@...) have no 微信号 and keep "".
+func wechatAliasFor(wxid, alias string) string {
+	if alias != "" {
+		return alias
+	}
+	if wxid == "" || strings.Contains(wxid, "@") {
+		return ""
+	}
+	return wxid
+}
+
+// wechatContactTables lists the address-book table spellings this extractor
+// knows, in preference order. WeChat 3.x keeps them in `rcontact` (MicroMsg.db);
+// 4.x uses `contact` (db_storage/contact/contact.db). Reading only `contact`
+// answered "no contacts" for every 3.x install, which is where most of the
+// "some WeChat ids are missing" reports come from.
+var wechatContactTables = []string{"contact", "rcontact"}
+
 // queryWeChatContacts reads the contact table when the db is plaintext.
-// WeChat 3.x and 4.x use different column spellings; identifiers are matched
-// case-insensitively and only present columns are selected.
+// WeChat 3.x and 4.x use different table AND column spellings; identifiers are
+// matched case-insensitively and only present columns are selected.
 func queryWeChatContacts(db *sql.DB) []wechatContact {
-	tables, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND lower(name)='contact' LIMIT 1")
-	if err != nil {
-		return nil
+	table := ""
+	for _, candidate := range wechatContactTables {
+		found, err := wechatHasTable(db, candidate)
+		if err != nil {
+			return nil
+		}
+		if found {
+			table = candidate
+			break
+		}
 	}
-	var table string
-	if tables.Next() {
-		_ = tables.Scan(&table)
+	if table == "" {
+		// Case-insensitive fallback: a schema that spells the table differently
+		// (RContact, Contact) still holds the address book.
+		for _, candidate := range wechatContactTables {
+			rows, err := db.Query("SELECT name FROM sqlite_master WHERE type='table' AND lower(name)=? LIMIT 1", candidate)
+			if err != nil {
+				return nil
+			}
+			if rows.Next() {
+				_ = rows.Scan(&table)
+			}
+			rows.Close()
+			if table != "" {
+				break
+			}
+		}
 	}
-	tables.Close()
 	if table == "" {
 		return nil
 	}
@@ -323,9 +361,95 @@ func queryWeChatContacts(db *sql.DB) []wechatContact {
 		if c.Wxid == "" {
 			continue
 		}
+		// WeChat shows the wxid itself as the 微信号 for a contact that never set
+		// one. Leaving Alias empty made the console print "—" in the 微信号 column
+		// for most of the address book. Room/公众号 ids have no 微信号 at all, so
+		// those keep an empty alias.
+		c.Alias = wechatAliasFor(c.Wxid, c.Alias)
 		c.Type = int(typ)
 		out = append(out, c)
 	}
+	return out
+}
+
+// wechatMaxDerivedRows bounds the rows each message table is sampled for the
+// address-book top-up. A full DISTINCT over a multi-hundred-MB MSG shard is a
+// table scan; the first N rows already name every talker an active profile has.
+const wechatMaxDerivedRows = 20000
+
+// wechatDBTalkerIDs returns the talker ids this database stores messages for.
+//
+// The address-book top-up uses it: a friend whose `contact` row was pruned (the
+// chat remains), or a contact that only ever appears in a message shard, never
+// reached the exported list. Room ids (@chatroom) are skipped — a group has no
+// 微信号 — and unresolved numeric talker ids are dropped rather than printed as if
+// they were wxids.
+func wechatDBTalkerIDs(db *sql.DB) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	add := func(id string) {
+		id = strings.TrimSpace(id)
+		if id == "" || strings.Contains(id, "@chatroom") {
+			return
+		}
+		if _, dup := seen[id]; dup {
+			return
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	// `MSG` is the 3.x spelling, `message` the newer one; both may carry a text
+	// talker or a numeric one resolved through Name2ID.
+	for _, table := range []string{"MSG", "message"} {
+		cols, err := wechatTableColumns(db, table)
+		if err != nil || len(cols) == 0 {
+			continue
+		}
+		switch {
+		case cols["strtalker"]:
+			rows, err := db.Query(`SELECT StrTalker FROM "`+table+
+				`" WHERE StrTalker IS NOT NULL AND StrTalker != '' LIMIT ?`, wechatMaxDerivedRows)
+			if err != nil {
+				continue
+			}
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					add(id)
+				}
+			}
+			rows.Close()
+		case cols["talkerid"]:
+			// TalkerId is TEXT on the legacy `message` table (it already holds the
+			// wxid) and INTEGER on MSG (resolved through Name2ID). Read it as text and
+			// decide per row instead of assuming one layout.
+			idx := wechatName2IDIndex(db)
+			rows, err := db.Query(`SELECT CAST(TalkerId AS TEXT) FROM "`+table+
+				`" WHERE TalkerId IS NOT NULL LIMIT ?`, wechatMaxDerivedRows)
+			if err != nil {
+				continue
+			}
+			for rows.Next() {
+				var raw string
+				if rows.Scan(&raw) != nil {
+					continue
+				}
+				raw = strings.TrimSpace(raw)
+				if raw == "" {
+					continue
+				}
+				if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+					if name, ok := idx[n]; ok {
+						add(name)
+					}
+					continue
+				}
+				add(raw)
+			}
+			rows.Close()
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -366,12 +490,18 @@ func exportWeChatContacts() string {
 	}
 	encryptedTotal := len(encrypted)
 	remaining := wechatEncryptedRemaining(encrypted, decrypted)
+	// Derived (message-shard) ids are held back until every address book has been
+	// read: `wechatDBFiles` sorts alphabetically, so a MSG shard can be visited
+	// BEFORE MicroMsg.db/contact.db, and emitting its bare wxid first would win the
+	// dedupe below and hide the row that actually carries nickname/remark/微信号.
+	var derived []string
 	for _, dbPath := range readable {
 		db, cleanup, err := openWeChatDB(dbPath)
 		if err != nil {
 			continue
 		}
 		contacts := queryWeChatContacts(db)
+		derived = append(derived, wechatDBTalkerIDs(db)...)
 		cleanup()
 		for _, c := range contacts {
 			key := strings.ToLower(c.Wxid)
@@ -384,6 +514,21 @@ func exportWeChatContacts() string {
 			sb.WriteString("\n")
 			total++
 		}
+	}
+	// Top up with contacts that only the message shards know: a pruned
+	// address-book row (the chat history remains) or a chat partner that never had
+	// one. Emitted after every address book so the richer row always wins the
+	// dedupe above.
+	for _, id := range derived {
+		key := strings.ToLower(id)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		line, _ := json.Marshal(wechatContact{Wxid: id, Alias: wechatAliasFor(id, "")})
+		sb.WriteString(string(line))
+		sb.WriteString("\n")
+		total++
 	}
 	if total == 0 {
 		sb.WriteString("(no readable contacts found)\n")

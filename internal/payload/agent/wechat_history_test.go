@@ -490,3 +490,125 @@ func TestQueryWeChatContactsReadsModernColumnsAndType(t *testing.T) {
 		t.Fatalf("modern contact mismatch: %#v", got)
 	}
 }
+
+// WeChat 3.x keeps the address book in `rcontact`, not `contact`. Reading only
+// `contact` answered "no contacts" on those installs, which is where most of the
+// "some WeChat ids are missing" reports came from.
+func TestQueryWeChatContactsReadsRContact(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "MicroMsg.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE rcontact (username TEXT PRIMARY KEY, alias TEXT, nickname TEXT, remark TEXT, type INTEGER)`); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	for _, row := range []struct {
+		user, alias, nick, remark string
+		typ                       int
+	}{
+		{"wxid_withalias", "custom_id", "Nick1", "", 3},
+		{"wxid_noalias", "", "Nick2", "Boss", 3},
+		{"1234@chatroom", "", "", "", 2},
+	} {
+		if _, err := db.Exec(`INSERT INTO rcontact VALUES (?,?,?,?,?)`, row.user, row.alias, row.nick, row.remark, row.typ); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	got := queryWeChatContacts(db)
+	if len(got) != 3 {
+		t.Fatalf("want 3 contacts from rcontact, got %#v", got)
+	}
+	byWxid := map[string]wechatContact{}
+	for _, c := range got {
+		byWxid[c.Wxid] = c
+	}
+	if byWxid["wxid_withalias"].Alias != "custom_id" {
+		t.Fatalf("a real alias must be kept: %#v", byWxid["wxid_withalias"])
+	}
+	// No custom 微信号: WeChat shows the wxid, and so must the export.
+	if byWxid["wxid_noalias"].Alias != "wxid_noalias" {
+		t.Fatalf("missing 微信号 was not filled with the wxid: %#v", byWxid["wxid_noalias"])
+	}
+	// A room has no 微信号 at all: never invent one.
+	if byWxid["1234@chatroom"].Alias != "" {
+		t.Fatalf("a chatroom must not carry a 微信号: %#v", byWxid["1234@chatroom"])
+	}
+	if byWxid["wxid_noalias"].Nickname != "Nick2" || byWxid["wxid_noalias"].Remark != "Boss" {
+		t.Fatalf("columns not mapped: %#v", byWxid["wxid_noalias"])
+	}
+}
+
+// A contact whose address book row was pruned but whose chat history remains is
+// invisible to the contact table; the message shards still know the talker.
+func TestWeChatDBTalkerIDsDerivesMissingContacts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "MSG_test.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE MSG (localId INTEGER PRIMARY KEY, TalkerId INTEGER, StrTalker TEXT)`); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	for _, talker := range []string{"wxid_kept", "wxid_kept", "wxid_second", "555@chatroom"} {
+		if _, err := db.Exec(`INSERT INTO MSG (TalkerId, StrTalker) VALUES (0, ?)`, talker); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	got := wechatDBTalkerIDs(db)
+	if len(got) != 2 {
+		t.Fatalf("want the two deduplicated talkers without the room, got %v", got)
+	}
+	if got[0] != "wxid_kept" || got[1] != "wxid_second" {
+		t.Fatalf("derived ids = %v", got)
+	}
+}
+
+// The numeric layout resolves talkers through Name2ID; unresolvable ids are
+// dropped instead of being reported as wxids.
+func TestWeChatDBTalkerIDsResolvesNumericTalkers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "MSG_num.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	for _, stmt := range []string{
+		`CREATE TABLE MSG (localId INTEGER PRIMARY KEY, TalkerId INTEGER)`,
+		`CREATE TABLE Name2ID (username TEXT PRIMARY KEY)`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("schema: %v", err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO Name2ID (rowid, username) VALUES (7, 'wxid_seven')`); err != nil {
+		t.Fatalf("seed name2id: %v", err)
+	}
+	for _, id := range []int64{7, 7, 99} {
+		if _, err := db.Exec(`INSERT INTO MSG (TalkerId) VALUES (?)`, id); err != nil {
+			t.Fatalf("seed msg: %v", err)
+		}
+	}
+	got := wechatDBTalkerIDs(db)
+	if len(got) != 1 || got[0] != "wxid_seven" {
+		t.Fatalf("resolved ids = %v, want only wxid_seven", got)
+	}
+}
+
+// The legacy `message` table stores the wxid directly in TalkerId (TEXT), so the
+// numeric branch must not assume an integer there.
+func TestWeChatDBTalkerIDsReadsLegacyTextTalker(t *testing.T) {
+	path := createWeChatTestDB(t, false)
+	seedMessages(t, path, "wxid_legacy", 0, time.Now(), 2)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	got := wechatDBTalkerIDs(db)
+	if len(got) != 1 || got[0] != "wxid_legacy" {
+		t.Fatalf("legacy talkers = %v, want wxid_legacy", got)
+	}
+}

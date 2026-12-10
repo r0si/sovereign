@@ -699,7 +699,7 @@ export const zhAgents: Record<string, string> = {
   "agents.wechat_col_wxid": "微信ID",
   "agents.wechat_col_nickname": "昵称",
   "agents.wechat_col_remark": "备注",
-  "agents.wechat_col_alias": "别名",
+  "agents.wechat_col_alias": "微信号",
   "agents.wechat_col_contact_type": "类型",
   "agents.keylog_title": "键盘记录",
   "agents.keylog_active": "运行中",
