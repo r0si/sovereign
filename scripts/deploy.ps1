@@ -269,6 +269,28 @@ try {
     # --------------------------------------------------------------- 4. start it up
     Step "Start the new instance"
     if (-not (Test-Path "logs")) { New-Item -ItemType Directory -Path "logs" | Out-Null }
+    # The server builds payloads in-process: `go build` needs a writable GOCACHE and
+    # os.MkdirTemp a writable TEMP. Under a service-ish account the default cache
+    # (%LOCALAPPDATA%\go-build) is not writable, /api/generate/toolchain then answers
+    # gocache.writable=false, and every payload request returns 500 while the server
+    # looks healthy. Point them inside the repo for the child only (the gates above
+    # already ran in the caller's environment).
+    $buildRoot = (Get-Location).Path
+    $buildTmp = Join-Path $buildRoot 'data\tmp'
+    $buildCache = Join-Path $buildRoot 'data\gocache'
+    foreach ($dir in @($buildTmp, $buildCache)) {
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    }
+    $savedEnv = @{
+        TEMP = $env:TEMP; TMP = $env:TMP; GOCACHE = $env:GOCACHE; GOTMPDIR = $env:GOTMPDIR; GOTOOLCHAIN = $env:GOTOOLCHAIN
+    }
+    $env:TEMP = $buildTmp
+    $env:TMP = $buildTmp
+    $env:GOCACHE = $buildCache
+    $env:GOTMPDIR = $buildTmp
+    # Never pin GOTOOLCHAIN=local here: the `go` on PATH can be an sdk launcher older
+    # than go.mod's requirement and must stay free to switch to the pinned toolchain.
+    $env:GOTOOLCHAIN = $null
     # Redirect both streams: inherited console handles keep the caller blocked
     # until the child exits.
     $proc = $null
@@ -296,6 +318,11 @@ try {
             Fail "the rollback did not become ready either ($script:ProbeError) - check logs/sovereign.log"
         }
         exit 1
+    } finally {
+        # The child read these at spawn; the caller's session keeps its own values.
+        foreach ($name in $savedEnv.Keys) {
+            Set-Item -Path "Env:$name" -Value $savedEnv[$name]
+        }
     }
 
     # ----------------------------------------------------------------- 5. verify
