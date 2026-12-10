@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -477,7 +478,22 @@ func (bm *BackupManager) psql(ctx context.Context, conn *postgresConnection, dat
 	args := []string{"-X", "--no-psqlrc", "-qAt", "-v", "ON_ERROR_STOP=1", "-F", separator}
 	args = append(args, postgresConnectionArgs(conn, database)...)
 	args = append(args, "-c", query)
-	return bm.runTool(ctx, "psql", args, conn.env)
+	output, err := bm.runTool(ctx, "psql", args, conn.env)
+	if err != nil {
+		return nil, err
+	}
+	return normalizePsqlRows(output), nil
+}
+
+// normalizePsqlRows strips the CRLF that Windows psql writes.
+//
+// The scratch-restore verification splits this output on "\n" and compares the
+// last field of each row verbatim (an audit row's entry_hash, a table's row
+// count). On Windows every line ended with "\r", so those comparisons could never
+// match: the drill reported "restored audit entry hash mismatch at row 1" for a
+// perfectly restored database and /ready stayed 503 on every Windows deployment.
+func normalizePsqlRows(output []byte) []byte {
+	return bytes.ReplaceAll(output, []byte("\r\n"), []byte("\n"))
 }
 
 func (bm *BackupManager) listScratchTables(ctx context.Context, conn *postgresConnection, scratch string) ([]string, error) {
