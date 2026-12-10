@@ -51,6 +51,7 @@ func main() {
 	username := flag.String("user", "", "username to reset password for (required)")
 	password := flag.String("pass", "", "new password (required unless -pass-stdin)")
 	passStdin := flag.Bool("pass-stdin", false, "read new password from stdin (avoids argv exposure)")
+	force := flag.Bool("force", false, "skip the complexity policy (the project default credentials admin/admin need this; use only for a deliberate first-boot reset)")
 	flag.Parse()
 
 	pass := *password
@@ -74,8 +75,12 @@ func main() {
 	}
 
 	if err := checkPasswordPolicy(pass); err != nil {
-		fmt.Fprintf(os.Stderr, "password policy: %v\n", err)
-		os.Exit(1)
+		if !*force {
+			fmt.Fprintf(os.Stderr, "password policy: %v\n", err)
+			fmt.Fprintf(os.Stderr, "(pass -force to set the project default credentials admin/admin deliberately)\n")
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "password policy bypassed by -force: %v\n", err)
 	}
 
 	db, err := sql.Open("postgres", *dsn)

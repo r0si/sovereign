@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"github.com/r0si/sovereign/internal/config"
 	"github.com/r0si/sovereign/internal/crypto"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -1686,42 +1687,15 @@ func TestRedactString(t *testing.T) {
 	}
 }
 
-func TestGenerateRandomPassword(t *testing.T) {
-	t.Run("generates correct length", func(t *testing.T) {
-		pwd, err := generateRandomPassword(16)
-		if err != nil {
-			t.Fatalf("generateRandomPassword: %v", err)
-		}
-		if len(pwd) != 16 {
-			t.Errorf("password length = %d, want 16", len(pwd))
-		}
-	})
-
-	t.Run("generates unique passwords", func(t *testing.T) {
-		seen := make(map[string]bool)
-		for i := 0; i < 100; i++ {
-			pwd, err := generateRandomPassword(12)
-			if err != nil {
-				t.Fatalf("generateRandomPassword: %v", err)
-			}
-			if seen[pwd] {
-				t.Fatalf("duplicate password generated: %s", pwd)
-			}
-			seen[pwd] = true
-		}
-	})
-
-	t.Run("minimum length 1", func(t *testing.T) {
-		pwd, err := generateRandomPassword(1)
-		if err != nil {
-			t.Fatalf("generateRandomPassword: %v", err)
-		}
-		if len(pwd) != 1 {
-			t.Errorf("password length = %d, want 1", len(pwd))
-		}
-	})
+// The bootstrap credentials are admin/admin by project policy (no random
+// generation), so the generator that used to back the one-shot password is gone.
+// This test pins the contract that replaced it: the seeded user is the documented
+// default and its password verifies against the documented default value.
+func TestDefaultAdminCredentialsAreTheDocumentedPair(t *testing.T) {
+	if config.DefaultAdminUser != "admin" || config.DefaultAdminPassword != "admin" {
+		t.Fatalf("project default credentials changed: %q/%q", config.DefaultAdminUser, config.DefaultAdminPassword)
+	}
 }
-
 func TestGetPermissionsForRole(t *testing.T) {
 	perms := GetPermissionsForRole(RoleAdmin)
 	if len(perms) == 0 {

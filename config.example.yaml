@@ -117,14 +117,15 @@ implant:
 auth:
   password_hash: ""
   # First-boot admin password, used only when the DB has zero users.
-  # Leave empty and a random strong password is generated on first start.
-  # Never commit a default password.
-  default_password: ""
-  # Whether the first-boot banner prints that generated password in plaintext.
-  # Default true: the banner is the ONLY place the one-shot credential is ever
-  # shown, so an operator who misses it is locked out. The plaintext ends up in
-  # your log file — rotate/delete logs after first boot, or set this to false to
-  # redact and rely on `go run ./cmd/reset-password` instead.
+  # The project default is admin/admin and it is deliberately NOT changed: an
+  # empty value seeds exactly that pair (no random password is generated), and
+  # "admin" is the one weak value the config guard accepts. Set a different
+  # password here only for a deployment that must deviate.
+  default_password: admin
+  # Whether the first-boot banner prints those credentials in plaintext.
+  # Default true: the banner is the only place they are announced. The plaintext
+  # ends up in your log file — set this to false to redact and rely on
+  # `go run ./cmd/reset-password` instead.
   log_generated_password: true
   # Max live sessions per user (0 = unlimited). Overflow evicts the oldest
   # session first (audited as session_evict). Recommended: 5.

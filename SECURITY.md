@@ -64,7 +64,7 @@ Sovereign includes the following built-in security measures:
 - OPSEC guard pre-flight rule engine
 - Circuit breaker for listener health monitoring
 - Audit logging for all sensitive operations
-- Auto-generated random admin password and JWT secret on first run
+- Fixed first-boot admin credentials (`admin`/`admin`, project default — override with `auth.default_password` on a deployment that must deviate) and a random JWT secret on first run
 - Login lockout with cleanup goroutine
 
 ## Hardening Checklist

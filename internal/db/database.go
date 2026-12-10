@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +14,8 @@ import (
 
 	// PostgreSQL driver (primary path — single driver for all deployments)
 	"gorm.io/driver/postgres"
+
+	"github.com/r0si/sovereign/internal/config"
 )
 
 // lockAwareLogger wraps a GORM logger so PostgreSQL connection errors are
@@ -135,30 +136,9 @@ func migrationRowExists(tx *gorm.DB, table, column, value string) bool {
 	return count > 0
 }
 
-// generateRandomPassword creates a random alphanumeric password of the given length.
-func generateRandomPassword(length int) (string, error) {
-	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*"
-	charsetLen := len(charset)
-	threshold := 256 - (256 % charsetLen)
-	b := make([]byte, length)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("crypto/rand.Read failed: %w", err)
-	}
-	for i, v := range b {
-		for int(v) >= threshold {
-			if _, err := rand.Read(b[i : i+1]); err != nil {
-				return "", fmt.Errorf("crypto/rand.Read failed: %w", err)
-			}
-			v = b[i]
-		}
-		b[i] = charset[int(v)%charsetLen]
-	}
-	return string(b), nil
-}
-
 // LogGeneratedPassword controls whether the first-boot admin banner prints the
-// generated password in plaintext. It is process-wide because it is read from
-// config before the DB is opened, and only matters during that one first seed.
+// credentials in plaintext. It is process-wide because it is read from config
+// before the DB is opened, and only matters during that one first seed.
 var LogGeneratedPassword = true
 
 // SetLogGeneratedPassword overrides the first-boot banner behaviour. Call it
@@ -255,38 +235,34 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 		return nil, fmt.Errorf("failed to check for existing users: %w", err)
 	}
 	if userCount == 0 {
-		adminPass := ""
+		// The bootstrap credentials are admin/admin by project policy, and that
+		// pair is permanent: no random password, no forced rotation. A deployment
+		// that wants something else sets auth.default_password (the config guard
+		// still refuses a weak value other than this default).
+		adminPass := config.DefaultAdminPassword
 		if len(defaultPassword) > 0 && defaultPassword[0] != "" {
 			adminPass = defaultPassword[0]
-		} else {
-			var genErr error
-			adminPass, genErr = generateRandomPassword(12)
-			if genErr != nil {
-				slog.Error("Failed to generate random admin password", "err", genErr)
-				return nil, genErr
-			}
 		}
 		defaultAdminHash, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
 		if err != nil {
 			slog.Error("Failed to hash default admin password", "err", err)
 		} else {
 			db.Create(&User{
-				Username:            "admin",
-				PasswordHash:        string(defaultAdminHash),
-				Role:                "admin",
-				IsActive:            true,
-				ForcePasswordChange: true,
+				Username:     config.DefaultAdminUser,
+				PasswordHash: string(defaultAdminHash),
+				Role:         "admin",
+				IsActive:     true,
 			})
 			shown := adminPass
 			if !LogGeneratedPassword {
 				shown = "(redacted — set auth.log_generated_password: true to print it)"
 			}
 			slog.Warn("╔═════════════════════════════════════════════════════════╗")
-			slog.Warn("║  DEFAULT ADMIN CREDENTIALS (CHANGE IMMEDIATELY!)       ║")
-			slog.Warn(fmt.Sprintf("║  Username: admin  Password: %-24s  ║", shown))
-			slog.Warn("║  This password is in your log file in plaintext.         ║")
-			slog.Warn("║  Delete/rotate logs, or set                             ║")
-			slog.Warn("║  auth.log_generated_password: false to redact.          ║")
+			slog.Warn("║  DEFAULT ADMIN CREDENTIALS (project default, kept as-is) ║")
+			slog.Warn(fmt.Sprintf("║  Username: %-12s Password: %-22s║", config.DefaultAdminUser, shown))
+			slog.Warn("║  Override with auth.default_password, or reset later     ║")
+			slog.Warn("║  with cmd/reset-password -force.                        ║")
+			slog.Warn("║  Set auth.log_generated_password: false to redact.       ║")
 			slog.Warn("╚══════════════════════════════════════════════════════════╝")
 		}
 	}

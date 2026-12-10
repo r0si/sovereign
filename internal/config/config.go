@@ -184,9 +184,10 @@ type Config struct {
 		PasswordHash  string `yaml:"password_hash"`    // bcrypt hash, set on first run
 		DefaultPasswd string `yaml:"default_password"` // plaintext; used only on first boot if password_hash is empty
 		// LogGeneratedPassword controls whether the first-boot banner prints the
-		// generated admin password in plaintext. Default true so an operator who
-		// misses the one-shot banner is not locked out; set false to keep the
-		// secret out of logs (the reset-password tool still works).
+		// admin credentials in plaintext. Default true: the banner is the only
+		// place they are announced, so an operator who misses it cannot log in.
+		// Set false to keep the secret out of logs (the reset-password tool still
+		// works).
 		LogGeneratedPassword *bool `yaml:"log_generated_password"`
 		// SessionMaxConcurrent caps live sessions per user (0 = unlimited).
 		// Overflow evicts the oldest session first (audited).
@@ -592,11 +593,24 @@ func (c *Config) ShouldLogGeneratedPassword() bool {
 	return c.Auth.LogGeneratedPassword == nil || *c.Auth.LogGeneratedPassword
 }
 
-// isWeakDefaultPassword rejects trivially guessable first-boot admin
-// passwords (e.g. the historical "Admin123!" example value). Operators must
-// either choose a strong password or leave default_password empty so the
-// server auto-generates a random one.
+// DefaultAdminUser and DefaultAdminPassword are the bootstrap credentials this
+// deployment ships with, on purpose and permanently: the operator's standing rule
+// is that the default login is admin/admin and that it is never changed. They are
+// what a fresh database is seeded with when auth.default_password is empty, and
+// they are the one value the weak-password guard below lets through.
+const (
+	DefaultAdminUser     = "admin"
+	DefaultAdminPassword = "admin"
+)
+
+// isWeakDefaultPassword rejects trivially guessable first-boot admin passwords.
+// The project default pair (admin/admin) is exempt by design; every other value
+// that looks like a guess (short, or one of the usual words) is still refused, so
+// a deployment cannot quietly pick "Admin123!" for the first-boot account.
 func isWeakDefaultPassword(s string) bool {
+	if s == DefaultAdminPassword {
+		return false
+	}
 	if len(s) < 12 {
 		return true
 	}

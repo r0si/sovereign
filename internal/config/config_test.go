@@ -213,7 +213,7 @@ func TestIsWeakDefaultPassword(t *testing.T) {
 	}{
 		{"", true},
 		{"Admin123!", true},
-		{"admin", true},
+		{"admin", false}, // the project default pair is deliberate, see DefaultAdminPassword
 		{"password123", true},
 		{"Changeme1!", true},
 		{"abcdefghijkl", true},
@@ -233,6 +233,12 @@ func TestValidateRejectsWeakDefaultPassword(t *testing.T) {
 	cfg.Auth.DefaultPasswd = "Admin123!"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("Validate() should reject weak auth.default_password")
+	}
+	// The project default pair is accepted: it is the documented first-boot
+	// credential and the operator's standing rule is that it never changes.
+	cfg.Auth.DefaultPasswd = DefaultAdminPassword
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() should accept the project default password, got: %v", err)
 	}
 	cfg.Auth.DefaultPasswd = ""
 	if err := cfg.Validate(); err != nil {
