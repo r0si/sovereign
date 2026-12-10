@@ -223,8 +223,9 @@ func qqTableContacts(db *sql.DB, table, kind, source string) []qqContact {
 		return `IFNULL(CAST("` + name + `" AS TEXT),'')`
 	}
 	// #nosec G201 -- table and column names come from this database's own schema
-	// (PRAGMA table_info), never request input, and every one is double-quoted.
-	query := fmt.Sprintf(`SELECT %s, %s, %s, %s FROM "%s" LIMIT %d`,
+	// (PRAGMA table_info), never request input, and every one is double-quoted by
+	// quoteSQLiteIdent.
+	query := fmt.Sprintf(`SELECT %s, %s, %s, %s FROM %s LIMIT %d`,
 		expr(uin), expr(nick), expr(remark), expr(alias), quoteSQLiteIdent(table), qqMaxRowsPerTable)
 
 	rows, err := db.Query(query)
