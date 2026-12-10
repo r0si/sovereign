@@ -250,12 +250,37 @@ func wechatIsPlainSQLite(path string) bool {
 }
 
 // wechatContact is one row of a readable contact table.
+// Contact kinds, so the console can show people by default and let the operator
+// opt into groups. Official accounts are never interesting in an address-book
+// export and stay filtered out.
+const (
+	wechatKindPerson   = "person"
+	wechatKindGroup    = "group"
+	wechatKindOfficial = "official"
+)
+
 type wechatContact struct {
 	Wxid     string `json:"wxid"`
 	Nickname string `json:"nickname"`
 	Alias    string `json:"alias"`
 	Remark   string `json:"remark"`
 	Type     int    `json:"type"`
+	Kind     string `json:"kind"`
+}
+
+// wechatContactKind classifies a wxid by the conventions every WeChat version
+// follows: `<id>@chatroom` are group chats, `gh_...` are 公众号/服务号 accounts,
+// everything else is a person.
+func wechatContactKind(wxid string) string {
+	id := strings.ToLower(strings.TrimSpace(wxid))
+	switch {
+	case strings.HasSuffix(id, "@chatroom"):
+		return wechatKindGroup
+	case strings.HasPrefix(id, "gh_"):
+		return wechatKindOfficial
+	default:
+		return wechatKindPerson
+	}
 }
 
 // wechatAliasFor applies WeChat's own display rule: a contact without a custom
@@ -366,6 +391,7 @@ func queryWeChatContacts(db *sql.DB) []wechatContact {
 		// for most of the address book. Room/公众号 ids have no 微信号 at all, so
 		// those keep an empty alias.
 		c.Alias = wechatAliasFor(c.Wxid, c.Alias)
+		c.Kind = wechatContactKind(c.Wxid)
 		c.Type = int(typ)
 		out = append(out, c)
 	}
@@ -381,15 +407,15 @@ const wechatMaxDerivedRows = 20000
 //
 // The address-book top-up uses it: a friend whose `contact` row was pruned (the
 // chat remains), or a contact that only ever appears in a message shard, never
-// reached the exported list. Room ids (@chatroom) are skipped — a group has no
-// 微信号 — and unresolved numeric talker ids are dropped rather than printed as if
-// they were wxids.
+// reached the exported list. Every id is tagged with its kind, so the console can
+// show people by default and reveal groups on request; unresolved numeric talker
+// ids are dropped rather than printed as if they were wxids.
 func wechatDBTalkerIDs(db *sql.DB) []string {
 	var out []string
 	seen := make(map[string]struct{})
 	add := func(id string) {
 		id = strings.TrimSpace(id)
-		if id == "" || strings.Contains(id, "@chatroom") {
+		if id == "" {
 			return
 		}
 		if _, dup := seen[id]; dup {
@@ -525,7 +551,11 @@ func exportWeChatContacts() string {
 			continue
 		}
 		seen[key] = true
-		line, _ := json.Marshal(wechatContact{Wxid: id, Alias: wechatAliasFor(id, "")})
+		line, _ := json.Marshal(wechatContact{
+			Wxid:  id,
+			Alias: wechatAliasFor(id, ""),
+			Kind:  wechatContactKind(id),
+		})
 		sb.WriteString(string(line))
 		sb.WriteString("\n")
 		total++

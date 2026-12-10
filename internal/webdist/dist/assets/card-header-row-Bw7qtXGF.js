@@ -1,1 +1,0 @@
-import{t as e}from"./card-header-DauPPPQp.js";import{Gn as t}from"./vendor-baseui-CpFd4r2i.js";var n=t();function r(t){return(0,n.jsx)(e,{...t})}export{r as t};

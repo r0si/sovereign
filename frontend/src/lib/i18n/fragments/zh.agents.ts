@@ -692,6 +692,7 @@ export const zhAgents: Record<string, string> = {
   "agents.wechat_contacts_collected": "已采集 {n} 个微信联系人",
   "agents.wechat_contacts_encrypted": "没有可读取的联系人（数据库已加密）",
   "agents.wechat_contacts_unsupported": "该植入体只读取聊天记录；请用 Go 版植入体采集联系人",
+  "agents.wechat_show_groups": "显示群聊",
   "agents.wechat_contacts_no_match": "没有匹配的联系人",
   "agents.wechat_decrypted": "已用运行中的微信 {version} 密钥解密 {n}/{total} 个数据库",
   "agents.wechat_decrypt_unavailable": "无法解密数据库",

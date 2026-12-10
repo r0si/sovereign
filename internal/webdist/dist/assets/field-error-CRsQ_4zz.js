@@ -1,1 +1,0 @@
-import{t as e}from"./utils-BW25lvHi.js";import{Gn as t}from"./vendor-baseui-CpFd4r2i.js";var n=t();function r({id:t,children:r,className:i}){return r?(0,n.jsx)(`p`,{id:t,role:`alert`,className:e(`text-xs text-destructive-ink mt-1`,i),children:r}):null}export{r as t};

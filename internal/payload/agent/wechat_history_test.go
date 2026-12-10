@@ -558,11 +558,38 @@ func TestWeChatDBTalkerIDsDerivesMissingContacts(t *testing.T) {
 		}
 	}
 	got := wechatDBTalkerIDs(db)
-	if len(got) != 2 {
-		t.Fatalf("want the two deduplicated talkers without the room, got %v", got)
+	// Groups are derived too (the console reveals them on request) and every id
+	// carries its kind; the duplicate talker still collapses.
+	if len(got) != 3 {
+		t.Fatalf("want three deduplicated talkers including the room, got %v", got)
 	}
-	if got[0] != "wxid_kept" || got[1] != "wxid_second" {
-		t.Fatalf("derived ids = %v", got)
+	want := map[string]string{
+		"555@chatroom": wechatKindGroup,
+		"wxid_kept":    wechatKindPerson,
+		"wxid_second":  wechatKindPerson,
+	}
+	for _, id := range got {
+		if kind, ok := want[id]; !ok || wechatContactKind(id) != kind {
+			t.Fatalf("derived id %q kind = %q", id, wechatContactKind(id))
+		}
+	}
+}
+
+// Official accounts and rooms are classified so the console can hide them by
+// default without guessing from the nickname.
+func TestWeChatContactKind(t *testing.T) {
+	cases := map[string]string{
+		"wxid_abc123":   wechatKindPerson,
+		"mycustomid":    wechatKindPerson,
+		"1234@chatroom": wechatKindGroup,
+		"gh_8f2c1e":     wechatKindOfficial,
+		" GH_ABC ":      wechatKindOfficial,
+		"":              wechatKindPerson,
+	}
+	for wxid, want := range cases {
+		if got := wechatContactKind(wxid); got != want {
+			t.Fatalf("wechatContactKind(%q) = %q, want %q", wxid, got, want)
+		}
 	}
 }
 
