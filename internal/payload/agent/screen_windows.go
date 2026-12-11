@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -287,6 +288,68 @@ func keyloggerLoop() {
 	debugLog("keylogger goroutine stopped")
 }
 
+// clipboardTextUTF16 decodes a NUL-terminated UTF-16LE clipboard buffer.
+//
+// Windows stores clipboard text as UTF-16; a code unit of 0 ends the string, and
+// the trailing bytes of the global allocation are not part of it. Returned as a Go
+// string (UTF-8), which is what the task result and the console expect.
+func clipboardTextUTF16(ptr uintptr, size uintptr) string {
+	if ptr == 0 || size < 2 {
+		return ""
+	}
+	units := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), size/2)
+	n := len(units)
+	for i, u := range units {
+		if u == 0 {
+			n = i
+			break
+		}
+	}
+	return string(utf16.Decode(units[:n]))
+}
+
+// clipboardTextANSI converts a NUL-terminated CF_TEXT buffer to a Go string via the
+// system ANSI code page. Only used when an application published no
+// CF_UNICODETEXT; reading those bytes as if they were UTF-8 is the mojibake bug.
+func clipboardTextANSI(ptr uintptr, size uintptr) string {
+	if ptr == 0 || size == 0 {
+		return ""
+	}
+	// -1 lets the API stop at the NUL terminator itself.
+	need, _, _ := procMultiByteToWideChar.Call(cpACP, 0, ptr, ^uintptr(0), 0, 0)
+	if need == 0 {
+		return ""
+	}
+	buf := make([]uint16, need)
+	written, _, _ := procMultiByteToWideChar.Call(cpACP, 0, ptr, ^uintptr(0),
+		uintptr(unsafe.Pointer(&buf[0])), need)
+	if written == 0 {
+		return ""
+	}
+	return string(utf16.Decode(buf[:written]))
+}
+
+// clipboardReadFormat reads one clipboard format into a Go string.
+func clipboardReadFormat(format uintptr) (string, bool) {
+	h, _, _ := procGetClipboardData.Call(format)
+	if h == 0 {
+		return "", false
+	}
+	ptr, _, _ := procGlobalLock.Call(h)
+	if ptr == 0 {
+		return "", false
+	}
+	defer procGlobalUnlock.Call(h)
+	size, _, _ := procGlobalSize.Call(h)
+	if size == 0 {
+		return "", false
+	}
+	if format == cfUnicodeText {
+		return clipboardTextUTF16(ptr, size), true
+	}
+	return clipboardTextANSI(ptr, size), true
+}
+
 func clipboardGetWindows() (string, error) {
 	ret, _, _ := procOpenClipboard.Call(0)
 	if ret == 0 {
@@ -294,36 +357,15 @@ func clipboardGetWindows() (string, error) {
 	}
 	defer procCloseClipboard.Call()
 
-	h, _, _ := procGetClipboardData.Call(cfText)
-	if h == 0 {
-		return "", fmt.Errorf("get clipboard data failed (maybe not text)")
+	// CF_UNICODETEXT first: it is lossless for every script. CF_TEXT is the
+	// last-resort fallback for a publisher that used the legacy format.
+	if text, ok := clipboardReadFormat(cfUnicodeText); ok {
+		return text, nil
 	}
-
-	ptr, _, _ := procGlobalLock.Call(h)
-	if ptr == 0 {
-		return "", fmt.Errorf("global lock failed")
+	if text, ok := clipboardReadFormat(cfText); ok {
+		return text, nil
 	}
-	defer procGlobalUnlock.Call(h)
-
-	// Cast clipboard global memory handle to byte slice for cfText read.
-	// Use the actual allocation size from GlobalSize — a fixed 1MB view would
-	// read past the allocation into adjacent heap memory on smaller clips.
-	size, _, _ := procGlobalSize.Call(h)
-	if size == 0 {
-		return "", fmt.Errorf("global size failed")
-	}
-	buf := (*[1 << 20]byte)(unsafe.Pointer(ptr))[:size]
-	// cfText is NUL-terminated; return only up to the terminator. Returning
-	// the whole buffer would also leak the uninitialized bytes that follow the
-	// string within the allocation.
-	n := size
-	for i := uintptr(0); i < size; i++ {
-		if buf[i] == 0 {
-			n = i
-			break
-		}
-	}
-	return string(buf[:n]), nil
+	return "", fmt.Errorf("get clipboard data failed (maybe not text)")
 }
 
 func clipboardSetWindows(data string) error {
@@ -335,25 +377,25 @@ func clipboardSetWindows(data string) error {
 
 	procEmptyClipboard.Call()
 
-	size := len(data) + 1
+	// UTF-16LE with the mandatory NUL terminator; the allocation size is what
+	// the receiving application trusts (GlobalSize), so it must be exact.
+	units := utf16.Encode([]rune(data))
+	size := (len(units) + 1) * 2
 	hMem, _, _ := procGlobalAlloc.Call(gmemMoveable, uintptr(size))
 	if hMem == 0 {
 		return fmt.Errorf("global alloc failed")
 	}
-
 	ptr, _, _ := procGlobalLock.Call(hMem)
-	if ptr != 0 {
-		// Size the destination view to the actual allocation, never a fixed
-		// 1MB view that could extend past the Global's real bounds.
-		allocSize, _, _ := procGlobalSize.Call(hMem)
-		n := uintptr(len(data))
-		if allocSize != 0 && allocSize < n {
-			n = allocSize
-		}
-		copy((*[1 << 20]byte)(unsafe.Pointer(ptr))[:n], []byte(data))
-		procGlobalUnlock.Call(hMem)
+	if ptr == 0 {
+		return fmt.Errorf("global lock failed")
 	}
+	dst := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(units)+1)
+	copy(dst, units)
+	dst[len(units)] = 0
+	procGlobalUnlock.Call(hMem)
 
-	procSetClipboardData.Call(cfText, hMem)
+	if ret, _, _ := procSetClipboardData.Call(cfUnicodeText, hMem); ret == 0 {
+		return fmt.Errorf("set clipboard data failed")
+	}
 	return nil
 }

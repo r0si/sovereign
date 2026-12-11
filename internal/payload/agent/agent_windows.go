@@ -65,6 +65,11 @@ var (
 	procGlobalUnlock             = k32.NewProc("GlobalUnlock")
 	procGlobalAlloc              = k32.NewProc("GlobalAlloc")
 	procGlobalSize               = k32.NewProc("GlobalSize")
+	// The clipboard is UTF-16 on Windows. Reading CF_TEXT (ANSI, the system code
+	// page) and treating those bytes as UTF-8 is what turned every Chinese clip
+	// into mojibake, so CF_UNICODETEXT is the primary format and ANSI is only a
+	// read fallback for apps that publish nothing else.
+	procMultiByteToWideChar = k32.NewProc("MultiByteToWideChar")
 )
 
 // Process injection proc declarations (obfuscated via strxor)
@@ -100,7 +105,10 @@ const (
 	processQueryInformation = 0x0400
 	maxPath                 = 260
 	cfText                  = 1
+	cfUnicodeText           = 13
 	gmemMoveable            = 0x0002
+	// cpACP is CP_ACP (the system ANSI code page) for MultiByteToWideChar.
+	cpACP = 0
 
 	processCreateThread = 0x0002
 	processVMOperation  = 0x0008
