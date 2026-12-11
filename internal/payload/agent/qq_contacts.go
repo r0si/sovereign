@@ -27,6 +27,7 @@ package main
 //	# encrypted: a.db; b.db
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -111,8 +112,15 @@ func qqContainers() []string {
 func qqAccountDBs(containers []string) []string {
 	var files []string
 	seen := make(map[string]struct{})
+	// One file can be reachable through several container paths: with OneDrive's
+	// Known Folder Move, Documents and OneDrive\Documents are the same directory, so
+	// a path-level dedupe listed every database twice and the console reported
+	// "42 databases" for 21 files.
 	add := func(path string) {
 		key := strings.ToLower(filepath.Clean(path))
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			key = strings.ToLower(filepath.Clean(resolved))
+		}
 		if _, dup := seen[key]; dup {
 			return
 		}
@@ -376,19 +384,80 @@ func qqReadDBContacts(dbPath string) []qqContact {
 	return out
 }
 
-// qqIsPlainSQLite checks the 16-byte SQLite magic. NTQQ/legacy QQ databases are
-// SQLCipher-encrypted in most deployments and start with a per-database salt.
+// qqIsPlainSQLite checks the 16-byte SQLite magic.
 func qqIsPlainSQLite(path string) bool {
+	kind, _, _ := qqContainerInfo(path)
+	return kind == qqContainerPlain
+}
+
+// QQ database container kinds.
+const (
+	qqContainerPlain = "sqlite" // readable SQLite
+	qqContainerNTQQ  = "ntqq"   // the QQ client's own encrypted container
+	qqContainerOther = "other"  // neither (empty, unrelated, unreadable)
+)
+
+// qqContainerInfo classifies one database file and, for the NTQQ container, reads
+// the parameters its header publishes in clear.
+//
+// NTQQ (QQ 9.x) does not write a plain SQLite header: it writes its own 512-byte
+// prologue ("SQLite header 3\0" as a decoy, the "QQ_NT DB" marker, a 32-byte
+// per-database value, then the container version and the HMAC algorithm as short
+// length-prefixed fields) and encrypts the rest of every 4096-byte page. That is why
+// the flat "is this a SQLite file" check classified all 21 databases as merely
+// "encrypted" and the operator learned nothing: the file says exactly what it is.
+func qqContainerInfo(path string) (kind, version, hmac string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return qqContainerOther, "", ""
 	}
 	defer f.Close()
-	buf := make([]byte, 16)
-	if _, err := f.Read(buf); err != nil {
-		return false
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	if n < 16 {
+		return qqContainerOther, "", ""
 	}
-	return string(buf) == "SQLite format 3\x00"
+	head = head[:n]
+	if string(head[:16]) == "SQLite format 3\x00" {
+		return qqContainerPlain, "", ""
+	}
+	if string(head[:16]) != "SQLite header 3\x00" {
+		return qqContainerOther, "", ""
+	}
+	// The marker sits at offset 32, but scan the prologue instead of trusting one
+	// offset: a future container revision may move it.
+	if !bytes.Contains(head, []byte("QQ_NT DB")) {
+		return qqContainerOther, "", ""
+	}
+	for _, candidate := range []string{"HMAC_SHA1", "HMAC_SHA256", "HMAC_SHA512"} {
+		if bytes.Contains(head, []byte(candidate)) {
+			hmac = candidate
+			break
+		}
+	}
+	version = qqProbeVersion(head)
+	return qqContainerNTQQ, version, hmac
+}
+
+// qqProbeVersion pulls the "1.1.0.1"-shaped version string out of the NTQQ prologue.
+func qqProbeVersion(head []byte) string {
+	for i := 0; i+7 <= len(head); i++ {
+		segment := head[i:]
+		end := 0
+		for end < len(segment) && end < 16 {
+			b := segment[end]
+			if (b >= '0' && b <= '9') || b == '.' {
+				end++
+				continue
+			}
+			break
+		}
+		candidate := string(segment[:end])
+		if strings.Count(candidate, ".") == 3 && !strings.HasSuffix(candidate, ".") && !strings.HasPrefix(candidate, ".") {
+			return candidate
+		}
+	}
+	return ""
 }
 
 // isDigits reports whether s is a non-empty run of ASCII digits.
@@ -407,9 +476,15 @@ func isDigits(s string) bool {
 // exportQQContacts renders the JSON Lines envelope described at the top of this
 // file. It never claims an empty address book when it simply could not read one.
 func exportQQContacts() string {
+	return exportQQContactsFrom(qqContainers())
+}
+
+// exportQQContactsFrom is the same collector over an explicit container list, so the
+// envelope (and in particular what it says about an encrypted container) is
+// testable without touching the host's real QQ directories.
+func exportQQContactsFrom(containers []string) string {
 	var sb strings.Builder
 	sb.WriteString("=== qq contacts ===\n")
-	containers := qqContainers()
 	files := qqAccountDBs(containers)
 	if len(files) == 0 {
 		sb.WriteString("(QQ contact data not found or not on Windows)\n")
@@ -420,10 +495,24 @@ func exportQQContacts() string {
 	}
 
 	var readable, encrypted []string
+	var ntqqVersion, ntqqHMAC string
+	ntqqCount := 0
 	for _, path := range files {
-		if qqIsPlainSQLite(path) {
+		kind, version, hmac := qqContainerInfo(path)
+		if kind == qqContainerPlain {
 			readable = append(readable, path)
 			continue
+		}
+		if kind == qqContainerNTQQ {
+			// Worth saying out loud: these are not "some encrypted files", they are
+			// the QQ client's own container and the header names its parameters.
+			ntqqCount++
+			if ntqqVersion == "" && version != "" {
+				ntqqVersion = version
+			}
+			if ntqqHMAC == "" && hmac != "" {
+				ntqqHMAC = hmac
+			}
 		}
 		encrypted = append(encrypted, path)
 	}
@@ -458,6 +547,24 @@ func exportQQContacts() string {
 			names = append(names, filepath.Base(p))
 		}
 		fmt.Fprintf(&sb, "# encrypted: %s\n", strings.Join(names, "; "))
+	}
+	if ntqqCount > 0 {
+		// The parameters are read from the container's own prologue, so the console
+		// can show what these databases are instead of a bare "encrypted".
+		detail := fmt.Sprintf("# ntqq: %d database(s) in the QQ_NT container", ntqqCount)
+		if ntqqVersion != "" {
+			detail += " v" + ntqqVersion
+		}
+		if ntqqHMAC != "" {
+			detail += " (" + ntqqHMAC + ")"
+		}
+		sb.WriteString(detail + "\n")
+		// The key that opens them exists only inside the signed-in client process.
+		if pid, running := qqClientRunning(); running {
+			fmt.Fprintf(&sb, "# key_source: QQ.exe is running (pid %d); NTQQ keeps the database key inside that process\n", pid)
+		} else {
+			sb.WriteString("# key_source: QQ.exe is not running — the container key only exists inside the signed-in client, so sign in and collect again\n")
+		}
 	}
 	return sb.String()
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -163,5 +164,121 @@ func TestQQContactTableNameSkipsMessageShards(t *testing.T) {
 		if !ok || got != want {
 			t.Fatalf("qqContactTableName(%s) = %q,%v want %q", table, got, ok, want)
 		}
+	}
+}
+
+// The NTQQ container must be recognised by its own prologue, not by "is it a SQLite
+// file": the whole point is that the QQ client's databases are neither plain SQLite
+// nor anonymous ciphertext, and the header publishes their parameters.
+func TestQQContainerInfoReadsNTQQHeader(t *testing.T) {
+	head := make([]byte, 512)
+	copy(head, "SQLite header 3\x00")
+	copy(head[32:], "QQ_NT DB")
+	copy(head[0xb0:], "\x1a\x071.1.0.1\x22\x09HMAC_SHA1")
+	path := filepath.Join(t.TempDir(), "profile_info.db")
+	if err := os.WriteFile(path, append(head, bytes.Repeat([]byte{0x5a}, 512)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kind, version, hmac := qqContainerInfo(path)
+	if kind != qqContainerNTQQ {
+		t.Fatalf("kind = %q, want %q", kind, qqContainerNTQQ)
+	}
+	if version != "1.1.0.1" {
+		t.Fatalf("version = %q, want 1.1.0.1", version)
+	}
+	if hmac != "HMAC_SHA1" {
+		t.Fatalf("hmac = %q, want HMAC_SHA1", hmac)
+	}
+}
+
+// A real SQLite file stays readable, and an unrelated file is not mislabelled.
+func TestQQContainerInfoClassifiesFiles(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain.db")
+	db, err := sql.Open("sqlite", plain)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := db.Exec(`CREATE TABLE buddy_list (uin INTEGER)`); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	db.Close()
+	if kind, _, _ := qqContainerInfo(plain); kind != qqContainerPlain {
+		t.Fatalf("plain kind = %q, want %q", kind, qqContainerPlain)
+	}
+
+	noise := filepath.Join(dir, "noise.db")
+	if err := os.WriteFile(noise, []byte("not a database at all"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if kind, _, _ := qqContainerInfo(noise); kind != qqContainerOther {
+		t.Fatalf("noise kind = %q, want %q", kind, qqContainerOther)
+	}
+}
+
+// The envelope must name the container and the key situation, so an operator reads
+// "sign in to QQ" instead of "no contacts".
+func TestExportQQContactsReportsNTQQContainer(t *testing.T) {
+	root := t.TempDir()
+	ntDB := filepath.Join(root, "10001", "nt_qq", "nt_db")
+	if err := os.MkdirAll(ntDB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	head := make([]byte, 512)
+	copy(head, "SQLite header 3\x00")
+	copy(head[32:], "QQ_NT DB")
+	copy(head[0xb0:], "\x1a\x070.9.9.9\x22\x09HMAC_SHA512")
+	blob := append(head, bytes.Repeat([]byte{0x11}, 512)...)
+	if err := os.WriteFile(filepath.Join(ntDB, "profile_info.db"), blob, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out := exportQQContactsFrom([]string{root})
+	for _, want := range []string{
+		"# ntqq: 1 database(s) in the QQ_NT container v0.9.9.9 (HMAC_SHA512)",
+		"# encrypted: profile_info.db",
+		"# total_contacts=0",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output missing %q:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(out, "# key_source:") {
+		t.Fatalf("output must state where the key comes from:\n%s", out)
+	}
+}
+
+// The same file reached through two container paths (OneDrive Known Folder Move makes
+// Documents and OneDrive\Documents one directory) must be collected once: the console
+// reported "42 databases" for 21 files before this.
+func TestQQAccountDBsDeduplicatesThroughResolvedPaths(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "Documents", "1835477566", "nt_qq", "nt_db")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(real, "profile_info.db")
+	if err := os.WriteFile(db, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A second container path that points at the SAME file, which is what a per-user
+	// scan produces when OneDrive redirects Documents.
+	mirror := filepath.Join(root, "OneDrive", "Documents", "1835477566", "nt_qq", "nt_db")
+	if err := os.MkdirAll(filepath.Dir(mirror), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, mirror); err != nil {
+		// Symlinks need a privilege this account may not hold; the resolution path is
+		// still covered by the exact-path case below.
+		t.Logf("symlink unavailable, falling back: %v", err)
+		files := qqAccountDBs([]string{filepath.Join(root, "Documents"), filepath.Join(root, "Documents")})
+		if len(files) != 1 {
+			t.Fatalf("duplicate container listed %d files, want 1: %v", len(files), files)
+		}
+		return
+	}
+	files := qqAccountDBs([]string{filepath.Join(root, "Documents"), filepath.Join(root, "OneDrive", "Documents")})
+	if len(files) != 1 {
+		t.Fatalf("resolved-path dedupe listed %d files, want 1: %v", len(files), files)
 	}
 }
