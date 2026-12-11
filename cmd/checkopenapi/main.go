@@ -24,8 +24,16 @@ var (
 	routeCallRe = regexp.MustCompile(`(\w+)\.(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\(\s*["\x60]([^"\x60]*)["\x60]`)
 	// s.router.METHOD("path"
 	routerCallRe = regexp.MustCompile(`(?:s\.)?router\.(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\(\s*["\x60]([^"\x60]*)["\x60]`)
+	// s.operatorEngine().METHOD("path" — the plane-aware form: with
+	// server.console_listen the operator engine is a second router, and a route attached
+	// through the accessor is still a root-relative route. Without this the extractor
+	// reported those paths as OpenAPI-only and the drift gate failed.
+	planeRouterCallRe = regexp.MustCompile(`s\.operatorEngine\(\)\.(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\(\s*["\x60]([^"\x60]*)["\x60]`)
 	// func (s *Server) registerFoo(auth *gin.RouterGroup)
-	funcRouterParamRe = regexp.MustCompile(`(?m)func\s+\([^)]*\)\s+(\w+)\((\w+)\s+\*gin\.RouterGroup\)`)
+	// func (s *Server) registerFoo(auth *gin.RouterGroup) — or the engine form used by
+	// the plane split: registerFoo(engine *gin.Engine), where the function creates its
+	// own groups from that engine. Both resolve to the same call-site prefix.
+	funcRouterParamRe = regexp.MustCompile(`(?m)func\s+\([^)]*\)\s+(\w+)\((\w+)\s+\*gin\.(?:RouterGroup|Engine)\)`)
 	// s.registerFoo(auth)
 	registerCallRe = regexp.MustCompile(`s\.(\w+)\((\w+)\)`)
 )
@@ -365,6 +373,14 @@ func extractRoutesFromFile(src string, callPrefixes map[string]string, out map[s
 
 	flushRouterCalls := func(line string) {
 		for _, m := range routerCallRe.FindAllStringSubmatch(line, -1) {
+			method := strings.ToLower(m[1])
+			route := normalizePath(m[2])
+			key := method + " " + route
+			if !skipRoute(key) {
+				out[key] = true
+			}
+		}
+		for _, m := range planeRouterCallRe.FindAllStringSubmatch(line, -1) {
 			method := strings.ToLower(m[1])
 			route := normalizePath(m[2])
 			key := method + " " + route
