@@ -2922,6 +2922,40 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /tasks/{taskId}/stream:
+    get:
+      tags: [Tasks]
+      summary: Follow one task as Server-Sent Events
+      description: >-
+        The same task the JSON endpoint returns, streamed so automation does not have to poll. Each change arrives as an
+        `event: task` frame carrying `{id, status, type, error, result, agent, updated}` (plus `failure_reason` and
+        `retry_count` under the same rules as `GET /tasks/{taskId}`), the first frame is sent immediately, and the stream
+        closes with `event: end` carrying the terminal status. Terminal statuses are `completed`, `failed`, `blocked`,
+        `rejected`, `cancelled` and `expired`; a task deleted mid-watch ends with `status: gone`, and a watch that reaches
+        the window limit ends with `reason`. Visibility follows `GET /tasks/{taskId}`: tenant scope first, then the
+        legacy tenant-0 fallback gated on agent visibility, so an unknown or foreign task is 404 before any frame is
+        written.
+      operationId: streamTask
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: >-
+            Server-Sent Events stream: an `event: task` frame per change, then a single
+            `event: end` frame carrying the terminal status.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /tasks/{taskId}/approve:
     post:
       tags: [Tasks]

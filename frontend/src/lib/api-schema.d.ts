@@ -1410,6 +1410,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{taskId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow one task as Server-Sent Events
+         * @description The same task the JSON endpoint returns, streamed so automation does not have to poll. Each change arrives as an `event: task` frame carrying `{id, status, type, error, result, agent, updated}` (plus `failure_reason` and `retry_count` under the same rules as `GET /tasks/{taskId}`), the first frame is sent immediately, and the stream closes with `event: end` carrying the terminal status. Terminal statuses are `completed`, `failed`, `blocked`, `rejected`, `cancelled` and `expired`; a task deleted mid-watch ends with `status: gone`, and a watch that reaches the window limit ends with `reason`. Visibility follows `GET /tasks/{taskId}`: tenant scope first, then the legacy tenant-0 fallback gated on agent visibility, so an unknown or foreign task is 404 before any frame is written.
+         */
+        get: operations["streamTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks/{taskId}/approve": {
         parameters: {
             query?: never;
@@ -13617,6 +13637,29 @@ export interface operations {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data: components["schemas"]["Task"];
                     };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    streamTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events stream: an `event: task` frame per change, then a single `event: end` frame carrying the terminal status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             404: components["responses"]["NotFound"];

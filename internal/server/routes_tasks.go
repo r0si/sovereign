@@ -28,6 +28,9 @@ func (s *Server) registerTaskRoutes(auth *gin.RouterGroup) {
 		// The run's audited transitions, where the question is asked instead of on the global audit page.
 		tasksRead.GET("/api/playbooks/runs/:id/history", s.handlePlaybookRunHistory)
 		tasksRead.GET("/tasks/:taskId", s.handleGetTaskStatus)
+		// The same task, streamed: one SSE connection instead of a polling loop, so
+		// automation stops re-inventing "poll until it stops changing".
+		tasksRead.GET("/tasks/:taskId/stream", s.handleTaskStream)
 		// A file is what an operator wants for a large result; the JSON detail stays for the UI.
 		tasksRead.GET("/tasks/:taskId/output", s.handleDownloadTaskOutput)
 		tasksRead.POST("/tasks/batch-status", s.handleBatchTaskStatus)
