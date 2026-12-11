@@ -259,6 +259,14 @@ rate_limit:
     # agent from spending the others' allowance.
     limit: 120
     window: 60
+    # Work in progress, not arrivals: how many beacon requests may be inside the
+    # handler at once. The rate limiter above lets a burst through inside its
+    # window; this keeps that burst from occupying every database connection and
+    # starving the console. Requests over the cap wait up to in_flight_wait_ms and
+    # are then answered 503 + Retry-After - the implant treats that as transient,
+    # requeues its results and backs off, so nothing is lost. 0 disables the cap.
+    max_in_flight: 32
+    in_flight_wait_ms: 2000
   extc2:
     enabled: false
     api_token: ""

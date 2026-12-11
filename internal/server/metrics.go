@@ -57,6 +57,11 @@ type MetricsCollector struct {
 	// sustained climb means either an attack or a NAT/fleet sharing one IP
 	// that needs rate_limit.beacon raised.
 	BeaconRateLimitedTotal prometheus.Counter
+	// BeaconShedTotal counts beacon requests answered 503 because
+	// rate_limit.beacon.max_in_flight was full: the plane is alive but out of capacity,
+	// and the implant retries after Retry-After. A sustained climb means the cap (or the
+	// pool) is too small for the fleet's check-in rate.
+	BeaconShedTotal prometheus.Counter
 	// BeaconCloakedTotal counts beacon failures answered with the uniform
 	// decoy response, labelled by failure stage. A climb means someone is
 	// probing the listener; the logs deliberately stay quiet for these.
@@ -218,6 +223,10 @@ func NewMetricsCollector(s *Server) *MetricsCollector {
 			Name: "sovereign_beacon_rate_limited_total",
 			Help: "Total beacon requests rejected with 429 by the per-IP beacon rate limiter.",
 		}),
+		BeaconShedTotal: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "sovereign_beacon_shed_total",
+			Help: "Total beacon requests answered 503 because the in-flight cap was full.",
+		}),
 		BeaconCloakedTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "sovereign_beacon_cloaked_total",
 			Help: "Total unauthenticated beacon failures answered with the cloaking redirect, by stage.",
@@ -276,6 +285,7 @@ func (mc *MetricsCollector) Register(reg prometheus.Registerer) {
 		mc.StatsCacheMissesTotal,
 		mc.StatsCacheEvictionsTotal,
 		mc.BeaconRateLimitedTotal,
+		mc.BeaconShedTotal,
 		mc.BeaconCloakedTotal,
 		mc.BeaconProtocolRejectedTotal,
 		mc.BeaconProtocolDeprecatedTotal,

@@ -324,6 +324,14 @@ type Config struct {
 		Beacon struct {
 			Limit  int `yaml:"limit"`  // requests per window
 			Window int `yaml:"window"` // window in seconds
+			// MaxInFlight bounds how many beacon requests are inside the handler at
+			// once. The rate limiter bounds arrivals per window; this bounds the work in
+			// progress, which is what turns a burst into a pile of goroutines waiting on
+			// PostgreSQL. 0 disables the cap. Over-budget requests wait up to
+			// InFlightWaitMS and then answer 503 with Retry-After - the implant treats
+			// 429/503 as transient, requeues its results and honours the header.
+			MaxInFlight    int `yaml:"max_in_flight"`
+			InFlightWaitMS int `yaml:"in_flight_wait_ms"`
 		} `yaml:"beacon"`
 		ExtC2 struct {
 			Enabled    bool    `yaml:"enabled"`
@@ -558,6 +566,12 @@ func DefaultConfig() *Config {
 
 	cfg.RateLimit.Beacon.Limit = 100
 	cfg.RateLimit.Beacon.Window = 60
+	// 32 concurrent beacon handlers is already far more than a healthy fleet produces
+	// (one check-in is a row read plus a row write); the cap exists for the spike that
+	// would otherwise open hundreds of connections against PostgreSQL. A short wait lets
+	// a burst drain before anything is shed.
+	cfg.RateLimit.Beacon.MaxInFlight = 32
+	cfg.RateLimit.Beacon.InFlightWaitMS = 2000
 
 	cfg.Socks.Enabled = false
 	cfg.Socks.AuthRequired = false
@@ -626,6 +640,11 @@ const (
 // the database spends its time on context switches, and a beacon flood with a
 // large pool takes the whole listener down instead of queueing inside one process.
 const DBMaxOpenConnsCeiling = 64
+
+// BeaconMaxInFlightCeiling caps rate_limit.beacon.max_in_flight. Past the database's own
+// connection capacity the cap stops protecting anything and only adds queueing delay in
+// the wrong place.
+const BeaconMaxInFlightCeiling = 1024
 
 // isWeakDefaultPassword rejects trivially guessable first-boot admin passwords.
 // The project default pair (admin/admin) is exempt by design; every other value
@@ -1006,6 +1025,12 @@ func (c *Config) Validate() error {
 	}
 	if c.RateLimit.Beacon.Window < 1 {
 		errs = append(errs, errors.New("rate_limit.beacon.window must be >= 1 second"))
+	}
+	if c.RateLimit.Beacon.MaxInFlight < 0 || c.RateLimit.Beacon.MaxInFlight > BeaconMaxInFlightCeiling {
+		errs = append(errs, fmt.Errorf("rate_limit.beacon.max_in_flight must be 0 (unlimited) or 1..%d", BeaconMaxInFlightCeiling))
+	}
+	if c.RateLimit.Beacon.InFlightWaitMS < 0 || c.RateLimit.Beacon.InFlightWaitMS > 60000 {
+		errs = append(errs, errors.New("rate_limit.beacon.in_flight_wait_ms must be 0..60000"))
 	}
 	if c.Server.TCPEnabled && c.Server.TCPAddr == "" {
 		errs = append(errs, errors.New("server.tcp_addr is required when tcp_enabled is true"))

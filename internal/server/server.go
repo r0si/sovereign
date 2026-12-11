@@ -408,6 +408,11 @@ type Server struct {
 	// In-flight request tracker for graceful shutdown
 	inFlight *middleware.InFlightTracker
 
+	// Bounded admission for the beacon plane: the rate limiter counts arrivals per
+	// window, this bounds work in progress. Nil disables the cap.
+	beaconInFlight     chan struct{}
+	beaconInFlightWait time.Duration
+
 	// Flapping suppression: track last status event time per agent
 	agentStatusCooldown   map[string]time.Time
 	agentStatusCooldownMu sync.Mutex
@@ -634,6 +639,12 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	}()
 
 	s.inFlight = inFlight
+
+	// Beacon-plane admission control. Built from the same config as the rate limiter:
+	// while the pool can now serve many connections, a burst of check-ins must not be
+	// able to occupy all of them and starve the console.
+	s.beaconInFlight = beaconInFlightLimitFromConfig(cfg.RateLimit.Beacon.MaxInFlight)
+	s.beaconInFlightWait = time.Duration(cfg.RateLimit.Beacon.InFlightWaitMS) * time.Millisecond
 
 	// Initialize rate limiters with context for graceful shutdown
 	s.rateLimiter = middleware.NewRateLimiter(s.ctx, cfg.RateLimit.Beacon.Limit, time.Duration(cfg.RateLimit.Beacon.Window)*time.Second)
@@ -1106,6 +1117,9 @@ func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 	// Agent Beacon API (no auth — agents check in unauthenticated)
 	beaconAPI := engine.Group("/api/v1")
 	beaconAPI.Use(s.rateLimiter.Limit())
+	// Bounds work in progress, not just arrivals: the rate limiter above lets a burst
+	// through within its window, and this keeps that burst from occupying the pool.
+	beaconAPI.Use(s.beaconAdmission())
 	beaconAPI.Use(s.trafficMiddleware())
 	beaconAPI.Use(middleware.RequestBodyLimit(BeaconMaxBodySize))
 	{
@@ -1126,17 +1140,17 @@ func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 	// These sit outside the beaconAPI group, so apply the same rate limit and
 	// traffic capture explicitly. Without the limiter, these endpoints were an
 	// unbounded path into the decrypt hot path.
-	engine.POST("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
 	// GET carries the limit too: handleBeacon does c.GetRawData() which
 	// buffers the whole body BEFORE decodeBeaconEnvelope's length check can
 	// fire — an unauthenticated chunked body was a memory-amplification vector.
-	engine.GET("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	engine.POST("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	engine.GET("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
 
 	// Catch-all for profile-defined beacon URIs (e.g. bing /th?id=...)
-	engine.GET("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	engine.POST("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
 	// Custom profile URIs must beacon even when no global malleable preset is
 	// enabled: per-implant profiles bake arbitrary URIs at build time. Gate on
 	// the Accept header (not the malleable flag) so SPA/API traffic still 404s
@@ -1152,6 +1166,12 @@ func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 				return
 			}
 			s.rateLimiter.Limit()(c)
+			if c.IsAborted() {
+				return
+			}
+			// Same admission bound as the named beacon routes: the catch-all is where a
+			// profile-baked URI lands, so it must not be the unbounded way in.
+			s.beaconAdmission()(c)
 			if c.IsAborted() {
 				return
 			}

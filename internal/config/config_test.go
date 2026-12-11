@@ -519,3 +519,39 @@ func TestValidateConsoleListen(t *testing.T) {
 		}
 	}
 }
+
+// Beacon admission is a load-shedding control, so its config is validated like one: a
+// negative cap or a wait long enough to look like a hang must fail at boot rather than
+// change the beacon plane's behaviour silently.
+func TestValidateBeaconInFlight(t *testing.T) {
+	cases := []struct {
+		name   string
+		max    int
+		waitMS int
+		want   string
+	}{
+		{"defaults", 32, 2000, ""},
+		{"cap disabled", 0, 2000, ""},
+		{"ceiling", BeaconMaxInFlightCeiling, 0, ""},
+		{"negative cap", -1, 2000, "max_in_flight"},
+		{"above ceiling", BeaconMaxInFlightCeiling + 1, 2000, "max_in_flight"},
+		{"negative wait", 32, -1, "in_flight_wait_ms"},
+		{"absurd wait", 32, 60001, "in_flight_wait_ms"},
+	}
+	for _, tc := range cases {
+		cfg := DefaultConfig()
+		setValidCryptoKeys(cfg)
+		cfg.RateLimit.Beacon.MaxInFlight = tc.max
+		cfg.RateLimit.Beacon.InFlightWaitMS = tc.waitMS
+		err := cfg.Validate()
+		if tc.want == "" {
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: error = %v, want one mentioning %q", tc.name, err, tc.want)
+		}
+	}
+}
