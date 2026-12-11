@@ -15,7 +15,7 @@
 # without QEMU emulation - the alternative was ~34 minutes of emulated npm and
 # go build for one extra architecture. It needs BuildKit (the default since
 # Docker 23); the classic builder does not understand --platform in FROM.
-FROM --platform=$BUILDPLATFORM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26.14-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS frontend-builder
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm ci
@@ -65,7 +65,7 @@ RUN mkdir -p /data && chown -R 65532:65532 /data
 # invokes pg_dump/pg_restore/createdb/dropdb/psql directly; the distroless runtime
 # has no package manager, so copy only the client binaries and their shared-library
 # closure from the same Debian release as the runtime base.
-FROM --platform=$TARGETPLATFORM postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35 AS postgres-tools
+FROM --platform=$TARGETPLATFORM postgres:19-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241 AS postgres-tools
 RUN mkdir -p /tools/usr/local/bin /tools/usr/share/postgresql && \
     for bin in pg_dump pg_restore createdb dropdb psql; do \
       cp "/usr/lib/postgresql/18/bin/$bin" /tools/usr/local/bin/; \
