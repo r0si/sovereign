@@ -651,12 +651,14 @@ func (s *Server) Run() error {
 
 // startConsoleListener binds and serves the operator-plane engine. It runs in a
 // goroutine because the main listener owns the blocking call; the returned server is
-// kept for shutdown.
-func (s *Server) startConsoleListener() (*http.Server, error) {
+// kept for shutdown. Boot-only, and it reads the TLS flag the same way the main
+// listener does, so it carries the documented boot annotation.
+func (s *Server) startConsoleListener() (*http.Server, error) { // config-lock: boot, before either listener serves
 	addr := s.consoleListenAddr()
 	if addr == "" || s.consoleRouter == nil {
 		return nil, nil
 	}
+	tlsEnabled := s.cfg.Server.TLSEnabled
 	if !isPortAvailable(hostOf(addr), portOf(addr)) {
 		// The port may also be bound by the same process (main listener) — report it
 		// rather than trading one confusing failure for another.
@@ -668,13 +670,13 @@ func (s *Server) startConsoleListener() (*http.Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("console listener: listen on %s: %w", addr, err)
 	}
-	if s.cfg.Server.TLSEnabled {
+	if tlsEnabled {
 		if err := s.configureTLS(srv); err != nil {
 			_ = ln.Close()
 			return nil, err
 		}
 	}
-	slog.Info("Operator plane listening on its own address", "addr", addr, "tls", s.cfg.Server.TLSEnabled)
+	slog.Info("Operator plane listening on its own address", "addr", addr, "tls", tlsEnabled)
 	go func() {
 		if serveErr := s.serve(srv, ln); serveErr != nil && serveErr != http.ErrServerClosed {
 			slog.Error("Console listener stopped", "addr", addr, "err", serveErr)

@@ -51,11 +51,5 @@ func (s *Server) registerBeaconPublicRoutes(engine *gin.Engine) {
 	engine.GET("/extc2/ws", wsRateLimiter.Limit(), s.handleExternalC2WebSocket)
 }
 
-// registerPublicRoutes keeps the historical single-engine entry point: both planes on
-// one router. Split deployments call the two halves directly.
-func (s *Server) registerPublicRoutes() {
-	if s.consoleEnabled() {
-		s.registerOperatorPublicRoutes(s.router)
-	}
-	s.registerBeaconPublicRoutes(s.router)
-}
+// The two halves above are registered by SetupRoutes: one engine when the planes share
+// a listener, two when server.console_listen splits them.
