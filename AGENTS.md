@@ -522,6 +522,17 @@ go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal
   DB-verification temp program that needs the test path MUST use that driver, NOT
   `gorm.io/driver/sqlite` (which needs cgo). Config-template driver drift is caught
   by `check:config-drivers`.
+- **The PostgreSQL pool is a pool, not one connection.** It was clamped to 1/1
+  ("single writer") for years, which serialised the whole process: a beacon check-in
+  held the only connection while console reads, `/ready` and the audit writer queued
+  behind it. Ordering does not depend on the pool — the audit chain runs through one
+  async worker (with `auditChainMu` as the synchronous fallback) and beacon/task
+  claims take `FOR UPDATE` row locks — so the default is now 10/5
+  (`server.db_max_open_conns` / `db_max_idle_conns`, ceiling
+  `config.DBMaxOpenConnsCeiling`). `syncDBPool` still forces 1 for SQLite, whose
+  in-memory databases are per-connection. `TestPoolLetsWorkProceedWhileAConnectionIsBusy`
+  measures both directions, and `TestSyncDBPoolAppliesTheConfiguredSize` pins that the
+  configured value reaches the live handle.
 
 ## CSRF Protection (IMPORTANT)
 - Login (`POST /api/login`) now sets `sovereign_csrf` cookie to the session-derived token (`DeriveCSRFToken(session, csrf_key)`), not a random value.

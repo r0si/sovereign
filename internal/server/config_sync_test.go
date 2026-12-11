@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/sovereign/internal/dbtest"
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
@@ -130,9 +131,10 @@ func TestSyncTrustedProxies(t *testing.T) {
 	}
 }
 
-// TestSyncDBPool verifies pool sizes apply to the live sql.DB, and that
-// sqlite is clamped to 1/1 (single writer) even when configured higher.
-func TestSyncDBPool(t *testing.T) {
+// TestSyncDBPoolKeepsSqliteAtOneConnection pins the one clamp that must stay: the
+// test environment's SQLite driver keeps one database per connection, so a pool
+// there would hand a handler a different (empty) database.
+func TestSyncDBPoolKeepsSqliteAtOneConnection(t *testing.T) {
 	s := newTasksTestServer(t)
 	s.cfg = config.DefaultConfig()
 	s.cfg.Server.DBMaxOpenConns = 7
@@ -144,10 +146,88 @@ func TestSyncDBPool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sql db: %v", err)
 	}
-	stats := sqlDB.Stats()
-	if stats.MaxOpenConnections != 1 {
-		t.Fatalf("sqlite max open = %d, want 1 (clamped)", stats.MaxOpenConnections)
+	if got := sqlDB.Stats().MaxOpenConnections; got != 1 {
+		t.Fatalf("sqlite max open = %d, want 1 (clamped)", got)
 	}
+}
+
+// TestSyncDBPoolAppliesTheConfiguredSize is the regression this change exists for:
+// the PostgreSQL pool used to be forced to one connection, which serialised beacon
+// ingest against every console read. The configured value must reach the live
+// handle, and an oversized value must be clamped rather than accepted blindly.
+func TestSyncDBPoolAppliesTheConfiguredSize(t *testing.T) {
+	database, _ := dbtest.Open(t)
+	s := &Server{db: database, cfg: config.DefaultConfig()}
+	s.cfg.Database.Driver = "postgres"
+	s.cfg.Server.DBMaxOpenConns = 7
+	s.cfg.Server.DBMaxIdleConns = 3
+	if err := s.syncDBPool(); err != nil {
+		t.Fatalf("syncDBPool: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if got := sqlDB.Stats().MaxOpenConnections; got != 7 {
+		t.Fatalf("postgres max open = %d, want 7 (configured)", got)
+	}
+
+	s.cfg.Server.DBMaxOpenConns = config.DBMaxOpenConnsCeiling + 20
+	if err := s.syncDBPool(); err != nil {
+		t.Fatalf("syncDBPool (oversized): %v", err)
+	}
+	if got := sqlDB.Stats().MaxOpenConnections; got != config.DBMaxOpenConnsCeiling {
+		t.Fatalf("oversized pool = %d, want ceiling %d", got, config.DBMaxOpenConnsCeiling)
+	}
+}
+
+// TestPoolLetsWorkProceedWhileAConnectionIsBusy is the user-visible property, not a
+// benchmark: with more than one connection a query returns while another holds its
+// own, and with exactly one it waits. Both directions are asserted so the test also
+// proves the mechanism it is measuring.
+func TestPoolLetsWorkProceedWhileAConnectionIsBusy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("timing-sensitive")
+	}
+	database, _ := dbtest.Open(t)
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+
+	const hold = 1200 * time.Millisecond
+	measure := func(pool int) time.Duration {
+		sqlDB.SetMaxOpenConns(pool)
+		sqlDB.SetMaxIdleConns(pool)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			// $1 is the pgx placeholder on the raw *sql.DB handle (gorm's `?`
+			// rewriting only applies to gorm queries, not to database/sql).
+			var one int
+			_ = sqlDB.QueryRow("SELECT 1 FROM pg_sleep($1)", hold.Seconds()).Scan(&one)
+		}()
+		// Give the holder time to take its connection out of the pool.
+		time.Sleep(150 * time.Millisecond)
+		start := time.Now()
+		var one int
+		if err := sqlDB.QueryRow("SELECT 1").Scan(&one); err != nil {
+			t.Fatalf("probe query: %v", err)
+		}
+		elapsed := time.Since(start)
+		<-done
+		return elapsed
+	}
+
+	parallel := measure(2)
+	if parallel > hold/2 {
+		t.Fatalf("with 2 connections the probe waited %v; a busy connection still blocks the pool", parallel)
+	}
+	serialised := measure(1)
+	if serialised < hold/2 {
+		t.Fatalf("with 1 connection the probe returned in %v; the test is not measuring contention", serialised)
+	}
+	t.Logf("probe with 2 connections: %v; with 1 connection: %v", parallel, serialised)
 }
 
 // TestReloadStatusHandler verifies the matrix endpoint shape.

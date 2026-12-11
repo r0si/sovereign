@@ -26,6 +26,14 @@ server:
   reg_secret_orphan_ttl_hours: 168
   enable_metrics: false
   socks_listen_host: "127.0.0.1"
+  # PostgreSQL pool. A single connection serialises the whole process - one beacon
+  # check-in would sit in front of console reads, /ready and the audit writer - so
+  # the default is a small pool rather than 1. The audit chain serialises itself
+  # (one async writer) and beacon/task claims take row locks, so ordering does not
+  # depend on the pool size. Lower it when pgBouncer fronts the database; 0 keeps
+  # the driver default and values above 64 are clamped.
+  db_max_open_conns: 10
+  db_max_idle_conns: 5
   allowed_origins: []
   # trusted_proxies: ["127.0.0.1", "10.0.0.0/8"]  # reverse proxy IPs/CIDRs for X-Forwarded-For (empty = use direct client IP)
   # --- Operator-plane hardening (P1-4). Login + authenticated API/UI only;

@@ -113,8 +113,8 @@ type Config struct {
 		RequireTLSForAuth    bool          `yaml:"require_tls_for_auth"`    // require TLS before issuing session cookies (strongly recommended in production)
 		EnableMetrics        bool          `yaml:"enable_metrics"`          // expose /metrics (default false; requires auth when enabled)
 		SocksListenHost      string        `yaml:"socks_listen_host"`       // bind host for SOCKS/rportfwd (default 127.0.0.1)
-		DBMaxOpenConns       int           `yaml:"db_max_open_conns"`       // max open connections for PostgreSQL pool (default 1; single writer)
-		DBMaxIdleConns       int           `yaml:"db_max_idle_conns"`       // max idle connections for PostgreSQL pool (default 1; single writer)
+		DBMaxOpenConns       int           `yaml:"db_max_open_conns"`       // max open connections for the PostgreSQL pool (default 10; 0 = driver default, capped at DBMaxOpenConnsCeiling)
+		DBMaxIdleConns       int           `yaml:"db_max_idle_conns"`       // max idle connections for the PostgreSQL pool (default 5)
 		DBConnMaxLifetime    time.Duration `yaml:"db_conn_max_lifetime"`    // max connection lifetime for PostgreSQL pool (default 30m)
 		DNSObscure           bool          `yaml:"dns_obscure"`             // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
 		AutoRecon            []string      `yaml:"auto_recon"`              // task types queued on first check-in (empty = disabled)
@@ -434,11 +434,17 @@ func DefaultConfig() *Config {
 	cfg.Server.UpdateCheckEnabled = false // update checks phone home to api.github.com — opt-in only
 	cfg.Server.EnableMetrics = false
 	cfg.Server.SocksListenHost = "127.0.0.1"
-	cfg.Server.DBMaxOpenConns = 1
-	cfg.Server.DBMaxIdleConns = 1
-	// NOTE: Postgres deployment uses a single writer pool (1/1) to avoid
-	// connection contention. Operators using pgBouncer or multi-writer setups
-	// must set server.db_max_open_conns / db_max_idle_conns explicitly.
+	cfg.Server.DBMaxOpenConns = 10
+	cfg.Server.DBMaxIdleConns = 5
+	// The pool used to be clamped to 1/1 ("single writer"), which serialised the
+	// whole process on one connection: a beacon check-in sat in front of console
+	// reads, /ready probes and the audit writer. PostgreSQL is not a single-writer
+	// database, and the paths that genuinely need ordering already take it
+	// explicitly - the audit chain runs through one async worker (with
+	// auditChainMu as its synchronous fallback), and beacon/task claims take
+	// `FOR UPDATE` row locks. One connection is a warm cache, not a correctness
+	// mechanism, so the default is a small pool; raise it for beacon-heavy
+	// deployments and lower it when a pooler (pgBouncer) fronts the database.
 	cfg.Server.DBConnMaxLifetime = 30 * time.Minute
 	// lportfwd tunnels agent-local connections out through the teamserver.
 	// On by default (mirrors rportfwd/socks availability); operators can set
@@ -602,6 +608,12 @@ const (
 	DefaultAdminUser     = "admin"
 	DefaultAdminPassword = "admin"
 )
+
+// DBMaxOpenConnsCeiling bounds server.db_max_open_conns. A pool is a queue in
+// front of PostgreSQL, not a way to make it faster: past a few dozen connections
+// the database spends its time on context switches, and a beacon flood with a
+// large pool takes the whole listener down instead of queueing inside one process.
+const DBMaxOpenConnsCeiling = 64
 
 // isWeakDefaultPassword rejects trivially guessable first-boot admin passwords.
 // The project default pair (admin/admin) is exempt by design; every other value
@@ -870,8 +882,20 @@ func (c *Config) Validate() error {
 		if strings.TrimSpace(c.Backup.RestoreCheckpoint) == "" {
 			errs = append(errs, errors.New("backup.restore_checkpoint is required for postgres restore readiness"))
 		}
-		if c.Server.DBMaxOpenConns > 1 {
-			errs = append(errs, errors.New("server.db_max_open_conns must be 1 for postgres (single writer; larger pools cause pool exhaustion under load)"))
+		// 0 keeps the driver default (gorm opens connections on demand); anything
+		// else is applied as-is up to a ceiling, because a pool larger than the
+		// server can serve is a way to exhaust PostgreSQL rather than to scale.
+		if c.Server.DBMaxOpenConns < 0 {
+			errs = append(errs, errors.New("server.db_max_open_conns must be >= 0 (0 = driver default)"))
+		}
+		if c.Server.DBMaxOpenConns > DBMaxOpenConnsCeiling {
+			errs = append(errs, fmt.Errorf("server.db_max_open_conns must be <= %d", DBMaxOpenConnsCeiling))
+		}
+		if c.Server.DBMaxIdleConns < 0 {
+			errs = append(errs, errors.New("server.db_max_idle_conns must be >= 0"))
+		}
+		if c.Server.DBMaxOpenConns > 0 && c.Server.DBMaxIdleConns > c.Server.DBMaxOpenConns {
+			errs = append(errs, errors.New("server.db_max_idle_conns must not exceed server.db_max_open_conns"))
 		}
 	}
 	if c.Server.OfflineThreshold < 1 {

@@ -407,6 +407,13 @@ func TestValidate(t *testing.T) {
 		{"tls enabled without cert", func(c *Config) { c.Server.TLSEnabled = true; c.Server.CertFile = "" }, true, "cert_file"},
 		{"tls enabled without key", func(c *Config) { c.Server.TLSEnabled = true; c.Server.KeyFile = "" }, true, "key_file"},
 		{"api capacity zero", func(c *Config) { c.RateLimit.API.Capacity = 0 }, true, "capacity"},
+		// The pool used to be rejected above 1 for PostgreSQL ("single writer"),
+		// which serialised beacon ingest against every console read. A pool is now
+		// a supported value with a ceiling, and 0 means "driver default".
+		{"pool of one (default is a pool)", func(c *Config) { c.Server.DBMaxOpenConns = 1; c.Server.DBMaxIdleConns = 1 }, false, ""},
+		{"pool above the ceiling", func(c *Config) { c.Server.DBMaxOpenConns = DBMaxOpenConnsCeiling + 1 }, true, "db_max_open_conns"},
+		{"negative pool", func(c *Config) { c.Server.DBMaxOpenConns = -1 }, true, "db_max_open_conns"},
+		{"idle above open", func(c *Config) { c.Server.DBMaxOpenConns = 2; c.Server.DBMaxIdleConns = 4 }, true, "db_max_idle_conns"},
 		{"invalid socks dest", func(c *Config) { c.Socks.Enabled = true; c.Socks.AllowedDests = []string{"nocolon"} }, true, "host:port"},
 		{"valid socks dest", func(c *Config) { c.Socks.Enabled = true; c.Socks.AllowedDests = []string{"10.0.0.1:443"} }, false, ""},
 		{"h2c enabled without addr", func(c *Config) { c.Listeners.H2C.Enabled = true; c.Listeners.H2C.Addr = "" }, true, "h2c.addr"},
