@@ -230,8 +230,7 @@ func scaffoldFiles(opts ScaffoldOptions) (map[string]string, string, error) {
 // conventions of the bundled plugins.
 func scaffoldManifest(opts ScaffoldOptions, entry string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Sovereign plugin manifest. Contract: docs/PLUGIN_AUTHORING.md\n")
-	fmt.Fprintf(&b, "# Machine-readable schema: docs/schemas/plugin-manifest.schema.json\n")
+	fmt.Fprintf(&b, "# Sovereign plugin manifest. Machine-readable schema: docs/schemas/plugin-manifest.schema.json\n")
 	fmt.Fprintf(&b, "# Validate: go run ./cmd/plugin-check %s -run\n", opts.Dir)
 	fmt.Fprintf(&b, "name: %s\n", opts.Name)
 	fmt.Fprintf(&b, "version: 0.1.0\n")
@@ -277,7 +276,7 @@ func yamlScalar(s string) string {
 func scaffoldHeader(opts ScaffoldOptions) string {
 	return fmt.Sprintf(`%s - %s
 
-Sovereign plugin contract (https://github.com/r0si/sovereign, docs/PLUGIN_AUTHORING.md):
+Sovereign plugin contract (https://github.com/r0si/sovereign, docs/schemas/plugin-manifest.schema.json):
   * the plugin runs as a child process with its own directory as the working
     directory; HOME/TMP point at the OS temp directory, not the operator profile
   * stdin  carries ONE JSON object: {"params": {...}, "config": {...}} for

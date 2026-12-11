@@ -179,7 +179,7 @@ powershell -NoProfile -File scripts\e2e-agent-local.ps1 -Modules core
    dead-code: the gate below turns a wrong claim into a red build instead of a
    broken payload.
 4. Run the Go unit tests, then the compile gate (all cases, all platforms you
-   ship). Extend `docs/AGENT_MODULES.md` (catalogue row) and CHANGELOG.
+   ship). Extend `docs/AGENT_MODULES.md` (catalogue row).
 
 Excluded-module behaviour must stay honest: never "fix" an excluded command
 by adding a fallback stub that pretends the module is there — the error text

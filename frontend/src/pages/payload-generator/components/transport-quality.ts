@@ -12,9 +12,10 @@ export const BEACON_TRANSPORTS: TransportOption[] = [
   { value: "tcp", label: "TCP", quality: "core" },
   { value: "dns", label: "DNS", quality: "hardened" },
   { value: "wss", label: "WSS", quality: "hardened" },
-  // Quality labels must match docs/CAPABILITY_MATRIX.md's transport table:
-  // gRPC/SSH/ICMP/UDP/QUIC are Hardened (only mTLS/h2c stay Experimental).
-  // check:transport-matrix enforces this in both npm task lists.
+  // Quality reflects how much of the transport is exercised by CI: gRPC/SSH/ICMP/
+  // UDP/QUIC are Hardened (only mTLS/h2c stay Experimental). Keep this list and
+  // transport-quality.test.ts in step; the capability matrix that used to mirror it
+  // is gone.
   { value: "grpc", label: "gRPC", quality: "hardened" },
   { value: "ssh", label: "SSH", quality: "hardened" },
   { value: "icmp", label: "ICMP", quality: "hardened" },

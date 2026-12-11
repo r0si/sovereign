@@ -8,8 +8,6 @@ nobody reads.
 
 | Page | What it answers |
 |---|---|
-| [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) | Which task types exist, per OS, generated from the task registry |
-| [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) | Every task type's parameters, generated from its spec |
 | [TERMINOLOGY.md](TERMINOLOGY.md) | The words this product uses, and what they mean here |
 | [REMOTE_DESKTOP.md](REMOTE_DESKTOP.md) | Screen control: how it is negotiated and what it needs |
 | [FILE_INTELLIGENCE.md](FILE_INTELLIGENCE.md) | File listing, download and the intelligence around them |
@@ -19,7 +17,6 @@ nobody reads.
 
 | Page | What it answers |
 |---|---|
-| [DEPLOY.md](DEPLOY.md) | Deploying the server and the console bundle |
 | [CAPACITY.md](CAPACITY.md) | How many agents/rows the storage and the caches are sized for |
 | [AUDIT_INTEGRITY.md](AUDIT_INTEGRITY.md) | What the audit chain detects, and what it does not |
 | [MATURITY_BLUEPRINT.md](MATURITY_BLUEPRINT.md) | The engineering standards this codebase holds itself to |
@@ -38,7 +35,6 @@ nobody reads.
 | [ENGAGEMENT_CLOSEOUT.md](ENGAGEMENT_CLOSEOUT.md) | The last hour of an exercise: stop work, assemble, verify, hand over |
 | [TASK_RETRIES.md](TASK_RETRIES.md) | Which task types are re-issued automatically after a failure, and why the rest never are |
 | [AUDIT_EXPORT.md](AUDIT_EXPORT.md) | Verifying an exported audit log |
-| [PLUGIN_AUTHORING.md](PLUGIN_AUTHORING.md) | Writing a plugin, and checking one you received |
 
 ## Extending it
 

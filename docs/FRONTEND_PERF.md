@@ -3,7 +3,7 @@
 How `sovereign-server` serves the embedded SPA (`internal/webdist/dist`, embedded
 with `//go:embed all:dist`) over HTTP: cache policy, conditional requests,
 on-the-fly compression and what the shell loads before first paint. This is the
-reference for the numbers quoted in `CHANGELOG.md` and for judging future
+reference for the numbers this page quotes and for judging future
 serving- and loading-layer changes.
 
 ## Where it lives
@@ -376,8 +376,8 @@ makes them cheap is the serving contract in this document:
 - A revisit of the shell revalidates to `304` in 0 bytes; immutable assets are
   never revalidated at all.
 - The pre-batch-S numbers (entry 394,657, `vendor-baseui` 206,278, zod on the
-  critical path at 1,317,406 raw for 8 JS + CSS) are the historical baseline
-  quoted in the batch R `CHANGELOG.md` entry.
+  critical path at 1,317,406 raw for 8 JS + CSS) are the historical baseline this
+  page's later measurements are compared against.
 
 ## Verification
 

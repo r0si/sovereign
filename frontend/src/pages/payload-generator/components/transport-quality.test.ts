@@ -13,7 +13,7 @@ describe("transportQuality", () => {
     expect(transportQuality("tcp")).toBe("core");
     expect(transportQuality("dns")).toBe("hardened");
     expect(transportQuality("wss")).toBe("hardened");
-    // Matches docs/CAPABILITY_MATRIX.md — only mTLS/h2c are experimental.
+    // Only mTLS/h2c are experimental.
     expect(transportQuality("grpc")).toBe("hardened");
     expect(transportQuality("ssh")).toBe("hardened");
     expect(transportQuality("icmp")).toBe("hardened");

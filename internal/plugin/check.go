@@ -23,7 +23,7 @@ import (
 // runtime, the real executor for the optional run), so "check passes" and "the
 // server accepts it" cannot drift apart. Every finding carries a stable code
 // (manifest.invalid, wasm.bad_abi, result.bad_json, …) so agents can act on it
-// without parsing prose: docs/PLUGIN_AUTHORING.md lists them all.
+// without parsing prose: every code is listed by "go run ./cmd/plugin-check -h".
 
 // Diagnostic levels, in severity order.
 const (

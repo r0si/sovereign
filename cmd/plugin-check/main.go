@@ -6,8 +6,8 @@
 //
 // Every finding has a stable code (manifest.invalid, wasm.bad_abi,
 // result.bad_json, …) and -json prints the whole report as JSON, so the tool
-// is as usable from an agent loop as from a terminal. The codes are documented
-// in docs/PLUGIN_AUTHORING.md.
+// is as usable from an agent loop as from a terminal. The manifest contract is
+// the schema at docs/schemas/plugin-manifest.schema.json.
 //
 //	go run ./cmd/plugin-check ./my-plugin            # static checks
 //	go run ./cmd/plugin-check ./my-plugin -run       # + execute it once

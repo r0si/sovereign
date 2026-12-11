@@ -356,7 +356,7 @@ Pass criteria:
 | SSH | | | | |
 | DNS | | | | |
 
-Related: `docs/CAPABILITY_MATRIX.md`, Generate Shared Settings, Listeners page.
+Related: Generate Shared Settings, Listeners page.
 
 ## API smoke (no implant required)
 

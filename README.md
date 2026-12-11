@@ -5,7 +5,7 @@
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**English** · [中文](README.zh.md) · [Quick start](#quick-start) · [Documentation](#documentation)
+**English** · [中文](README.zh.md) · [Quick start](#quick-start)
 
 > ⚠️ **Authorized security testing only.** Hold explicit written permission from the system owner before using Sovereign against anything. See [LICENSE](LICENSE).
 
@@ -13,26 +13,14 @@
 
 ## Quick start
 
-### Container
-
-The GHCR image is a multi-arch manifest (`linux/amd64`, `linux/arm64`); the Compose stack brings PostgreSQL with it, so no local toolchain is needed.
+Docker is the supported deployment: the GHCR image is a multi-arch manifest (`linux/amd64`, `linux/arm64`) and the Compose stack brings PostgreSQL with it, so no local toolchain is needed.
 
 ```bash
 cp .env.example .env   # set DB_PASSWORD
 docker compose up -d --build
 ```
 
-Pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) or a release tag (`2.7.1`) for reproducible deployments; `edge` is a rolling build. Details: [docs/DEPLOY.md](docs/DEPLOY.md).
-
-### From source
-
-Go **1.26.12** (pinned toolchain) and **Node 24.15+**. `make build` emits the host binary; `make build-linux`, `make build-linux-arm64`, `make build-windows` and `make build-darwin` cross-compile.
-
-```bash
-make build && ./sovereign-server -config config.yaml
-```
-
-Bare binaries need an external PostgreSQL DSN in `config.yaml`.
+Pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) or a release tag (`2.7.1`) for reproducible deployments; `edge` is a rolling build. The console listens on port 8000; TLS terminates in front of it (reverse proxy or `server.tls_enabled`). All state — database, payloads, plugins, logs — lives in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
 
 ## What's inside
 
@@ -45,20 +33,13 @@ Bare binaries need an external PostgreSQL DSN in `config.yaml`.
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |
 | 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a scripting engine, workflow automation and a full OpenAPI surface. |
 
-<!--fact:tasks-->234<!--/fact--> task specs live in one shared registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token/credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, surveillance and recon. Per-OS matrix: [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) · per-task reference: [docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md).
+<!--fact:tasks-->234<!--/fact--> task specs live in one shared registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token/credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, surveillance and recon.
 
 ## Configuration
 
 One YAML file: [config.example.yaml](config.example.yaml) is the reference. `server.port`/`tls_enabled`, `implant.default_interval`/`default_jitter`, `ai.provider`/`api_key`/`model`, `rate_limit.login.*`. Secrets are generated on first boot and stored `0600` in the same file.
 
-## Documentation
-
-- [docs/DEPLOY.md](docs/DEPLOY.md) — deployment, TLS, reverse proxies, upgrades
-- [ARCHITECTURE.md](ARCHITECTURE.md) — request paths, storage, build pipeline
-- [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) — per-task, per-OS matrix
-- [docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md) — task and command reference
-- [docs/PLUGIN_AUTHORING.md](docs/PLUGIN_AUTHORING.md) — plugin manifest, tiers and signing
-- [CHANGELOG.md](CHANGELOG.md) — release history
+The default login is `admin`/`admin`; `docker compose` mounts `config.yaml` from the repository root, and `auth.default_password` in it is the only place that credential is set.
 
 ## Legal
 

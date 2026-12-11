@@ -2,8 +2,8 @@
 
 `internal/payload/agent` carries a portable (byte-slice-only) syscall-resolution stack. It was
 originally landed as an *unwired* capability; **Option B from the original decision record was
-later chosen and shipped**, so this page now describes what is actually live. Trust the code and
-`CHANGELOG.md`, not any older copy of this page that says "deliberately absent".
+later chosen and shipped**, so this page now describes what is actually live. Trust the code, not
+any older copy of this page that says "deliberately absent".
 
 ## What exists
 

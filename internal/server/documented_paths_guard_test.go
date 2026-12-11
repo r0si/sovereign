@@ -53,7 +53,7 @@ func TestDocumentedEndpointPathsExist(t *testing.T) {
 	// Paths a document may legitimately name without the router registering them.
 	allow := map[string]string{
 		// The beacon URI is a protocol URI, not an operator route: with a malleable profile
-		// active it is whatever the profile says, and ARCHITECTURE.md describes it as such.
+		// active it is whatever the profile says.
 		"/beacon": "implant beacon URI shape, not a registered operator route",
 		// A group prefix named in prose ("/api/v1 接入 operator guard"), not a call target.
 		"/api/v1": "route-group prefix reference, not an endpoint",
@@ -81,11 +81,8 @@ func TestDocumentedEndpointPathsExist(t *testing.T) {
 				continue
 			}
 			name := e.Name()
-			// CHANGELOG records what shipped at the time; rewriting its history would be
-			// falsifying it, and nobody follows a URL out of a changelog entry.
-			if name == "CHANGELOG.md" {
-				continue
-			}
+			// The architecture notes and the release history are gone from the tree; a
+			// document that describes a plan rather than a call target is not swept here.
 			targets = append(targets, filepath.Join(dir, name))
 		}
 	}

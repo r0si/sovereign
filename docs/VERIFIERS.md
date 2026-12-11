@@ -8,7 +8,7 @@ command for it:
 |---|---|---|
 | Engagement handover (`.zip`) | `cmd/verify-bundle` | [HANDOVER_BUNDLE.md](HANDOVER_BUNDLE.md) |
 | Audit export (`.ndjson` / `.json`) | `cmd/verify-audit` | [AUDIT_EXPORT.md](AUDIT_EXPORT.md) |
-| Plugin package (`.zip` / directory) | `cmd/verify-plugin` | [PLUGIN_AUTHORING.md](PLUGIN_AUTHORING.md) |
+| Plugin package (`.zip` / directory) | `cmd/verify-plugin` | [schemas/plugin-manifest.schema.json](schemas/plugin-manifest.schema.json) |
 
 ## The same interface on purpose
 

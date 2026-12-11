@@ -63,7 +63,7 @@ the CI `backup-restore` job running `scripts/ci-pg-restore-drill.sh` against a t
 Sovereign is a mature Go (net/http + PostgreSQL) C2 server plus a Vite + React TypeScript frontend.
 - Server binary: `sovereign-server.exe` (built with `go build ./cmd/server`).
 - Default: port **8000**, config `config.yaml`, PostgreSQL via `database.driver`/`database.dsn` (see `config.example.yaml`); SQLite survives only in in-memory tests.
-- Version: 2.7.1 (see CHANGELOG.md; single source `VERSION`).
+- Version: 2.7.1 (single source: `VERSION`).
 
 ## Frontend build & embedding (IMPORTANT)
 The frontend is **Vite** (not Next.js).
@@ -140,15 +140,13 @@ by hand at least once; do not weaken one to make a change pass — fix the chang
   password_spray re-targeted the domain, cred_check probed the wrong account **and
   bypassed the lockout fuse**, persistence removed a different entry, uac_bypass
   ran a different payload. In-memory key builders are allowlisted with a reason.
-- `check:task-docs` (`scripts/check-task-docs.mjs`) — every handler registered in
-  `internal/payload/agent`'s `taskHandlers` map must have a row in
-  `docs/COMMAND_REFERENCE.md`; an undocumented task type is a feature nobody can
-  find. One direction only, deliberately: 53 documented types are handled by the
-  core dispatcher or the C implant rather than by that registry, so demanding a
-  handler for every row would fail on legitimate entries. It reads **three** registration
-  idioms — `taskHandlers["x"] = …`, the `"x": handleX,` map literal in `task_registry.go`,
-  and `RegisterTask(protocol.MustSpec("x"), …)`; knowing only the first left the gate blind
-  to **49** handlers, and `abort` was undocumented until that was fixed.
+- `check:task-docs` and `check:docs` are **retired** with the generated command
+  reference and capability matrix they compared against. The guarantee they carried
+  is now structural and lives in Go: `TestEveryConstantHasSpec`
+  (`pkg/protocol`) fails when a `TaskType*` constant has no spec, and
+  `TestAgentModuleCatalogMatchesRegistry` fails when a module registry file
+  registers a task its catalog does not declare. Re-adding a markdown-task-table
+  gate means re-adding the table it reads.
 - `check:tenant-scope` (`scripts/check-tenant-scope.mjs`) — a query scoped with
   `tenantScope`/`auditTenantScope` must target a model that **has a tenant column**; those
   helpers append `WHERE tenant_id = ?`, so scoping a table without one produced
@@ -267,13 +265,6 @@ by hand at least once; do not weaken one to make a change pass — fix the chang
   not ignored. The detector is exported (`analyzeSource`) and pinned by `frontend/scripts/check-envelope-reads.test.mjs`
   (7 cases: the defect, the helper, a call spread over lines, the `Promise.all` element, a comment that only
   mentions `unwrap:false`, and a value that is never normalised).
-- `check:docs` (`gen-command-reference.mjs --check` + `gen-capability-matrix.mjs --check`) —
-  the generated docs must match their sources: the command reference, and the **generated
-  task-inventory block** plus the version stamp in `docs/CAPABILITY_MATRIX.md`. CI runs these
-  in a dedicated step; they were **not** in either local task list until now, so a stale doc
-  passed `npm run check` locally and only failed in CI. Scope worth knowing: the hand-written
-  per-OS tables in that file (Yes/No/Partial cells) are **not** verified — only the block
-  between the `BEGIN/END GENERATED TASK INVENTORY` markers and the `as of vX.Y.Z` stamp.
 - `check:win7shim` (`scripts/sync-win7shim.mjs --check`) — the Win7 compatibility shim keeps
   its own copy of `pkg/protocol` (`tasks.go`, `taskspec_data.go`, `types.go`, …), because a
   Go 1.20 build target cannot import the main module. Adding `watchdog_start`/`watchdog_stop`
@@ -551,7 +542,7 @@ Plugins (command/hook/report; interpreters python, python3, powershell, pwsh, ba
 - Scaffold a package that is valid by construction: `go run ./cmd/plugin-init -name <name> -type <command|hook|report> -interpreter <interpreter> -dir <dir>` (omit `-interpreter` to auto-detect the first one that runs here).
 - Validate like the server does, then execute once: `go run ./cmd/plugin-check <dir> -run` (add `-json` for the machine-readable report, `-key <hex>`/`-require-signed` to exercise the trust policy).
 - Every finding has a stable code (`manifest.invalid`, `wasm.bad_abi`, `result.bad_json`, …); fix error-level findings only — warnings do not fail. Exit code 1 means errors.
-- Contract reference for humans and agents: `docs/PLUGIN_AUTHORING.md` + `docs/schemas/plugin-manifest.schema.json`; tier guarantees/quotas: `docs/PLUGIN_TIERS.md`; WASM ABI v1 sample: `examples/wasm/hello-report`.
+- Contract reference for humans and agents: `docs/schemas/plugin-manifest.schema.json` (the generated manifest and entry carry the runtime contract inline); tier guarantees/quotas: `docs/PLUGIN_TIERS.md`; WASM ABI v1 sample: `examples/wasm/hello-report`.
 - Never hand-edit `digest`/`signature`: stamp with `PLUGIN_SIGNING_KEY=<seed> go run ./cmd/sign-plugin <dir>` (`-gen` to create a key). Native tiers run as real child processes; only `wasm` is sandboxed.
 
 ## Engagement handover bundles

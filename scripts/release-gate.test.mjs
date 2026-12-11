@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import {
-  changelogSection,
   compareVersions,
   parseReleaseVersion,
   preflight,
@@ -20,7 +19,6 @@ function fixture(overrides = {}) {
     sha,
     repository,
     signingKey: key,
-    changelogPath: "CHANGELOG.md",
     ...overrides,
   };
 }
@@ -43,13 +41,6 @@ test("SemVer ordering keeps stable ahead of its prereleases and compares numeric
   assert.ok(compareVersions(parseReleaseVersion("v99999999999999999999.0.0"), parseReleaseVersion("v100000000000000000000.0.0")) < 0);
 });
 
-test("changelog lookup requires the exact non-empty release section", () => {
-  const markdown = "# Changelog\n\n## [Unreleased]\nwork\n\n## [2.8.0] - 2026-11-29\n\n- shipped\n\n## [2.7.2]\nold\n";
-  assert.match(changelogSection(markdown, "2.8.0"), /shipped/);
-  assert.equal(changelogSection(markdown, "2.8"), "");
-  assert.equal(changelogSection("# Changelog\n## [2.8.0]\n\n## [2.7.2]\nold", "2.8.0"), "");
-});
-
 test("CI gate accepts only a completed successful CI run for the exact repository and SHA", () => {
   const base = { name: "CI", head_sha: sha, repository: { full_name: repository }, status: "completed", conclusion: "success" };
   assert.equal(successfulCIRuns([[base]], repository, sha).length, 1);
@@ -66,9 +57,10 @@ test("CI gate accepts only a completed successful CI run for the exact repositor
   assert.equal(successfulCIRuns([[]], repository, sha).length, 0);
 });
 
-test("tag preflight fails closed without a signing key or changelog section", () => {
+test("tag preflight fails closed without a signing key", () => {
   assert.throws(() => preflight(fixture({ signingKey: "" })), /RELEASE_SIGNING_KEY/);
-  assert.throws(() => preflight(fixture({ changelogPath: "/definitely/missing/CHANGELOG.md" })), /ENOENT/);
+  // CI verification is the next gate and needs a token: a tag cannot pass on its own.
+  assert.throws(() => preflight(fixture(), {}), /GitHub API token is required/);
 });
 
 test("non-tag workflow dispatch remains an artifact-only build", () => {

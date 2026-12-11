@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Fail-closed release preflight: a tag must identify a reviewed commit, have a
-// changelog section and signing seed, and already have a successful CI run.
+// Fail-closed release preflight: a tag must identify a reviewed commit, carry the
+// signing seed, and already have a successful CI run.
 import { spawnSync } from "node:child_process";
-import { readFileSync, appendFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -52,18 +52,6 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-export function changelogSection(markdown, version) {
-  const lines = markdown.split(/\r?\n/);
-  const start = lines.findIndex(line => line === `## [${version}]` || line.startsWith(`## [${version}] - `));
-  if (start < 0) return "";
-  const body = [];
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^## \[/.test(lines[i])) break;
-    body.push(lines[i]);
-  }
-  return body.join("\n").trim();
-}
-
 export function successfulCIRuns(pages, repository, sha) {
   return pages.flat().filter(run =>
     run?.name === "CI" &&
@@ -106,7 +94,7 @@ function writeOutput(name, value) {
   appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`, "utf8");
 }
 
-export function preflight({ refType, refName, sha, repository, signingKey, changelogPath }, env = process.env) {
+export function preflight({ refType, refName, sha, repository, signingKey }, env = process.env) {
   const tagRelease = refType === "tag";
   if (!tagRelease) {
     if (!refName) throw new Error("GITHUB_REF_NAME is required");
@@ -116,8 +104,6 @@ export function preflight({ refType, refName, sha, repository, signingKey, chang
   if (!/^[0-9a-fA-F]{64}$/.test(signingKey ?? "")) {
     throw new Error("RELEASE_SIGNING_KEY must be a 64-hex-character Ed25519 seed for tag releases");
   }
-  const section = changelogSection(readFileSync(changelogPath, "utf8"), parsed.version);
-  if (!section) throw new Error(`CHANGELOG.md has no non-empty section for ${parsed.version}`);
   verifyCI(repository, sha, env);
   return { publishRelease: true, ...parsed };
 }
@@ -129,7 +115,6 @@ export function main(env = process.env) {
     sha: env.GITHUB_SHA,
     repository: env.GITHUB_REPOSITORY,
     signingKey: env.RELEASE_SIGNING_KEY,
-    changelogPath: resolve("CHANGELOG.md"),
   }, env);
   writeOutput("publish_release", String(result.publishRelease));
   writeOutput("version", result.version);

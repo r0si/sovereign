@@ -9,8 +9,9 @@
 //	# edit the generated files
 //	go run ./cmd/plugin-check ./my-report -run
 //
-// docs/PLUGIN_AUTHORING.md carries the contract and the diagnostic codes
-// plugin-check emits; docs/PLUGIN_TIERS.md describes what each tier guarantees.
+// The generated manifest and entry carry the contract inline; the machine-readable
+// schema is docs/schemas/plugin-manifest.schema.json and docs/PLUGIN_TIERS.md
+// describes what each tier guarantees.
 package main
 
 import (
@@ -81,5 +82,5 @@ func main() {
 		fmt.Println("  " + step)
 	}
 	fmt.Println()
-	fmt.Println("contract and diagnostic codes: docs/PLUGIN_AUTHORING.md")
+	fmt.Println("manifest schema: docs/schemas/plugin-manifest.schema.json")
 }
