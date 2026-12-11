@@ -25,6 +25,12 @@ server:
   # already bound to a deployed agent never expire.
   reg_secret_orphan_ttl_hours: 168
   enable_metrics: false
+  # Serve the operator plane (console SPA, /login, operator API) on this instance.
+  # Set false on a front-facing box: it then answers only the beacon-facing surface
+  # (beacon ingest, /health, /ready, payload/stage downloads, phishing, external C2),
+  # so the port a redirector points at has no login page at all. Run a second
+  # instance against the same database (cluster.enabled) for the console.
+  console_enabled: true
   socks_listen_host: "127.0.0.1"
   # PostgreSQL pool. A single connection serialises the whole process - one beacon
   # check-in would sit in front of console reads, /ready and the audit writer - so

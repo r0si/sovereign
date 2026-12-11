@@ -644,6 +644,14 @@ Manual equivalent when a step has to be isolated:
    and the WebSocket share `middleware.OriginAllowed`). `server.allowed_origins` is only for a console
    hosted on a DIFFERENT origin; with an empty list, loopback↔loopback cross-port passes for Vite dev,
    and a loopback page may never reach a public Host.
+8. **Plane separation is a switch, not a second binary.** `server.console_enabled: false` makes an
+   instance serve the beacon plane only — beacon ingest, `/health`, `/ready`, `/payloads`, `/stage`,
+   phishing, external C2 and the implant WebSockets — while `/login`, the SPA, `/lang/set`, `/ws`,
+   `/ws/operator` and the whole operator API are never registered (they answer 404). That is what a
+   front-facing box behind a redirector should run: the port the target talks to has no login page.
+   The operator console then runs on a second instance against the same database (`cluster.enabled`),
+   which is also how the demo separates the two planes. `TestConsolePlaneIsAbsentWhenDisabled` and
+   `TestConsolePlaneIsPresentWhenEnabled` pin both directions.
 
 ## Releasing
 GitHub Release publication is retired. There is no release workflow and pushing a

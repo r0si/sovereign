@@ -47,6 +47,15 @@ func (s *Server) SetStaticFS(staticFS fs.FS) {
 	s.staticFS = staticFS
 	s.staticMeta = buildStaticAssetMeta(staticFS)
 
+	// A beacon-only instance has no console to serve, and installing this
+	// middleware anyway would answer index.html for arbitrary paths on the plane a
+	// redirector points at. Keep the asset metadata (other code reads it) but skip
+	// the handler.
+	if !s.consoleEnabled() {
+		slog.Info("Console bundle not served (server.console_enabled: false)")
+		return
+	}
+
 	// http.FileServer with SPA fallback
 	fsrv := http.FileServer(&spaFS{http.FS(staticFS)})
 
@@ -173,6 +182,24 @@ func (s *Server) SetStaticFS(staticFS fs.FS) {
 // URIs must never be shadowed by the SPA fallback). Nil-safe for tests.
 // Runs on every static-asset request, so it takes the same read lock the
 // malleable save uses — an unlocked read here raced the settings write.
+// consoleEnabled reports whether this instance serves the operator plane.
+//
+// Nil-safe and lock-guarded like malleableEnabled: it is read from route
+// registration (boot) and from SetStaticFS, and a bare test Server carries a nil
+// config. Defaulting to true when the field is unset keeps hand-built fixtures
+// behaving like a normal deployment.
+func (s *Server) consoleEnabled() bool {
+	if s == nil || s.cfg == nil {
+		return true
+	}
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	// The struct field is a plain bool, so "unset" and "explicitly false" are
+	// indistinguishable here; DefaultConfig sets true, and every loader starts from
+	// it, so only a deployment that wrote false turns the plane off.
+	return s.cfg.Server.ConsoleEnabled
+}
+
 func (s *Server) malleableEnabled() bool {
 	if s == nil || s.cfg == nil {
 		return false

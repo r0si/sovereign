@@ -112,6 +112,7 @@ type Config struct {
 		BeaconCloakRedirect  string        `yaml:"beacon_cloak_redirect"`   // when set, malformed/auth-failing beacon requests get one identical 302 to this URL (no decrypt oracle)
 		RequireTLSForAuth    bool          `yaml:"require_tls_for_auth"`    // require TLS before issuing session cookies (strongly recommended in production)
 		EnableMetrics        bool          `yaml:"enable_metrics"`          // expose /metrics (default false; requires auth when enabled)
+		ConsoleEnabled       bool          `yaml:"console_enabled"`         // serve the operator plane (console SPA, /login, operator API); false = beacon-only front end with no login page
 		SocksListenHost      string        `yaml:"socks_listen_host"`       // bind host for SOCKS/rportfwd (default 127.0.0.1)
 		DBMaxOpenConns       int           `yaml:"db_max_open_conns"`       // max open connections for the PostgreSQL pool (default 10; 0 = driver default, capped at DBMaxOpenConnsCeiling)
 		DBMaxIdleConns       int           `yaml:"db_max_idle_conns"`       // max idle connections for the PostgreSQL pool (default 5)
@@ -433,6 +434,11 @@ func DefaultConfig() *Config {
 	cfg.Server.UpdateCheckRepo = buildinfo.Repo
 	cfg.Server.UpdateCheckEnabled = false // update checks phone home to api.github.com — opt-in only
 	cfg.Server.EnableMetrics = false
+	// The console is on by default: a single-instance deployment is the common case.
+	// A front-facing box sets console_enabled: false so the port a redirector points
+	// at answers no login page and no operator API at all (the plane separation
+	// Cobalt Strike and Sliver get from separate ports, expressed as a switch here).
+	cfg.Server.ConsoleEnabled = true
 	cfg.Server.SocksListenHost = "127.0.0.1"
 	cfg.Server.DBMaxOpenConns = 10
 	cfg.Server.DBMaxIdleConns = 5

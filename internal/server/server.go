@@ -1001,46 +1001,66 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 		return append([]string(nil), s.cfg.Server.AllowedOrigins...)
 	}))
 
-	// Unauthenticated routes
+	// Unauthenticated routes. registerPublicRoutes decides which of them belong to
+	// the operator plane and which the beacon plane (see console_enabled).
 	s.registerPublicRoutes()
 
+	// Operator plane: the console bundle, /login and the operator API. With
+	// server.console_enabled: false none of it is registered, so an instance that
+	// faces the target (a redirector's backend) answers no login page and no API -
+	// the plane separation Cobalt Strike and Sliver get from separate ports, done
+	// here as a per-instance switch.
+	if !s.consoleEnabled() {
+		slog.Warn("Operator plane disabled (server.console_enabled: false): serving the beacon plane only — no /login, no console bundle, no operator API")
+	}
+
 	// Protected routes
-	auth := s.router.Group("/")
-	auth.Use(s.operatorPlaneGuard())
-	auth.Use(middleware.AuthRequired(s.db))
-	auth.Use(middleware.CSRFProtect())
-	// A cluster follower is read-only for operator mutations; beacons are
-	// registered outside this group and are never gated.
-	auth.Use(s.clusterWriteGate())
-	// JSON routes share a small default. Multipart uploads and the raw bundle
-	// verifier enforce their own larger limits inside the handler.
-	auth.Use(func(c *gin.Context) {
-		if limit := authBodyLimit(c.Request.Method, c.Request.URL.Path, c.ContentType()); limit > 0 && c.Request.Body != nil {
-			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+	if s.consoleEnabled() {
+		auth := s.router.Group("/")
+		auth.Use(s.operatorPlaneGuard())
+		auth.Use(middleware.AuthRequired(s.db))
+		auth.Use(middleware.CSRFProtect())
+		// A cluster follower is read-only for operator mutations; beacons are
+		// registered outside this group and are never gated.
+		auth.Use(s.clusterWriteGate())
+		// JSON routes share a small default. Multipart uploads and the raw bundle
+		// verifier enforce their own larger limits inside the handler.
+		auth.Use(func(c *gin.Context) {
+			if limit := authBodyLimit(c.Request.Method, c.Request.URL.Path, c.ContentType()); limit > 0 && c.Request.Body != nil {
+				c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+			}
+			c.Next()
+		})
+		auth.Use(s.apiRateLimiter.LimitByUser())
+		auth.Use(s.AuditMiddleware())
+		auth.Use(s.ActivityMiddleware())
+		{
+			s.registerAgentRoutes(auth)
+			s.registerAgentCommandRoutes(auth)
+			s.registerAutomationRoutes(auth)
+			s.registerPluginRoutes(auth)
+			s.registerTaskRoutes(auth)
+			s.registerCredentialRoutes(auth)
+			s.registerGenerateRoutes(auth)
+			s.registerListenerRoutes(auth)
+			s.registerReconRoutes(auth)
+			s.registerSettingsRoutes(auth)
+			s.registerDebugRoutes(auth)
+			s.registerUserRoutes(auth)
+			s.registerCampaignRoutes(auth)
+			s.registerIntegrationRoutes(auth)
+			s.registerDNSRoutes(auth)
+			s.registerExtendedRoutes(auth)
+			s.registerAPIKeyRoutes(auth)
 		}
-		c.Next()
-	})
-	auth.Use(s.apiRateLimiter.LimitByUser())
-	auth.Use(s.AuditMiddleware())
-	auth.Use(s.ActivityMiddleware())
-	{
-		s.registerAgentRoutes(auth)
-		s.registerAgentCommandRoutes(auth)
-		s.registerAutomationRoutes(auth)
-		s.registerPluginRoutes(auth)
-		s.registerTaskRoutes(auth)
-		s.registerCredentialRoutes(auth)
-		s.registerGenerateRoutes(auth)
-		s.registerListenerRoutes(auth)
-		s.registerReconRoutes(auth)
-		s.registerSettingsRoutes(auth)
-		s.registerDebugRoutes(auth)
-		s.registerUserRoutes(auth)
-		s.registerCampaignRoutes(auth)
-		s.registerIntegrationRoutes(auth)
-		s.registerDNSRoutes(auth)
-		s.registerExtendedRoutes(auth)
-		s.registerAPIKeyRoutes(auth)
+
+		// Registered after the groups above, but part of the same operator plane: this
+		// stays inside the console_enabled block so a beacon-only instance leaves none
+		// of it behind.
+		s.registerMonitorRoutes(auth)
+		s.registerDashboardCharts(auth)
+		s.registerBOFRoutes(auth)
+		s.registerMiscRoutes(auth)
 	}
 
 	// Agent Beacon API (no auth — agents check in unauthenticated)
@@ -1067,14 +1087,16 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 	// are the scripting/automation surface, so leaving them outside the guard
 	// let any authenticated caller bypass the operator network policy.
 	// /api/v1/health stays exempt so container/orchestrator probes keep working.
-	restAPI := s.router.Group("/api/v1")
-	restAPI.Use(s.operatorPlaneGuardExcept("/api/v1/health"))
-	restAPI.Use(middleware.AuthRequired(s.db))
-	restAPI.Use(middleware.CSRFProtect())
-	restAPI.Use(middleware.RequestBodyLimit(MaxJSONBodySize))
-	restAPI.Use(s.apiRateLimiter.LimitByUser())
-	{
-		s.registerAPIRoutes(restAPI)
+	if s.consoleEnabled() {
+		restAPI := s.router.Group("/api/v1")
+		restAPI.Use(s.operatorPlaneGuardExcept("/api/v1/health"))
+		restAPI.Use(middleware.AuthRequired(s.db))
+		restAPI.Use(middleware.CSRFProtect())
+		restAPI.Use(middleware.RequestBodyLimit(MaxJSONBodySize))
+		restAPI.Use(s.apiRateLimiter.LimitByUser())
+		{
+			s.registerAPIRoutes(restAPI)
+		}
 	}
 
 	// Root-level malleable profile routes (agent beacon_uri does NOT include /api/v1/ prefix).
@@ -1124,11 +1146,6 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 		extc2.POST("/send", s.handleExtC2Send)
 	}
 
-	// Post-group authenticated routes
-	s.registerMonitorRoutes(auth)
-	s.registerDashboardCharts(auth)
-	s.registerBOFRoutes(auth)
-	s.registerMiscRoutes(auth)
 }
 
 // applyPluginTrust installs the current plugin trust policy. It is the startup path
