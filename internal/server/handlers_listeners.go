@@ -221,23 +221,15 @@ func (s *Server) startListenerForRecord(l *db.Listener, context string) bool {
 	return true
 }
 
-// supportedListenerSchemes is the authoritative set of listener schemes the
-// server actually binds. Anything outside it fails validation at the API
-// boundary instead of silently creating a listener row that never binds
-// (previously "wss"/"grpc"/"mtls"/"smb" etc. were coerced to TCP or skipped by
-// startListenerForRecord, leaving the operator with a dead "running" listener).
-var supportedListenerSchemes = map[string]bool{
-	"http": true, "https": true, "tcp": true, "tls": true,
-	"dns": true, "icmp": true, "ssh": true, "h2c": true,
-	"udp": true, "quic": true,
-}
-
-// validateListenerScheme reports whether the scheme is one the server can bind.
+// validateListenerScheme reports whether the scheme is one the server can bind. The set
+// lives in listener_types.go with the rest of the per-transport metadata, so a new
+// scheme is one entry there instead of an edit here, in normalizeListenerProtocol, in
+// startExtraListener and in the error string.
 func validateListenerScheme(scheme string) bool {
 	if scheme == "" {
 		return false
 	}
-	return supportedListenerSchemes[strings.ToLower(scheme)]
+	return bindableSchemes[strings.ToLower(scheme)]
 }
 
 // listenerSchemeHint returns an actionable error message for a scheme the
@@ -252,7 +244,9 @@ func listenerSchemeHint(scheme string) string {
 	case "grpc", "grpcs":
 		return "listener scheme \"" + scheme + "\" is not a bindable listener type: gRPC beacons are configured via server.grpc_addr"
 	default:
-		return "unsupported listener scheme \"" + scheme + "\" (supported: http, https, tcp, tls, dns, icmp, ssh, h2c, udp, quic)"
+		// Built from the registry: the previous literal listed ten schemes and would
+		// have kept listing them after the set changed.
+		return "unsupported listener scheme \"" + scheme + "\" (supported: " + bindableSchemeList() + ")"
 	}
 }
 

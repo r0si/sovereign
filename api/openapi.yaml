@@ -1219,6 +1219,67 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
 
+  /api/listener-types:
+    get:
+      tags: [Listeners]
+      summary: List the listener types this server can bind
+      description: >-
+        The transport registry the server enforces, not a documentation copy of it: each entry carries the wire `scheme`
+        to create the listener with, a `label` and `description` for a picker, the `default_port` a form should prefill,
+        whether the scheme cannot bind without TLS material (`requires_tls`), the agent `transports` the listener can
+        carry, the listener `fields` the type reads, and a `note` with the one thing operators trip over. `server_level`
+        lists the transports that are switched on through `server.*` settings instead of a listener row (gRPC ingest,
+        SMB links), so a client can explain where those live instead of offering a scheme the server rejects.
+      operationId: listListenerTypes
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: The registry, sorted by scheme
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [types, server_level, count, bindable_list]
+                        properties:
+                          types:
+                            type: array
+                            items:
+                              type: object
+                              required: [scheme, label, description, default_port, requires_tls, transports, fields]
+                              properties:
+                                scheme: {type: string}
+                                label: {type: string}
+                                description: {type: string}
+                                default_port: {type: integer}
+                                requires_tls: {type: boolean}
+                                transports:
+                                  type: array
+                                  items: {type: string}
+                                fields:
+                                  type: array
+                                  items: {type: string}
+                                note: {type: string}
+                          server_level:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                transport: {type: string}
+                                configured_by: {type: string}
+                          count: {type: integer}
+                          bindable_list:
+                            type: string
+                            description: Comma-separated schemes, the same list the validation error quotes.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/listeners/{id}:
     get:
       tags: [Listeners]

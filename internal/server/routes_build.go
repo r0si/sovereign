@@ -51,6 +51,9 @@ func (s *Server) registerListenerRoutes(auth *gin.RouterGroup) {
 		listenersRead.GET("/listeners", s.handleListenersPage)
 		listenersRead.GET("/listeners/:id", s.handleListenerDetail)
 		listenersRead.GET("/api/listeners", s.handleListListeners)
+		// What this server can actually bind, from the registry that also validates the
+		// create call. The console used to hardcode this list.
+		listenersRead.GET("/api/listener-types", s.handleListListenerTypes)
 		listenersRead.GET("/api/listeners/:id", s.handleAPIGetListener)
 	}
 	listenersWrite := auth.Group("/")

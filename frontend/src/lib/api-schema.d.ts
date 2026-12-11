@@ -554,6 +554,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listener-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the listener types this server can bind
+         * @description The transport registry the server enforces, not a documentation copy of it: each entry carries the wire `scheme` to create the listener with, a `label` and `description` for a picker, the `default_port` a form should prefill, whether the scheme cannot bind without TLS material (`requires_tls`), the agent `transports` the listener can carry, the listener `fields` the type reads, and a `note` with the one thing operators trip over. `server_level` lists the transports that are switched on through `server.*` settings instead of a listener row (gRPC ingest, SMB links), so a client can explain where those live instead of offering a scheme the server rejects.
+         */
+        get: operations["listListenerTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listeners/{id}": {
         parameters: {
             query?: never;
@@ -12193,6 +12213,47 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    listListenerTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry, sorted by scheme */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            types: {
+                                scheme: string;
+                                label: string;
+                                description: string;
+                                default_port: number;
+                                requires_tls: boolean;
+                                transports: string[];
+                                fields: string[];
+                                note?: string;
+                            }[];
+                            server_level: {
+                                transport?: string;
+                                configured_by?: string;
+                            }[];
+                            count: number;
+                            /** @description Comma-separated schemes, the same list the validation error quotes. */
+                            bindable_list: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     getListener: {
