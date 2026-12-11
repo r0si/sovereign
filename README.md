@@ -1,11 +1,11 @@
 # 👑 Sovereign
 
-**Self-hosted, open-source command and control (C2) that ships as one binary.** <!--fact:tasks-->234<!--/fact--> implant tasks, 9 transports, a server-side payload factory and an AI copilot — with signed releases and hot updates that roll back on failure.
+**Self-hosted command-and-control platform.** One Go binary carries the teamserver, the REST/WebSocket API, the beacon endpoints and the React console, with PostgreSQL as the only store: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**English** · [中文](README.zh.md) · [Quick start](#quick-start)
+**English** · [中文](README.zh.md)
 
 > ⚠️ **Authorized security testing only.** Hold explicit written permission from the system owner before using Sovereign against anything. See [LICENSE](LICENSE).
 
@@ -13,14 +13,17 @@
 
 ## Quick start
 
-Docker is the supported deployment: the GHCR image is a multi-arch manifest (`linux/amd64`, `linux/arm64`) and the Compose stack brings PostgreSQL with it, so no local toolchain is needed.
+Docker is the only supported deployment. The Compose stack brings PostgreSQL with it, so nothing has to be installed locally:
 
 ```bash
 cp .env.example .env   # set DB_PASSWORD
 docker compose up -d --build
 ```
 
-Pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) or a release tag (`2.7.1`) for reproducible deployments; `edge` is a rolling build. The console listens on port 8000; TLS terminates in front of it (reverse proxy or `server.tls_enabled`). All state — database, payloads, plugins, logs — lives in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
+- **Console:** `http://localhost:8000`. The default login is `admin` / `admin`; it comes from `auth.default_password` in the config the image seeds into the volume.
+- **TLS:** terminate in front of the console (reverse proxy) or enable `server.tls_enabled` in that config file.
+- **State:** database, payloads, plugins and logs live in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
+- **Artifacts:** pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) for a reproducible deployment; `edge` is the rolling build. `docker compose up --build` builds the image from this tree, which is the only "release" this repository produces.
 
 ## What's inside
 
@@ -33,13 +36,15 @@ Pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) or a release tag (`2.7.1`) fo
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |
 | 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a scripting engine, workflow automation and a full OpenAPI surface. |
 
-<!--fact:tasks-->234<!--/fact--> task specs live in one shared registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token/credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, surveillance and recon.
+<!--fact:tasks-->234<!--/fact--> task specs live in one registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token and credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, collection and recon. The registry is exposed at `GET /api/tasks/specs`.
 
 ## Configuration
 
-One YAML file: [config.example.yaml](config.example.yaml) is the reference. `server.port`/`tls_enabled`, `implant.default_interval`/`default_jitter`, `ai.provider`/`api_key`/`model`, `rate_limit.login.*`. Secrets are generated on first boot and stored `0600` in the same file.
+One YAML file: [config.example.yaml](config.example.yaml) is the reference, and the image copies it to `/data/config.yaml` inside the volume on first start — the server fills in the missing secrets there and keeps the file across restarts. Two ways to change a setting: edit that file in the volume, or pass the `FORGEC2_*` environment variables in `docker-compose.yml` (`FORGEC2_HOST`, `FORGEC2_PORT`, `FORGEC2_AI_API_KEY`, `FORGEC2_BEACON_KEY`, …), which win over the file. The knobs that matter on day one are `server.port` / `server.tls_enabled`, `implant.default_interval` / `default_jitter`, `ai.provider` / `api_key` / `model`, and `rate_limit.login.*`.
 
-The default login is `admin`/`admin`; `docker compose` mounts `config.yaml` from the repository root, and `auth.default_password` in it is the only place that credential is set.
+## Requirements
+
+Docker with the Compose plugin — that is the whole deployment requirement. Working on the code itself additionally needs Go <!--fact:go-->1.26<!--/fact--> and Node <!--fact:node-->24.15.0<!--/fact-->; `make build` emits the host binary, and the test suites, gates and formatting rules that run locally are listed in the repository's agent instructions.
 
 ## Legal
 
