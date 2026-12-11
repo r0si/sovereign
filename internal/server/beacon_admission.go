@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -69,14 +68,4 @@ func beaconInFlightLimitFromConfig(maxInFlight int) chan struct{} {
 		maxInFlight = 1024
 	}
 	return make(chan struct{}, maxInFlight)
-}
-
-// retryAfterSeconds is the value written into the header, kept parseable for clients that
-// read it as a number.
-func retryAfterSeconds(d time.Duration) string {
-	secs := int(d / time.Second)
-	if secs < 1 {
-		secs = 1
-	}
-	return strconv.Itoa(secs)
 }
