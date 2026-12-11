@@ -483,3 +483,39 @@ func containsSubstr(s, sub string) bool {
 	}
 	return false
 }
+
+// The console listener is an address, not a policy: a typo must fail at boot instead of
+// leaving the operator without a console, and splitting a plane that does not exist is
+// a contradiction rather than a no-op.
+func TestValidateConsoleListen(t *testing.T) {
+	cases := []struct {
+		name    string
+		enabled bool
+		listen  string
+		wantErr string
+	}{
+		{"default: shared listener", true, "", ""},
+		{"dedicated console address", true, "127.0.0.1:8001", ""},
+		{"wildcard address", true, ":8443", ""},
+		{"missing port", true, "127.0.0.1", "host:port"},
+		{"non-numeric port", true, "127.0.0.1:http", "invalid port"},
+		{"collides with the main port", true, "127.0.0.1:8000", "collides"},
+		{"console disabled", false, "127.0.0.1:8001", "console_enabled is false"},
+	}
+	for _, tc := range cases {
+		cfg := DefaultConfig()
+		setValidCryptoKeys(cfg)
+		cfg.Server.ConsoleEnabled = tc.enabled
+		cfg.Server.ConsoleListen = tc.listen
+		err := cfg.Validate()
+		if tc.wantErr == "" {
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("%s: error = %v, want one mentioning %q", tc.name, err, tc.wantErr)
+		}
+	}
+}

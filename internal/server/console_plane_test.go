@@ -90,3 +90,88 @@ func TestConsolePlaneIsPresentWhenEnabled(t *testing.T) {
 		t.Fatal("/api/v1/agents answered 404 with the console enabled")
 	}
 }
+
+// hasHeader reports whether the recorder carries a header the global middleware chain
+// sets. Used to compare the two engines' chains.
+func hasHeader(w *httptest.ResponseRecorder, name string) bool {
+	return w.Header().Get(name) != ""
+}
+
+// TestConsoleListenerSplitsTheEngines is the point of server.console_listen: with an
+// address configured the operator plane lives on its own engine, so the beacon port has
+// no login route in its handler table — not merely a filtered one.
+func TestConsoleListenerSplitsTheEngines(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	database := testutil.SetupTestDB(t)
+	cfg := config.DefaultConfig()
+	cfg.Server.JWTSecret = "test-secret-for-split-engines-32!"
+	cfg.Server.ConsoleListen = "127.0.0.1:18081"
+	setServerTestKeys(cfg)
+	crypto.InitLootEncryption(cfg.Crypto.LootKey)
+
+	s := New(cfg, database)
+	s.SetupRoutes()
+
+	if s.consoleRouter == nil {
+		t.Fatal("console_listen did not create a console engine")
+	}
+
+	// Beacon engine: no login, no language setter, no operator API; beacon ingest
+	// still reaches its handler.
+	beaconEngine := s.router
+	for _, probe := range []struct{ method, path string }{
+		{http.MethodGet, "/login"},
+		{http.MethodPost, "/api/login"},
+		{http.MethodGet, "/api/v1/agents"},
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(probe.method, probe.path, nil)
+		req.Header.Set("Accept", "application/json")
+		beaconEngine.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("beacon engine %s %s = %d, want 404", probe.method, probe.path, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/beacon", strings.NewReader("{}"))
+	beaconEngine.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "beacon") {
+		t.Fatalf("beacon ingest on the beacon engine = %d %q, want 400 with a beacon error", w.Code, w.Body.String())
+	}
+
+	// Console engine: the login page and operator API live here, and the beacon
+	// ingest does not (its NoRoute answers JSON 404 for an API client).
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/login", nil)
+	s.consoleRouter.ServeHTTP(w, req)
+	if w.Code == http.StatusNotFound {
+		t.Fatal("/login is missing from the console engine")
+	}
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
+	req.Header.Set("Accept", "application/json")
+	s.consoleRouter.ServeHTTP(w, req)
+	if w.Code == http.StatusNotFound {
+		t.Fatal("/api/v1/agents is missing from the console engine")
+	}
+
+	// Both chains carry the same global middleware: the security headers are the
+	// cheapest observable proof that one engine was not built by hand and left bare.
+	for name, engine := range map[string]*gin.Engine{"beacon": s.router, "console": s.consoleRouter} {
+		w = httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+		if !hasHeader(w, "X-Content-Type-Options") {
+			t.Fatalf("%s engine is missing the security headers", name)
+		}
+	}
+}
+
+// TestSingleEngineKeepsBothPlanes pins the default: no console_listen means one engine,
+// which is what every existing deployment runs.
+func TestSingleEngineKeepsBothPlanes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := consolePlaneServer(t, true)
+	if s.consoleRouter != nil {
+		t.Fatal("a console engine was created without server.console_listen")
+	}
+}

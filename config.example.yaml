@@ -31,6 +31,12 @@ server:
   # so the port a redirector points at has no login page at all. Run a second
   # instance against the same database (cluster.enabled) for the console.
   console_enabled: true
+  # Bind the operator plane to its own address, e.g. "127.0.0.1:8001" (reachable only
+  # through an SSH tunnel or a second reverse-proxy vhost). Empty keeps the console on
+  # server.host:server.port; with an address the beacon plane keeps that port and the
+  # console gets a second engine and listener, so a redirector's backend carries no
+  # login route at all. Must not collide with server.port.
+  console_listen: ""
   socks_listen_host: "127.0.0.1"
   # PostgreSQL pool. A single connection serialises the whole process - one beacon
   # check-in would sit in front of console reads, /ready and the audit writer - so

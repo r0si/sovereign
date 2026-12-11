@@ -652,6 +652,15 @@ Manual equivalent when a step has to be isolated:
    The operator console then runs on a second instance against the same database (`cluster.enabled`),
    which is also how the demo separates the two planes. `TestConsolePlaneIsAbsentWhenDisabled` and
    `TestConsolePlaneIsPresentWhenEnabled` pin both directions.
+9. **Or keep one process and two ports: `server.console_listen`.** With an address
+   (`127.0.0.1:8001`, `:8443`) the operator plane is registered on a second gin engine served by its
+   own listener; the beacon engine keeps the main port and has no `/login`, `/api/login` or operator
+   API route at all — not a filtered one. The second engine is built by `newPlaneEngine` with the
+   same global middleware chain as the main router, and a bind failure is fatal on purpose: a split
+   deployment that silently lost its console would send the operator looking on the port they closed.
+   `TestConsoleListenerSplitsTheEngines` asserts both engines' handler tables and the shared security
+   headers; `TestValidateConsoleListen` pins the address validation (host:port, no collision with
+   `server.port`, and `console_enabled` must be true to have a plane to move).
 
 ## Releasing
 GitHub Release publication is retired. There is no release workflow and pushing a

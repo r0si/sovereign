@@ -397,6 +397,14 @@ type Server struct {
 	// Main HTTP server (for graceful shutdown)
 	httpServer *http.Server
 
+	// Optional second engine that serves the operator plane on its own port
+	// (server.console_listen). Nil means the operator plane shares s.router.
+	consoleRouter *gin.Engine
+	// The HTTP server for that engine, kept for shutdown.
+	consoleHTTPServer *http.Server
+	// The bound address of that engine, for logs and for the readiness check.
+	consoleAddr string
+
 	// In-flight request tracker for graceful shutdown
 	inFlight *middleware.InFlightTracker
 
@@ -1001,70 +1009,102 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 		return append([]string(nil), s.cfg.Server.AllowedOrigins...)
 	}))
 
-	// Unauthenticated routes. registerPublicRoutes decides which of them belong to
-	// the operator plane and which the beacon plane (see console_enabled).
-	s.registerPublicRoutes()
+	// Two planes, one process. By default they share this engine. With
+	// server.console_listen the operator plane gets its own engine AND its own
+	// listener, so the port a redirector points at has no login route in its handler
+	// table at all (server.console_enabled is the single-port form of the same idea).
+	if s.consoleEnabled() && s.consoleListenAddr() != "" {
+		s.consoleRouter = s.newPlaneEngine()
+		s.registerOperatorPublicRoutes(s.consoleRouter)
+		s.registerOperatorPlane(s.consoleRouter)
+		s.registerBeaconPublicRoutes(s.router)
+		s.registerBeaconPlane(s.router)
+		return
+	}
 
-	// Operator plane: the console bundle, /login and the operator API. With
-	// server.console_enabled: false none of it is registered, so an instance that
-	// faces the target (a redirector's backend) answers no login page and no API -
-	// the plane separation Cobalt Strike and Sliver get from separate ports, done
-	// here as a per-instance switch.
-	if !s.consoleEnabled() {
+	if s.consoleEnabled() {
+		s.registerOperatorPublicRoutes(s.router)
+		s.registerOperatorPlane(s.router)
+	} else {
 		slog.Warn("Operator plane disabled (server.console_enabled: false): serving the beacon plane only — no /login, no console bundle, no operator API")
 	}
+	s.registerBeaconPublicRoutes(s.router)
+	s.registerBeaconPlane(s.router)
+}
 
-	// Protected routes
-	if s.consoleEnabled() {
-		auth := s.router.Group("/")
-		auth.Use(s.operatorPlaneGuard())
-		auth.Use(middleware.AuthRequired(s.db))
-		auth.Use(middleware.CSRFProtect())
-		// A cluster follower is read-only for operator mutations; beacons are
-		// registered outside this group and are never gated.
-		auth.Use(s.clusterWriteGate())
-		// JSON routes share a small default. Multipart uploads and the raw bundle
-		// verifier enforce their own larger limits inside the handler.
-		auth.Use(func(c *gin.Context) {
-			if limit := authBodyLimit(c.Request.Method, c.Request.URL.Path, c.ContentType()); limit > 0 && c.Request.Body != nil {
-				c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
-			}
-			c.Next()
-		})
-		auth.Use(s.apiRateLimiter.LimitByUser())
-		auth.Use(s.AuditMiddleware())
-		auth.Use(s.ActivityMiddleware())
-		{
-			s.registerAgentRoutes(auth)
-			s.registerAgentCommandRoutes(auth)
-			s.registerAutomationRoutes(auth)
-			s.registerPluginRoutes(auth)
-			s.registerTaskRoutes(auth)
-			s.registerCredentialRoutes(auth)
-			s.registerGenerateRoutes(auth)
-			s.registerListenerRoutes(auth)
-			s.registerReconRoutes(auth)
-			s.registerSettingsRoutes(auth)
-			s.registerDebugRoutes(auth)
-			s.registerUserRoutes(auth)
-			s.registerCampaignRoutes(auth)
-			s.registerIntegrationRoutes(auth)
-			s.registerDNSRoutes(auth)
-			s.registerExtendedRoutes(auth)
-			s.registerAPIKeyRoutes(auth)
+// registerOperatorPlane registers the authenticated operator surface on one engine.
+//
+// The order inside the group matters only for readability: gin matches on the path,
+// and every handler here sits behind the same middleware chain (plane guard, auth,
+// CSRF, cluster write gate, body limit, per-user rate limit, audit, activity).
+func (s *Server) registerOperatorPlane(engine *gin.Engine) {
+	auth := engine.Group("/")
+	auth.Use(s.operatorPlaneGuard())
+	auth.Use(middleware.AuthRequired(s.db))
+	auth.Use(middleware.CSRFProtect())
+	// A cluster follower is read-only for operator mutations; beacons are
+	// registered outside this group and are never gated.
+	auth.Use(s.clusterWriteGate())
+	// JSON routes share a small default. Multipart uploads and the raw bundle
+	// verifier enforce their own larger limits inside the handler.
+	auth.Use(func(c *gin.Context) {
+		if limit := authBodyLimit(c.Request.Method, c.Request.URL.Path, c.ContentType()); limit > 0 && c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		}
-
-		// Registered after the groups above, but part of the same operator plane: this
-		// stays inside the console_enabled block so a beacon-only instance leaves none
-		// of it behind.
-		s.registerMonitorRoutes(auth)
-		s.registerDashboardCharts(auth)
-		s.registerBOFRoutes(auth)
-		s.registerMiscRoutes(auth)
+		c.Next()
+	})
+	auth.Use(s.apiRateLimiter.LimitByUser())
+	auth.Use(s.AuditMiddleware())
+	auth.Use(s.ActivityMiddleware())
+	{
+		s.registerAgentRoutes(auth)
+		s.registerAgentCommandRoutes(auth)
+		s.registerAutomationRoutes(auth)
+		s.registerPluginRoutes(auth)
+		s.registerTaskRoutes(auth)
+		s.registerCredentialRoutes(auth)
+		s.registerGenerateRoutes(auth)
+		s.registerListenerRoutes(auth)
+		s.registerReconRoutes(auth)
+		s.registerSettingsRoutes(auth)
+		s.registerDebugRoutes(auth)
+		s.registerUserRoutes(auth)
+		s.registerCampaignRoutes(auth)
+		s.registerIntegrationRoutes(auth)
+		s.registerDNSRoutes(auth)
+		s.registerExtendedRoutes(auth)
+		s.registerAPIKeyRoutes(auth)
 	}
+	// Registered after the groups above, but part of the same operator plane.
+	s.registerMonitorRoutes(auth)
+	s.registerDashboardCharts(auth)
+	s.registerBOFRoutes(auth)
+	s.registerMiscRoutes(auth)
 
+	// Protected REST API (authentication required). The operator-plane guard
+	// (operator_allowed_cidrs + operator mTLS) applies here too: these routes
+	// are the scripting/automation surface, so leaving them outside the guard
+	// let any authenticated caller bypass the operator network policy.
+	// /api/v1/health stays exempt so container/orchestrator probes keep working.
+	restAPI := engine.Group("/api/v1")
+	restAPI.Use(s.operatorPlaneGuardExcept("/api/v1/health"))
+	restAPI.Use(middleware.AuthRequired(s.db))
+	restAPI.Use(middleware.CSRFProtect())
+	restAPI.Use(middleware.RequestBodyLimit(MaxJSONBodySize))
+	restAPI.Use(s.apiRateLimiter.LimitByUser())
+	{
+		s.registerAPIRoutes(restAPI)
+	}
+}
+
+// registerBeaconPlane registers the unauthenticated implant surface on one engine:
+// the beacon endpoints (including the malleable aliases), the root-level beacon URIs a
+// profile can bake in, the catch-all that turns unknown non-JSON paths into beacon
+// decodes, and external C2. None of it requires a session, and none of it changes when
+// the operator plane moves to its own port.
+func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 	// Agent Beacon API (no auth — agents check in unauthenticated)
-	beaconAPI := s.router.Group("/api/v1")
+	beaconAPI := engine.Group("/api/v1")
 	beaconAPI.Use(s.rateLimiter.Limit())
 	beaconAPI.Use(s.trafficMiddleware())
 	beaconAPI.Use(middleware.RequestBodyLimit(BeaconMaxBodySize))
@@ -1082,45 +1122,28 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 		beaconAPI.GET("/collect", s.handleBeacon)
 	}
 
-	// Protected REST API (authentication required). The operator-plane guard
-	// (operator_allowed_cidrs + operator mTLS) applies here too: these routes
-	// are the scripting/automation surface, so leaving them outside the guard
-	// let any authenticated caller bypass the operator network policy.
-	// /api/v1/health stays exempt so container/orchestrator probes keep working.
-	if s.consoleEnabled() {
-		restAPI := s.router.Group("/api/v1")
-		restAPI.Use(s.operatorPlaneGuardExcept("/api/v1/health"))
-		restAPI.Use(middleware.AuthRequired(s.db))
-		restAPI.Use(middleware.CSRFProtect())
-		restAPI.Use(middleware.RequestBodyLimit(MaxJSONBodySize))
-		restAPI.Use(s.apiRateLimiter.LimitByUser())
-		{
-			s.registerAPIRoutes(restAPI)
-		}
-	}
-
 	// Root-level malleable profile routes (agent beacon_uri does NOT include /api/v1/ prefix).
 	// These sit outside the beaconAPI group, so apply the same rate limit and
 	// traffic capture explicitly. Without the limiter, these endpoints were an
 	// unbounded path into the decrypt hot path.
-	s.router.POST("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
 	// GET carries the limit too: handleBeacon does c.GetRawData() which
 	// buffers the whole body BEFORE decodeBeaconEnvelope's length check can
 	// fire — an unauthenticated chunked body was a memory-amplification vector.
-	s.router.GET("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	s.router.POST("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	s.router.GET("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/generate_204", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/collect", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
 
 	// Catch-all for profile-defined beacon URIs (e.g. bing /th?id=...)
-	s.router.GET("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
-	s.router.POST("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.GET("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
+	engine.POST("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.trafficMiddleware(), s.handleBeacon)
 	// Custom profile URIs must beacon even when no global malleable preset is
 	// enabled: per-implant profiles bake arbitrary URIs at build time. Gate on
 	// the Accept header (not the malleable flag) so SPA/API traffic still 404s
 	// while any non-JSON client falls through to beacon decoding, which
 	// rejects non-beacon bodies with 400. Rate limit + body limit apply
 	// before the decrypt hot path in all cases.
-	s.router.NoRoute(func(c *gin.Context) {
+	engine.NoRoute(func(c *gin.Context) {
 		if c.GetHeader("Accept") != "application/json" {
 			trafficStart := time.Now()
 			defer s.recordTrafficRequest(c, trafficStart)
@@ -1139,13 +1162,12 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 	})
 
 	// External C2 (redirector-facing, no auth, rate-limited)
-	extc2 := s.router.Group("/extc2/v1")
+	extc2 := engine.Group("/extc2/v1")
 	extc2.Use(s.rateLimiter.Limit())
 	{
 		extc2.POST("/receive", s.handleExtC2Receive)
 		extc2.POST("/send", s.handleExtC2Send)
 	}
-
 }
 
 // applyPluginTrust installs the current plugin trust policy. It is the startup path

@@ -27,11 +27,12 @@ func (s *Server) registerMiscRoutes(auth *gin.RouterGroup) {
 		miscWrite.POST("/api/agents/:id/profile-rotate", s.handleProfileRotate)
 	}
 
-	// Screenshots sit on s.router (blob path) rather than the auth group, so
-	// they must re-apply the operator-plane guard and a dedicated rate limit —
-	// AuthRequired alone left CIDR/mTLS allowlist and per-user budget bypassed.
+	// Screenshots sit on the operator engine (blob path) rather than the auth group,
+	// so they must re-apply the operator-plane guard and a dedicated rate limit —
+	// AuthRequired alone left CIDR/mTLS allowlist and per-user budget bypassed. The
+	// operator engine is the console listener when the planes are split.
 	screenshotRate := middleware.NewRateLimiter(s.ctx, 120, time.Minute)
-	s.router.GET("/screenshots/:agent_id/:filename",
+	s.operatorEngine().GET("/screenshots/:agent_id/:filename",
 		s.operatorPlaneGuard(),
 		middleware.AuthRequired(s.db),
 		middleware.RequirePermission(db.PermAgentsRead),

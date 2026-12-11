@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
 // spaFS wraps http.FileSystem to serve index.html for SPA client-side routes.
@@ -59,7 +60,10 @@ func (s *Server) SetStaticFS(staticFS fs.FS) {
 	// http.FileServer with SPA fallback
 	fsrv := http.FileServer(&spaFS{http.FS(staticFS)})
 
-	s.router.Use(func(c *gin.Context) {
+	// The console bundle belongs to the operator plane: install the middleware on the
+	// engine that serves it, which is the dedicated console engine when
+	// server.console_listen is set.
+	s.operatorEngine().Use(func(c *gin.Context) {
 		if c.Request.Method != "GET" && c.Request.Method != "HEAD" {
 			c.Next()
 			return
@@ -182,6 +186,59 @@ func (s *Server) SetStaticFS(staticFS fs.FS) {
 // URIs must never be shadowed by the SPA fallback). Nil-safe for tests.
 // Runs on every static-asset request, so it takes the same read lock the
 // malleable save uses — an unlocked read here raced the settings write.
+// consoleListenAddr returns the configured address for the operator-plane listener,
+// or "" when the console shares the main listener.
+func (s *Server) consoleListenAddr() string {
+	if s == nil || s.cfg == nil {
+		return ""
+	}
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	return strings.TrimSpace(s.cfg.Server.ConsoleListen)
+}
+
+// operatorEngine is the engine that carries the operator plane: the dedicated console
+// engine when server.console_listen is set, the shared router otherwise.
+func (s *Server) operatorEngine() *gin.Engine {
+	if s.consoleRouter != nil {
+		return s.consoleRouter
+	}
+	return s.router
+}
+
+// newPlaneEngine builds a second engine with the SAME global middleware chain as the
+// main router. It exists for the console listener: the two chains must not drift (a
+// missing SecurityHeaders or ErrorHandler would be invisible on the port nobody looks
+// at), so TestConsoleListenerEngineSharesTheGlobalMiddleware pins the headers both
+// engines emit.
+func (s *Server) newPlaneEngine() *gin.Engine {
+	r := gin.New()
+	r.RedirectTrailingSlash = false
+	if s.cfg != nil && len(s.cfg.Server.TrustedProxies) > 0 {
+		if err := r.SetTrustedProxies(s.cfg.Server.TrustedProxies); err != nil {
+			slog.Warn("console listener: invalid trusted_proxies, refusing forwarded client IPs", "error", err)
+			_ = r.SetTrustedProxies(nil)
+		}
+	} else {
+		_ = r.SetTrustedProxies(nil)
+	}
+	r.Use(gin.Recovery())
+	if s.inFlight != nil {
+		r.Use(s.inFlight.Middleware())
+	}
+	r.Use(middleware.RequestID())
+	r.Use(middleware.SecurityHeaders(s.cfg != nil && s.cfg.Server.TLSEnabled))
+	r.Use(middleware.NoCache())
+	r.Use(middleware.ErrorHandler())
+	r.Use(middleware.RequestLogger())
+	r.Use(middleware.CORSWithOrigins(func() []string {
+		s.configMu.RLock()
+		defer s.configMu.RUnlock()
+		return append([]string(nil), s.cfg.Server.AllowedOrigins...)
+	}))
+	return r
+}
+
 // consoleEnabled reports whether this instance serves the operator plane.
 //
 // Nil-safe and lock-guarded like malleableEnabled: it is read from route

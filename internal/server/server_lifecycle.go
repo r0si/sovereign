@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +85,21 @@ func (s *Server) shutdown() {
 	}
 	s.stopAllRPortFwd()
 	s.closeAllLPortFwd()
+	// The operator listener is drained with the same rules as the main one: a hot
+	// update cuts it, a normal shutdown waits for the same in-flight tracker.
+	if s.consoleHTTPServer != nil {
+		if s.fastStop.Load() {
+			if err := s.consoleHTTPServer.Close(); err != nil {
+				slog.Error("console HTTP server close error", "err", err)
+			}
+		} else {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), GracefulShutdownTimeout)
+			if err := s.consoleHTTPServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("console HTTP server shutdown error", "err", err)
+			}
+			cancel()
+		}
+	}
 	if s.httpServer != nil {
 		if s.fastStop.Load() {
 			// The hot update replaces this process: cut the connections
@@ -613,7 +629,80 @@ func (s *Server) Run() error {
 			return err
 		}
 	}
+
+	// The operator plane on its own listener (server.console_listen). A bind failure
+	// here is fatal on purpose: a deployment that split the planes did so to keep the
+	// console off the beacon port, and a console that silently did not start would send
+	// the operator looking for it on the port they deliberately closed.
+	if s.consoleRouter != nil {
+		started, startErr := s.startConsoleListener()
+		if startErr != nil {
+			_ = ln.Close()
+			return startErr
+		}
+		if started != nil {
+			s.consoleHTTPServer = started
+			s.consoleAddr = s.consoleListenAddr()
+		}
+	}
+
 	return s.serve(s.httpServer, ln)
+}
+
+// startConsoleListener binds and serves the operator-plane engine. It runs in a
+// goroutine because the main listener owns the blocking call; the returned server is
+// kept for shutdown.
+func (s *Server) startConsoleListener() (*http.Server, error) {
+	addr := s.consoleListenAddr()
+	if addr == "" || s.consoleRouter == nil {
+		return nil, nil
+	}
+	if !isPortAvailable(hostOf(addr), portOf(addr)) {
+		// The port may also be bound by the same process (main listener) — report it
+		// rather than trading one confusing failure for another.
+		return nil, fmt.Errorf("console listener %s is already in use — set server.console_listen to a free address or clear it to share server.host:port", addr)
+	}
+	srv := s.newHTTPServer(addr)
+	srv.Handler = s.consoleRouter
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("console listener: listen on %s: %w", addr, err)
+	}
+	if s.cfg.Server.TLSEnabled {
+		if err := s.configureTLS(srv); err != nil {
+			_ = ln.Close()
+			return nil, err
+		}
+	}
+	slog.Info("Operator plane listening on its own address", "addr", addr, "tls", s.cfg.Server.TLSEnabled)
+	go func() {
+		if serveErr := s.serve(srv, ln); serveErr != nil && serveErr != http.ErrServerClosed {
+			slog.Error("Console listener stopped", "addr", addr, "err", serveErr)
+		}
+	}()
+	return srv, nil
+}
+
+// hostOf and portOf split a listen address for the availability probe, defaulting to
+// the wildcard host the way net.Listen does.
+func hostOf(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return host
+}
+
+func portOf(addr string) int {
+	_, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0
+	}
+	port, convErr := strconv.Atoi(portStr)
+	if convErr != nil {
+		return 0
+	}
+	return port
 }
 
 // serve accepts connections on the already-bound listener. TLS goes through

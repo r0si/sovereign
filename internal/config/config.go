@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -89,36 +90,41 @@ type Config struct {
 		// separately: forensic timelines outlive operational data. Floor 90,
 		// default 365. The one-click maintenance purge never touches these
 		// tables regardless of this setting.
-		AuditRetentionDays   int           `yaml:"audit_retention_days"`
-		UpdateCheckRepo      string        `yaml:"update_check_repo"`       // GitHub repo for update checks (e.g. "owner/repo")
-		UpdateCheckEnabled   bool          `yaml:"update_check_enabled"`    // OPT-IN: phone home to GitHub releases (default OFF for egress hygiene)
-		VantagePoints        []string      `yaml:"vantage_points"`          // external proxy URLs for circuit breaker probing
-		SSHEnabled           bool          `yaml:"ssh_enabled"`             // enable SSH transport listener
-		SSHPort              int           `yaml:"ssh_port"`                // SSH listener port (default 2222)
-		LPortFwdEnabled      bool          `yaml:"lportfwd_enabled"`        // allow agents to open tunneled local port forwards (default true, set below)
-		SSHAddr              string        `yaml:"ssh_addr"`                // SSH listener addr (default :ssh_port)
-		SSHHostKey           string        `yaml:"ssh_host_key"`            // path to SSH host key (auto-generated if missing)
-		SSHUser              string        `yaml:"ssh_user"`                // SSH user for agent auth
-		SSHPassword          string        `yaml:"ssh_password"`            // SSH password (empty = any password or key-only)
-		SSHKeyAuth           bool          `yaml:"ssh_key_auth"`            // allow public key authentication
-		GeoIPEnabled         bool          `yaml:"geoip_enabled"`           // enable GeoIP lookup via ip-api.com → ip.zxinc.org → ip.taobao.com (opt-in)
-		AllowedOrigins       []string      `yaml:"allowed_origins"`         // allowed WebSocket/CORS origins (default: localhost,127.0.0.1,::1)
-		TrustedProxies       []string      `yaml:"trusted_proxies"`         // trusted reverse proxy IPs/CIDRs for X-Forwarded-For (empty = trust none, use direct client IP)
-		OperatorAllowedCIDRs []string      `yaml:"operator_allowed_cidrs"`  // operator-plane IP allowlist for login + authenticated API/UI (empty = disabled; beacons/payloads/phishing/health unaffected)
-		OperatorMTLS         bool          `yaml:"operator_mtls"`           // require verified client certs on the operator plane (needs TLS + operator_client_ca_file; beacons unaffected)
-		OperatorClientCAFile string        `yaml:"operator_client_ca_file"` // PEM CA bundle verifying operator client certs (independent from beacon mTLS CA)
-		CookieDomain         string        `yaml:"cookie_domain"`           // domain for session/CSRF cookies (for cross-origin deployments)
-		BeaconKey            string        `yaml:"beacon_key"`              // optional pre-shared key for agent beacon auth (X-Beacon-Key header)
-		BeaconCloakRedirect  string        `yaml:"beacon_cloak_redirect"`   // when set, malformed/auth-failing beacon requests get one identical 302 to this URL (no decrypt oracle)
-		RequireTLSForAuth    bool          `yaml:"require_tls_for_auth"`    // require TLS before issuing session cookies (strongly recommended in production)
-		EnableMetrics        bool          `yaml:"enable_metrics"`          // expose /metrics (default false; requires auth when enabled)
-		ConsoleEnabled       bool          `yaml:"console_enabled"`         // serve the operator plane (console SPA, /login, operator API); false = beacon-only front end with no login page
-		SocksListenHost      string        `yaml:"socks_listen_host"`       // bind host for SOCKS/rportfwd (default 127.0.0.1)
-		DBMaxOpenConns       int           `yaml:"db_max_open_conns"`       // max open connections for the PostgreSQL pool (default 10; 0 = driver default, capped at DBMaxOpenConnsCeiling)
-		DBMaxIdleConns       int           `yaml:"db_max_idle_conns"`       // max idle connections for the PostgreSQL pool (default 5)
-		DBConnMaxLifetime    time.Duration `yaml:"db_conn_max_lifetime"`    // max connection lifetime for PostgreSQL pool (default 30m)
-		DNSObscure           bool          `yaml:"dns_obscure"`             // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
-		AutoRecon            []string      `yaml:"auto_recon"`              // task types queued on first check-in (empty = disabled)
+		AuditRetentionDays   int      `yaml:"audit_retention_days"`
+		UpdateCheckRepo      string   `yaml:"update_check_repo"`       // GitHub repo for update checks (e.g. "owner/repo")
+		UpdateCheckEnabled   bool     `yaml:"update_check_enabled"`    // OPT-IN: phone home to GitHub releases (default OFF for egress hygiene)
+		VantagePoints        []string `yaml:"vantage_points"`          // external proxy URLs for circuit breaker probing
+		SSHEnabled           bool     `yaml:"ssh_enabled"`             // enable SSH transport listener
+		SSHPort              int      `yaml:"ssh_port"`                // SSH listener port (default 2222)
+		LPortFwdEnabled      bool     `yaml:"lportfwd_enabled"`        // allow agents to open tunneled local port forwards (default true, set below)
+		SSHAddr              string   `yaml:"ssh_addr"`                // SSH listener addr (default :ssh_port)
+		SSHHostKey           string   `yaml:"ssh_host_key"`            // path to SSH host key (auto-generated if missing)
+		SSHUser              string   `yaml:"ssh_user"`                // SSH user for agent auth
+		SSHPassword          string   `yaml:"ssh_password"`            // SSH password (empty = any password or key-only)
+		SSHKeyAuth           bool     `yaml:"ssh_key_auth"`            // allow public key authentication
+		GeoIPEnabled         bool     `yaml:"geoip_enabled"`           // enable GeoIP lookup via ip-api.com → ip.zxinc.org → ip.taobao.com (opt-in)
+		AllowedOrigins       []string `yaml:"allowed_origins"`         // allowed WebSocket/CORS origins (default: localhost,127.0.0.1,::1)
+		TrustedProxies       []string `yaml:"trusted_proxies"`         // trusted reverse proxy IPs/CIDRs for X-Forwarded-For (empty = trust none, use direct client IP)
+		OperatorAllowedCIDRs []string `yaml:"operator_allowed_cidrs"`  // operator-plane IP allowlist for login + authenticated API/UI (empty = disabled; beacons/payloads/phishing/health unaffected)
+		OperatorMTLS         bool     `yaml:"operator_mtls"`           // require verified client certs on the operator plane (needs TLS + operator_client_ca_file; beacons unaffected)
+		OperatorClientCAFile string   `yaml:"operator_client_ca_file"` // PEM CA bundle verifying operator client certs (independent from beacon mTLS CA)
+		CookieDomain         string   `yaml:"cookie_domain"`           // domain for session/CSRF cookies (for cross-origin deployments)
+		BeaconKey            string   `yaml:"beacon_key"`              // optional pre-shared key for agent beacon auth (X-Beacon-Key header)
+		BeaconCloakRedirect  string   `yaml:"beacon_cloak_redirect"`   // when set, malformed/auth-failing beacon requests get one identical 302 to this URL (no decrypt oracle)
+		RequireTLSForAuth    bool     `yaml:"require_tls_for_auth"`    // require TLS before issuing session cookies (strongly recommended in production)
+		EnableMetrics        bool     `yaml:"enable_metrics"`          // expose /metrics (default false; requires auth when enabled)
+		ConsoleEnabled       bool     `yaml:"console_enabled"`         // serve the operator plane (console SPA, /login, operator API); false = beacon-only front end with no login page
+		// ConsoleListen binds the operator plane to its own address ("127.0.0.1:8001",
+		// ":8443"). Empty keeps it on server.host:port. With an address, the beacon
+		// plane keeps the main listener and the console gets a second engine, so the
+		// port a redirector points at has no login route at all.
+		ConsoleListen     string        `yaml:"console_listen"`
+		SocksListenHost   string        `yaml:"socks_listen_host"`    // bind host for SOCKS/rportfwd (default 127.0.0.1)
+		DBMaxOpenConns    int           `yaml:"db_max_open_conns"`    // max open connections for the PostgreSQL pool (default 10; 0 = driver default, capped at DBMaxOpenConnsCeiling)
+		DBMaxIdleConns    int           `yaml:"db_max_idle_conns"`    // max idle connections for the PostgreSQL pool (default 5)
+		DBConnMaxLifetime time.Duration `yaml:"db_conn_max_lifetime"` // max connection lifetime for PostgreSQL pool (default 30m)
+		DNSObscure        bool          `yaml:"dns_obscure"`          // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
+		AutoRecon         []string      `yaml:"auto_recon"`           // task types queued on first check-in (empty = disabled)
 		// PprofAddr exposes Go's /debug/pprof endpoints ("" = disabled, the
 		// default). Loopback only: the server refuses to start with a
 		// non-loopback address, because those endpoints expose process
@@ -1085,6 +1091,25 @@ func (c *Config) Validate() error {
 		}
 		if strings.TrimSpace(c.Server.OperatorClientCAFile) == "" {
 			errs = append(errs, errors.New("server.operator_mtls is true but server.operator_client_ca_file is empty"))
+		}
+	}
+	// The console listener is an address to bind, not a policy: a typo must fail at
+	// boot rather than leave the operator without a console. Splitting the planes also
+	// requires the operator plane to exist in the first place.
+	if listen := strings.TrimSpace(c.Server.ConsoleListen); listen != "" {
+		if !c.Server.ConsoleEnabled {
+			errs = append(errs, errors.New("server.console_listen is set but server.console_enabled is false — there is no operator plane to move"))
+		}
+		host, port, splitErr := net.SplitHostPort(listen)
+		if splitErr != nil {
+			errs = append(errs, fmt.Errorf("server.console_listen %q must be host:port: %v", listen, splitErr))
+		} else {
+			if portNum, convErr := strconv.Atoi(port); convErr != nil || portNum < 1 || portNum > 65535 {
+				errs = append(errs, fmt.Errorf("server.console_listen %q has an invalid port", listen))
+			}
+			if portNum, convErr := strconv.Atoi(port); convErr == nil && portNum == c.Server.Port && (host == c.Server.Host || host == "" || c.Server.Host == "0.0.0.0") {
+				errs = append(errs, fmt.Errorf("server.console_listen %q collides with server.port %d", listen, c.Server.Port))
+			}
 		}
 	}
 
