@@ -4,7 +4,7 @@
 # .fbk plus sidecar, restores it through BackupManager, and rejects tampered
 # metadata, corrupted ciphertext, and empty dumps.
 #
-# Requires Linux/macOS with Docker, Go 1.26.11, and permission to publish a
+# Requires Linux/macOS with Docker, Go 1.26.12, and permission to publish a
 # local PostgreSQL port. PostgreSQL server and client tools are pinned to the
 # same PostgreSQL 18 image. No host PostgreSQL client installation is needed.
 #

@@ -2,7 +2,7 @@ module github.com/r0si/sovereign
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/Microsoft/go-winio v0.6.4

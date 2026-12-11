@@ -52,8 +52,9 @@ updates:
       # (scripts/check-docker-go-version.mjs enforces it). Dependabot's
       # golang:1.27.0 bump reintroduced GO-2026-6859 - fixed in 1.26.11 and
       # 1.27.4, not in 1.27.0-1.27.3 - while every check stayed green because
-      # govulncheck scans the module, not the base image. Move it together with
-      # go.mod in a deliberate toolchain change instead.
+      # govulncheck scans the module, not the base image. The pinned line is on
+      # 1.26.12 (the backport that also closes GO-2026-7052/7051/7049/7039/7037);
+      # move it together with go.mod in a deliberate toolchain change instead.
       - dependency-name: "golang"
 
   - package-ecosystem: docker-compose

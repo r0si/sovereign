@@ -26,7 +26,7 @@ Pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) or a release tag (`2.7.1`) fo
 
 ### From source
 
-Go **1.26.11** (pinned toolchain) and **Node 24.15+**. `make build` emits the host binary; `make build-linux`, `make build-linux-arm64`, `make build-windows` and `make build-darwin` cross-compile.
+Go **1.26.12** (pinned toolchain) and **Node 24.15+**. `make build` emits the host binary; `make build-linux`, `make build-linux-arm64`, `make build-windows` and `make build-darwin` cross-compile.
 
 ```bash
 make build && ./sovereign-server -config config.yaml

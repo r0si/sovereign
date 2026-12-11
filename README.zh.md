@@ -26,7 +26,7 @@ docker compose up -d --build
 
 ### 从源码
 
-Go **1.26.11**（固定工具链）与 **Node 24.15+**。`make build` 生成当前系统二进制；`make build-linux`、`make build-linux-arm64`、`make build-windows`、`make build-darwin` 进行交叉编译。
+Go **1.26.12**（固定工具链）与 **Node 24.15+**。`make build` 生成当前系统二进制；`make build-linux`、`make build-linux-arm64`、`make build-windows`、`make build-darwin` 进行交叉编译。
 
 ```bash
 make build && ./sovereign-server -config config.yaml
