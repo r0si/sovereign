@@ -1,11 +1,9 @@
 package server
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -40,47 +38,30 @@ func TestRetryCountIsVisible(t *testing.T) {
 		t.Fatalf("set retry count: %v", err)
 	}
 
-	export := func(query string) []string {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/tasks/export"+query, nil)
-		c.Set("user", "admin")
-		c.Set("user_role", db.RoleAdmin)
-		c.Set("user_id", uint(1))
-		c.Set(middleware.TenantIDContextKey, uint(1))
-		s.handleExportTasks(c)
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s = %d (%s)", query, w.Code, w.Body.String())
+	export := func(query string) map[string]interface{} {
+		_, doc := callTaskExport(t, s, query)
+		if len(doc.Tasks) != 1 {
+			t.Fatalf("%s: tasks = %d, want 1", query, len(doc.Tasks))
 		}
-		records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-		if err != nil {
-			t.Fatalf("csv: %v", err)
-		}
-		return records[0]
+		return doc.Tasks[0]
 	}
 
-	// 1. The default column set is unchanged: a consumer parsing nine columns keeps nine.
-	def := strings.Join(export(""), ",")
-	if strings.Contains(def, "Retries") {
-		t.Fatalf("the default export gained a Retries column: %q", def)
+	// 1. The default set does not gain a Retries key: a consumer reading the historical
+	// columns keeps exactly those.
+	def := export("")
+	if _, ok := def["retry_count"]; ok {
+		t.Fatalf("the default export gained retry_count: %v", def)
 	}
-	// 2. It is selectable by name.
+	// 2. It is selectable by name, and the value is the attempt number.
 	selected := export("?fields=type,retry_count")
-	if got := strings.Join(selected, ","); got != "Type,Retries" {
-		t.Fatalf("selection header = %q", got)
+	if len(selected) != 2 || selected["retry_count"] != float64(1) {
+		t.Fatalf("selection = %v, want type and retry_count=1", selected)
 	}
 	// 3. And `full` includes it, because that preset promises every column.
 	full := export("?fields=full")
-	found := false
-	for _, column := range full {
-		if column == "Retries" {
-			found = true
-		}
+	if _, ok := full["retry_count"]; !ok {
+		t.Fatalf("the full preset does not include retry_count: %v", full)
 	}
-	if !found {
-		t.Fatalf("the full preset does not include Retries: %v", full)
-	}
-
 	// 4. The detail names the attempt, but only when there was more than one.
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

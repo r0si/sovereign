@@ -1,10 +1,8 @@
 package server
 
 import (
-	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -65,20 +63,7 @@ func TestTaskExportFiltersByEngagement(t *testing.T) {
 		return w
 	}
 
-	rows := func(w *httptest.ResponseRecorder) []string {
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d (%s)", w.Code, w.Body.String())
-		}
-		records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-		if err != nil {
-			t.Fatalf("csv: %v", err)
-		}
-		out := make([]string, 0, len(records))
-		for _, row := range records[1:] { // skip the header
-			out = append(out, row[1]) // the Agent column
-		}
-		return out
-	}
+	rows := func(w *httptest.ResponseRecorder) []string { return exportAgents(t, w) }
 
 	// 1. Filtering by the engagement returns only its tasks (two of them), never another tenant's.
 	members := rows(call("?engagement="+itoaUintTest(engagement.ID), 1))

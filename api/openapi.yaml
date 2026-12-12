@@ -4931,6 +4931,33 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: from
+          in: query
+          description: Alias for `start`, accepted because the timeline export used it before it was retired
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Alias for `end`
+          schema:
+            type: string
+            format: date-time
+        - name: type
+          in: query
+          description: Narrow to one event kind
+          schema:
+            type: string
+        - name: user
+          in: query
+          description: Narrow to events attributed to one operator
+          schema:
+            type: string
+        - name: agent
+          in: query
+          description: Narrow to events about one beacon
+          schema:
+            type: string
       responses:
         '200':
           description: Timeline events

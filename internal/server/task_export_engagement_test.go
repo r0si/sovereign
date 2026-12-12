@@ -1,10 +1,9 @@
 package server
 
 import (
-	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -55,28 +54,21 @@ func TestTaskExportCarriesTheEngagement(t *testing.T) {
 	c.Set(middleware.TenantIDContextKey, uint(1))
 	s.handleExportTasks(c)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d (%s)", w.Code, w.Body.String())
+	var doc exportDoc
+	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v (%s)", err, w.Body.String())
 	}
-	records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-	if err != nil {
-		t.Fatalf("csv: %v", err)
+	if len(doc.Tasks) != 2 {
+		t.Fatalf("tasks = %d, want 2 rows", len(doc.Tasks))
 	}
-	if len(records) != 3 {
-		t.Fatalf("records = %d, want header + 2 rows", len(records))
-	}
-	header := records[0]
-	if header[len(header)-1] != "Engagement" {
-		t.Fatalf("header = %v, want Engagement as the last column", header)
-	}
-
 	byAgent := make(map[string]string, 2)
-	for _, row := range records[1:] {
-		if len(row) != len(header) {
-			t.Fatalf("row has %d fields, header has %d: %v", len(row), len(header), row)
+	for _, row := range doc.Tasks {
+		agent, _ := row["agent"].(string)
+		engagement, _ := row["engagement"].(string)
+		if _, ok := row["engagement"]; !ok {
+			t.Fatalf("the export lost the engagement key: %v", row)
 		}
-		// Agent is column 1, Engagement is the last.
-		byAgent[row[1]] = row[len(row)-1]
+		byAgent[agent] = engagement
 	}
 	if got := byAgent["web-01"]; got != "DMZ exercise" {
 		t.Fatalf("in-scope engagement = %q, want the exercise name", got)

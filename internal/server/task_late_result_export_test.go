@@ -1,16 +1,11 @@
 package server
 
 import (
-	"encoding/csv"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
 // TestLateResultIsExportable pins the export contract for the late-result
@@ -34,46 +29,26 @@ func TestLateResultIsExportable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	export := func(query string) [][]string {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/tasks/export"+query, nil)
-		c.Set("user", "admin")
-		c.Set("user_role", db.RoleAdmin)
-		c.Set("user_id", uint(1))
-		c.Set(middleware.TenantIDContextKey, uint(1))
-		s.handleExportTasks(c)
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s = %d (%s)", query, w.Code, w.Body.String())
+	export := func(query string) map[string]interface{} {
+		_, doc := callTaskExport(t, s, query)
+		if len(doc.Tasks) != 1 {
+			t.Fatalf("%s: tasks = %d, want 1", query, len(doc.Tasks))
 		}
-		records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-		if err != nil {
-			t.Fatalf("csv: %v", err)
-		}
-		return records
+		return doc.Tasks[0]
 	}
 
 	def := export("")
-	if strings.Contains(strings.Join(def[0], ","), "Late result") {
-		t.Fatalf("the default CSV gained a Late result column: %v", def[0])
+	if _, ok := def["late_result"]; ok {
+		t.Fatalf("the default export gained a late_result key: %v", def)
 	}
 
 	selected := export("?fields=type,late_result")
-	if got := strings.Join(selected[0], ","); got != "Type,Late result" {
-		t.Fatalf("selection header = %q", got)
-	}
-	if len(selected) < 2 || selected[1][1] != "completed" {
-		t.Fatalf("late result row = %v, want completed", selected)
+	if len(selected) != 2 || selected["late_result"] != "completed" {
+		t.Fatalf("selection = %v, want type and late_result=completed", selected)
 	}
 
 	full := export("?fields=full")
-	found := false
-	for _, column := range full[0] {
-		if column == "Late result" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("the full preset does not include Late result: %v", full[0])
+	if _, ok := full["late_result"]; !ok {
+		t.Fatalf("the full preset does not include late_result: %v", full)
 	}
 }

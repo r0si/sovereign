@@ -15361,6 +15361,16 @@ export interface operations {
             query?: {
                 start?: string;
                 end?: string;
+                /** @description Alias for `start`, accepted because the timeline export used it before it was retired */
+                from?: string;
+                /** @description Alias for `end` */
+                to?: string;
+                /** @description Narrow to one event kind */
+                type?: string;
+                /** @description Narrow to events attributed to one operator */
+                user?: string;
+                /** @description Narrow to events about one beacon */
+                agent?: string;
             };
             header?: never;
             path?: never;

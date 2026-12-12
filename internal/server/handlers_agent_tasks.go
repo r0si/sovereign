@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -276,12 +277,34 @@ func (s *Server) handleExportTasks(c *gin.Context) {
 		}
 		c.Header("Content-Type", "application/json; charset=utf-8")
 		c.Header("Content-Disposition", `attachment; filename="sovereign_tasks_`+time.Now().Format("2006-01-02_150405")+`.json"`)
-		c.JSON(http.StatusOK, gin.H{
+		// A capped export looks exactly like a complete one, and a filtered one looks exactly like the
+		// whole picture. Both facts travel in headers because the body is the consumer's document, not a
+		// place to argue with them: whoever receives the file needs to know it was cut and what it covers.
+		if len(tasks) >= limit {
+			c.Header("X-Task-Export-Truncated", "true")
+		} else {
+			c.Header("X-Task-Export-Truncated", "false")
+		}
+		if scope := taskExportScope(c); scope != "" {
+			c.Header(taskExportScopeHeader, scope)
+			applyExportScope(c, scope)
+		} else {
+			c.Header(taskExportScopeHeader, "all")
+			applyExportScope(c, "all")
+		}
+		payload, err := json.Marshal(gin.H{
 			"count":     len(rows),
 			"truncated": len(tasks) >= limit,
 			"format":    "json",
 			"tasks":     rows,
 		})
+		if err != nil {
+			handleQueryError(c, err, "Failed to encode the task export")
+			return
+		}
+		// Sent whole rather than streamed: a failed encode can still be a 500 instead of a truncated
+		// 200 that looks complete, and Content-Length lets a client verify it received the document.
+		c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
 		return
 	}
 }

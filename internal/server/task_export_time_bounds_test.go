@@ -1,11 +1,10 @@
 package server
 
 import (
-	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,13 +60,14 @@ func TestTaskExportTimeBounds(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d (%s)", w.Code, w.Body.String())
 		}
-		records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-		if err != nil {
-			t.Fatalf("csv: %v", err)
+		var doc exportDoc
+		if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+			t.Fatalf("decode: %v (%s)", err, w.Body.String())
 		}
-		out := make([]string, 0, len(records))
-		for _, row := range records[1:] {
-			out = append(out, row[1])
+		out := make([]string, 0, len(doc.Tasks))
+		for _, row := range doc.Tasks {
+			agent, _ := row["agent"].(string)
+			out = append(out, agent)
 		}
 		return out
 	}
