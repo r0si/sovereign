@@ -112,8 +112,8 @@ func TestEngagementBundle(t *testing.T) {
 	if got := w.Header().Get("X-Bundle-SHA256"); got != hex.EncodeToString(archiveSum[:]) {
 		t.Fatalf("X-Bundle-SHA256 = %q, want the digest of the body", got)
 	}
-	if got := w.Header().Get("X-Bundle-Members"); got != "10" {
-		t.Fatalf("X-Bundle-Members = %q, want 10", got)
+	if got := w.Header().Get("X-Bundle-Members"); got != "9" {
+		t.Fatalf("X-Bundle-Members = %q, want 9 (tasks.csv was retired)", got)
 	}
 	if got := w.Header().Get("X-Bundle-Signed"); got != "false" {
 		t.Fatalf("X-Bundle-Signed = %q, want false without a configured key", got)

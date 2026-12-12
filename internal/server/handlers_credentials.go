@@ -988,44 +988,6 @@ func (s *Server) handleCredentialsPage(c *gin.Context) {
 	s.renderPageOrJSON(c, data)
 }
 
-// exportRateLimit tracks credential export requests per IP to prevent abuse.
-var (
-	exportRateMu     sync.Mutex
-	exportRateMap    = make(map[string][]time.Time)
-	exportRateLimit  = 5           // max exports per window
-	exportRateWindow = time.Minute // sliding window
-)
-
-func checkExportRateLimit(ip string) bool {
-	exportRateMu.Lock()
-	defer exportRateMu.Unlock()
-	now := time.Now()
-	cutoff := now.Add(-exportRateWindow)
-	// Prune old entries
-	timestamps := exportRateMap[ip]
-	valid := timestamps[:0]
-	for _, t := range timestamps {
-		if t.After(cutoff) {
-			valid = append(valid, t)
-		}
-	}
-	if len(valid) >= exportRateLimit {
-		exportRateMap[ip] = valid
-		return false
-	}
-	exportRateMap[ip] = append(valid, now)
-	// Amortized cleanup: prune IPs whose entries are all expired so the
-	// map cannot grow unbounded with abandoned addresses.
-	if len(exportRateMap) > 1024 && len(exportRateMap)%64 == 0 {
-		for k, ts := range exportRateMap {
-			if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
-				delete(exportRateMap, k)
-			}
-		}
-	}
-	return true
-}
-
 func (s *Server) handleAddCredential(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return

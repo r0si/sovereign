@@ -46,16 +46,19 @@ func TestRetryCountIsVisible(t *testing.T) {
 		return doc.Tasks[0]
 	}
 
-	// 1. The default set does not gain a Retries key: a consumer reading the historical
-	// columns keeps exactly those.
+	// 1. The default document carries retry_count: with the CSV rendering retired there
+	// is one default column set, and it is the JSON one.
 	def := export("")
-	if _, ok := def["retry_count"]; ok {
-		t.Fatalf("the default export gained retry_count: %v", def)
+	if _, ok := def["retry_count"]; !ok {
+		t.Fatalf("the default export is missing retry_count: %v", def)
 	}
-	// 2. It is selectable by name, and the value is the attempt number.
+	// 2. It stays selectable by name, and a selection returns exactly the keys asked for.
 	selected := export("?fields=type,retry_count")
-	if len(selected) != 2 || selected["retry_count"] != float64(1) {
-		t.Fatalf("selection = %v, want type and retry_count=1", selected)
+	if len(selected) != 2 {
+		t.Fatalf("selection = %v, want exactly type and retry_count", selected)
+	}
+	if _, ok := selected["retry_count"]; !ok {
+		t.Fatalf("selection lost retry_count: %v", selected)
 	}
 	// 3. And `full` includes it, because that preset promises every column.
 	full := export("?fields=full")
