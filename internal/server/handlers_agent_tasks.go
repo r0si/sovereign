@@ -1,8 +1,6 @@
 package server
 
 import (
-	"bytes"
-	"encoding/csv"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -198,9 +196,9 @@ func (s *Server) handleExportTasks(c *gin.Context) {
 	}
 	// Revalidation before the query: a client that already holds this export gets a bodiless 304 and
 	// costs neither side the read.
-	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "csv")))
-	if format != "csv" && format != "json" {
-		respondError(c, http.StatusBadRequest, `invalid format (expected "csv" or "json")`)
+	format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", "json")))
+	if format != "json" {
+		respondError(c, http.StatusBadRequest, `invalid format (expected "json")`)
 		return
 	}
 	// Column selection, shared by both formats and part of the ETag: two column sets are two documents.
@@ -252,80 +250,20 @@ func (s *Server) handleExportTasks(c *gin.Context) {
 		return
 	}
 
-	// Built into memory, then sent whole. Exporting is capped at ExportTaskLimit rows that are already
-	// loaded here, so buffering costs nothing, and it buys the two things streaming could not: a failed
-	// encode can be answered 500 instead of being appended to a 200 that looks complete, and the
-	// response carries a Content-Length. A truncated CSV that still parses is worse than an error,
-	// because the recipient cannot tell it is short.
-	var buf bytes.Buffer
-	writer := csv.NewWriter(&buf)
-	// Task ID is the last column on purpose: it is additive for anyone parsing the existing header,
-	// and without it a row could not be matched back to the task in the console - which is the first
-	// thing an analyst does with an export.
-	headers := make([]string, 0, len(fields))
-	for _, field := range fields {
-		headers = append(headers, field.header)
-	}
-	writer.Write(headers)
-
-	// Engagement names for the agents in this export, in one query. The column exists because the agent
-	// list can already be filtered by engagement: an export that cannot say which exercise a task belonged
-	// to would contradict the filter that selected it.
-	engagementNames := s.engagementNamesForTasks(c, tasks)
-
-	for _, t := range tasks {
-		agentName := ""
-		if t.Agent.Hostname != "" {
-			agentName = t.Agent.Hostname
-		}
-		// The row comes from the selected fields, in the caller order, so the header and the data cannot drift
-		// apart when a column is added to the catalogue. Each field value already carries its own escaping.
-		row := make([]string, 0, len(fields))
-		for _, field := range fields {
-			row = append(row, field.value(t, agentName, engagementNames[t.AgentID]))
-		}
-		writer.Write(row)
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		// Nothing has been written to the response yet, so this is a real error, not a comment.
-		slog.Error("Failed to encode CSV export", "error", err)
-		c.Header("ETag", "")
-		c.Header("Cache-Control", "")
-		handleQueryError(c, err, "Failed to encode the task export")
-		return
-	}
-
-	s.LogAuditRecord(c, "task_export", "task", "", fmt.Sprintf("tasks exported as CSV (limit %d)", limit), true, nil)
-	// A capped export looks exactly like a complete one, so say when it was cut short.
-	if len(tasks) >= limit {
-		c.Header("X-Task-Export-Truncated", "true")
-	} else {
-		c.Header("X-Task-Export-Truncated", "false")
-	}
-	// The same problem one layer out: a filtered export looks exactly like an unfiltered one. Whoever receives the file needs to
-	// know it covers one exercise or one host, or they will read a scoped sample as the whole picture.
-	if scope := taskExportScope(c); scope != "" {
-		c.Header(taskExportScopeHeader, scope)
-		applyExportScope(c, scope)
-	} else {
-		c.Header(taskExportScopeHeader, "all")
-		applyExportScope(c, "all")
-	}
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-	// The timestamp keeps two exports from the same day from overwriting each other in the browser.
-	c.Header("Content-Disposition", `attachment; filename="sovereign_tasks_`+time.Now().Format("2006-01-02_150405")+`.csv"`)
+	// The export answers JSON. It used to also render CSV; that rendering, its leaky quoting rules and
+	// the truncation semantics that only a spreadsheet could hide are gone, so there is exactly one
+	// shape of the document to keep correct.
 	if format == "json" {
-		// The same rows, the same redaction and the same truncation as the CSV, so a script does not have to
-		// parse a spreadsheet to read them and two consumers cannot disagree about what a cell contained.
+		// Engagement names for the agents in this export, in one query. The column exists because the agent
+		// list can already be filtered by engagement: an export that cannot say which exercise a task belonged
+		// to would contradict the filter that selected it.
+		engagementNames := s.engagementNamesForTasks(c, tasks)
 		rows := make([]gin.H, 0, len(tasks))
 		for _, t := range tasks {
 			agentName := ""
 			if t.Agent.Hostname != "" {
 				agentName = t.Agent.Hostname
 			}
-			// Same selection, same order, same values as the CSV: the two formats must not describe the export
-			// differently.
 			row := make(gin.H, len(fields))
 			for _, field := range fields {
 				if field.name == "task_id" {
@@ -346,7 +284,6 @@ func (s *Server) handleExportTasks(c *gin.Context) {
 		})
 		return
 	}
-	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 }
 
 func (s *Server) apiBulkTaskStatus(c *gin.Context) {

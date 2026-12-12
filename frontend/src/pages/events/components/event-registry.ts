@@ -110,35 +110,6 @@ export async function fetchRegisteredEventSources(
   return { events: combined, failedSourceIds, partialFailureLabels };
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-export function serializeEventsToCsv(events: readonly UnifiedEvent[]): string {
-  const header = ["id", "at", "source", "kind", "status", "agentId", "title", "detail"];
-  const lines = [header.join(",")];
-  for (const ev of events) {
-    lines.push(
-      [
-        ev.id,
-        ev.at,
-        ev.source,
-        ev.kind,
-        ev.status ?? "",
-        ev.agentId ?? "",
-        ev.title,
-        ev.detail,
-      ]
-        .map((v) => escapeCsvCell(String(v)))
-        .join(","),
-    );
-  }
-  return lines.join("\n");
-}
-
 export function serializeEventsToJson(events: readonly UnifiedEvent[]): string {
   return JSON.stringify(events, null, 2);
 }

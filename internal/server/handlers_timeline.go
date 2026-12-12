@@ -1,9 +1,7 @@
 package server
 
 import (
-	"encoding/csv"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -204,49 +202,3 @@ func (s *Server) buildTimelineEvents(c *gin.Context, filterType, filterUser, fil
 }
 
 // handleTimelineExport exports timeline as CSV
-func (s *Server) handleTimelineExport(c *gin.Context) {
-	// Accept filters from both query string and form body (frontend uses POST download)
-	events, err := s.buildTimelineEvents(c,
-		c.Request.FormValue("type"),
-		c.Request.FormValue("user"),
-		c.Request.FormValue("agent"),
-		c.Request.FormValue("from"),
-		c.Request.FormValue("to"),
-	)
-	if err != nil {
-		handleQueryError(c, err, "Failed to query timeline export")
-		return
-	}
-	s.LogAuditRecord(c, "timeline_export", "timeline", "", "timeline exported as CSV", true, nil)
-
-	// Generate CSV. encoding/csv does the quoting: the previous hand-built rows
-	// only escaped formula leaders, so a comma in Details shifted every later
-	// column and a newline broke the row entirely - silently mis-associating a
-	// timestamp with the wrong agent in the operator's report.
-	c.Header("Content-Disposition", "attachment; filename=timeline_export.csv")
-	c.Header("Content-Type", "text/csv")
-	writer := csv.NewWriter(c.Writer)
-	if err := writer.Write([]string{"Timestamp", "Type", "User", "Action", "Details", "Agent ID", "Agent Name", "IP", "Success"}); err != nil {
-		return // client gone; further writes are futile
-	}
-
-	for _, ev := range events {
-		if err := writer.Write([]string{
-			ev.Timestamp.Format("2006-01-02 15:04:05"),
-			csvSanitize(ev.Type),
-			csvSanitize(ev.User),
-			csvSanitize(ev.Action),
-			csvSanitize(ev.Details),
-			csvSanitize(ev.AgentID),
-			csvSanitize(ev.AgentName),
-			csvSanitize(ev.IP),
-			strconv.FormatBool(ev.Success),
-		}); err != nil {
-			return
-		}
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		return
-	}
-}

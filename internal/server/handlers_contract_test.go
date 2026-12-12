@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -126,7 +125,6 @@ func TestContract_Envelope_Dashboard(t *testing.T) {
 
 // TestContract_Envelope_ConvertedRoutes asserts the handlers migrated to
 // registerBoth (opsec / timeline / automation / webhooks / autotag) return
-// valid JSON. timeline-export is a CSV download and is exempt.
 func TestContract_Envelope_ConvertedRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &Server{db: newContractDB(t)}
@@ -135,12 +133,10 @@ func TestContract_Envelope_ConvertedRoutes(t *testing.T) {
 		name    string
 		handler func(*gin.Context)
 		path    string
-		isCSV   bool
 	}
 	cases := []endpoint{
-		{"timeline-data", s.handleTimelineData, "/api/timeline/data", false},
-		{"timeline-export", s.handleTimelineExport, "/api/timeline/export", true},
-		{"webhooks", s.handleListWebhooks, "/api/webhooks", false},
+		{"timeline-data", s.handleTimelineData, "/api/timeline/data"},
+		{"webhooks", s.handleListWebhooks, "/api/webhooks"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,16 +144,6 @@ func TestContract_Envelope_ConvertedRoutes(t *testing.T) {
 			c, _ := gin.CreateTestContext(w)
 			c.Request, _ = http.NewRequest(http.MethodGet, tc.path, nil)
 			tc.handler(c)
-
-			if tc.isCSV {
-				if w.Code != http.StatusOK {
-					t.Fatalf("expected 200, got %d (body=%s)", w.Code, w.Body.String())
-				}
-				if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "text/csv") {
-					t.Fatalf("expected text/csv Content-Type, got %q", ct)
-				}
-				return
-			}
 
 			assertValidJSON(t, w.Body.Bytes(), tc.name)
 		})

@@ -49,40 +49,6 @@ func TestCredentialKerberoastIngestWritesAuditLog(t *testing.T) {
 	}
 }
 
-// TestCredentialExportWritesAuditLog verifies manual credential exfiltration via
-// the CSV export endpoint is audited (checked against the rate limiter).
-func TestCredentialExportWritesAuditLog(t *testing.T) {
-	s := newCredentialsTestServer(t)
-
-	if err := s.db.Create(&db.CredentialEntry{
-		AgentID: "cred-agent-3", Domain: "CORP", Username: "admin", Password: "secret", Type: "cleartext",
-	}).Error; err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Set("user_role", db.RoleAdmin)
-	c.Request, _ = http.NewRequest(http.MethodGet, "/api/credentials/export", nil)
-
-	s.handleExportCredentials(c)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", w.Code)
-	}
-	var count int64
-	s.db.Model(&db.AuditLog{}).Where("action = ?", "credential_export").Count(&count)
-	if count != 1 {
-		t.Fatalf("expected credential_export audit entry, got %d", count)
-	}
-	var entry db.AuditLog
-	s.db.Where("action = ?", "credential_export").First(&entry)
-	if strings.Contains(entry.Details, "secret") {
-		t.Fatalf("audit must not embed secrets: %q", entry.Details)
-	}
-}
-
-// TestCredentialCrudWritesAuditLog verifies add/update/delete/tag/confirm
 // operations hit the audit chain.
 func TestCredentialCrudWritesAuditLog(t *testing.T) {
 	s := newCredentialsTestServer(t)

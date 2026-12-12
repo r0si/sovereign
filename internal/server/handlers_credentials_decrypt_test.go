@@ -47,35 +47,3 @@ func TestCredentialListReturnsDecryptedSecrets(t *testing.T) {
 		}
 	}
 }
-
-// TestCredentialExportFailsLoudly proves a failed export query answers 500
-// instead of streaming an empty CSV that reads as "the vault is empty".
-func TestCredentialExportFailsLoudly(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	crypto.InitLootEncryption(testStorageKeyHex)
-	crypto.InitExtC2Encryption("0123456789abcdef0123456789abcdef")
-	s := &Server{db: testutil.SetupTestDB(t), cfg: &config.Config{}}
-
-	// requireExportScope needs an operator identity; seed one.
-	if err := s.db.Create(&db.User{Username: "exp-admin", Role: "admin", IsActive: true, TenantID: 0}).Error; err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	sqlDB, err := s.db.DB()
-	if err != nil {
-		t.Fatalf("sql db: %v", err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatalf("close db: %v", err)
-	}
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
-	c.Set("user", "exp-admin")
-	c.Set("user_role", "admin")
-	s.handleExportCredentials(c)
-
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status=%d body=%s, want 500 (an empty CSV would read as 'no credentials')", w.Code, w.Body.String())
-	}
-}

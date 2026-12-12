@@ -2,10 +2,10 @@ package server
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -142,32 +142,32 @@ func TestTaskExportIsSentWhole(t *testing.T) {
 	if length == "" {
 		t.Fatal("no Content-Length: the export is still being streamed")
 	}
-	if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/csv") {
+	if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
 		t.Fatalf("Content-Type = %q", got)
 	}
 
-	records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-	if err != nil {
-		t.Fatalf("the body is not valid CSV: %v", err)
+	var body struct {
+		Count int                      `json:"count"`
+		Tasks []map[string]interface{} `json:"tasks"`
 	}
-	// Header + three tasks; the comma inside a result must be quoted, not split.
-	if len(records) != 4 {
-		t.Fatalf("records = %d, want 4 (%v)", len(records), records)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("the body is not valid JSON: %v", err)
 	}
-	if records[0][0] != "Time" || records[0][6] != "Status" || records[0][7] != "Task ID" || records[0][8] != "Engagement" {
-		t.Fatalf("header = %v", records[0])
+	// Three tasks, and the comma inside a result stays one value.
+	if body.Count != 3 || len(body.Tasks) != 3 {
+		t.Fatalf("count = %d, tasks = %d, want 3 (%s)", body.Count, len(body.Tasks), w.Body.String())
 	}
-	for _, row := range records[1:] {
-		if len(row) != 9 {
-			t.Fatalf("row has %d fields, want 9: %v", len(row), row)
+	for _, row := range body.Tasks {
+		// The engagement is empty for an agent that belongs to no exercise, which is the honest value.
+		if got, _ := row["engagement"].(string); got != "" {
+			t.Fatalf("engagement = %q for an unlinked agent, want empty", got)
 		}
-		// The engagement cell is empty for an agent that belongs to no exercise, which is the honest value.
-		if row[8] != "" {
-			t.Fatalf("engagement = %q for an unlinked agent, want empty", row[8])
+		// The id travels as a number so a row can be matched back to its task.
+		if _, ok := row["task_id"].(float64); !ok {
+			t.Fatalf("task_id = %v, want a number", row["task_id"])
 		}
-		// The id column exists so a row can be matched back to the task it came from.
-		if _, err := strconv.ParseUint(row[7], 10, 64); err != nil {
-			t.Fatalf("Task ID = %q, not a number", row[7])
+		if row["result"] != "res,with comma" {
+			t.Fatalf("result = %v, want the comma preserved", row["result"])
 		}
 	}
 	// Three tasks and the default cap: nothing was left behind, and the export says so.

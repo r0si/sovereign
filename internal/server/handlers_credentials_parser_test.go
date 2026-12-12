@@ -281,34 +281,3 @@ func TestParseCredentialsFromText_Invalid(t *testing.T) {
 		})
 	}
 }
-
-func TestCSVSanitize(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"plain text", "hello", "hello"},
-		{"empty string", "", ""},
-		{"double quotes escaped", `say "hi"`, `say ""hi""`},
-		{"comma preserved", "a,b,c", "a,b,c"},
-		{"equals prefix", "=SUM(A1)", "'=SUM(A1)"},
-		{"plus prefix", "+cmd", "'+cmd"},
-		{"minus prefix", "-flag", "'-flag"},
-		{"at prefix", "@import", "'@import"},
-		{"tab prefix", "\tdata", "'\tdata"},
-		{"newline prefix", "\ndata", "'\ndata"},
-		{"carriage return prefix", "\rdata", "'\rdata"},
-		{"no prefix for normal", "clean_value", "clean_value"},
-		{"quotes with formula", `="test"`, `'=""test""`},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := csvSanitize(tc.input)
-			if got != tc.want {
-				t.Errorf("csvSanitize(%q) = %q, want %q", tc.input, got, tc.want)
-			}
-		})
-	}
-}

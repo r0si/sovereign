@@ -114,22 +114,6 @@ describe("OperationsPanel", () => {
     expect(screen.getAllByText("1").length).toBeGreaterThan(0);
   });
 
-  it("exports the applied filters, not just the visible page", async () => {
-    const blob = new Blob(["Time,User\n"], { type: "text/csv" });
-    vi.mocked(api.downloadGet).mockResolvedValue({ blob, filename: "audit-operations.csv" });
-
-    renderPanel();
-    await screen.findByText("Created task");
-    fireEvent.click(screen.getByRole("button", { name: /audit\.ops_export/ }));
-
-    await waitFor(() => expect(api.downloadGet).toHaveBeenCalledTimes(1));
-    const path = String(vi.mocked(api.downloadGet).mock.calls[0][0]);
-    expect(path).toContain("/audit/logs/export?");
-    expect(path).toContain("scope=operations");
-    expect(path).toContain("since=7d");
-    // The export must not be pinned to the visible page.
-    expect(path).not.toContain("page=");
-  });
 
   it("opens a detail dialog with the selected operation", async () => {
     renderPanel();

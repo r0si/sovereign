@@ -110,28 +110,8 @@ func TestHandleExportIOCs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// CSV: header present, values present, attachment header set.
-	c, w := iocCtx(t, http.MethodGet, "/api/ioc/export?format=csv&include_private=true", nil)
-	s.handleExportIOCs(c)
-	if w.Code != 200 {
-		t.Fatalf("csv export = %d %s", w.Code, w.Body.String())
-	}
-	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
-		t.Fatalf("csv content type = %q", ct)
-	}
-	if cd := w.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment") || !strings.Contains(cd, ".csv") {
-		t.Fatalf("csv disposition = %q", cd)
-	}
-	body := w.Body.String()
-	if !strings.HasPrefix(body, "type,value,count,first_seen,last_seen") {
-		t.Fatalf("csv header = %q", strings.SplitN(body, "\n", 2)[0])
-	}
-	if !strings.Contains(body, "1.1.1.1") {
-		t.Fatalf("csv body missing the indicator: %s", body)
-	}
-
 	// STIX 2.1: a valid bundle with the documented marking definition.
-	c, w = iocCtx(t, http.MethodGet, "/api/ioc/export?format=stix2&include_private=true", nil)
+	c, w := iocCtx(t, http.MethodGet, "/api/ioc/export?format=stix2&include_private=true", nil)
 	s.handleExportIOCs(c)
 	if w.Code != 200 {
 		t.Fatalf("stix export = %d %s", w.Code, w.Body.String())
@@ -168,26 +148,6 @@ func TestHandleExportIOCs(t *testing.T) {
 	}
 	if !sawIndicator || !sawMarking {
 		t.Fatalf("stix bundle missing objects: %+v", bundle.Objects)
-	}
-}
-
-// TestCSVSafeQuotesFormulaLeaders pins the spreadsheet-injection guard used by
-// the CSV export.
-func TestCSVSafeQuotesFormulaLeaders(t *testing.T) {
-	for _, dangerous := range []string{"=1+1", "+A1", "-2", "@SUM(A1)", "=cmd|' /C calc'!A0"} {
-		got := csvSafe(dangerous)
-		if got == dangerous {
-			t.Errorf("csvSafe(%q) left the value untouched", dangerous)
-		}
-		if !strings.HasPrefix(got, "'") {
-			t.Errorf("csvSafe(%q) = %q, want a leading quote", dangerous, got)
-		}
-	}
-	// Ordinary values pass through untouched.
-	for _, safe := range []string{"1.1.1.1", "evil.example", "a,b"} {
-		if got := csvSafe(safe); got != safe {
-			t.Errorf("csvSafe(%q) = %q, want it unchanged", safe, got)
-		}
 	}
 }
 

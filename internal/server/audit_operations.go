@@ -1,11 +1,9 @@
 package server
 
 import (
-	"encoding/csv"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -400,20 +398,6 @@ func (s *Server) handleGetAuditActions(c *gin.Context) {
 	respond(c, gin.H{"actions": actions, "categories": categories})
 }
 
-// safeCSVCell protects an exported cell from spreadsheet formula injection and
-// quotes it the way encoding/csv expects. The audit table can contain
-// attacker-influenced text (a username, a beacon hostname), and an export is
-// routinely opened in Excel.
-func safeCSVCell(value string) string {
-	text := strings.TrimLeft(value, " \t\r\n")
-	if strings.HasPrefix(text, "=") || strings.HasPrefix(text, "+") ||
-		strings.HasPrefix(text, "-") || strings.HasPrefix(text, "@") ||
-		strings.HasPrefix(text, "\t") || strings.HasPrefix(text, "\r") {
-		return "'" + value
-	}
-	return value
-}
-
 // auditLogItem is one audit row for the console: the chain fields plus the
 // name of the beacon it belongs to.
 //
@@ -453,83 +437,4 @@ func (s *Server) agentHostnames(c *gin.Context, ids []string) map[string]string 
 		}
 	}
 	return names
-}
-
-// handleExportAuditLogsCSV streams the filtered operations log as CSV. The
-// page-level browser export only covers the visible 50 rows; an investigation
-// or a compliance handover needs every matching row, which is why this is
-// server-side. The row cap is published in a header rather than silently
-// truncating.
-func (s *Server) handleExportAuditLogsCSV(c *gin.Context) {
-	if s == nil || s.db == nil {
-		respondError(c, http.StatusServiceUnavailable, "database is not initialized")
-		return
-	}
-	query, rejection := s.auditLogQuery(c)
-	if rejection != "" {
-		respondError(c, http.StatusBadRequest, rejection)
-		return
-	}
-	limit := atoiDefault(c.Query("limit"), 50000)
-	if limit <= 0 || limit > 200000 {
-		limit = 50000
-	}
-
-	var rows []db.AuditLog
-	if err := query.Limit(limit + 1).Find(&rows).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to read the audit log")
-		return
-	}
-	truncated := len(rows) > limit
-	if truncated {
-		rows = rows[:limit]
-	}
-
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-operations-%s.csv"`, time.Now().Format("20060102-150405")))
-	c.Header("Cache-Control", "no-store")
-	c.Header("X-Audit-Export-Rows", strconv.Itoa(len(rows)))
-	if truncated {
-		c.Header("X-Audit-Export-Truncated", "true")
-	}
-
-	// UTF-8 BOM: Excel needs it to read Chinese usernames and regions instead
-	// of mojibake. A verifier reading the file as bytes only sees the BOM at
-	// the start of the header line.
-	if _, err := c.Writer.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
-		return
-	}
-	w := csv.NewWriter(c.Writer)
-	_ = w.Write([]string{"Time", "User", "IP", "Action", "Category", "Resource", "Target", "Host", "Result", "Details"})
-	// The beacon names of the exported rows: the file has to answer "which
-	// host?" as well as the screen does. The distinct ids are bounded by the
-	// fleet, not by the row count.
-	hostnames := s.agentHostnames(c, auditAgentIDs(rows))
-	for i := range rows {
-		row := &rows[i]
-		result := "success"
-		if !row.Success {
-			result = "failed"
-		}
-		details := row.Details
-		if row.Error != "" {
-			if details != "" {
-				details += " | "
-			}
-			details += row.Error
-		}
-		_ = w.Write([]string{
-			row.CreatedAt.Format(time.RFC3339),
-			safeCSVCell(row.User),
-			safeCSVCell(row.IP),
-			safeCSVCell(row.Action),
-			auditActionCategory(row.Action),
-			safeCSVCell(row.Resource),
-			safeCSVCell(row.AgentID),
-			safeCSVCell(hostnames[row.AgentID]),
-			result,
-			safeCSVCell(details),
-		})
-	}
-	w.Flush()
 }

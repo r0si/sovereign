@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { toast } from "sonner";
-import { downloadBlob, downloadText } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { enumLabel } from "@/lib/utils";
 import { PageContainer } from "@/components/ui/page-container";
 import { useI18n } from "@/lib/i18n";
@@ -15,12 +15,12 @@ import { DataTable } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Download, FileText, Filter, ShieldCheck, Terminal } from "lucide-react";
+import { FileText, Filter, ShieldCheck, Terminal } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
 import { IconBadge } from "@/components/ui/icon-badge";
 import type { AuditLog } from "@/types/audit";
 import { useInteractStore } from "@/lib/interact-store";
-import { auditActionLabel, auditActionTone, auditEventsQuery, auditLogsToCSV, auditSessionId, normalizeAuditLogs } from "./components/audit-log";
+import { auditActionLabel, auditActionTone, auditEventsQuery, auditSessionId, normalizeAuditLogs } from "./components/audit-log";
 import { LoginLogPanel } from "./components/LoginLogPanel";
 import { OperationsPanel } from "./components/OperationsPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -147,14 +147,6 @@ export default function AuditPage() {
     setAppliedFilters({ user: "", action: "", agent: "", since: "", until: "" });
   };
 
-  const handleExport = () => {
-    downloadText(
-      auditLogsToCSV(logs.filter(Boolean)),
-      `audit-logs-page-${page}.csv`,
-      "text/csv;charset=utf-8",
-    );
-  };
-
   const handleExportChain = async () => {
     const params = new URLSearchParams({ format: "ndjson" });
     if (appliedFilters.user) params.set("user", appliedFilters.user);
@@ -239,10 +231,6 @@ export default function AuditPage() {
             >
               <ShieldCheck className="size-4" />
               <span>{verifyState.running ? t("audit.verify_running") : t("audit.verify_chain")}</span>
-            </Button>
-            <Button onClick={handleExport} disabled={loading || logs.length === 0}>
-              <Download className="size-4" />
-              <span>{t("audit.export_page_csv")}</span>
             </Button>
             <Button variant="outline" onClick={() => void handleExportChain()}>
               <FileText className="size-4" />

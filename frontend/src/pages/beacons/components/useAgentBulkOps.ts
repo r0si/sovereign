@@ -1,13 +1,8 @@
-import { useCallback, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useCallback } from "react";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { errorText } from "@/lib/errors";
-import { unwrapEnvelope } from "@/lib/envelope";
-import { useErrorToast } from "@/lib/hooks/useErrorToast";
-import { downloadText } from "@/lib/download";
-import type { Beacon, BulkResult } from "./types";
-import type { FailureWindow } from "./useAgentFilters";
+import type { BulkResult } from "./types";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 type ConfirmState = { type: "kill" | "delete" | "uninstall" | "batch-delete" | "bulk-kill" | "bulk-uninstall"; id?: string; hostname?: string } | null;
@@ -68,13 +63,7 @@ export function useAgentBulkOps(deps: BulkOpsDeps) {
     cmdType, cmdText, closeCmdModal,
     quickSleepAgent, sleepInterval, sleepJitter, closeQuickSleep,
     editingNotesId, editNotesText, closeNotesEdit,
-    searchQuery, statusFilter, osFilter, tagFilter, linkedFilter, sortKey, sortDir,
-    failureWindow,
   } = deps;
-
-  const { toastError } = useErrorToast();
-  const [exporting, setExporting] = useState(false);
-  const exportAbortRef = useRef<AbortController | null>(null);
 
   const runBatch = useCallback(async (payload: Record<string, unknown>) => {
     try {
@@ -234,80 +223,11 @@ export function useAgentBulkOps(deps: BulkOpsDeps) {
     } catch (e) { setActionMsg(errorText(t, e, () => t("agents.notes_failed"))); }
   }, [editingNotesId, editNotesText, t, setActionMsg, closeNotesEdit, loadBeacons]);
 
-  const exportCSV = useCallback(async (windowOverride?: FailureWindow) => {
-    // Second click cancels an in-flight export (up to 100k rows otherwise).
-    if (exporting) {
-      exportAbortRef.current?.abort();
-      return;
-    }
-    // The file names the window its failure counts describe; the caller may
-    // override the page's window (the toolbar asks first, because the file
-    // is what leaves the console).
-    const failuresWindow = windowOverride ?? failureWindow;
-    setExporting(true);
-    const controller = new AbortController();
-    exportAbortRef.current = controller;
-    try {
-      // Export respects the active filters but spans ALL pages, not just
-      // the current 50-row slice.
-      const all: Beacon[] = [];
-      const PAGE = 500;
-      for (let p = 1; p <= 200 && !controller.signal.aborted; p++) {
-        const q = new URLSearchParams({ page: String(p), page_size: String(PAGE), group: "host" });
-        if (searchQuery) q.set("search", searchQuery);
-        if (statusFilter) q.set("status", statusFilter);
-        if (osFilter) q.set("os", osFilter);
-        if (tagFilter) q.set("tag_id", tagFilter);
-        if (linkedFilter) q.set("linked", linkedFilter);
-        q.set("sort_key", sortKey);
-        q.set("sort_dir", sortDir);
-        // The failure counts the list shows; a file without them cannot answer
-        // which beacon is failing?.
-        q.set("failures", "1");
-        q.set("failures_window", failuresWindow);
-        const d = await api.get<{ agents?: Beacon[]; total?: number | string }>(paths.agents.list(q.toString()), { unwrap: false, signal: controller.signal });
-        const body = unwrapEnvelope(d) as { agents?: Beacon[]; total?: number | string };
-        const pageList = (body.agents || []) as Beacon[];
-        all.push(...pageList);
-        if (pageList.length < PAGE) break;
-        // Yield to the event loop so the UI (and the cancel click) stays live.
-        await new Promise((r) => setTimeout(r, 0));
-      }
-      if (controller.signal.aborted) {
-        toast.info(t("agents.export_cancelled"));
-        return;
-      }
-      if (all.length === 0) {
-        toast.info(t("agents.no_beacons"));
-        return;
-      }
-      const headers = ["Hostname", "User", "OS", "IP", "Status", `Failures (${failuresWindow})`, "Last Seen", "Version", "Active Window", "Notes"];
-      const rows = all.map((b) => [
-        b.hostname || "", b.username || "", b.os || "", b.ip || "",
-        b.status || "", String(b.failure_count ?? 0), b.last_seen || "", b.version || "",
-        b.active_window || "", b.notes || "",
-      ]);
-      const csv = [headers.join(","), ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))].join("\n");
-      downloadText(csv, `agents-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
-      toast.success(t("agents.export_done").replace("{count}", String(all.length)));
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        toast.info(t("agents.export_cancelled"));
-      } else {
-        toastError(e, "agents.export_failed");
-      }
-    } finally {
-      exportAbortRef.current = null;
-      setExporting(false);
-    }
-  }, [exporting, t, searchQuery, statusFilter, osFilter, tagFilter, linkedFilter, sortKey, sortDir, failureWindow, toastError]);
-
   return {
-    exporting, runBatch, bulkTask,
+    runBatch, bulkTask,
     batchScreenshot, doBatchScreenshot, batchSleep, doBatchSleep,
     batchDelete, killAgent, deleteAgent, uninstallAgent,
     bulkKill, bulkUninstall, handleCmdSubmit, submitQuickSleep, submitNotes,
-    exportCSV,
   };
 }
 

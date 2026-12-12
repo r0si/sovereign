@@ -74,46 +74,6 @@ func TestCreateAPIKeyValidation(t *testing.T) {
 	}
 }
 
-// TestExportScopeAPIKeyScopes proves API-key callers need bulk_export for
-// bulk exports, while legacy full keys stay exempt.
-func TestExportScopeAPIKeyScopes(t *testing.T) {
-	s := mustTenantServer(t)
-
-	keyed := func(scopes map[string]bool) (*gin.Context, *httptest.ResponseRecorder) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request, _ = http.NewRequest(http.MethodGet, "/", nil)
-		c.Set("user", "ak-exporter")
-		c.Set("user_role", "admin")
-		c.Set("auth_via_api_key", true)
-		if scopes != nil {
-			c.Set("api_key_scopes", scopes)
-		}
-		return c, w
-	}
-
-	c, w := keyed(nil) // legacy full key
-	s.handleExportCredentials(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("legacy key got %d, want 200", w.Code)
-	}
-
-	c, w = keyed(map[string]bool{"credentials.read": true})
-	s.handleExportCredentials(c)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "bulk_export") {
-		t.Fatalf("scoped key without bulk_export got %d body=%s, want 403 bulk_export", w.Code, w.Body.String())
-	}
-
-	c, w = keyed(map[string]bool{"credentials.read": true, "bulk_export": true})
-	s.handleExportCredentials(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("bulk_export key got %d body=%s, want 200", w.Code, w.Body.String())
-	}
-}
-
-// TestListAPIKeysFlagsLegacy proves the list endpoint flags hygiene risks:
-// empty scopes => legacy_full_access, empty CIDRs => unrestricted_source,
-// so operators and automation can spot over-privileged keys.
 func TestListAPIKeysFlagsLegacy(t *testing.T) {
 	s := mustTenantServer(t)
 	owner := db.User{Username: "ak-flag-owner", Role: "admin", TenantID: 1, IsActive: true}

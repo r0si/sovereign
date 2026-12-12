@@ -32,19 +32,19 @@ var exportFields = []exportField{
 	}},
 	{name: "agent", header: "Agent", value: func(_ db.Task, agentName, _ string) string { return agentName }},
 	{name: "type", header: "Type", value: func(t db.Task, _, _ string) string { return t.Type }},
-	{name: "command", header: "Command", value: func(t db.Task, _, _ string) string { return csvSafe(t.Command) }},
+	{name: "command", header: "Command", value: func(t db.Task, _, _ string) string { return t.Command }},
 	{name: "result", header: "Result", value: func(t db.Task, _, _ string) string {
-		return csvSafe(truncateString(redactSensitiveResultForAuxiliary(t.Type, t.Result), CSVResultTruncLen))
+		return truncateString(redactSensitiveResultForAuxiliary(t.Type, t.Result), CSVResultTruncLen)
 	}},
 	{name: "error", header: "Error", value: func(t db.Task, _, _ string) string {
-		return csvSafe(truncateString(t.Error, CSVErrorTruncLen))
+		return truncateString(t.Error, CSVErrorTruncLen)
 	}},
 	{name: "status", header: "Status", value: func(t db.Task, _, _ string) string { return t.Status }},
 	{name: "task_id", header: "Task ID", numeric: true, value: func(t db.Task, _, _ string) string {
 		return itoaTaskID(t.ID)
 	}},
 	{name: "engagement", header: "Engagement", value: func(_ db.Task, _, engagementName string) string {
-		return csvSafe(engagementName)
+		return engagementName
 	}},
 	// operator is the account that signed the task. Historical rows may have no
 	// issuer: emit an empty cell rather than inventing one from the agent.

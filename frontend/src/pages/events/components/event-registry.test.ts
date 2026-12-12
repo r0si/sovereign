@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { Activity, Bell } from "lucide-react";
 import {
   fetchRegisteredEventSources,
-  serializeEventsToCsv,
   serializeEventsToJson,
 } from "./event-registry";
 import type { EventSourceDefinition, UnifiedEvent } from "./types";
@@ -58,7 +57,7 @@ describe("fetchRegisteredEventSources", () => {
 });
 
 describe("event serialization", () => {
-  it("exports valid CSV with proper quoting and valid JSON", () => {
+  it("exports valid JSON", () => {
     const events: UnifiedEvent[] = [
       {
         id: "task-1",
@@ -71,10 +70,6 @@ describe("event serialization", () => {
         detail: 'echo "hello, world"',
       },
     ];
-    const csv = serializeEventsToCsv(events);
-    expect(csv.split("\n")).toHaveLength(2);
-    expect(csv).toContain('"echo ""hello, world"""');
-
     const json = JSON.parse(serializeEventsToJson(events)) as UnifiedEvent[];
     expect(json).toHaveLength(1);
     expect(json[0].id).toBe("task-1");

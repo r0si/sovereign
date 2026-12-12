@@ -99,20 +99,6 @@ func newErrorRef() string {
 	return hex.EncodeToString(b[:])
 }
 
-// csvSafe neutralizes spreadsheet formula injection in CSV exports: cells
-// beginning with = + - @ or a tab/carriage return are prefixed with a single
-// quote so spreadsheet applications treat them as text.
-func csvSafe(s string) string {
-	if s == "" {
-		return s
-	}
-	switch s[0] {
-	case '=', '+', '-', '@', '\t', '\r':
-		return "'" + s
-	}
-	return s
-}
-
 // sanitizeError maps known internal errors to safe user-facing messages.
 // Unknown errors return a generic message — never expose err.Error() to clients.
 func sanitizeError(err error, context string) string {
@@ -410,16 +396,6 @@ func parsePagination(c *gin.Context, defaultPageSize, maxPageSize int) paginatio
 	}
 }
 
-// csvSanitize prevents CSV injection by stripping dangerous leading characters.
-func csvSanitize(s string) string {
-	s = strings.ReplaceAll(s, "\"", "\"\"")
-	if len(s) > 0 && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n') {
-		s = "'" + s
-	}
-	return s
-}
-
-// serveFileSafe serves a file after validating it falls within the base directory.
 // If downloadName is non-empty, it triggers a download (Content-Disposition).
 func serveFileSafe(c *gin.Context, absPath, baseDir, downloadName string) {
 	if err := validateFilePath(absPath, baseDir); err != nil {

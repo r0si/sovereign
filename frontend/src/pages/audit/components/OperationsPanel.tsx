@@ -12,7 +12,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { PageToolbar } from "@/components/ui/page-toolbar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatTile } from "@/components/ui/stat-tile";
-import { downloadBlob } from "@/lib/download";
 import { useInteractStore } from "@/lib/interact-store";
 import type { AuditLog } from "@/types/audit";
 import {
@@ -22,7 +21,7 @@ import {
   normalizeAuditLogs,
 } from "./audit-log";
 import { ActionPicker } from "./ActionPicker";
-import { Download, Filter, RotateCw, Terminal } from "lucide-react";
+import { Filter, RotateCw, Terminal } from "lucide-react";
 
 const PER_PAGE = 50;
 
@@ -176,8 +175,6 @@ export function OperationsPanel({
   const [failed, setFailed] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [catalogue, setCatalogue] = useState<AuditCatalogue>({ actions: [], categories: [] });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
@@ -389,24 +386,6 @@ export function OperationsPanel({
     }
   };
 
-  const exportCsv = async () => {
-    setExporting(true);
-    setExportError(null);
-    try {
-      const { blob, filename } = await api.downloadGet(
-        paths.audit.exportLogs(queryFor(applied)),
-        "audit-operations.csv",
-      );
-      downloadBlob(blob, filename);
-    } catch {
-      // Keep this separate from the table error: a failed export must not
-      // replace rows that loaded successfully with an error state.
-      setExportError("audit.ops_export_failed");
-    } finally {
-      setExporting(false);
-    }
-  };
-
   const categoryLabel = (id: string) => {
     const key = `audit.cat.${id}`;
     const label = t(key);
@@ -555,15 +534,7 @@ export function OperationsPanel({
         <Button variant="ghost" onClick={() => void load()} disabled={loading} aria-label={t("common.refresh")}>
           <RotateCw className="size-4" />
         </Button>
-        <Button variant="outline" onClick={() => void exportCsv()} disabled={loading || exporting || total === 0}>
-          <Download className="size-4" />
-          <span>{t("audit.ops_export")}</span>
-        </Button>
       </PageToolbar>
-
-      {exportError && (
-        <p role="alert" className="text-sm text-destructive-ink">{t(exportError)}</p>
-      )}
 
       {catalogue.categories.length > 0 && (
         <div

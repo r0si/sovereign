@@ -169,7 +169,7 @@ func TestAPI_BulkTaskStatus_MaxTaskIDs(t *testing.T) {
 	}
 }
 
-func TestHandleExportTasks_CSV(t *testing.T) {
+func TestHandleExportTasks_JSON(t *testing.T) {
 	s := newTasksTestServer(t)
 	seedTask(t, s, "agent-1", "shell", "whoami", "completed")
 
@@ -183,14 +183,14 @@ func TestHandleExportTasks_CSV(t *testing.T) {
 		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
 	}
 	ct := w.Header().Get("Content-Type")
-	if !strings.Contains(ct, "text/csv") {
-		t.Fatalf("expected csv content type, got %q", ct)
+	if !strings.Contains(ct, "application/json") {
+		t.Fatalf("expected json content type, got %q", ct)
 	}
 	if !strings.Contains(w.Body.String(), "whoami") {
-		t.Fatalf("expected task command in CSV, body=%s", w.Body.String())
+		t.Fatalf("expected the task command in the export, body=%s", w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), "Agent") {
-		t.Fatalf("expected CSV header row, body=%s", w.Body.String())
+	if !strings.Contains(w.Body.String(), `"tasks"`) {
+		t.Fatalf("expected the tasks array, body=%s", w.Body.String())
 	}
 }
 

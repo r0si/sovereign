@@ -1,8 +1,6 @@
 package server
 
 import (
-	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -415,62 +413,5 @@ func TestAuditActionCatalogueCountsTheSameWindow(t *testing.T) {
 	// otherwise count a window the list cannot show.
 	if _, code := count("?since=bogus"); code != http.StatusBadRequest {
 		t.Fatalf("an invalid window must be rejected, got status %d", code)
-	}
-}
-
-// TestAuditOperationsCSVExport proves the export shares the list filters,
-// neutralizes spreadsheet formulas and is tenant-scoped.
-func TestAuditOperationsCSVExport(t *testing.T) {
-	s := mustTenantServer(t)
-	now := time.Now()
-	rows := []db.AuditLog{
-		{User: "=HYPERLINK(\"https://evil.test\")", Action: "task_create", Resource: "task", TenantID: 2, Success: true, Details: "+cmd|' /C calc'!A0", CreatedAt: now},
-		{User: "bob", Action: "implant_checkin", Resource: "beacon", TenantID: 2, Success: true, Details: "noise", CreatedAt: now},
-		{User: "tenant1", Action: "task_create", Resource: "task", TenantID: 1, Success: true, Details: "other tenant", CreatedAt: now},
-	}
-	for i := range rows {
-		if err := s.db.Create(&rows[i]).Error; err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "tenant2-admin", 2)
-	c.Request.URL.RawQuery = "category=tasks&scope=operations"
-	s.handleExportAuditLogsCSV(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
-	}
-	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
-		t.Fatalf("Content-Type = %q", ct)
-	}
-	if got := w.Header().Get("X-Audit-Export-Rows"); got != "1" {
-		t.Fatalf("X-Audit-Export-Rows = %q, want 1", got)
-	}
-
-	raw := w.Body.Bytes()
-	if !bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}) {
-		t.Fatal("CSV export is missing the UTF-8 BOM")
-	}
-	records, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF}))).ReadAll()
-	if err != nil {
-		t.Fatalf("parse csv: %v", err)
-	}
-	if len(records) != 2 {
-		t.Fatalf("csv rows = %d, want header + 1: %v", len(records), records)
-	}
-	if records[0][0] != "Time" || records[0][4] != "Category" {
-		t.Fatalf("header = %v", records[0])
-	}
-	if records[0][7] != "Host" {
-		t.Fatalf("header = %v, want the Host column the list shows", records[0])
-	}
-	if records[1][4] != "tasks" {
-		t.Fatalf("category cell = %q, want tasks", records[1][4])
-	}
-	if !strings.HasPrefix(records[1][1], "'=") {
-		t.Fatalf("user cell = %q, want a formula-neutralized value", records[1][1])
-	}
-	if !strings.HasPrefix(records[1][9], "'+") {
-		t.Fatalf("details cell = %q, want a formula-neutralized value", records[1][9])
 	}
 }

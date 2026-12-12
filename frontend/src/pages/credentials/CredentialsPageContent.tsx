@@ -8,7 +8,6 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
-import { downloadText } from "@/lib/download";
 import { useI18n } from "@/lib/i18n";
 import { useForm } from "@/lib/hooks/useForm";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -32,11 +31,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { Download, Lock, Plus, RefreshCw, Tag, ShieldCheck, AlertTriangle } from "lucide-react";
+import { Lock, Plus, RefreshCw, Tag, ShieldCheck, AlertTriangle } from "lucide-react";
 import { CRED_TYPES, TYPE_BADGE_VARIANT, type VaultEntry } from "./components/types";
 import { useCredentialsData } from "./components/useCredentialsData";
 import { CredentialRow } from "./components/CredentialRow";
-import { csvCell } from "@/lib/csv";
 import { CredHarvestCard } from "./components/CredHarvestCard";
 import { CookieProxyCard } from "./components/CookieProxyCard";
 import { useFilteredCredentials } from "./components/useFilteredCredentials";
@@ -233,24 +231,6 @@ export default function CredentialsPage() {
     }
   };
 
-  const exportCSV = () => {
-    const headers = ["Type", "Domain", "Username", "Password", "Hash", "Source", "Tags", "Confirmed", "Notes"].map(csvCell);
-    const rows = filteredEntries.map(e => [
-      e.type,
-      e.domain || "",
-      e.username,
-      e.password || "",
-      e.hash || "",
-      e.source || "",
-      e.tags || "",
-      e.confirmed ? "Yes" : "No",
-      e.notes || "",
-    ].map(csvCell));
-    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-    downloadText(csv, `credentials_${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
-    showToastNotify(t("cred.toast.csv_exported"), "success");
-  };
-
   const openEdit = useCallback((entry: VaultEntry) => {
     setEditTarget(entry);
     resetForm({
@@ -387,16 +367,6 @@ export default function CredentialsPage() {
         subtitle={t("cred.subtitle")}
         actions={
           <>
-            {filteredEntries.length > 0 && (
-              <Button
-                onClick={exportCSV}
-                size="lg"
-                className="gap-x-2"
-              >
-                <Download className="size-4" />
-                <span>{t("cred.export_csv")}</span>
-              </Button>
-            )}
             <Button
               onClick={() => { resetForm(); setShowAddModal(true); }}
               size="lg"

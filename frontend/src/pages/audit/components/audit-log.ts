@@ -57,37 +57,6 @@ export function normalizeAuditLogs(raw: unknown): AuditLog[] {
   return list.map(normalizeAuditLog).filter((row): row is AuditLog => row != null);
 }
 
-const CSV_HEADERS = ["Timestamp", "User", "IP", "Action", "Resource", "Target", "Status", "Severity", "Details"];
-
-// csvCell quotes one value for a CSV file, with formula-injection protection.
-//
-// Exported because the login log has its own columns but must escape cells the
-// same way: two copies of this rule is how one export ends up vulnerable while
-// the other is fixed (the decided pattern in this repo: one implementation).
-export function csvCell(value: unknown): string {
-  let text = String(value ?? "");
-  // CSV files are routinely opened in spreadsheet software. Prefix values
-  // that would otherwise be interpreted as formulas while preserving the
-  // original text for an operator reading the cell.
-  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-export function auditLogsToCSV(logs: AuditLog[]): string {
-  const rows = logs.map((log) => [
-    log.timestamp,
-    log.username,
-    log.ip,
-    log.action,
-    log.resource,
-    log.target,
-    log.status,
-    log.severity,
-    log.details,
-  ].map(csvCell).join(","));
-  return [CSV_HEADERS.map(csvCell).join(","), ...rows].join("\r\n") + "\r\n";
-}
-
 /**
  * The operations log stores actions in two namespaces: the middleware writes
  * coarse values (`agent_action`, `settings_change`) and LogOperatorAction

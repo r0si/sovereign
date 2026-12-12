@@ -275,15 +275,6 @@ func (s *Server) handleExportIOCs(c *gin.Context) {
 	stamp := time.Now().UTC().Format("20060102T150405Z")
 
 	switch format {
-	case "csv":
-		var b strings.Builder
-		b.WriteString("type,value,count,first_seen,last_seen\n")
-		for _, e := range entries {
-			b.WriteString(fmt.Sprintf("%s,%s,%d,%s,%s\n",
-				csvSafe(e.Type), csvSafe(e.Value), e.Count, e.FirstSeen, e.LastSeen))
-		}
-		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="sovereign-iocs-%s.csv"`, stamp))
-		c.Data(http.StatusOK, "text/csv; charset=utf-8", []byte(b.String()))
 	default: // stix2
 		bundle := buildStixBundle(entries, stamp)
 		body, err := marshalJSONSafe(bundle)

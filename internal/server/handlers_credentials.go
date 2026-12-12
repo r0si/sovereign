@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -1025,67 +1024,6 @@ func checkExportRateLimit(ip string) bool {
 		}
 	}
 	return true
-}
-
-func (s *Server) handleExportCredentials(c *gin.Context) {
-	if !s.requireExportScope(c, "credential_export", "credential") {
-		return
-	}
-	if !checkExportRateLimit(c.ClientIP()) {
-		respondError(c, http.StatusTooManyRequests, "export rate limit exceeded, try again later")
-		return
-	}
-
-	s.LogAuditRecord(c, "credential_export", "credential", "", "credentials exported as CSV", true, nil)
-
-	var creds []db.CredentialEntry
-	query := s.tenantScope(s.db.WithContext(s.ctx), c).Order("created_at desc").Limit(5000)
-
-	tagFilter := c.Query("tag")
-	expiryFilter := c.Query("expiry")
-
-	if tagFilter != "" {
-		query = query.Where("tags LIKE ? ESCAPE '\\'", "%"+escapeLike(tagFilter)+"%")
-	}
-
-	if expiryFilter != "" {
-		now := time.Now()
-		weekAhead := now.Add(7 * 24 * time.Hour)
-		switch expiryFilter {
-		case "expired":
-			query = query.Where("expires_at IS NOT NULL AND expires_at < ?", now)
-		case "expiring":
-			query = query.Where("expires_at IS NOT NULL AND expires_at BETWEEN ? AND ?", now, weekAhead)
-		case "valid":
-			query = query.Where("expires_at IS NULL OR expires_at > ?", now)
-		}
-	}
-
-	if err := query.Limit(5000).Find(&creds).Error; err != nil {
-		// Exporting an empty CSV as if it were the full vault is the worst
-		// failure mode here: an operator would archive "no credentials".
-		slog.Error("Failed to query credentials for export", "err", err)
-		respondError(c, http.StatusInternalServerError, "failed to load credentials for export")
-		return
-	}
-
-	c.Header("Content-Type", "text/csv")
-	c.Header("Content-Disposition", "attachment; filename=credentials.csv")
-
-	w := csv.NewWriter(c.Writer)
-	w.Write([]string{"ID", "AgentID", "Domain", "Username", "Password", "Hash", "Source", "Type", "Tags", "ExpiresAt", "Confirmed", "Created"})
-	for _, e := range creds {
-		w.Write([]string{
-			strconv.FormatUint(uint64(e.ID), 10),
-			csvSanitize(e.AgentID), csvSanitize(e.Domain), csvSanitize(e.Username),
-			csvSanitize(e.Password), csvSanitize(e.Hash),
-			csvSanitize(e.Source), csvSanitize(e.Type), csvSanitize(e.Tags),
-			e.ExpiresAt.Format("2006-01-02 15:04:05"),
-			strconv.FormatBool(e.Confirmed),
-			e.CreatedAt.Format("2006-01-02 15:04:05"),
-		})
-	}
-	w.Flush()
 }
 
 func (s *Server) handleAddCredential(c *gin.Context) {

@@ -96,37 +96,26 @@ func TestTaskExportJSONFormat(t *testing.T) {
 		t.Fatalf("task_id = %d", row.TaskID)
 	}
 
-	// 2. The default is still CSV, unchanged.
-	csvResponse := call("")
-	if ct := csvResponse.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
+	// 2. The default (no ?format) is the same JSON document: the CSV rendering was
+	// removed, so there is one shape to keep correct and no silent second format.
+	defaultResponse := call("")
+	if ct := defaultResponse.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Fatalf("default Content-Type = %q", ct)
 	}
-
-	// 3. The two formats are different documents, so their tags must differ.
-	jsonETag := w.Header().Get("ETag")
-	csvETag := csvResponse.Header().Get("ETag")
-	if jsonETag == "" || csvETag == "" {
-		t.Skip("no ETag on this server configuration")
+	if defaultResponse.Body.String() != w.Body.String() {
+		t.Fatalf("the default answer differs from ?format=json:\ndefault=%s\njson=%s", defaultResponse.Body.String(), w.Body.String())
 	}
-	if jsonETag == csvETag {
-		t.Fatalf("the ETag is identical for both formats: %q", jsonETag)
-	}
-	// And the CSV's tag must not satisfy a JSON request.
-	again := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(again)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/tasks/export?format=json", nil)
-	c.Request.Header.Set("If-None-Match", csvETag)
-	c.Set("user", "admin")
-	c.Set("user_role", db.RoleAdmin)
-	c.Set("user_id", uint(1))
-	c.Set(middleware.TenantIDContextKey, uint(1))
-	s.handleExportTasks(c)
-	if again.Code != http.StatusOK {
-		t.Fatalf("the CSV tag answered %d for a JSON request, want 200 with the document", again.Code)
+	if etag := defaultResponse.Header().Get("ETag"); etag != "" && etag != w.Header().Get("ETag") {
+		t.Fatalf("the same document carries two ETags: %q vs %q", etag, w.Header().Get("ETag"))
 	}
 
-	// 4. An unknown format is a 400 rather than a silent fallback to CSV.
+	// 3. An unknown format is a 400 rather than a silent fallback.
 	if got := call("?format=xlsx"); got.Code != http.StatusBadRequest {
 		t.Fatalf("format=xlsx = %d, want 400", got.Code)
 	}
+	// The retired CSV format is refused by name, not rendered as JSON.
+	if got := call("?format=csv"); got.Code != http.StatusBadRequest {
+		t.Fatalf("format=csv = %d, want 400 (the CSV rendering was removed)", got.Code)
+	}
+
 }

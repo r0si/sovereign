@@ -83,19 +83,3 @@ func TestTimelineTaskQueryFailureIs500(t *testing.T) {
 }
 
 // TestTimelineExportAudited proves the CSV export writes an audit row.
-func TestTimelineExportAudited(t *testing.T) {
-	s := mustTenantServer(t)
-	c, w := tenantScopedAdminContext(s, t, "tl-exporter", 1)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/", nil)
-	s.handleTimelineExport(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("export status=%d, want 200", w.Code)
-	}
-	var n int64
-	if err := s.db.Model(&db.AuditLog{}).Where("action = ?", "timeline_export").Count(&n).Error; err != nil {
-		t.Fatalf("count audit: %v", err)
-	}
-	if n == 0 {
-		t.Fatalf("no timeline_export audit row")
-	}
-}

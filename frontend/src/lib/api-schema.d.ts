@@ -662,26 +662,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/credentials/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export credentials
-         * @description Export all credentials as CSV
-         */
-        get: operations["exportCredentials"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/credentials/{cred_id}": {
         parameters: {
             query?: never;
@@ -1210,26 +1190,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/audit/logins/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export the login log as CSV
-         * @description Stream the sign-in, failed sign-in and sign-out rows selected by the same user/result/new-address filters as /audit/logins as a UTF-8 CSV file. The response headers publish the exported row count and whether the row cap truncated the selection.
-         */
-        get: operations["exportAuditLoginEvents"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/audit/logs": {
         parameters: {
             query?: never;
@@ -1242,26 +1202,6 @@ export interface paths {
          * @description Retrieve paginated audit log entries
          */
         get: operations["getAuditLogs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/audit/logs/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export the filtered operations log as CSV
-         * @description Stream the audit rows selected by the same filters as /audit/logs as a UTF-8 CSV file. The response headers publish the exported row count and whether the row cap truncated the selection.
-         */
-        get: operations["exportAuditLogsCSV"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1399,7 +1339,7 @@ export interface paths {
         };
         /**
          * Export tasks
-         * @description Export task history as CSV, optionally bounded by time, engagement and a row limit. `since`/`until` accept the dashboard relative form (`24h`, `7d`) or an RFC3339 instant, from the same parser the audit export uses, so "since 24h" cannot mean two different things depending on which export is open. A relative bound is measured backwards from now. `engagement=<id>` selects one exercise and `engagement=none` the tasks of agents that belong to none. Responses carry `X-Task-Export-Truncated`, `X-Task-Export-Scope` (every filter that shaped the rows, semicolon-separated and sorted, or `all`) and support `If-None-Match`, so a re-fetch of an unchanged window is a bodiless 304. The scope header exists because a filtered file looks exactly like an unfiltered one: the receiver has no other way to tell a scoped sample from the whole picture.
+         * @description Export task history as one JSON document, optionally bounded by time, engagement and a row limit. `since`/`until` accept the dashboard relative form (`24h`, `7d`) or an RFC3339 instant, from the same parser the audit export uses, so "since 24h" cannot mean two different things depending on which export is open. A relative bound is measured backwards from now. `engagement=<id>` selects one exercise and `engagement=none` the tasks of agents that belong to none. Responses carry `X-Task-Export-Truncated`, `X-Task-Export-Scope` (every filter that shaped the rows, semicolon-separated and sorted, or `all`) and support `If-None-Match`, so a re-fetch of an unchanged window is a bodiless 304. The scope header exists because a filtered file looks exactly like an unfiltered one: the receiver has no other way to tell a scoped sample from the whole picture.
          */
         get: operations["exportTasks"];
         put?: never;
@@ -2055,7 +1995,7 @@ export interface paths {
         };
         /**
          * One zip that hands over the whole exercise
-         * @description Ending an engagement means delivering it, and collecting the evidence by hand is four downloads and a spreadsheet - with the audit part the step that gets skipped, which is exactly the part an after-action reviewer needs. This assembles `summary.md` (the same document the summary export renders), `timeline.md` (the audited actions and task outcomes interleaved by time - the exercise as a story, for a reader who will not open a spreadsheet), `tasks.csv` (the default export columns, the engagement's hosts, rows inside its window), `audit.ndjson` (every hashed field of the window, verifiable offline), `agents.json` and `plugins.json` into one archive. Refused with 413 rather than truncated when it would exceed the bundle cap, because a half-delivered bundle is a handover that silently lacks evidence. Tenant-scoped: another tenant's engagement is a 404. The handover is audited as `engagement_bundle`.
+         * @description Ending an engagement means delivering it, and collecting the evidence by hand is four downloads and a spreadsheet - with the audit part the step that gets skipped, which is exactly the part an after-action reviewer needs. This assembles `summary.md` (the same document the summary export renders), `timeline.md` (the audited actions and task outcomes interleaved by time - the exercise as a story, for a reader who will not open a spreadsheet), `agents.json` (the default export columns, the engagement's hosts, rows inside its window), `audit.ndjson` (every hashed field of the window, verifiable offline), `agents.json` and `plugins.json` into one archive. Refused with 413 rather than truncated when it would exceed the bundle cap, because a half-delivered bundle is a handover that silently lacks evidence. Tenant-scoped: another tenant's engagement is a 404. The handover is audited as `engagement_bundle`.
          */
         get: operations["engagementBundle"];
         put?: never;
@@ -2467,30 +2407,6 @@ export interface paths {
         get: operations["getTimelineData"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/timeline/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export timeline
-         * @description Export timeline data
-         */
-        get: operations["exportTimeline"];
-        put?: never;
-        /**
-         * Export timeline as CSV
-         * @description Export the timeline as a CSV file. Filters are accepted from both query string and form body.
-         */
-        post: operations["exportTimelineCsv"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11437,8 +11353,8 @@ export interface operations {
                 include_screenshots?: string;
                 /** @description Include agents with no parent in the chained view; ignored when `linked=direct` */
                 include_unlinked?: string;
-                /** @description csv returns the fleet as a file (ID, Hostname, IP, OS, Username, Status, Protocol, Last Seen, Engagement) with X-Task-Export-Scope and X-Export-Truncated when the page is not the whole fleet. The per-agent /api/agents/{id}/export packages ONE host, which is a different document from the inventory. */
-                format?: "json" | "csv";
+                /** @description the answer returns the fleet as a file (ID, Hostname, IP, OS, Username, Status, Protocol, Last Seen, Engagement) with X-Task-Export-Scope and X-Export-Truncated when the page is not the whole fleet. The per-agent /api/agents/{id}/export packages ONE host, which is a different document from the inventory. */
+                format?: "json";
                 /** @description Page number */
                 page?: number;
                 /** @description Items per page */
@@ -12419,26 +12335,6 @@ export interface operations {
             };
         };
     };
-    exportCredentials: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file download */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
     getCredential: {
         parameters: {
             query?: never;
@@ -13202,46 +13098,6 @@ export interface operations {
             };
         };
     };
-    exportAuditLoginEvents: {
-        parameters: {
-            query?: {
-                user?: string;
-                result?: "ok" | "failed";
-                /** @description Only the sign-ins that came from an address the account had never used */
-                new_ip?: boolean;
-                /** @description Lower time bound (24h, 7d, 30d or an RFC3339 timestamp) */
-                since?: string;
-                /** @description Upper time bound (24h, 7d, 30d or an RFC3339 timestamp) */
-                until?: string;
-                /** @description Maximum rows to write (default 50000, max 200000) */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file of the selected login events */
-            200: {
-                headers: {
-                    "X-Audit-Export-Rows"?: number;
-                    "X-Audit-Export-Truncated"?: boolean;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Database is not initialized */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     getAuditLogs: {
         parameters: {
             query?: {
@@ -13287,56 +13143,6 @@ export interface operations {
                         };
                     };
                 };
-            };
-        };
-    };
-    exportAuditLogsCSV: {
-        parameters: {
-            query?: {
-                search?: string;
-                action?: string;
-                /** @description Match the action exactly (default) or as a substring for the coarse events-tab verbs */
-                match?: "exact" | "contains";
-                user?: string;
-                agent_id?: string;
-                result?: "success" | "failed";
-                category?: string;
-                scope?: "operations" | "all";
-                since?: string;
-                until?: string;
-                /** @description Maximum rows to write (default 50000, max 200000) */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file of the selected audit rows */
-            200: {
-                headers: {
-                    "X-Audit-Export-Rows"?: number;
-                    "X-Audit-Export-Truncated"?: boolean;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Invalid filter or time bound */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Database is not initialized */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -13642,9 +13448,7 @@ export interface operations {
                 until?: string;
                 /** @description Engagement id, or "none" for agents in no exercise */
                 engagement?: string;
-                /** @description csv (default) or json. The JSON variant carries the same rows, the same redaction and the same column truncation, so a script and a spreadsheet never disagree about what a cell held; the format is part of the ETag, so a revalidated CSV cannot answer a JSON request with 304. */
-                format?: "csv" | "json";
-                /** @description Comma-separated columns, in the order wanted: time, agent, type, command, result, error, status, task_id, engagement, operator, agent_id, retry_count, late_result. Three presets cover the common requests: `minimal` (task_id, agent, type, status), `default` (the historical set, format-aware) and `full` (every column, including agent_id and operator). A preset must be the whole value - `minimal,time` is a 400 rather than a guess - and an unknown name is a 400 naming the valid fields and presets. Absent means the default, and the resolved selection is part of the ETag because two column sets are two documents. */
+                /** @description Comma-separated columns, in the order wanted: time, agent, type, command, result, error, status, task_id, engagement, operator, agent_id, retry_count, late_result. Three presets cover the common requests: `minimal` (task_id, agent, type, status), `default` (the historical set) and `full` (every column, including agent_id and operator). A preset must be the whole value - `minimal,time` is a 400 rather than a guess - and an unknown name is a 400 naming the valid fields and presets. Absent means the default, and the resolved selection is part of the ETag because two column sets are two documents. */
                 fields?: string;
             };
             header?: never;
@@ -13653,13 +13457,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description CSV file */
+            /** @description The export as one JSON document (count, truncated, format, tasks) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: Record<string, never>;
+                    };
                 };
             };
             /** @description The caller already holds this export (If-None-Match matched) */
@@ -14794,7 +14600,7 @@ export interface operations {
     engagementBundle: {
         parameters: {
             query?: {
-                /** @description Comma-separated members to include: summary.md, timeline.md, tasks.csv, audit.ndjson, agents.json, credentials.json, iocs.json, plugins.json. Absent means all of them. A customer-facing handover can therefore leave out the credential inventory it does not need, and MANIFEST.json is always written because without it the archive cannot be verified. An unknown name is a 400 listing the valid ones. */
+                /** @description Comma-separated members to include: summary.md, timeline.md, audit.ndjson, agents.json, credentials.json, iocs.json, plugins.json. Absent means all of them. A customer-facing handover can therefore leave out the credential inventory it does not need, and MANIFEST.json is always written because without it the archive cannot be verified. An unknown name is a 400 listing the valid ones. */
                 include?: string;
             };
             header?: never;
@@ -14805,7 +14611,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description application/zip with summary.md, timeline.md, tasks.csv, audit.ndjson, agents.json, credentials.json, iocs.json, failures.json, plugins.json and MANIFEST.json. The response announces transport-level facts so a script have to unzip to learn them. */
+            /** @description application/zip with summary.md, timeline.md, audit.ndjson, agents.json, credentials.json, iocs.json, failures.json, plugins.json and MANIFEST.json. The response announces transport-level facts so a script have to unzip to learn them. */
             200: {
                 headers: {
                     /** @description SHA-256 of the archive itself, comparable before it is opened */
@@ -15118,8 +14924,8 @@ export interface operations {
     listPlugins: {
         parameters: {
             query?: {
-                /** @description csv returns the inventory as a downloadable file (ID, Name, Version, Type, Category, Author, Enabled) with X-Task-Export-Scope and X-Export-Truncated when the 200-row cap cut the answer. The per-plugin /api/plugins/{id}/export packages ONE plugin, which is a different artefact from what is installed at what version. */
-                format?: "json" | "csv";
+                /** @description the answer returns the inventory as a downloadable file (ID, Name, Version, Type, Category, Author, Enabled) with X-Task-Export-Scope and X-Export-Truncated when the 200-row cap cut the answer. The per-plugin /api/plugins/{id}/export packages ONE plugin, which is a different artefact from what is installed at what version. */
+                format?: "json";
                 /** @description Match name, description or author */
                 search?: string;
                 category?: string;
@@ -15571,56 +15377,6 @@ export interface operations {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data: Record<string, never>[];
                     };
-                };
-            };
-        };
-    };
-    exportTimeline: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Timeline export */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: Record<string, never>;
-                    };
-                };
-            };
-        };
-    };
-    exportTimelineCsv: {
-        parameters: {
-            query?: {
-                type?: string;
-                user?: string;
-                agent?: string;
-                /** Format: date-time */
-                from?: string;
-                /** Format: date-time */
-                to?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file download */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
                 };
             };
         };
@@ -25071,8 +24827,8 @@ export interface operations {
                 /** @description Comma-separated kinds to include - task, screenshot, credential, status. The operation previously documented a `types` parameter that the handler never read, so a client following the spec filtered nothing at all. */
                 kinds?: string;
                 limit?: number;
-                /** @description csv returns the same events, newest first, as a downloadable file (Time,Kind,Type,Title,Detail,Status, Ref ID). The timeline is the one list read IN ORDER, which is what a spreadsheet is good at; the default is JSON. */
-                format?: "json" | "csv";
+                /** @description the answer returns the same events, newest first, as a downloadable file (Time,Kind,Type,Title,Detail,Status, Ref ID). The timeline is the one list read IN ORDER, which is what a spreadsheet is good at; the default is JSON. */
+                format?: "json";
             };
             header?: never;
             path: {
@@ -25089,7 +24845,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
-                    "text/csv": string;
                 };
             };
             /** @description Agent not visible to this tenant */
@@ -25980,8 +25735,8 @@ export interface operations {
             query?: {
                 /** @description draft|blocked|running|failed|complete */
                 state?: string;
-                /** @description csv returns the checklist as a file with one row per run: progress, what waits for a person, and what stalled. A handover that carries tasks.csv and audit.ndjson but not this leaves the receiver rebuilding "where the structured path stood" from screenshots. */
-                format?: "json" | "csv";
+                /** @description the answer returns the checklist as a file with one row per run: progress, what waits for a person, and what stalled. A handover that carries agents.json and audit.ndjson but not this leaves the receiver rebuilding "where the structured path stood" from screenshots. */
+                format?: "json";
                 /** @description `1` keeps only the runs that are waiting for a HUMAN - an approval step that has not been approved - because "blocked" alone makes the reader open each run to learn whether the blocker is a person or a dependency. Filtering happens after the steps are decoded, since blocked is a property of a step rather than of the row. */
                 attention?: "1";
             };
@@ -26201,8 +25956,8 @@ export interface operations {
             query?: {
                 /** @description Scope the queue to one exercise (numeric id) or, with `none`, to hosts in no exercise - the same scope the failure, shape and duration reports take, so "which host in THIS exercise is not draining" is answerable. Echoed back as `engagement` so a caller can tell a scoped answer from an unscoped one. */
                 engagement?: string;
-                /** @description csv returns the backlog as a file (Agent ID, Hostname, Pending, Running, Oldest pending, Sleep, Stalled) with X-Task-Export-Scope. Every other stats report exports; the backlog is the one an operator attaches to "why is this host not responding", so it should not be the exception. */
-                format?: "json" | "csv";
+                /** @description the answer returns the backlog as a file (Agent ID, Hostname, Pending, Running, Oldest pending, Sleep, Stalled) with X-Task-Export-Scope. Every other stats report exports; the backlog is the one an operator attaches to "why is this host not responding", so it should not be the exception. */
+                format?: "json";
             };
             header?: never;
             path?: never;
@@ -26247,8 +26002,8 @@ export interface operations {
                 since?: string;
                 /** @description Scope the task half to one exercise (numeric id) or, with `none`, to hosts in no exercise - the same scope the failure report takes, so the two reports cannot disagree about which failures they are looking at. Echoed back as `engagement` so a caller can tell a scoped answer from an unscoped one. */
                 engagement?: string;
-                /** @description csv returns the task half as a downloadable file (Signature, Count, Agents, Top Agent, Top Agent Host, Top Agent Failures, Reasons, Example) - every other list in the console can be exported, and this is the analysis an operator pastes into a review. The notification half is left out because it is process state rather than a window. The file carries `X-Task-Export-Scope` like the other exports. */
-                format?: "json" | "csv";
+                /** @description the answer returns the task half as a downloadable file (Signature, Count, Agents, Top Agent, Top Agent Host, Top Agent Failures, Reasons, Example) - every other list in the console can be exported, and this is the analysis an operator pastes into a review. The notification half is left out because it is process state rather than a window. The file carries `X-Task-Export-Scope` like the other exports. */
+                format?: "json";
             };
             header?: never;
             path?: never;
@@ -26377,8 +26132,8 @@ export interface operations {
                 group_by?: "reason" | "type" | "agent" | "engagement";
                 /** @description Scope the report to one exercise (numeric id) or, with `none`, to hosts in no exercise. The after-action question is usually about ONE exercise, and answering it by exporting and filtering by hand is how the wrong window gets reviewed. */
                 engagement?: string;
-                /** @description csv returns the breakdown as a downloadable file (Key, Count, Distinct types, Example) with X-Task-Export-Scope and X-Export-Truncated when the 5000-row sample cut the answer. A truncated sample must not read as a complete one just because it left as a file. */
-                format?: "json" | "csv";
+                /** @description the answer returns the breakdown as a downloadable file (Key, Count, Distinct types, Example) with X-Task-Export-Scope and X-Export-Truncated when the 5000-row sample cut the answer. A truncated sample must not read as a complete one just because it left as a file. */
+                format?: "json";
             };
             header?: never;
             path?: never;
@@ -26436,8 +26191,8 @@ export interface operations {
             query?: {
                 /** @description Window, as a duration (`24h`) or a bare number of hours (`12`). Default 24h, capped at 720h. */
                 since?: string;
-                /** @description csv returns the table as a file with one row per (cause, platform) - a comma-joined platform list would need parsing again at the other end, and the counts would stop adding up. */
-                format?: "json" | "csv";
+                /** @description the answer returns the table as a file with one row per (cause, platform) - a comma-joined platform list would need parsing again at the other end, and the counts would stop adding up. */
+                format?: "json";
             };
             header?: never;
             path?: never;
@@ -26497,8 +26252,8 @@ export interface operations {
                 bucket?: "hour" | "day";
                 /** @description Scope the report to one exercise (numeric id) or, with `none`, to hosts in no exercise - the same scope the failure reports take. "How slow was THIS exercise" is a review question, and an unscoped answer to it is the wrong answer. It is part of the cache identity, so two consumers looking at different exercises cannot be served each other's cached answer. */
                 engagement?: string;
-                /** @description csv returns the table as a downloadable file (Key, Hostname, Count, Mean, p50, p95, Max, Completed, Failed, Success rate) with `X-Task-Export-Scope`. A CSV request **bypasses the cache**: the cache key does not carry the format (it is a rendering, not a filter), so serving one rendering from another would be a silent mismatch. */
-                format?: "json" | "csv";
+                /** @description the answer returns the table as a downloadable file (Key, Hostname, Count, Mean, p50, p95, Max, Completed, Failed, Success rate) with `X-Task-Export-Scope`. format (it is a rendering, not a filter), so serving one rendering from another would be a silent mismatch. */
+                format?: "json";
             };
             header?: never;
             path?: never;

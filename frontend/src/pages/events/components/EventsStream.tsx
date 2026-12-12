@@ -40,7 +40,6 @@ import {
   EVENT_SOURCES,
   fetchRegisteredEventSources,
   getEventSource,
-  serializeEventsToCsv,
   serializeEventsToJson,
   type FetchedEventStream,
 } from "./event-registry";
@@ -207,11 +206,6 @@ export default function EventsStream() {
                   onClick={() => downloadText(serializeEventsToJson(rows), "events.json")}
                 >
                   {t("events.export_json")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => downloadText(serializeEventsToCsv(rows), "events.csv")}
-                >
-                  {t("events.export_csv")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

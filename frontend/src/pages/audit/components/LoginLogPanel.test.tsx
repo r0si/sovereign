@@ -5,10 +5,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { LoginLogPanel } from "@/pages/audit/components/LoginLogPanel";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
-import { downloadBlob } from "@/lib/download";
 
 vi.mock("@/lib/api", () => ({ api: { get: vi.fn(), downloadGet: vi.fn() } }));
-vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
 
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
@@ -128,21 +126,6 @@ describe("LoginLogPanel", () => {
     renderPanel();
     await waitFor(() => expect(screen.getByText("audit.login_load_failed")).toBeTruthy());
     expect(screen.queryByText("audit.login_empty")).toBeNull();
-  });
-
-  it("exports the full filtered selection, not just the visible page", async () => {
-    const blob = new Blob(["Time,User\n"], { type: "text/csv" });
-    vi.mocked(api.downloadGet).mockResolvedValue({ blob, filename: "login-log-20261110-1900.csv" });
-
-    renderPanel();
-    await screen.findByText("alice");
-    fireEvent.click(screen.getByRole("button", { name: /audit\.login_export/ }));
-
-    await waitFor(() => expect(api.downloadGet).toHaveBeenCalledTimes(1));
-    const path = String(vi.mocked(api.downloadGet).mock.calls[0][0]);
-    expect(path).toContain("/audit/logins/export?");
-    expect(path).not.toContain("page=");
-    expect(vi.mocked(downloadBlob)).toHaveBeenCalledTimes(1);
   });
 
   it("offers a time range and keeps all-time as the default", async () => {

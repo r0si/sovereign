@@ -138,31 +138,13 @@ export default function LootPage() {
     }
   }, [selectedItems, loadLoot, t, confirm]);
 
-  const exportAll = (format: "json" | "csv" = "json") => {
+  const exportAll = () => {
     const exportData = {
       screenshots: filteredScreenshots,
       keylogs: filteredKeylogs,
       downloads: filteredDownloads,
     };
-    if (format === "csv") {
-      const esc = (v: unknown) => {
-        const s = String(v ?? "");
-        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      };
-      const rows: string[] = ["Type,Agent,Filename,Path,Created"];
-      for (const s of filteredScreenshots) {
-        rows.push([esc("screenshot"), esc(s.agent_id), esc(s.filename), esc(s.path), esc(s.created_at)].join(","));
-      }
-      for (const k of filteredKeylogs) {
-        rows.push([esc("keylog"), esc(k.agent_id), "", "", esc(k.created_at)].join(","));
-      }
-      for (const d of filteredDownloads) {
-        rows.push([esc("download"), esc(d.agent_id), esc(d.command), esc(d.result), esc(d.created_at)].join(","));
-      }
-      downloadText(rows.join("\n"), `loot-export-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
-    } else {
-      downloadJSON(exportData, `loot-export-${new Date().toISOString().slice(0, 10)}.json`);
-    }
+    downloadJSON(exportData, `loot-export-${new Date().toISOString().slice(0, 10)}.json`);
   };
 
   const downloadExfil = useCallback(async (d: DownloadTask) => {
@@ -207,11 +189,7 @@ export default function LootPage() {
       subtitle={t("loot.subtitle")}
       actions={
         <>
-          <Button variant="outline" onClick={() => exportAll("csv")} className="gap-1">
-            <FileUp aria-hidden="true" className="size-4" />
-            <span className="hidden sm:inline">{t("loot.export_csv")}</span>
-          </Button>
-          <Button onClick={() => exportAll("json")} className="gap-1">
+          <Button onClick={exportAll} className="gap-1">
             <FileUp aria-hidden="true" className="size-4" />
             <span>{t("loot.export_json")}</span>
           </Button>

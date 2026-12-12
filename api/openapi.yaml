@@ -268,10 +268,10 @@ paths:
           in: query
           schema:
             type: string
-            enum: [json, csv]
+            enum: [json]
             default: json
           description: >-
-            csv returns the fleet as a file (ID, Hostname, IP, OS, Username, Status, Protocol, Last Seen, Engagement) with
+            the answer returns the fleet as a file (ID, Hostname, IP, OS, Username, Status, Protocol, Last Seen, Engagement) with
             X-Task-Export-Scope and X-Export-Truncated when the page is not the whole fleet. The per-agent
             /api/agents/{id}/export packages ONE host, which is a different document from the inventory.
         - name: page
@@ -1477,22 +1477,6 @@ paths:
               schema:
                 type: string
 
-  /credentials/export:
-    get:
-      tags: [Credentials]
-      summary: Export credentials
-      description: Export all credentials as CSV
-      operationId: exportCredentials
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: CSV file download
-          content:
-            text/csv:
-              schema:
-                type: string
-
   /credentials/{cred_id}:
     get:
       tags: [Credentials]
@@ -2315,65 +2299,6 @@ paths:
                                     failed: {type: integer}
                                     ok: {type: integer}
 
-  /audit/logins/export:
-    get:
-      tags: [Audit]
-      summary: Export the login log as CSV
-      description: >-
-        Stream the sign-in, failed sign-in and sign-out rows selected by the
-        same user/result/new-address filters as /audit/logins as a UTF-8 CSV
-        file. The response headers publish the exported row count and whether
-        the row cap truncated the selection.
-      operationId: exportAuditLoginEvents
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: user
-          in: query
-          schema:
-            type: string
-        - name: result
-          in: query
-          schema:
-            type: string
-            enum: [ok, failed]
-        - name: new_ip
-          in: query
-          description: Only the sign-ins that came from an address the account had never used
-          schema:
-            type: boolean
-        - name: since
-          in: query
-          description: Lower time bound (24h, 7d, 30d or an RFC3339 timestamp)
-          schema:
-            type: string
-        - name: until
-          in: query
-          description: Upper time bound (24h, 7d, 30d or an RFC3339 timestamp)
-          schema:
-            type: string
-        - name: limit
-          in: query
-          description: Maximum rows to write (default 50000, max 200000)
-          schema:
-            type: integer
-            default: 50000
-      responses:
-        '200':
-          description: CSV file of the selected login events
-          headers:
-            X-Audit-Export-Rows:
-              schema:
-                type: integer
-            X-Audit-Export-Truncated:
-              schema:
-                type: boolean
-          content:
-            text/csv:
-              schema:
-                type: string
-        '503':
-          description: Database is not initialized
   /audit/logs:
     get:
       tags: [Audit]
@@ -2472,86 +2397,6 @@ paths:
                               $ref: '#/components/schemas/AuditLog'
                           total:
                             type: integer
-  /audit/logs/export:
-    get:
-      tags: [Audit]
-      summary: Export the filtered operations log as CSV
-      description: >-
-        Stream the audit rows selected by the same filters as /audit/logs as a
-        UTF-8 CSV file. The response headers publish the exported row count and
-        whether the row cap truncated the selection.
-      operationId: exportAuditLogsCSV
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: search
-          in: query
-          schema:
-            type: string
-        - name: action
-          in: query
-          schema:
-            type: string
-        - name: match
-          in: query
-          description: Match the action exactly (default) or as a substring for the coarse events-tab verbs
-          schema:
-            type: string
-            enum: [exact, contains]
-        - name: user
-          in: query
-          schema:
-            type: string
-        - name: agent_id
-          in: query
-          schema:
-            type: string
-        - name: result
-          in: query
-          schema:
-            type: string
-            enum: [success, failed]
-        - name: category
-          in: query
-          schema:
-            type: string
-        - name: scope
-          in: query
-          schema:
-            type: string
-            enum: [operations, all]
-        - name: since
-          in: query
-          schema:
-            type: string
-        - name: until
-          in: query
-          schema:
-            type: string
-        - name: limit
-          in: query
-          description: Maximum rows to write (default 50000, max 200000)
-          schema:
-            type: integer
-            default: 50000
-      responses:
-        '200':
-          description: CSV file of the selected audit rows
-          headers:
-            X-Audit-Export-Rows:
-              schema:
-                type: integer
-            X-Audit-Export-Truncated:
-              schema:
-                type: boolean
-          content:
-            text/csv:
-              schema:
-                type: string
-        '400':
-          description: Invalid filter or time bound
-        '503':
-          description: Database is not initialized
   /audit/actions:
     get:
       tags: [Audit]
@@ -2888,7 +2733,7 @@ paths:
       tags: [Tasks]
       summary: Export tasks
       description: >-
-        Export task history as CSV, optionally bounded by time, engagement and a row limit. `since`/`until`
+        Export task history as one JSON document, optionally bounded by time, engagement and a row limit. `since`/`until`
         accept the dashboard relative form (`24h`, `7d`) or an RFC3339 instant, from the same parser the audit
         export uses, so "since 24h" cannot mean two different things depending on which export is open. A
         relative bound is measured backwards from now. `engagement=<id>` selects one exercise and
@@ -2917,30 +2762,29 @@ paths:
           in: query
           description: Engagement id, or "none" for agents in no exercise
           schema: {type: string}
-        - name: format
-          in: query
-          description: >-
-            csv (default) or json. The JSON variant carries the same rows, the same redaction and the same
-            column truncation, so a script and a spreadsheet never disagree about what a cell held; the format
-            is part of the ETag, so a revalidated CSV cannot answer a JSON request with 304.
-          schema: {type: string, enum: [csv, json], default: csv}
         - name: fields
           in: query
           description: >-
             Comma-separated columns, in the order wanted: time, agent, type, command, result, error, status,
             task_id, engagement, operator, agent_id, retry_count, late_result. Three presets cover the common requests: `minimal`
-            (task_id, agent, type, status), `default` (the historical set, format-aware) and `full` (every
+            (task_id, agent, type, status), `default` (the historical set) and `full` (every
             column, including agent_id and operator). A preset must be the whole value - `minimal,time` is a 400 rather than a
             guess - and an unknown name is a 400 naming the valid fields and presets. Absent means the default,
             and the resolved selection is part of the ETag because two column sets are two documents.
           schema: {type: string}
       responses:
         '200':
-          description: CSV file
+          description: The export as one JSON document (count, truncated, format, tasks)
           content:
-            text/csv:
+            application/json:
               schema:
-                type: string
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
         '304':
           description: The caller already holds this export (If-None-Match matched)
         '400':
@@ -4205,7 +4049,7 @@ paths:
         spreadsheet - with the audit part the step that gets skipped, which is exactly the part an after-action
         reviewer needs. This assembles `summary.md` (the same document the summary export renders), `timeline.md`
         (the audited actions and task outcomes interleaved by time - the exercise as a story, for a reader who will
-        not open a spreadsheet), `tasks.csv`
+        not open a spreadsheet), `agents.json`
         (the default export columns, the engagement's hosts, rows inside its window), `audit.ndjson` (every hashed
         field of the window, verifiable offline), `agents.json` and `plugins.json` into one archive. Refused with 413
         rather than truncated when it would exceed the bundle cap, because a half-delivered bundle is a handover that
@@ -4222,7 +4066,7 @@ paths:
         - name: include
           in: query
           description: >-
-            Comma-separated members to include: summary.md, timeline.md, tasks.csv, audit.ndjson, agents.json,
+            Comma-separated members to include: summary.md, timeline.md, audit.ndjson, agents.json,
             credentials.json, iocs.json, plugins.json. Absent means all of them. A customer-facing handover can
             therefore leave out the credential inventory it does not need, and MANIFEST.json is always written
             because without it the archive cannot be verified. An unknown name is a 400 listing the valid ones.
@@ -4230,7 +4074,7 @@ paths:
       responses:
         '200':
           description: >-
-            application/zip with summary.md, timeline.md, tasks.csv, audit.ndjson, agents.json, credentials.json,
+            application/zip with summary.md, timeline.md, audit.ndjson, agents.json, credentials.json,
             iocs.json, failures.json, plugins.json and MANIFEST.json. The response announces transport-level facts so a script
             have to unzip to learn them.
           headers:
@@ -4600,10 +4444,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the inventory as a downloadable file (ID, Name, Version, Type, Category, Author, Enabled) with
+            the answer returns the inventory as a downloadable file (ID, Name, Version, Type, Category, Author, Enabled) with
             X-Task-Export-Scope and X-Export-Truncated when the 200-row cap cut the answer. The per-plugin
             /api/plugins/{id}/export packages ONE plugin, which is a different artefact from what is installed at what version.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
         - name: search
           in: query
           description: Match name, description or author
@@ -5102,62 +4946,6 @@ paths:
                         type: array
                         items:
                           type: object
-  /api/timeline/export:
-    get:
-      tags: [Timeline]
-      summary: Export timeline
-      description: Export timeline data
-      operationId: exportTimeline
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Timeline export
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        type: object
-    post:
-      tags: [Timeline]
-      summary: Export timeline as CSV
-      description: >-
-        Export the timeline as a CSV file. Filters are accepted from both
-        query string and form body.
-      operationId: exportTimelineCsv
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: type
-          in: query
-          schema: { type: string }
-        - name: user
-          in: query
-          schema: { type: string }
-        - name: agent
-          in: query
-          schema: { type: string }
-        - name: from
-          in: query
-          schema: { type: string }
-          format: date-time
-        - name: to
-          in: query
-          schema: { type: string }
-          format: date-time
-      responses:
-        '200':
-          description: CSV file download
-          content:
-            text/csv:
-              schema:
-                type: string
-
   /api/lateral/history/{id}:
     get:
       tags: [Lateral Movement]
@@ -12101,18 +11889,16 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the same events, newest first, as a downloadable file (Time,Kind,Type,Title,Detail,Status,
+            the answer returns the same events, newest first, as a downloadable file (Time,Kind,Type,Title,Detail,Status,
             Ref ID). The timeline is the one list read IN ORDER, which is what a spreadsheet is good at; the default
             is JSON.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: Timeline entries, newest first
           content:
             application/json:
               schema: {type: object}
-            text/csv:
-              schema: {type: string}
         '404': {description: Agent not visible to this tenant}
   /agents/{id}/hostinfo:
     post:
@@ -12775,10 +12561,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the checklist as a file with one row per run: progress, what waits for a person, and what stalled. A handover
-            that carries tasks.csv and audit.ndjson but not this leaves the receiver rebuilding "where the structured path stood" from
+            the answer returns the checklist as a file with one row per run: progress, what waits for a person, and what stalled. A handover
+            that carries agents.json and audit.ndjson but not this leaves the receiver rebuilding "where the structured path stood" from
             screenshots.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
         - name: attention
           in: query
           description: >-
@@ -12963,10 +12749,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the backlog as a file (Agent ID, Hostname, Pending, Running, Oldest pending, Sleep, Stalled) with
+            the answer returns the backlog as a file (Agent ID, Hostname, Pending, Running, Oldest pending, Sleep, Stalled) with
             X-Task-Export-Scope. Every other stats report exports; the backlog is the one an operator attaches to "why is this host
             not responding", so it should not be the exception.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: The backlog, busiest first
@@ -13029,10 +12815,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the task half as a downloadable file (Signature, Count, Agents, Top Agent, Top Agent Host, Top Agent Failures, Reasons, Example) - every other list in the
+            the answer returns the task half as a downloadable file (Signature, Count, Agents, Top Agent, Top Agent Host, Top Agent Failures, Reasons, Example) - every other list in the
             console can be exported, and this is the analysis an operator pastes into a review. The notification half is left
             out because it is process state rather than a window. The file carries `X-Task-Export-Scope` like the other exports.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: The dominant shapes, tasks and notifications
@@ -13209,10 +12995,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the breakdown as a downloadable file (Key, Count, Distinct types, Example) with X-Task-Export-Scope and
+            the answer returns the breakdown as a downloadable file (Key, Count, Distinct types, Example) with X-Task-Export-Scope and
             X-Export-Truncated when the 5000-row sample cut the answer. A truncated sample must not read as a complete one just
             because it left as a file.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: Buckets, most common first
@@ -13286,9 +13072,9 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the table as a file with one row per (cause, platform) - a comma-joined platform list would need parsing again
+            the answer returns the table as a file with one row per (cause, platform) - a comma-joined platform list would need parsing again
             at the other end, and the counts would stop adding up.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: Failure causes in the window
@@ -13367,10 +13153,10 @@ paths:
         - name: format
           in: query
           description: >-
-            csv returns the table as a downloadable file (Key, Hostname, Count, Mean, p50, p95, Max, Completed, Failed,
-            Success rate) with `X-Task-Export-Scope`. A CSV request **bypasses the cache**: the cache key does not carry the
+            the answer returns the table as a downloadable file (Key, Hostname, Count, Mean, p50, p95, Max, Completed, Failed,
+            Success rate) with `X-Task-Export-Scope`.
             format (it is a rendering, not a filter), so serving one rendering from another would be a silent mismatch.
-          schema: {type: string, enum: [json, csv], default: json}
+          schema: {type: string, enum: [json], default: json}
       responses:
         '200':
           description: >-

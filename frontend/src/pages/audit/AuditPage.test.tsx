@@ -51,27 +51,6 @@ function renderPage(entry = "/audit") {
 }
 
 describe("AuditPage tabs", () => {
-  it("shows only one CSV export at a time, and it exports the visible table", async () => {
-    renderPage();
-
-    // The events tab owns the header export.
-    expect(await screen.findByRole("button", { name: /audit\.export_page_csv/ })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: /audit\.tab_logins/ }));
-
-    // The header export must disappear: otherwise it would export the events
-    // table while the login log is the visible one.
-    await screen.findByLabelText("audit.login_user_filter");
-    expect(screen.queryAllByRole("button", { name: /audit\.export_page_csv/ })).toHaveLength(0);
-    // The login panel owns its own full-selection export.
-    const loginExport = screen.getByRole("button", { name: /audit\.login_export/ });
-    expect(screen.getByRole("tabpanel").contains(loginExport)).toBe(true);
-
-    // Switching back restores the events export.
-    fireEvent.click(screen.getByRole("tab", { name: /audit\.tab_events/ }));
-    const back = await screen.findByRole("button", { name: /audit\.export_page_csv/ });
-    expect(back.closest("[role=tabpanel]")).toBeNull();
-  });
 
   it("opens the operations tab pinned to a beacon from a deep link", async () => {
     renderPage("/audit?tab=operations&agent_id=agent-abc");

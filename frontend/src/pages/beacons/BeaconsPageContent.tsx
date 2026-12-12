@@ -303,9 +303,9 @@ export default function AgentsPageContent() {
     failureWindow,
   });
   const {
-    exporting, batchScreenshot, batchSleep,
+    batchScreenshot, batchSleep,
     killAgent, deleteAgent, uninstallAgent, batchDelete, bulkKill, bulkUninstall,
-    handleCmdSubmit, submitQuickSleep, submitNotes, doBatchScreenshot, doBatchSleep, exportCSV,
+    handleCmdSubmit, submitQuickSleep, submitNotes, doBatchScreenshot, doBatchSleep,
   } = bulkOps;
 
   const { handleMenuAction, handleQuickNav } = useAgentMenuAction({
@@ -342,8 +342,6 @@ export default function AgentsPageContent() {
         onToggleBulk={() => { setBulkMode((p) => !p); if (!bulkMode) setSelected(new Set()); }}
         showResults={showResults}
         onToggleResults={() => { setShowResults((p) => !p); if (!showResults) setBulkMode(true); }}
-        exporting={exporting}
-        onExport={(w) => void exportCSV(w as FailureWindow | undefined)}
         autoRefresh={autoRefresh}
         onToggleAutoRefresh={() => setAutoRefresh((p) => !p)}
         effectiveViewMode={effectiveViewMode}

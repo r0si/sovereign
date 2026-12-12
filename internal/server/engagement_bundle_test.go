@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -141,7 +140,7 @@ func TestEngagementBundle(t *testing.T) {
 		}
 		members[file.Name] = content
 	}
-	for _, name := range []string{"summary.md", "timeline.md", "tasks.csv", "audit.ndjson", "agents.json", "credentials.json", "iocs.json", "failures.json", "plugins.json", "MANIFEST.json"} {
+	for _, name := range []string{"summary.md", "timeline.md", "audit.ndjson", "agents.json", "credentials.json", "iocs.json", "failures.json", "plugins.json", "MANIFEST.json"} {
 		if _, ok := members[name]; !ok {
 			t.Fatalf("the bundle is missing %s (has %v)", name, keysOf(members))
 		}
@@ -158,7 +157,7 @@ func TestEngagementBundle(t *testing.T) {
 		t.Fatalf("timeline.md = %q", timeline)
 	}
 	// The task line shows the command and outcome, not the result text: the timeline is a narrative, and the
-	// result belongs in tasks.csv where it is not flattened into one cell.
+	// result belongs in the JSON members where it is not flattened into one cell.
 	for _, want := range []string{"## What went wrong", "| Failures | Hosts | Busiest host | Shape |", "| Time (UTC) | Kind | Detail |", "whoami", "task_create"} {
 		if !strings.Contains(timeline, want) {
 			t.Fatalf("timeline.md is missing %q:\n%s", want, timeline)
@@ -173,23 +172,6 @@ func TestEngagementBundle(t *testing.T) {
 	auditIndex := strings.Index(timeline, "task_create")
 	if taskIndex < 0 || auditIndex < 0 || taskIndex > auditIndex {
 		t.Fatalf("timeline is not ordered by time (task at %d, audit at %d):\n%s", taskIndex, auditIndex, timeline)
-	}
-
-	// tasks.csv holds the in-window task only.
-	records, err := csv.NewReader(bytes.NewReader(members["tasks.csv"])).ReadAll()
-	if err != nil {
-		t.Fatalf("tasks.csv: %v", err)
-	}
-	// Header plus the two in-window tasks: the completed one and the failed one seeded for failures.json.
-	if len(records) != 3 {
-		t.Fatalf("tasks.csv rows = %d, want header + 2 (the in-window tasks)", len(records))
-	}
-	joinedRows := ""
-	for _, row := range records[1:] {
-		joinedRows += strings.Join(row, ",") + "\n"
-	}
-	if !strings.Contains(joinedRows, "inside-window") {
-		t.Fatalf("tasks.csv rows = %v, want the completed in-window task", records[1:])
 	}
 
 	// audit.ndjson holds the in-window row with both hashes, so it can be verified offline.
@@ -481,7 +463,7 @@ func TestEngagementBundleVerify(t *testing.T) {
 	}
 
 	// 2. A single flipped byte inside a member is detected.
-	corrupted := corruptZipMember(t, archiveBytes, "tasks.csv")
+	corrupted := corruptZipMember(t, archiveBytes, "agents.json")
 	code, data = verify(corrupted)
 	if code != http.StatusOK {
 		t.Fatalf("verify status = %d", code)

@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
-	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -109,7 +108,7 @@ func (s *Server) handleEngagementBundle(c *gin.Context) {
 		return
 	}
 
-	// The window rows are fetched once: tasks.csv and timeline.md are two views of the same set, and a second
+	// The window rows are fetched once: agents.json and timeline.md are two views of the same set, and a second
 	// query could see a different one.
 	var windowTasks []db.Task
 	if len(agentIDs) > 0 {
@@ -122,34 +121,6 @@ func (s *Server) handleEngagementBundle(c *gin.Context) {
 			handleQueryError(c, err, "Failed to load the engagement tasks")
 			return
 		}
-	}
-
-	// tasks.csv - the same columns the export offers, in the default order.
-	if len(agentIDs) > 0 && !add("tasks.csv", func(w bundleWriter) error {
-		tasks := windowTasks
-		f, err := w.Create("tasks.csv")
-		if err != nil {
-			return err
-		}
-		writer := csv.NewWriter(f)
-		fields := defaultExportFields("csv")
-		headers := make([]string, 0, len(fields))
-		for _, field := range fields {
-			headers = append(headers, field.header)
-		}
-		writer.Write(headers)
-		for _, task := range tasks {
-			row := make([]string, 0, len(fields))
-			for _, field := range fields {
-				row = append(row, field.value(task, task.Agent.Hostname, engagement.Name))
-			}
-			writer.Write(row)
-		}
-		writer.Flush()
-		return writer.Error()
-	}) {
-		fail()
-		return
 	}
 
 	// The audit rows are fetched once as well: audit.ndjson is the verifiable form, timeline.md the readable one,
@@ -452,7 +423,7 @@ func buildEngagementTimeline(engagement db.Engagement, tasks []db.Task, auditRow
 	shown := 0
 	for _, item := range entries {
 		if shown >= maxLines {
-			fmt.Fprintf(&body, "\n_%d later entries omitted; the full record is in audit.ndjson and tasks.csv._\n",
+			fmt.Fprintf(&body, "\n_%d later entries omitted; the full record is in audit.ndjson._\n",
 				len(entries)-shown)
 			break
 		}
