@@ -489,19 +489,6 @@ func notificationTargetHost(target string) string {
 	return parsed.Host
 }
 
-// intFromView coerces a counter out of a stats view.
 //
 // A silent zero is the dangerous failure mode: "delivered: 0" in an export reads as "this route never delivered", which is a
 // stronger claim than "the value did not have the type I expected".
-func intFromView(value interface{}) int {
-	switch typed := value.(type) {
-	case int:
-		return typed
-	case int64:
-		return int(typed)
-	case float64:
-		return int(typed)
-	default:
-		return 0
-	}
-}

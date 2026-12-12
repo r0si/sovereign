@@ -37,9 +37,11 @@ func TestLateResultIsExportable(t *testing.T) {
 		return doc.Tasks[0]
 	}
 
+	// The default document carries late_result: with the CSV rendering retired there is one
+	// default column set, and it is the JSON one.
 	def := export("")
-	if _, ok := def["late_result"]; ok {
-		t.Fatalf("the default export gained a late_result key: %v", def)
+	if _, ok := def["late_result"]; !ok {
+		t.Fatalf("the default export is missing late_result: %v", def)
 	}
 
 	selected := export("?fields=type,late_result")

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -175,7 +174,7 @@ func TestTaskExportIsSentWhole(t *testing.T) {
 		t.Fatalf("X-Task-Export-Truncated = %q, want false", got)
 	}
 	// The filename carries a time, so two exports in one day do not overwrite each other.
-	if cd := w.Header().Get("Content-Disposition"); !regexp.MustCompile(`sovereign_tasks_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.csv`).MatchString(cd) {
+	if cd := w.Header().Get("Content-Disposition"); !regexp.MustCompile(`sovereign_tasks_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.json`).MatchString(cd) {
 		t.Fatalf("Content-Disposition = %q, want a timestamped filename", cd)
 	}
 	// An unfiltered export says `all`, and a filtered one names every filter: the receiver of the file has no other way to tell
@@ -216,12 +215,12 @@ func TestTaskExportReportsTruncation(t *testing.T) {
 	if got := w.Header().Get("X-Task-Export-Truncated"); got != "true" {
 		t.Fatalf("X-Task-Export-Truncated = %q, want true (limit=1 of 3 tasks)", got)
 	}
-	records, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
-	if err != nil {
-		t.Fatalf("csv: %v", err)
+	var doc exportDoc
+	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode: %v (%s)", err, w.Body.String())
 	}
-	if len(records) != 2 {
-		t.Fatalf("records = %d, want header + 1 row", len(records))
+	if len(doc.Tasks) != 1 || !doc.Truncated {
+		t.Fatalf("document = %d rows (truncated=%v), want 1 and truncated=true", len(doc.Tasks), doc.Truncated)
 	}
 }
 
