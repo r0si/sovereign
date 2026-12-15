@@ -129,6 +129,7 @@ export default memo(function ClipboardSection({ agentId, online }: ClipboardSect
 
   return (
     <CollectCard
+      className=""
       title={t("agents.clipboard_title")}
       icon={Clipboard}
       tone="info"
@@ -168,7 +169,7 @@ export default memo(function ClipboardSection({ agentId, online }: ClipboardSect
               <span className="flex items-center gap-2 text-xs font-medium text-foreground">
                 {t("agents.clipboard_current")}
                 {online && live && (
-                  <span className="inline-flex items-center gap-1 text-micro-sm font-normal text-success">
+                  <span className="inline-flex items-center gap-1 text-micro-sm font-normal text-success-ink">
                     <span className="size-1.5 animate-pulse rounded-full bg-success" />
                     {t("agents.clipboard_live_on")}
                   </span>

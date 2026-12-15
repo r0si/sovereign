@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/r0si/sovereign/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -56,7 +57,7 @@ func (s *Server) withBusyRetry(op string, fn func() error) error {
 		}
 		jitter, _ := rand.Int(rand.Reader, big.NewInt(int64(dbRetryBaseBackoff)))
 		backoff := time.Duration(attempt)*dbRetryBaseBackoff + time.Duration(jitter.Int64())
-		slog.Warn("PostgreSQL write contention, retrying", "op", op, "attempt", attempt, "backoff_ms", backoff.Milliseconds(), "error", err)
+		slog.Warn("Database write contention, retrying", "op", op, "attempt", attempt, "backoff_ms", backoff.Milliseconds(), "error", err)
 		busyRetrySleep(backoff)
 	}
 	return err
@@ -70,6 +71,9 @@ func (s *Server) withBusyRetry(op string, fn func() error) error {
 func isTransientDBError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if db.IsSQLiteLockError(err) {
+		return true
 	}
 	s := err.Error()
 	// Serialization / deadlock (SQLSTATE class 40): concurrent writers conflicted.

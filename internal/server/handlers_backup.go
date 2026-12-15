@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/r0si/sovereign/internal/db"
 )
 
 type backupEntry struct {
@@ -84,33 +85,26 @@ func verifyRestoredDB(dbPath string) error {
 }
 
 // verifyRestoredDBDeep runs the full gate on a restore candidate: file size and
-// PostgreSQL-readable probe. A header-valid but truncated/corrupt file must
-// never replace the live database.
+// a read-only SQLite integrity/schema probe. A header-valid but truncated or
+// corrupt file must never replace the live database.
 func verifyRestoredDBDeep(dbPath string) error {
 	if err := verifyRestoredDB(dbPath); err != nil {
 		return err
 	}
-	// PostgreSQL restores use pg_dump/pg_restore logical dumps rather than
-	// raw SQLite file bytes; the size/probe check below is the best effort.
-	fi, err := os.Stat(dbPath)
-	if err != nil {
-		return fmt.Errorf("cannot stat restored file: %w", err)
-	}
-	if fi.Size() < 1024 {
-		return fmt.Errorf("restored file too small (%d bytes) — likely truncated", fi.Size())
-	}
-	return nil
+	return db.VerifySQLiteFile(dbPath)
 }
 
-// prepareRestoreSource returns a reader over the raw bytes of an upload
-// or on-disk backup. Plain text/JSON files pass through untouched;
-// encrypted .fbk files (produced by the scheduled BackupManager) are
-// decrypted with the configured backup key and verified before use.
+// prepareRestoreSource returns a reader over the raw SQLite bytes of an upload
+// or on-disk backup. Plain SQLite files pass through untouched; encrypted .fbk
+// files (produced by the scheduled BackupManager) are decrypted with the
+// configured backup key and verified before use.
 func (s *Server) prepareRestoreSource(src io.Reader, ext string) (io.Reader, error) {
 	br := bufio.NewReader(src)
-	if ext != ".fbk" {
-		// Non-.fbk files are treated as pass-through logical dumps.
+	if isSQLiteFile(br) {
 		return br, nil
+	}
+	if ext != ".fbk" {
+		return nil, errors.New("file is not a valid SQLite database")
 	}
 	data, err := io.ReadAll(br)
 	if err != nil {

@@ -49,8 +49,6 @@ nobody reads.
 
 | Page | What it answers |
 |---|---|
-| [FRONTEND_CONVENTIONS.md](FRONTEND_CONVENTIONS.md) | How pages, hooks and API calls are structured |
-| [frontend-style-conventions.md](frontend-style-conventions.md) | Tokens, spacing and component conventions |
+| [FRONTEND_CONVENTIONS.md](FRONTEND_CONVENTIONS.md) | Pages, hooks, API calls, tokens, spacing and component conventions |
 | [FRONTEND_PERF.md](FRONTEND_PERF.md) | The bundle and first-paint budgets, and what spends them |
 | [FRONTEND_API_PATHS.md](FRONTEND_API_PATHS.md) | The frontend/backend path contract |
-| [archive/UIUX_AUDIT.md](archive/UIUX_AUDIT.md) | Archived interface audit history |

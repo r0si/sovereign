@@ -28,6 +28,7 @@ import { useI18n } from "@/lib/i18n";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { logger } from "@/lib/logger";
 import { useInteractStore } from "@/lib/interact-store";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Bug } from "lucide-react";
 import { Banner } from "@/components/ui/banner";
@@ -347,7 +348,7 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
         embedded={embedded}
         onClose={onClose}
       />
-      <div className={cn("min-h-0", embedded && "flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6")}>
+      <div className={cn("min-h-0", embedded && "flex-1 overflow-y-auto px-(--page-pad-x) py-(--page-pad-y)")}>
         {body}
       </div>
     </div>
@@ -371,19 +372,21 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
   if (!data) {
     return wrap(
       <PageContainer embedded={embedded}>
-        <div className="py-8 text-center">
-          <Bug className="size-4" />
-          <h2 className="text-xl font-semibold tracking-tight text-foreground leading-tight mb-2">{loadError ? t("agents.detail_load_failed") : t("agents.detail_not_found")}</h2>
-          <p className="text-sm text-muted-foreground mb-6">{loadError ? t("agents.detail_load_error_msg") : t("agents.detail_not_found_msg")}</p>
-          <div className="flex items-center justify-center gap-3">
-            {loadError && <Button variant="default" onClick={() => loadDetail()}>{t("agents.detail_retry")}</Button>}
-            {onClose ? (
-              <Button variant="default" onClick={onClose}>{t("agents.detail_back_to_agents")}</Button>
-            ) : (
-              <Button render={<Link to="/beacons" />}>{t("agents.detail_back_to_agents")}</Button>
-            )}
-          </div>
-        </div>
+        <EmptyState
+          icon={Bug}
+          title={loadError ? t("agents.detail_load_failed") : t("agents.detail_not_found")}
+          message={loadError ? t("agents.detail_load_error_msg") : t("agents.detail_not_found_msg")}
+          action={
+            <div className="flex items-center justify-center gap-3">
+              {loadError && <Button variant="default" onClick={() => loadDetail()}>{t("agents.detail_retry")}</Button>}
+              {onClose ? (
+                <Button variant={loadError ? "outline" : "default"} onClick={onClose}>{t("agents.detail_back_to_agents")}</Button>
+              ) : (
+                <Button variant={loadError ? "outline" : "default"} render={<Link to="/beacons" />}>{t("agents.detail_back_to_agents")}</Button>
+              )}
+            </div>
+          }
+        />
       </PageContainer>,
     );
   }
@@ -416,41 +419,8 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
             if (days < 0) return <Banner tone="destructive">{t("agents.detail_kill_date_expired")}</Banner>;
             return null;
           })()}
-      <div className="grid grid-cols-1 items-start gap-y-0 lg:grid-cols-2 lg:gap-x-6">
-        <div className="min-w-0">
-          <AISuggestCard agentId={id} online={status === "online"} />
-          <AgentStatsGrid
-            agent={agent as Partial<AgentDetailExt>}
-            linkQuality={data?.link_quality}
-            uptime={data?.uptime}
-            timeSinceLastSeen={data?.time_since_last_seen}
-            sleepValue={sleepValue}
-            jitterValue={jitterValue}
-            onSleepChange={handleSleepChange}
-            onJitterChange={handleJitterChange}
-            onApplySleep={handleApplySleep}
-            sleepSaving={sleepSaving}
-            status={status}
-            childAgents={childAgents}
-            childrenExpanded={childrenExpanded}
-            onToggleChildren={handleToggleChildren}
-            onExportJSON={exportJSON}
-            onExportMarkdown={exportMarkdown}
-            onCopyAllInfo={copyAllInfo}
-            killDate={agent?.kill_date}
-            onSetKillDate={handleSetKillDate}
-            onClearKillDate={handleClearKillDate}
-            rail
-          />
-
-          <Collapsible open={childrenExpanded} onOpenChange={setChildrenExpanded}>
-            <CollapsibleContent>
-              <AgentChildList childAgents={childAgents} />
-            </CollapsibleContent>
-          </Collapsible>
-        </div>
-
-        <div className="min-w-0">
+      <div className="grid grid-cols-1 items-start gap-(--page-gap) lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-(--page-gap)">
           {status === "online" && (
             <QuickShellSection
               expanded={shellExpanded}
@@ -486,18 +456,53 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
 
           <Suspense fallback={null}><ConnectionLogSection logs={logs} /></Suspense>
         </div>
+
+        <aside className="flex min-w-0 flex-col gap-(--page-gap) lg:sticky lg:top-4">
+          <AISuggestCard agentId={id} online={status === "online"} />
+          <AgentStatsGrid
+            agent={agent as Partial<AgentDetailExt>}
+            linkQuality={data?.link_quality}
+            uptime={data?.uptime}
+            timeSinceLastSeen={data?.time_since_last_seen}
+            sleepValue={sleepValue}
+            jitterValue={jitterValue}
+            onSleepChange={handleSleepChange}
+            onJitterChange={handleJitterChange}
+            onApplySleep={handleApplySleep}
+            sleepSaving={sleepSaving}
+            status={status}
+            childAgents={childAgents}
+            childrenExpanded={childrenExpanded}
+            onToggleChildren={handleToggleChildren}
+            onExportJSON={exportJSON}
+            onExportMarkdown={exportMarkdown}
+            onCopyAllInfo={copyAllInfo}
+            killDate={agent?.kill_date}
+            onSetKillDate={handleSetKillDate}
+            onClearKillDate={handleClearKillDate}
+            rail
+          />
+
+          <Collapsible open={childrenExpanded} onOpenChange={setChildrenExpanded}>
+            <CollapsibleContent>
+              <AgentChildList childAgents={childAgents} />
+            </CollapsibleContent>
+          </Collapsible>
+        </aside>
       </div>
 
       <ConfirmModal open={confirmKill} title={t("agents.kill_agent")} message={t("agents.kill_msg")} confirmText={t("agents.kill")} danger onConfirm={async () => { if (await runKillAgent()) setConfirmKill(false); }} onCancel={() => setConfirmKill(false)} />
       <ConfirmModal open={confirmUninstall} title={t("agents.uninstall_agent")} message={t("agents.uninstall_msg")} confirmText={t("agents.uninstall")} danger onConfirm={async () => { if (await runUninstallAgent()) setConfirmUninstall(false); }} onCancel={() => setConfirmUninstall(false)} />
       {confirmKillDate && (
         <Dialog open={confirmKillDate} onOpenChange={(v) => !v && setConfirmKillDate(false)}>
-          <DialogContent size="md" className="w-80 gap-0">
+          <DialogContent size="sm" className="gap-0">
             <DialogHeader>
               <DialogTitle>{t("agents.detail_set_kill_date")}</DialogTitle>
             </DialogHeader>
-            <p className="text-xs text-muted-foreground mb-3">{t("agents.detail_kill_date_msg")}</p>
-            <Input type="date" value={killDateValue} onChange={(e) => setKillDateValue(e.target.value)} className="mb-3 text-sm" />
+            <div className="space-y-3 py-3">
+              <p className="text-xs text-muted-foreground">{t("agents.detail_kill_date_msg")}</p>
+              <Input type="date" value={killDateValue} onChange={(e) => setKillDateValue(e.target.value)} className="text-sm" />
+            </div>
             <DialogFooter>
               <Button variant="ghost" size="sm" onClick={() => setConfirmKillDate(false)} disabled={!!dangerBusy}>{t("agents.detail_cancel")}</Button>
               <Button variant="destructive" size="sm" onClick={async () => { if (await runSetKillDate(killDateValue)) setConfirmKillDate(false); }} disabled={!!dangerBusy}>{t("agents.detail_set_kill_date")}</Button>
@@ -508,20 +513,24 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
       <ConfirmModal open={confirmClearKillDate} title={t("agents.detail_clear_kill_date")} message={t("agents.detail_clear_kill_date_msg")} confirmText={t("agents.detail_clear")} danger onConfirm={async () => { if (await runClearKillDate()) setConfirmClearKillDate(false); }} onCancel={() => setConfirmClearKillDate(false)} />
       {confirmMigrate && (
         <Dialog open={confirmMigrate} onOpenChange={(v) => !v && setConfirmMigrate(false)}>
-          <DialogContent size="md" className="w-96 gap-0">
+          <DialogContent size="sm" className="gap-0">
             <DialogHeader>
               <DialogTitle>{t("agents.migrate_agent")}</DialogTitle>
             </DialogHeader>
-            <p className="text-xs text-muted-foreground mb-3">{t("agents.migrate_msg")}</p>
-            <span className="block text-xs font-medium text-muted-foreground mb-1.5">{t("agents.migrate_path_label")}</span>
-            <Input
-              type="text"
-              value={migratePath}
-              onChange={(e) => setMigratePath(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { void (async () => { if (await runMigrateAgent(migratePath)) setConfirmMigrate(false); })(); } }}
-              placeholder={t("agents.migrate_path_placeholder")}
-              className="mb-3 text-sm font-mono"
-            />
+            <div className="space-y-3 py-3">
+              <p className="text-xs text-muted-foreground">{t("agents.migrate_msg")}</p>
+              <div>
+                <span className="block text-xs font-medium text-muted-foreground mb-1.5">{t("agents.migrate_path_label")}</span>
+                <Input
+                  type="text"
+                  value={migratePath}
+                  onChange={(e) => setMigratePath(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { void (async () => { if (await runMigrateAgent(migratePath)) setConfirmMigrate(false); })(); } }}
+                  placeholder={t("agents.migrate_path_placeholder")}
+                  className="text-sm font-mono"
+                />
+              </div>
+            </div>
             <DialogFooter>
               <Button variant="ghost" size="sm" onClick={() => setConfirmMigrate(false)} disabled={!!dangerBusy}>{t("agents.detail_cancel")}</Button>
               <Button variant="destructive" size="sm" onClick={async () => { if (await runMigrateAgent(migratePath)) setConfirmMigrate(false); }} disabled={!!dangerBusy}>{t("agents.migrate")}</Button>

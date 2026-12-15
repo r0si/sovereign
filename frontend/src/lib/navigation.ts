@@ -9,7 +9,7 @@ import {
   Radio, Server, Key, Archive,
   Route,
   FileCode,
-  Users, Settings,
+  Settings,
 } from "lucide-react";
 
 interface NavItemDef {
@@ -60,9 +60,8 @@ export const NAV_ITEMS: NavItemDef[] = [
   { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server, sidebar: false },
   { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"], sidebar: false },
   { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"], sidebar: false },
-  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, perms: ["agents.read"], sidebar: false },
-  { href: "/settings", labelKey: "nav.settings", icon: Settings, perms: ["settings.read"], sidebar: false },
-  { href: "/users", labelKey: "nav.users", icon: Users, perms: ["users.read"], sidebar: false },
+  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, sidebar: false },
+  { href: "/settings", labelKey: "nav.settings", icon: Settings, sidebar: false },
 ];
 
 /** One section: the rail renders its items in order, without a heading. */
@@ -78,31 +77,21 @@ export function sidebarNavSections(sections: NavSectionDef[] = NAV_SECTIONS): Na
     .filter((s) => s.items.length > 0);
 }
 
-/**
- * Items the current operator may open: no perms requirement, or any-of the
- * held permissions. Unknown permission state (still loading) shows everything
- * — backend enforcement is authoritative.
- */
+/** Single-admin mode: every navigation item is accessible to the admin. */
 export function filterNavByPermissions(
   items: NavItemDef[],
-  permissions: readonly PermissionKey[] | null | undefined,
+  permissions?: readonly PermissionKey[] | null,
 ): NavItemDef[] {
-  if (!permissions) return items;
-  return items.filter((i) => !i.perms || i.perms.some((p) => permissions.includes(p)));
+  void permissions;
+  return items;
 }
 
-/** Dynamic child routes whose permissions intentionally differ from their
- *  parent navigation item. Longest-prefix nav matching cannot express :id. */
+/** Single-admin mode: no per-route permission overrides. */
 export const ROUTE_PERMISSION_OVERRIDES: ReadonlyArray<{
   pattern: RegExp;
   perms: readonly PermissionKey[];
   mode?: "any" | "all";
-}> = [
-  { pattern: /^\/beacons\/[^/]+\/files(?:\/|$)/, perms: ["files.read"] },
-  { pattern: /^\/beacons\/[^/]+\/shell(?:\/|$)/, perms: ["agents.read", "agents.write", "tasks.read"], mode: "all" },
-  { pattern: /^\/beacons\/[^/]+\/screen(?:\/|$)/, perms: ["agents.read", "agents.write"], mode: "all" },
-  { pattern: /^\/beacons\/[^/]+\/remote-desktop(?:\/|$)/, perms: ["agents.read", "agents.write"], mode: "all" },
-];
+}> = [];
 
 /** href -> labelKey for every top-level page. */
 export const NAV_BY_HREF: Record<string, string> = Object.fromEntries(

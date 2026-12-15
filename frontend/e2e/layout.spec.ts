@@ -400,18 +400,13 @@ test.describe("light and dark visual baselines", () => {
     for (const theme of ["light", "dark"] as const) {
       test(`${route} ${theme}`, async ({ page }, testInfo) => {
         test.skip(!["mobile", "laptop"].includes(testInfo.project.name), "Visual baselines use representative mobile and laptop widths");
-        // Baselines are per-platform because the font stack changes the
-        // rendering: *-win32.png is rendered by Playwright on Windows and
-        // *-linux.png on ubuntu-latest (the same image the frontend job uses).
-        // Both sets are committed, so the visual contract is enforced in CI
-        // and locally; other platforms skip instead of failing on a missing
-        // snapshot. Regenerate linux via .github/workflows/visual-baselines.yml
-        // and win32 with `npx playwright test e2e/layout.spec.ts
-        // --update-snapshots=all` on Windows (plain --update-snapshots only
-        // rewrites snapshots whose diff exceeds maxDiffPixelRatio).
+        // Baselines are captured on ubuntu-latest (the same image the frontend
+        // CI job uses), so *-linux.png is the single committed set. Non-Linux
+        // hosts skip instead of failing on a missing snapshot. Regenerate via
+        // .github/workflows/visual-baselines.yml.
         test.skip(
-          !["win32", "linux"].includes(process.platform),
-          "Visual baselines exist for win32 and linux only",
+          process.platform !== "linux",
+          "Visual baselines are committed for linux CI only",
         );
         await prepare(page, theme);
         await page.goto(`/${route}.html`);

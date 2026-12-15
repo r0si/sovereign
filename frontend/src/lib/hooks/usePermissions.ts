@@ -1,22 +1,21 @@
-import { useAppStore } from "@/lib/store";
-import { can, canAny, canAll } from "@/lib/permissions";
 import type { PermissionKey } from "@/lib/permissions";
 
+const allow = (...args: unknown[]) => {
+  void args;
+  return true;
+};
+
 /**
- * Current operator's effective permissions (from /api/me → data.permissions,
- * cached in the app store by the Sidebar fetch). The store keeps the user
- * level of detail; this hook exposes the permission predicates.
+ * Single-admin mode: the authenticated operator is always the sole admin
+ * with full capabilities across the console.
  */
 export function usePermissions() {
-  const permissions = useAppStore((s) => s.currentPermissions);
-  const role = useAppStore((s) => s.currentUserRole);
-  const tenantID = useAppStore((s) => s.currentTenantID);
   return {
-    permissions,
-    role,
-    isGlobalAdmin: role === "admin" && tenantID === 0,
-    can: (perm: PermissionKey) => can(permissions, perm),
-    canAny: (perms: readonly PermissionKey[]) => canAny(permissions, perms),
-    canAll: (perms: readonly PermissionKey[]) => canAll(permissions, perms),
+    permissions: null as readonly PermissionKey[] | null,
+    role: "admin",
+    isGlobalAdmin: true,
+    can: allow as (perm: PermissionKey) => boolean,
+    canAny: allow as (perms: readonly PermissionKey[]) => boolean,
+    canAll: allow as (perms: readonly PermissionKey[]) => boolean,
   };
 }

@@ -200,22 +200,6 @@ export const paths = {
     reload: "/config/reload",
   },
   /**
-   * Users page is dual-use at /users (renderPageOrJSON) — not /api/users.
-   */
-  users: {
-    list: "/users",
-    add: "/users/add",
-    edit: (id: string) => `/users/${id}/edit`,
-    toggle: (id: string) => `/users/${id}/toggle`,
-    one: (id: string) => `/users/${id}`,
-    password: (id: string) => `/users/${id}/password`,
-    forceLogout: (id: string) => `/users/${id}/force-logout`,
-    sessions: (id: string) => `/users/${id}/sessions`,
-    revokeSession: (id: string, sessionId: string | number) =>
-      `/users/${id}/sessions/${sessionId}/revoke`,
-    revokeAllSessions: (id: string) => `/users/${id}/sessions/revoke-all`,
-  },
-  /**
    * Notifications — /notifications only (no /api prefix).
    */
   notifications: {
@@ -570,7 +554,6 @@ export const paths = {
 export const DUAL_USE_PREFIXES = [
   "/loot",
   "/agents/",
-  "/users",
   "/builds",
   "/settings",
   "/notifications",

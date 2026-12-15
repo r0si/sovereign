@@ -134,13 +134,13 @@ func (s *Server) handleLogin(c *gin.Context) {
 		return
 	}
 
-	if !user.IsActive {
+	if !user.IsActive || user.Role != db.RoleAdmin {
 		// Equalize timing with the wrong-password branch.
 		if h := dummyHash(); h != "" {
 			middleware.CheckPassword(h, password)
 		}
-		slog.Warn("Login failed: account disabled", "username", username, "ip", c.ClientIP())
-		s.LogAuditRecord(c, "login_failed", "auth", username, "Account disabled", false, nil)
+		slog.Warn("Login failed: account disabled or non-admin", "username", username, "ip", c.ClientIP())
+		s.LogAuditRecord(c, "login_failed", "auth", username, "Account disabled or non-admin", false, nil)
 		s.recordLoginFailure(clientIP, username)
 		s.renderLoginError(c, "Invalid username or password")
 		return
@@ -350,7 +350,7 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 		return
 	}
 
-	if !user.IsActive {
+	if !user.IsActive || user.Role != db.RoleAdmin {
 		respondError(c, http.StatusForbidden, "account is disabled")
 		return
 	}
@@ -358,9 +358,9 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 	data := gin.H{
 		"id":          user.ID,
 		"username":    user.Username,
-		"role":        user.Role,
+		"role":        db.RoleAdmin,
 		"tenant_id":   user.TenantID,
-		"permissions": s.permissionsForRole(user.Role),
+		"permissions": db.GetAllPermissions(),
 	}
 	// Expose session expiry (ms epoch) for client-side timeout warnings.
 	if exp, ok := c.Get("session_exp"); ok {
@@ -374,24 +374,12 @@ func (s *Server) handleGetCurrentUser(c *gin.Context) {
 	respond(c, data)
 }
 
-// permissionsForRole resolves the effective permission set for a role: the
-// full set for admin, the built-in map for user, and the stored list for a
-// custom role (empty when the row is missing, so a typo grants nothing).
+// permissionsForRole resolves the effective permission set in single-admin mode.
 func (s *Server) permissionsForRole(role string) []string {
 	if role == db.RoleAdmin {
 		return db.GetAllPermissions()
 	}
-	if perms := db.GetPermissionsForRole(role); len(perms) > 0 {
-		return perms
-	}
-	if s == nil || s.db == nil || role == "" || role == db.RoleUser {
-		return []string{}
-	}
-	var custom db.CustomRole
-	if err := s.db.Select("permissions").Where("name = ?", role).First(&custom).Error; err != nil {
-		return []string{}
-	}
-	return db.ParseCustomRolePermissions(custom.Permissions)
+	return []string{}
 }
 
 // handleExtendSession re-issues the session JWT and replaces the cookie,

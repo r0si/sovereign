@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,6 +11,10 @@ import (
 	forgecrypto "github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
 )
+
+func uintString(v uint) string {
+	return strconv.FormatUint(uint64(v), 10)
+}
 
 func attachmentCtx(sessionID uint, userID uint, username string, tenantID uint) (*gin.Context, *httptest.ResponseRecorder) {
 	w := httptest.NewRecorder()

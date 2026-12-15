@@ -193,7 +193,7 @@ function buildPairs(t, theme = "light") {
   add("text", "primary-foreground", "primary");
   add("text", "popover-foreground", "popover");
 
-  // Status tokens (four roles; see docs/frontend-style-conventions.md):
+  // Status tokens (four roles; see docs/FRONTEND_CONVENTIONS.md):
   //   a) `text-X-ink` — text-safe status color on neutral surfaces and on the
   //      tinted chips (`bg-X/8..20`) badges/banners/method pills render;
   //   b) `text-X-foreground` — ink on solid `bg-X` / `bg-X-solid` fills.

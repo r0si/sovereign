@@ -103,17 +103,26 @@ func (s *Server) cleanupOldData() {
 		slog.Error("Cleanup agent status events failed", "err", err)
 	}
 
-	// Periodic PostgreSQL maintenance: ANALYZE to keep query planner statistics
-	// fresh. SQLite's VACUUM/ANALYZE have no equivalent on Postgres here
-	// (Postgres autovacuum handles bloat); ANALYZE refreshes planner stats so
-	// beacon-dispatch and task-claim queries stay fast.
+	// Periodic database maintenance: SQLite runs PRAGMA optimize and
+	// incremental_vacuum (auto_vacuum=INCREMENTAL queues freed pages, so
+	// without incremental_vacuum the .db grows monotonically); PostgreSQL runs
+	// ANALYZE to refresh planner statistics (autovacuum handles bloat).
 	if sqlDB, err := s.db.DB(); err == nil {
 		if err := sqlDB.Ping(); err == nil {
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
+				if isSQLiteDB(s.db) {
+					if _, err := sqlDB.Exec("PRAGMA optimize"); err != nil {
+						slog.Debug("SQLite optimize failed", "err", err)
+					}
+					if _, err := sqlDB.Exec("PRAGMA incremental_vacuum"); err != nil {
+						slog.Debug("SQLite incremental_vacuum failed", "err", err)
+					}
+					return
+				}
 				if _, err := sqlDB.Exec("ANALYZE"); err != nil {
-					slog.Debug("PostgreSQL ANALYZE failed", "err", err)
+					slog.Debug("Database ANALYZE failed", "err", err)
 				}
 			}()
 		}

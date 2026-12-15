@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted command-and-control platform.** One Go binary carries the teamserver, the REST/WebSocket API, the beacon endpoints and the React console, with PostgreSQL as the only store: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted single-operator command-and-control (C2) framework.** One Go binary carries the C2 server, the REST/WebSocket API, the beacon endpoints and the React console under a single `admin` account, with PostgreSQL as the only store: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -20,7 +20,7 @@ cp .env.example .env   # set DB_PASSWORD
 docker compose up -d --build
 ```
 
-- **Console:** `http://localhost:8000`. The default login is `admin` / `admin`; it comes from `auth.default_password` in the config the image seeds into the volume.
+- **Console:** `http://localhost:8000`. Single-operator `admin` account (default password `admin`, seeded from `auth.default_password` in the config on first start).
 - **TLS:** terminate in front of the console (reverse proxy) or enable `server.tls_enabled` in that config file.
 - **State:** database, payloads, plugins and logs live in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
 - **Artifacts:** pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) for a reproducible deployment; `edge` is the rolling build. `docker compose up --build` builds the image from this tree, which is the only "release" this repository produces.
@@ -29,14 +29,14 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **One binary, one port** | React console, REST/WS API and beacon endpoints in a single process; PostgreSQL is the only production database. |
+| 🚀 **One binary, one port** | Single-operator React console, REST/WS API and beacon endpoints in a single process; PostgreSQL is the only production database. |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |
 | 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a scripting engine, workflow automation and a full OpenAPI surface. |
 
-<!--fact:tasks-->234<!--/fact--> task specs live in one registry consumed by both teamserver and agent: access (shell, BOF, execute-assembly, token and credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, collection and recon. The registry is exposed at `GET /api/tasks/specs`.
+<!--fact:tasks-->234<!--/fact--> task specs live in one registry consumed by both server and agent: access (shell, BOF, execute-assembly, token and credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, collection and recon. The registry is exposed at `GET /api/tasks/specs`.
 
 ## Configuration
 

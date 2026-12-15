@@ -859,11 +859,13 @@ func (s *Server) databaseSizeBytes() int64 {
 			slog.Error("Failed to query sqlite database size", "err", err)
 			return 0
 		}
-	default:
+	case isPostgresDB(s.db):
 		if err := s.db.Raw("SELECT pg_database_size(current_database())").Scan(&size).Error; err != nil {
 			slog.Error("Failed to query database size after analyze", "err", err)
 			return 0
 		}
+	default:
+		return 0
 	}
 	return size
 }

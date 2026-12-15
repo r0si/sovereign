@@ -376,14 +376,9 @@ func (s *Server) handleAIRunsCreate(c *gin.Context) {
 	// Transaction with immediate lock to prevent race across processes
 	var run db.AIChatRun
 	txErr := s.db.Transaction(func(tx *gorm.DB) error {
-		// BEGIN IMMEDIATE for sqlite to acquire reserved lock early
-		if tx.Dialector.Name() == "sqlite" {
-			if err := tx.Exec("BEGIN IMMEDIATE").Error; err != nil {
-				// Non-fatal: the dialect may auto-handle locking, but a
-				// failed BEGIN means the cross-process race guard is off.
-				slog.Warn("AI run BEGIN IMMEDIATE failed, continuing without early lock", "error", err)
-			}
-		}
+		// The SQLite DSN uses _txlock=immediate, so Transaction() already
+		// begins with a reserved write lock; PostgreSQL uses its normal
+		// transaction isolation and row-level locks.
 		var userActive, tenantActive int64
 		if err := tx.Model(&db.AIChatRun{}).Where("owner_id = ? AND status IN ?", principal.UserID, aiActiveRunStatuses).Count(&userActive).Error; err != nil {
 			return err

@@ -41,7 +41,6 @@ export default memo(function NotesTagsSection({
 
   return (
     <SectionCard
-      className="mb-(--page-gap)"
       title={t("agents.detail_notes_tags")}
       icon={Tag}
       tone="info"
@@ -60,7 +59,7 @@ export default memo(function NotesTagsSection({
         </div>
       )}
     >
-      <div className="p-4">
+      <div className="p-(--card-spacing)">
         {editing ? (
           <div className="space-y-3">
             <div>

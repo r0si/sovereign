@@ -427,7 +427,7 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 			if database.Where("key_hash = ? AND active = ?", hash, true).First(&ak).Error == nil {
 				if ak.ExpiresAt.IsZero() || time.Now().Before(ak.ExpiresAt) {
 					var user db.User
-					if database.Where("id = ? AND is_active = ?", ak.UserID, true).First(&user).Error == nil {
+					if database.Where("id = ? AND is_active = ? AND role = ?", ak.UserID, true, db.RoleAdmin).First(&user).Error == nil {
 						// Scoped keys are source-bound: a stolen key is only
 						// useful from the owner's networks.
 						if !db.KeyCIDRAllows(ak.AllowedCIDRs, clientIP) {
@@ -438,13 +438,12 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 						c.Set("user_id", user.ID)
 						c.Set("user", user.Username)
 						c.Set("user_role", user.Role)
-						setCustomRolePermissions(c, database, user.Role)
 						// The tenant travels with the authenticated row so the server does
 						// not have to re-SELECT users on every scoped request. The handler
 						// side falls back to a lookup when this is absent.
 						c.Set(TenantIDContextKey, user.TenantID)
 						// nil = legacy full-access key; non-nil = capability
-						// set enforced by RequirePermission/RequireRole.
+						// set enforced by RequireAdmin.
 						c.Set("api_key_scopes", db.KeyScopeSet(ak.Scopes))
 						c.Set("api_key_id", ak.ID)
 						// API-key requests carry no session cookie; CSRFProtect
@@ -495,9 +494,9 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 		if cached && time.Now().Before(entry.expiresAt) {
 			user = entry.user
 		} else {
-			if database.Where("id = ? AND is_active = ?", claims.UserID, true).First(&user).Error != nil {
+			if database.Where("id = ? AND is_active = ? AND role = ?", claims.UserID, true, db.RoleAdmin).First(&user).Error != nil {
 				clearSessionCookie(c)
-				authFail(c, "Auth failed: user not found or inactive", "user_id", claims.UserID, "username", claims.Username)
+				authFail(c, "Auth failed: user not found, inactive, or not admin", "user_id", claims.UserID, "username", claims.Username)
 				return
 			}
 			globalUserCacheMu.Lock()
@@ -554,7 +553,6 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 		c.Set("user_id", user.ID)
 		c.Set("user", user.Username)
 		c.Set("user_role", user.Role)
-		setCustomRolePermissions(c, database, user.Role)
 		if claims.ExpiresAt != nil {
 			c.Set("session_exp", claims.ExpiresAt.Time)
 		}
@@ -639,61 +637,10 @@ func IsScopedAPIKey(c *gin.Context) bool {
 	return isKey && set != nil
 }
 
-// setCustomRolePermissions loads a custom role's permission set into the
-// request context. Built-in roles resolve from the in-memory map and need no
-// lookup; an unknown or unreadable custom role loads an empty set so every
-// permission check denies (fail closed).
-func setCustomRolePermissions(c *gin.Context, database *gorm.DB, role string) {
-	if c == nil || database == nil || role == "" || role == db.RoleAdmin || role == db.RoleUser {
-		return
-	}
-	var custom db.CustomRole
-	if err := database.Select("permissions").Where("name = ?", role).First(&custom).Error; err != nil {
-		return
-	}
-	SetResolvedRolePermissions(c, db.ParseCustomRolePermissions(custom.Permissions))
-}
-
-// SetResolvedRolePermissions stores the permission set a role resolved to. It is
-// the single writer of that context key: authentication calls it for a custom
-// role, and request-building code (including tests) calls it instead of
-// inventing a key of its own, so a test cannot exercise a shape production
-// never produces.
-func SetResolvedRolePermissions(c *gin.Context, perms []string) {
-	if c == nil {
-		return
-	}
-	c.Set(customRolePermissionsKey, perms)
-}
-
-// customRolePermissionsKey stores the permission slice for a custom role. It is
-// an internal context key read only by hasRolePermission.
-const customRolePermissionsKey = "custom_role_permissions"
-
-func hasRolePermission(c *gin.Context, role, permission string) bool {
-	if db.RoleHasPermission(role, permission) {
-		return true
-	}
-	if c == nil {
-		return false
-	}
-	if v, ok := c.Get(customRolePermissionsKey); ok {
-		if perms, ok := v.([]string); ok {
-			for _, p := range perms {
-				if p == permission {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func RequireRole(allowedRoles ...string) gin.HandlerFunc {
+// RequireAdmin enforces single-admin authorization on every protected route.
+// Only authenticated admin sessions (and full admin API keys) pass.
+func RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Capability keys never satisfy identity-role gates, even when the
-		// owner is an admin: role routes (pprof, debug) are off-limits to
-		// scoped keys by construction. Legacy full keys pass through.
 		if set, isKey := apiKeyScopes(c); isKey && set != nil {
 			respondError(c, http.StatusForbidden, "scoped API key denied")
 			c.Abort()
@@ -706,82 +653,40 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 			return
 		}
 		roleStr, ok := role.(string)
-		if !ok {
-			respondError(c, http.StatusForbidden, "access denied")
+		if !ok || roleStr != db.RoleAdmin {
+			respondError(c, http.StatusForbidden, "insufficient permissions")
 			c.Abort()
 			return
-		}
-		for _, allowed := range allowedRoles {
-			if roleStr == allowed {
-				c.Next()
-				return
-			}
-		}
-		// "admin" overrides all role restrictions
-		if roleStr == "admin" {
-			c.Next()
-			return
-		}
-		respondError(c, http.StatusForbidden, "insufficient permissions")
-		c.Abort()
-	}
-}
-
-// RequireAllPermissions aborts unless the role holds every listed permission.
-// Single-permission routes use RequirePermission; this variant exists for the
-// combined read pairs (agents.read + tasks.read) a custom observer role grants
-// together.
-func RequireAllPermissions(permissions ...string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		role, exists := c.Get("user_role")
-		if !exists {
-			respondError(c, http.StatusForbidden, "access denied")
-			c.Abort()
-			return
-		}
-		roleStr, ok := role.(string)
-		if !ok {
-			respondError(c, http.StatusForbidden, "access denied")
-			c.Abort()
-			return
-		}
-		if roleStr == "admin" {
-			c.Next()
-			return
-		}
-		for _, perm := range permissions {
-			if !hasRolePermission(c, roleStr, perm) {
-				respondError(c, http.StatusForbidden, "insufficient permissions")
-				c.Abort()
-				return
-			}
 		}
 		c.Next()
 	}
 }
 
+// RequireRole is retained as a single-admin alias for RequireAdmin.
+func RequireRole(_ ...string) gin.HandlerFunc {
+	return RequireAdmin()
+}
+
+// RequireAllPermissions is retained as a single-admin alias for RequireAdmin.
+func RequireAllPermissions(_ ...string) gin.HandlerFunc {
+	return RequireAdmin()
+}
+
+// RequirePermission enforces single-admin authorization. Scoped API keys still
+// require matching scopes and an admin owner; session callers must be admin.
 func RequirePermission(permissions ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Scoped keys are capability-bound: at least one required perm must be in the
-		// key's set, and the key may never exceed its owner's CURRENT authority. The
-		// scope set is fixed at creation, so without the second check a key kept every
-		// capability it was born with even after its owner was demoted - the owner check
-		// in the API-key path only covers is_active, not role changes. Checked BEFORE the
-		// admin shortcut so an admin owner's scoped key cannot escape its bounds. Legacy
-		// full keys (nil set) fall through to role logic unchanged.
 		if set, isKey := apiKeyScopes(c); isKey && set != nil {
-			ownerRole := c.GetString("user_role")
+			if c.GetString("user_role") != db.RoleAdmin {
+				respondError(c, http.StatusForbidden, "insufficient permissions")
+				c.Abort()
+				return
+			}
 			for _, perm := range permissions {
-				if !set[perm] {
-					continue
-				}
-				if hasRolePermission(c, ownerRole, perm) {
+				if set[perm] {
 					c.Next()
 					return
 				}
-				authFail(c, "Auth failed: API key exceeds its owner's permissions",
-					"path", c.Request.URL.Path, "perm", perm, "role", ownerRole)
-				return
 			}
 			respondError(c, http.StatusForbidden, "API key scope denied")
 			c.Abort()
@@ -794,60 +699,32 @@ func RequirePermission(permissions ...string) gin.HandlerFunc {
 			return
 		}
 		roleStr, ok := role.(string)
-		if !ok {
-			respondError(c, http.StatusForbidden, "access denied")
+		if !ok || roleStr != db.RoleAdmin {
+			respondError(c, http.StatusForbidden, "insufficient permissions")
 			c.Abort()
 			return
 		}
-		if roleStr == "admin" {
-			c.Next()
-			return
-		}
-		for _, perm := range permissions {
-			if hasRolePermission(c, roleStr, perm) {
-				c.Next()
-				return
-			}
-		}
-		respondError(c, http.StatusForbidden, "insufficient permissions")
-		c.Abort()
+		c.Next()
 	}
 }
 
-// HasPermission reports whether the current request carries permission
-// without writing a response. It mirrors RequirePermission exactly — scoped
-// API keys cannot exceed their owner's CURRENT role, and admin bypasses the
-// role check only for session callers — so a handler-level gate cannot be
-// weaker than the route middleware.
+// HasPermission reports whether the current request is authorized (admin-only).
 func HasPermission(c *gin.Context, permission string) bool {
 	if c == nil {
 		return false
 	}
+	if c.GetString("user_role") != db.RoleAdmin {
+		return false
+	}
 	if set, isKey := apiKeyScopes(c); isKey && set != nil {
-		if !set[permission] {
-			return false
-		}
-		return hasRolePermission(c, c.GetString("user_role"), permission)
+		return set[permission]
 	}
-	role, exists := c.Get("user_role")
-	if !exists {
-		return false
-	}
-	roleStr, ok := role.(string)
-	if !ok {
-		return false
-	}
-	if roleStr == db.RoleAdmin {
-		return true
-	}
-	return hasRolePermission(c, roleStr, permission)
+	return true
 }
 
 // UserHasPermission resolves a username's CURRENT authority from the DB.
-// Background schedulers have no gin context: re-checking at execution time
-// (not at save time) is what makes a demotion or disabled operator stop
-// credential-backed work immediately.
-func UserHasPermission(database *gorm.DB, username, permission string) (bool, error) {
+// In single-admin mode, only an active admin account is authorized.
+func UserHasPermission(database *gorm.DB, username, _ string) (bool, error) {
 	if database == nil || username == "" {
 		return false, nil
 	}
@@ -855,13 +732,7 @@ func UserHasPermission(database *gorm.DB, username, permission string) (bool, er
 	if err := database.Select("role, is_active").Where("username = ?", username).First(&user).Error; err != nil {
 		return false, err
 	}
-	if !user.IsActive {
-		return false, nil
-	}
-	if user.Role == db.RoleAdmin || db.RoleHasPermissionDB(database, user.Role, permission) {
-		return true, nil
-	}
-	return false, nil
+	return user.IsActive && user.Role == db.RoleAdmin, nil
 }
 
 // ParseToken validates a JWT token string and returns the claims.

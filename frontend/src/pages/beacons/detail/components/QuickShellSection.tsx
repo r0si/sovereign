@@ -47,7 +47,6 @@ export default memo(function QuickShellSection({
 
   return (
     <SectionCard
-      className="mb-(--page-gap)"
       title={t("agents.detail_quick_shell")}
       icon={Terminal}
       tone="primary"
@@ -55,10 +54,10 @@ export default memo(function QuickShellSection({
       defaultOpen={expanded}
       onOpenChange={onExpandedChange}
     >
-      <div className="p-4">
-        <div className="flex items-center gap-2 mb-3">
+      <div className="p-(--card-spacing)">
+        <div className="mb-3 flex flex-wrap items-center gap-2 sm:flex-nowrap">
           <Select value={shellInterpreter} onValueChange={(v) => { if (v !== null) onShellChange(v); }}>
-            <SelectTrigger className="h-8 w-[160px] text-xs" aria-label={t("agents.detail_quick_shell")}>
+            <SelectTrigger className="h-8 w-36 shrink-0 text-xs" aria-label={t("agents.detail_quick_shell")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -19,8 +19,6 @@ import NotFound from "@/pages/NotFound";
 import Forbidden from "@/pages/forbidden/ForbiddenPage";
 import { ROUTE_PAGE_IMPORTS } from "@/lib/route-imports";
 import { useAppStore } from "@/lib/store";
-import { canAny, canAll } from "@/lib/permissions";
-import { NAV_ITEMS, ROUTE_PERMISSION_OVERRIDES } from "@/lib/navigation";
 import type { PermissionKey } from "@/lib/permission-keys";
 
 const lazyPage = (imp: () => Promise<{ default: unknown }>) =>
@@ -76,7 +74,6 @@ const MAIN_ROUTES: MainRoute[] = [
  *  zh keys in the base zh dictionary. At most two namespaces per page. */
 function zhNamespacesFor(pathname: string): string[] {
   if (pathname === "/settings") return ["settings", "generate"];
-  if (pathname === "/roles") return ["agents", "settings"];
   if (pathname === "/payload-generator") return ["generate", "listeners", "profiles"];
   if (pathname === "/listeners") return ["listeners", "generate", "dashboard"];
   if (pathname.startsWith("/listeners/")) return ["listeners"];
@@ -97,7 +94,6 @@ function zhNamespacesFor(pathname: string): string[] {
   }
   if (pathname === "/dashboard") return ["dashboard", "listeners", "tasks"];
   if (pathname === "/events") return ["tasks", "ai"];
-  if (pathname === "/users") return ["users"];
   if (pathname === "/bof") return ["bof"];
   if (pathname === "/loot") return ["agents"];
   if (pathname === "/pivoting") return ["pivoting"];
@@ -147,44 +143,16 @@ function MainLayout() {
   );
 }
 
-/** href -> any-of perms from the nav registry (longest prefix match wins). */
-const ROUTE_PERMS: Record<string, PermissionKey[] | undefined> = Object.fromEntries(
-  NAV_ITEMS.map((i) => [i.href, i.perms]),
-);
-
+/** Single-admin mode: no per-route permission restrictions. */
 export function requiredPerms(pathname: string): PermissionKey[] | undefined {
-  const override = ROUTE_PERMISSION_OVERRIDES.find(({ pattern }) => pattern.test(pathname));
-  if (override) return [...override.perms];
-  let best = "";
-  for (const [href, perms] of Object.entries(ROUTE_PERMS)) {
-    if (perms && pathname.startsWith(href) && href.length > best.length) best = href;
-  }
-  return best ? ROUTE_PERMS[best] : undefined;
-}
-
-function requiredPermMode(pathname: string): "any" | "all" {
-  return ROUTE_PERMISSION_OVERRIDES.find(({ pattern }) => pattern.test(pathname))?.mode ?? "any";
-}
-
-/** Route-level permission gate. Fail-open while permissions are still
- *  loading — the backend remains authoritative for enforcement. */
-function PermissionRoute({ children }: { children: React.ReactNode }) {
-  const pathname = useLocation().pathname;
-  const permissions = useAppStore((s) => s.currentPermissions);
-  const perms = requiredPerms(pathname);
-  if (!perms || permissions == null) return <>{children}</>;
-  if (requiredPermMode(pathname) === "all" ? !canAll(permissions, perms) : !canAny(permissions, perms)) {
-    return <Navigate to="/forbidden" replace />;
-  }
-  return <>{children}</>;
+  void pathname;
+  return undefined;
 }
 
 function guard(name: string, Comp: ComponentType): ReactNode {
   return withSuspense(
     <RouteErrorBoundary routeKey={name}>
-      <PermissionRoute key={name}>
-        <Comp />
-      </PermissionRoute>
+      <Comp />
     </RouteErrorBoundary>,
   );
 }

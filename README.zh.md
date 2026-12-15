@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**自托管命令与控制（C2）平台。** 一个 Go 二进制里装着 Teamserver、REST/WebSocket 接口、Beacon 端点与 React 控制台，数据库只有 PostgreSQL：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
+**自托管单兵命令与控制（C2）框架。** 一个 Go 二进制里装着 C2 服务端、REST/WebSocket 接口、Beacon 端点与 React 控制台，采用单管理员（`admin`）权限模型，数据库只有 PostgreSQL：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -20,7 +20,7 @@ cp .env.example .env   # 设置 DB_PASSWORD
 docker compose up -d --build
 ```
 
-- **控制台：** `http://localhost:8000`。默认登录 `admin` / `admin`；它来自镜像首次启动时播种到卷里的配置里的 `auth.default_password`。
+- **控制台：** `http://localhost:8000`。单兵 `admin` 账号登录（默认密码 `admin`，来自镜像首次启动时播种到卷里的配置 `auth.default_password`）。
 - **TLS：** 在控制台前面终止（反向代理），或在该配置文件里开启 `server.tls_enabled`。
 - **状态：** 数据库、载荷、插件与日志都在 Compose 卷里，升级就是 `docker compose pull && docker compose up -d`。
 - **产物：** 需要可复现部署就固定摘要（`ghcr.io/r0si/sovereign@sha256:…`）；`edge` 是滚动构建。`docker compose up --build` 从本仓库树构建镜像，这也是本仓库唯一产出"发布物"的方式。
@@ -29,14 +29,14 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **一个二进制、一个端口** | React 控制台、REST/WS 接口与 Beacon 端点在同一个进程；生产环境仅支持 PostgreSQL。 |
+| 🚀 **一个二进制、一个端口** | 单兵 React 控制台、REST/WS 接口与 Beacon 端点在同一个进程；生产环境仅支持 PostgreSQL。 |
 | 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
 | 📡 **传输** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，另有 SMB/TCP P2P 与外部 C2。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude、Command Code 或任意 OpenAI 兼容网关，支持工具调用。 |
 | 🛡️ **OPSEC** | 预检规则引擎、Malleable 流量配置、AMSI/ETW 规避与 sleep mask。 |
 | 🧩 **可扩展** | <!--fact:plugins-->0<!--/fact--> 个插件、脚本引擎、工作流自动化与完整的 OpenAPI 接口。 |
 
-<!--fact:tasks-->234<!--/fact--> 个任务规格集中在一份注册表，Teamserver 与植入体共用：访问（shell、BOF、execute-assembly、令牌与凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、采集与侦察。注册表通过 `GET /api/tasks/specs` 对外提供。
+<!--fact:tasks-->234<!--/fact--> 个任务规格集中在一份注册表，服务端与植入体共用：访问（shell、BOF、execute-assembly、令牌与凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、采集与侦察。注册表通过 `GET /api/tasks/specs` 对外提供。
 
 ## 配置
 

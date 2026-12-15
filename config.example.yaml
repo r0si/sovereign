@@ -38,14 +38,11 @@ server:
   # login route at all. Must not collide with server.port.
   console_listen: ""
   socks_listen_host: "127.0.0.1"
-  # PostgreSQL pool. A single connection serialises the whole process - one beacon
-  # check-in would sit in front of console reads, /ready and the audit writer - so
-  # the default is a small pool rather than 1. The audit chain serialises itself
-  # (one async writer) and beacon/task claims take row locks, so ordering does not
-  # depend on the pool size. Lower it when pgBouncer fronts the database; 0 keeps
-  # the driver default and values above 64 are clamped.
-  db_max_open_conns: 10
-  db_max_idle_conns: 5
+  # Database pool. SQLite is single-writer, so the pool must stay at 1/1; the
+  # server also clamps SQLite to one connection at runtime. PostgreSQL
+  # deployments can raise db_max_open_conns up to 64.
+  db_max_open_conns: 1
+  db_max_idle_conns: 1
   allowed_origins: []
   # trusted_proxies: ["127.0.0.1", "10.0.0.0/8"]  # reverse proxy IPs/CIDRs for X-Forwarded-For (empty = use direct client IP)
   # --- Operator-plane hardening (P1-4). Login + authenticated API/UI only;
@@ -109,13 +106,13 @@ listeners:
     addr: ":8081"               # cleartext HTTP/2 (h2c) beacon listener bind addr
 
 database:
-  # v2.8 removed the SQLite driver: PostgreSQL is the only supported backend.
-  # path: below is legacy and ignored when driver is postgres (kept so a
-  # pre-2.8 config still parses). Point dsn at your PostgreSQL instance; the
-  # docker-compose defaults override these via FORGEC2_DB_DRIVER / FORGEC2_DB_DSN.
-  driver: postgres
-  dsn: "host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-  # path: data/db/sovereign.db   # legacy sqlite path, ignored under postgres
+  # sqlite (default, pure-Go driver, single file, no external service) or
+  # postgres (dsn below; docker-compose sets FORGEC2_DB_DRIVER/DSN to override).
+  driver: sqlite
+  path: data/db/sovereign.db
+  # PostgreSQL alternative:
+  # driver: postgres
+  # dsn: "host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
 
 implant:
   default_interval: 15

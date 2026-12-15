@@ -29,6 +29,8 @@ interface CollectCardProps {
   footer?: ReactNode;
   /** Max height class for the result block. */
   resultMaxHeight?: string;
+  /** Optional className override for the outer SectionCard. */
+  className?: string;
 }
 
 /**
@@ -51,10 +53,11 @@ export default memo(function CollectCard({
   resultOverride,
   footer,
   resultMaxHeight = "max-h-72",
+  className = "mb-(--page-gap)",
 }: CollectCardProps) {
   return (
-    <SectionCard title={title} icon={icon} tone={tone} action={headerRight} className="mb-(--page-gap)">
-      <div className="space-y-3 p-3">
+    <SectionCard title={title} icon={icon} tone={tone} action={headerRight} className={className}>
+      <div className="space-y-3 p-(--card-spacing)">
         {children}
         {resultOverride ?? (result === null ? (
           <EmptyState icon={emptyIcon} title={emptyTitle} message={emptyHint} />

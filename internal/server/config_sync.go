@@ -269,9 +269,10 @@ func (s *Server) syncPasswordPolicy() error {
 // its synchronous fallback, and beacon/task claims take `FOR UPDATE` row locks. The
 // clamp was therefore a throughput ceiling, not a correctness guard.
 //
-// SQLite (test-only, per-connection in-memory databases) still has to stay at one
-// connection, so the guard keys off the live driver rather than the config string: a
-// test server can run with an empty driver name and still be SQLite underneath.
+// SQLite is also a shipped driver (the default single-file deployment) and is a
+// single writer, so it stays at one connection. The guard keys off the live
+// driver rather than the config string: a test server can run with an empty
+// driver name and still be SQLite underneath.
 func (s *Server) syncDBPool() error {
 	if s.db == nil {
 		return nil

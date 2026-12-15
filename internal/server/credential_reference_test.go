@@ -306,18 +306,17 @@ func TestCredentialReferenceHasPermissionMatchesRouteGate(t *testing.T) {
 	if !middleware.HasPermission(newCtx(db.RoleAdmin), db.PermCredsRead) {
 		t.Fatal("admin must have credential read")
 	}
-	c := newCtx("custom")
-	middleware.SetResolvedRolePermissions(c, []string{db.PermCredsRead})
-	if !middleware.HasPermission(c, db.PermCredsRead) {
-		t.Fatal("custom role grant ignored")
+	if middleware.HasPermission(newCtx("custom"), db.PermCredsRead) {
+		t.Fatal("non-admin role must be denied in single-admin mode")
 	}
+	c := newCtx(db.RoleAdmin)
 	c.Set("auth_via_api_key", true)
 	c.Set("api_key_scopes", map[string]bool{db.PermCredsRead: true})
 	if !middleware.HasPermission(c, db.PermCredsRead) {
-		t.Fatal("scoped API key with matching role ignored")
+		t.Fatal("scoped API key with matching scope ignored")
 	}
-	middleware.SetResolvedRolePermissions(c, nil)
+	c.Set("api_key_scopes", map[string]bool{db.PermAgentsRead: true})
 	if middleware.HasPermission(c, db.PermCredsRead) {
-		t.Fatal("scoped API key escaped demoted owner")
+		t.Fatal("scoped API key escaped its scope")
 	}
 }

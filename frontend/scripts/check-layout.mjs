@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Layout gate (U9.7/U9.5): the layout contract in docs/frontend-style-conventions.md
+// Layout gate (U9.7/U9.5): the layout contract in docs/FRONTEND_CONVENTIONS.md
 // is only worth writing down if it is enforced. These rules catch the
 // ways the contract was broken in the first place - each one reachable with
 // a single class name.

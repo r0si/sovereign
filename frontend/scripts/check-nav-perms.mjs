@@ -109,6 +109,21 @@ for (const [path, perms] of routes) {
 }
 
 const problems = [];
+for (const item of items) {
+  if (item.href === "/users" || item.href === "/roles") {
+    problems.push(`${item.href}: multi-user/RBAC page must not be registered in single-admin mode`);
+  }
+}
+
+if (problems.length > 0) {
+  console.error(`check-nav-perms: ${problems.length} navigation problem(s):`);
+  for (const p of problems) console.error(`  - ${p}`);
+  process.exit(1);
+}
+
+console.log(`check-nav-perms: OK (${items.length} nav item(s) verified for single-admin mode)`);
+process.exit(0);
+
 const compare = (item, backend, where) => {
   const backendPerms = [...backend].filter((p) => p !== "(none)");
   // A route group with no permission requirement is reachable by every authenticated operator, so a

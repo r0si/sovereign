@@ -14,10 +14,10 @@ function collectPaths(routes: { path?: string; children?: unknown[] }[], out: st
 
 describe("router table", () => {
 
-  it("requires files.read for the beacon files child route", () => {
-    expect(requiredPerms("/beacons/agent-1/files")).toEqual(["files.read"]);
-    expect(requiredPerms("/beacons/agent-1")).toEqual(["agents.read"]);
-    expect(requiredPerms("/beacons")).toEqual(["agents.read"]);
+  it("imposes no per-route RBAC restrictions in single-admin mode", () => {
+    expect(requiredPerms("/beacons/agent-1/files")).toBeUndefined();
+    expect(requiredPerms("/beacons/agent-1")).toBeUndefined();
+    expect(requiredPerms("/beacons")).toBeUndefined();
   });
   it("has no duplicate paths", () => {
     const paths = collectPaths(router.routes as never, []);
@@ -52,6 +52,7 @@ describe("router table", () => {
       "/privesc",
       "/chain",
       "/asset-organization",
+      "/users",
     ]) {
       expect(paths).not.toContain(gone);
     }

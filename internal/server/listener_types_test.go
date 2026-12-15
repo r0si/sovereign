@@ -110,16 +110,19 @@ func TestListenerSchemeHintListsEveryType(t *testing.T) {
 	}
 }
 
-// listenerTypeTestRouter wires only the listener routes with a chosen permission set.
+// listenerTypeTestRouter wires only the listener routes with admin or non-admin identity.
 func listenerTypeTestRouter(s *Server, projectTypo map[string]bool) *gin.Engine {
 	router := gin.New()
 	auth := router.Group("/")
 	auth.Use(func(c *gin.Context) {
 		c.Set("user", "listener-viewer")
-		c.Set("user_role", "listener-custom")
+		if projectTypo[db.PermListenersRead] {
+			c.Set("user_role", db.RoleAdmin)
+		} else {
+			c.Set("user_role", "non-admin")
+		}
 		c.Set("user_id", uint(2))
 		c.Set(middleware.TenantIDContextKey, uint(1))
-		middleware.SetResolvedRolePermissions(c, permKeys(projectTypo))
 	})
 	s.registerListenerRoutes(auth)
 	return router

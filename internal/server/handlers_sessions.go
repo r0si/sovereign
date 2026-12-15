@@ -1,13 +1,9 @@
 package server
 
 import (
-	"fmt"
 	"log/slog"
-	"net/http"
-	"strconv"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
@@ -104,103 +100,4 @@ func (s *Server) isSessionRevoked(token string) (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
-}
-
-func (s *Server) resolveSessionTarget(c *gin.Context, userID string) (uint, bool) {
-	targetID, err := strconv.ParseUint(userID, 10, 64)
-	if err != nil {
-		respondError(c, http.StatusBadRequest, "Invalid user ID")
-		return 0, false
-	}
-	if c.GetString("user_role") == db.RoleAdmin {
-		if middleware.IsScopedAPIKey(c) {
-			respondError(c, http.StatusForbidden, "scoped API key denied")
-			return 0, false
-		}
-		var target db.User
-		if !s.findTenantOrFail(c, &target, userID, "user") {
-			return 0, false
-		}
-		return uint(targetID), true
-	}
-	requesterID, ok := currentUserID(c)
-	if !ok || requesterID != uint(targetID) {
-		respondError(c, http.StatusForbidden, "Permission denied")
-		return 0, false
-	}
-	return uint(targetID), true
-}
-
-func (s *Server) handleListUserSessions(c *gin.Context) {
-	targetID, ok := s.resolveSessionTarget(c, c.Param("id"))
-	if !ok {
-		return
-	}
-	var sessions []db.UserSession
-	if err := s.db.Where("user_id = ? AND revoked_at = ? AND expires_at > ?", targetID, time.Time{}, time.Now()).
-		Order("created_at DESC").Find(&sessions).Error; err != nil {
-		slog.Error("Failed to list user sessions", "error", err)
-		respondError(c, http.StatusInternalServerError, "Failed to list sessions")
-		return
-	}
-	respond(c, gin.H{"sessions": sessions})
-}
-
-func (s *Server) handleRevokeSession(c *gin.Context) {
-	userID := c.Param("id")
-	sessionID := c.Param("sessionId")
-	targetID, ok := s.resolveSessionTarget(c, userID)
-	if !ok {
-		return
-	}
-
-	var session db.UserSession
-	if err := s.db.First(&session, "id = ?", sessionID).Error; err != nil {
-		respondError(c, http.StatusNotFound, "Session not found")
-		return
-	}
-	if session.UserID != targetID {
-		if c.GetString("user_role") == db.RoleAdmin {
-			respondError(c, http.StatusNotFound, "Session not found")
-		} else {
-			respondError(c, http.StatusForbidden, "Permission denied")
-		}
-		return
-	}
-	if err := s.db.Model(&db.UserSession{}).Where("id = ? AND user_id = ?", sessionID, targetID).
-		Update("revoked_at", time.Now()).Error; err != nil {
-		s.LogAuditRecord(c, "session_revoke", "user", userID,
-			fmt.Sprintf("Failed to revoke session %s for user %s", sessionID, userID), false, err)
-		respondError(c, http.StatusInternalServerError, "Failed to revoke session")
-		return
-	}
-	s.LogAuditRecord(c, "session_revoke", "user", userID,
-		fmt.Sprintf("Revoked session %s (ip=%s)", sessionID, session.IP), true, nil)
-	respond(c, gin.H{"message": "Session revoked"})
-}
-
-func (s *Server) handleRevokeAllUserSessions(c *gin.Context) {
-	userID := c.Param("id")
-	if c.GetString("user_role") != db.RoleAdmin {
-		respondError(c, http.StatusForbidden, "Permission denied")
-		return
-	}
-	targetID, ok := s.resolveSessionTarget(c, userID)
-	if !ok {
-		return
-	}
-	result := s.db.Model(&db.UserSession{}).
-		Where("user_id = ? AND revoked_at = ?", targetID, time.Time{}).
-		Update("revoked_at", time.Now())
-	if err := result.Error; err != nil {
-		s.LogAuditRecord(c, "session_revoke_all", "user", userID,
-			fmt.Sprintf("Failed to revoke all sessions for user %s", userID), false, err)
-		respondError(c, http.StatusInternalServerError, "Failed to revoke sessions")
-		return
-	}
-	s.LogAuditRecord(c, "session_revoke_all", "user", userID,
-		fmt.Sprintf("Revoked %d session(s) for user %s", result.RowsAffected, userID), true, nil)
-	respond(c, gin.H{
-		"message": fmt.Sprintf("Revoked %d sessions", result.RowsAffected),
-	})
 }

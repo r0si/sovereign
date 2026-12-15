@@ -281,18 +281,10 @@ func (s *Server) requireOperator(c *gin.Context) bool {
 	return true
 }
 
-// roleGrantsOperator reports whether role may act as an operator: the two
-// built-in roles, the legacy "operator" spelling (MigrateOldRoles rewrites it
-// to user, but a not-yet-migrated row and pre-migration tokens still carry it),
-// or a live custom role. Lookup errors fail closed.
+// roleGrantsOperator reports whether role may act as an operator.
+// In single-admin mode, only the admin role is accepted.
 func (s *Server) roleGrantsOperator(role string) bool {
-	if role == db.RoleAdmin || role == db.RoleUser || role == db.LegacyOperatorRole {
-		return true
-	}
-	if s == nil || s.db == nil {
-		return false
-	}
-	return db.IsCustomRole(s.db, role)
+	return role == db.RoleAdmin
 }
 
 // findOrFailPreload was removed: it took a *gin.Context and then ignored it for

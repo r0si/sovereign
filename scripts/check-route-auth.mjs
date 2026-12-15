@@ -106,7 +106,7 @@ for (const f of files.filter((x) => x.endsWith(".go") && !x.endsWith("_test.go")
   const src = fs.readFileSync(join(serverDir, f), "utf8");
   // Group receivers that apply an authorization middleware.
   const guarded = new Set();
-  for (const re of [/(\w+)\.Use\(middleware\.RequirePermission\(/g, /(\w+)\.Use\(middleware\.RequireRole\(/g]) {
+  for (const re of [/(\w+)\.Use\(middleware\.RequirePermission\(/g, /(\w+)\.Use\(middleware\.RequireRole\(/g, /(\w+)\.Use\(middleware\.RequireAdmin\(/g]) {
     let m;
     while ((m = re.exec(src)) !== null) guarded.add(m[1]);
   }
@@ -115,7 +115,7 @@ for (const f of files.filter((x) => x.endsWith(".go") && !x.endsWith("_test.go")
   while ((m = routeRe.exec(src)) !== null) {
     const [, recv, method, routePath, rest] = m;
     // A per-route middleware also counts (the call's argument list is on `rest`).
-    const perRoute = rest.includes("middleware.RequirePermission(") || rest.includes("middleware.RequireRole(");
+    const perRoute = rest.includes("middleware.RequirePermission(") || rest.includes("middleware.RequireRole(") || rest.includes("middleware.RequireAdmin(");
     const handlerName = (rest.match(/s\.(\w+)/) || [])[1] || "";
     routes.push({ file: f, recv, method, path: routePath, perRoute, guarded: guarded.has(recv), handler: handlerName });
   }

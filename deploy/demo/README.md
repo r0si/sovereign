@@ -181,6 +181,3 @@ Back up with `deploy/demo/backup.sh`. It reads `DB_PASSWORD` from the same `.env
 ```bash
 sudo bash deploy/demo/backup.sh
 ```
-
-Rollback to the previous native deployment (kept from before the container
-migration): stop the container, then `systemctl enable --now sovereign-demo.service`.

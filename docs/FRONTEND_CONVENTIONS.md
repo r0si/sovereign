@@ -115,3 +115,46 @@ For derived containers, prefer `useMemo` over a custom equality wrapper.
   on *used-but-missing* keys, so dead keys rot silently.
 - One route = one lazy chunk (`src/lib/route-imports.ts` + `router.tsx`); never
   import a page statically from another page.
+
+---
+
+## UI, Styling & Design Tokens
+
+### 1. Icon sizing
+
+- Always use Tailwind v4 `size-N` (e.g. `size-4`); never pair `w-4 h-4` (`check-design-tokens.mjs` Rule 4 enforces this).
+- Single-axis dimensions (e.g. `h-6`) and responsive variants (`sm:size-4`) are allowed.
+
+### 2. Empty, loading, and error states
+
+- Page- and table-level empty states must use `<EmptyState>` (`compact` inside table cells); do not hand-roll centered `text-muted-foreground` divs. Single-line muted annotations inside charts/mini-panels are allowed.
+- Loading uses `Skeleton`/`Spinner`; fetch failures use `DataError` (retaining last good data on refresh); generic errors use `ErrorState`; outcome feedback uses `Banner`. Never use native `confirm()` — use `useConfirm()`.
+
+### 3. Forms & `<Field>`
+
+- Use `<Field>` (`components/ui/field.tsx`) as the single structure for label → control → hint/error (`gap-1.5`, `aria-describedby` via `fieldErrorId`).
+- Mark required fields with `<Label required htmlFor=...>` (do not type `*` manually).
+- Do not repeat `text-xs font-medium text-muted-foreground` on `<Label>` call sites (owned by the primitive); pass only layout classes (`mb-1.5`, `block`).
+
+### 4. Spacing, typography & layout rhythm
+
+- **Spacing (`p`/`m`/`gap`)** must use the spacing scale or tokens (`p-(--card-spacing)`, `gap-3`), never arbitrary px like `p-[13px]`. Content-driven layout constraints (`max-w-[200px]`, `min-h-[44px]`, `max-h-[400px]`) may use arbitrary px.
+- **Font sizes** must use `text-<name>` (`micro`, `micro-sm`, `xs-sm`, `compact`, `page-title`, `section`, `stat-value`, `prose`). Never write `text-(--fs-*)` — Tailwind compiles it as `color:` and browsers drop it (`check-design-tokens.mjs` Rule 5/6).
+- **Page rhythm** uses `--page-pad-x` / `--page-pad-y` / `--page-gap` (defined in `globals.css`). `AppLayout` owns outer padding; `PageContainer` owns max-width (`standard` / `wide` / `workspace`). Use `gap-(--page-gap)` for page-level vertical rhythm (never `space-y-4/5/6` on page roots, and note Tailwind v4 does not compile `space-y-(--page-gap)`). Sticky filter bars go in `PageContainer`'s `toolbar` slot (`stickyToolbar`).
+- **Cards & list rows**: use `p-(--card-spacing)` (`p-0` for flush table cards); use `components/ui/list-row.tsx` for interactive list rows; wide tables must pin the trailing action column with `sticky-end` (`audit-layout.mjs` enforces this) and hide secondary columns progressively (`max-md:hidden` .. `max-2xl:hidden`).
+- **Dialogs & sheets**: use `DialogContent` `size` (`sm`/`md`/`lg`/`xl`/`2xl`/`full`) and `SheetContent` `size` (`xs`..`full`) instead of `max-w-*` or `w-[..vw]` in `className`.
+
+### 5. Color, status roles & motion
+
+- Always use design tokens (`--primary`, `--chart-*`); raw hex is blocked by `check-design-tokens.mjs`. Avoid no-op `/100` opacity suffixes.
+- **Status colors have four roles** (`globals.css`, `lib/ui/statusStyles.ts`, gated by `check:contrast`):
+  - `--X`: base hue for fills, borders, dots (never light-surface text).
+  - `--X-solid`: solid chip/button fill.
+  - `--X-foreground`: ink placed on `--X-solid`.
+  - `--X-ink`: text/icon color on neutral surfaces and `bg-X/8..20` tints.
+- Cards use `rounded-lg` + `shadow-sm→md` and `transition-[transform,box-shadow]`; animations stay within 150–220ms `ease-out` and respect `prefers-reduced-motion`.
+
+### 6. Copy & i18n
+
+- All user-visible copy goes through `t("key")` with both `en` and `zh` added together (`check:i18n`).
+- Non-hook library code may retain English fallback tokens (e.g. `"Aborted"`), but UI call sites must wrap them via `t(key, { message })` rather than rendering raw strings. Short universal labels (`REC`, `WS`, `N/A`, `fps`) may stay literal.

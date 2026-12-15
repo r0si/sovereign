@@ -120,9 +120,9 @@ type Config struct {
 		// port a redirector points at has no login route at all.
 		ConsoleListen     string        `yaml:"console_listen"`
 		SocksListenHost   string        `yaml:"socks_listen_host"`    // bind host for SOCKS/rportfwd (default 127.0.0.1)
-		DBMaxOpenConns    int           `yaml:"db_max_open_conns"`    // max open connections for the PostgreSQL pool (default 10; 0 = driver default, capped at DBMaxOpenConnsCeiling)
-		DBMaxIdleConns    int           `yaml:"db_max_idle_conns"`    // max idle connections for the PostgreSQL pool (default 5)
-		DBConnMaxLifetime time.Duration `yaml:"db_conn_max_lifetime"` // max connection lifetime for PostgreSQL pool (default 30m)
+		DBMaxOpenConns    int           `yaml:"db_max_open_conns"`    // max open connections for the SQLite/PostgreSQL pool (SQLite clamps to 1)
+		DBMaxIdleConns    int           `yaml:"db_max_idle_conns"`    // max idle connections for the SQLite/PostgreSQL pool (SQLite clamps to 1)
+		DBConnMaxLifetime time.Duration `yaml:"db_conn_max_lifetime"` // max connection lifetime for the database pool (default 30m)
 		DNSObscure        bool          `yaml:"dns_obscure"`          // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
 		AutoRecon         []string      `yaml:"auto_recon"`           // task types queued on first check-in (empty = disabled)
 		// PprofAddr exposes Go's /debug/pprof endpoints ("" = disabled, the
@@ -158,8 +158,8 @@ type Config struct {
 	} `yaml:"cluster"`
 
 	Database struct {
-		Path     string `yaml:"path"`      // legacy: path for sqlite (deprecated, use DSN)
-		Driver   string `yaml:"driver"`    // "postgres" (default)
+		Path     string `yaml:"path"`      // SQLite database file (used when driver is sqlite)
+		Driver   string `yaml:"driver"`    // "sqlite" (default) or "postgres"
 		DSN      string `yaml:"dsn"`       // application PostgreSQL connection string
 		AdminDSN string `yaml:"admin_dsn"` // optional CREATEDB/scratch maintenance connection string
 	} `yaml:"database"`
@@ -454,17 +454,12 @@ func DefaultConfig() *Config {
 	// Cobalt Strike and Sliver get from separate ports, expressed as a switch here).
 	cfg.Server.ConsoleEnabled = true
 	cfg.Server.SocksListenHost = "127.0.0.1"
-	cfg.Server.DBMaxOpenConns = 10
-	cfg.Server.DBMaxIdleConns = 5
-	// The pool used to be clamped to 1/1 ("single writer"), which serialised the
-	// whole process on one connection: a beacon check-in sat in front of console
-	// reads, /ready probes and the audit writer. PostgreSQL is not a single-writer
-	// database, and the paths that genuinely need ordering already take it
-	// explicitly - the audit chain runs through one async worker (with
-	// auditChainMu as its synchronous fallback), and beacon/task claims take
-	// `FOR UPDATE` row locks. One connection is a warm cache, not a correctness
-	// mechanism, so the default is a small pool; raise it for beacon-heavy
-	// deployments and lower it when a pooler (pgBouncer) fronts the database.
+	cfg.Server.DBMaxOpenConns = 1
+	cfg.Server.DBMaxIdleConns = 1
+	// SQLite is a single-writer database: the pool stays at 1/1 so concurrent
+	// beacon check-ins are serialized by the driver instead of racing into
+	// SQLITE_BUSY. A PostgreSQL deployment can raise server.db_max_open_conns
+	// up to DBMaxOpenConnsCeiling.
 	cfg.Server.DBConnMaxLifetime = 30 * time.Minute
 	// lportfwd tunnels agent-local connections out through the teamserver.
 	// On by default (mirrors rportfwd/socks availability); operators can set
@@ -498,8 +493,9 @@ func DefaultConfig() *Config {
 	// mimikatz, kerberoast, dpapi_*) and destructive delete.
 	cfg.Security.RequireApproval = true
 
-	cfg.Database.Driver = "postgres"
-	cfg.Database.DSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+	cfg.Database.Path = filepath.Join(cfg.Server.DataDir, "db", "sovereign.db")
+	cfg.Database.Driver = "sqlite"
+	cfg.Database.DSN = ""
 	cfg.Server.CertFile = filepath.Join(cfg.Server.DataDir, "server.crt")
 	cfg.Server.KeyFile = filepath.Join(cfg.Server.DataDir, "server.key")
 
@@ -909,7 +905,23 @@ func (c *Config) Validate() error {
 			errs = append(errs, errors.New("webrtc.max_sessions must be between 0 and 256"))
 		}
 	}
-	if c.Database.Driver == "" || c.Database.Driver == "postgres" {
+	if c.Database.Driver == "" || c.Database.Driver == "sqlite" {
+		if strings.TrimSpace(c.Database.Path) == "" {
+			errs = append(errs, errors.New("database.path is required for sqlite"))
+		}
+		if c.Server.DBMaxOpenConns < 0 {
+			errs = append(errs, errors.New("server.db_max_open_conns must be >= 0 (SQLite clamps to 1)"))
+		}
+		if c.Server.DBMaxOpenConns > 1 {
+			errs = append(errs, errors.New("server.db_max_open_conns must be 1 for sqlite (single writer; larger pools cause SQLITE_BUSY under load)"))
+		}
+		if c.Server.DBMaxIdleConns < 0 {
+			errs = append(errs, errors.New("server.db_max_idle_conns must be >= 0 (SQLite clamps to 1)"))
+		}
+		if c.Server.DBMaxIdleConns > 1 {
+			errs = append(errs, errors.New("server.db_max_idle_conns must be 1 for sqlite (single writer)"))
+		}
+	} else if c.Database.Driver == "postgres" {
 		if strings.TrimSpace(c.Backup.RestoreCheckpoint) == "" {
 			errs = append(errs, errors.New("backup.restore_checkpoint is required for postgres restore readiness"))
 		}
@@ -928,6 +940,8 @@ func (c *Config) Validate() error {
 		if c.Server.DBMaxOpenConns > 0 && c.Server.DBMaxIdleConns > c.Server.DBMaxOpenConns {
 			errs = append(errs, errors.New("server.db_max_idle_conns must not exceed server.db_max_open_conns"))
 		}
+	} else {
+		errs = append(errs, fmt.Errorf("database.driver %q is unsupported (use sqlite or postgres)", c.Database.Driver))
 	}
 	if c.Server.OfflineThreshold < 1 {
 		errs = append(errs, errors.New("server.offline_threshold must be >= 1 second"))

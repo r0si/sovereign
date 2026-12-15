@@ -754,11 +754,12 @@ func acquireUpdateLock(dir string) (func(), error) {
 }
 
 // requireHotUpdateSnapshot fails closed whenever the restarter cannot restore
-// the database after a failed migration. PostgreSQL is the only shipped driver
-// and has no inline snapshot format, so every path returns an error today:
-// console hot updates require a manual deployment with an operator-verified
-// backup until restore automation exists. The error is returned rather than
-// panicked so the caller can release the staged binary and report it.
+// the database after a failed migration. The restarter has no verified inline
+// snapshot format for either SQLite or PostgreSQL, so every path returns an
+// error today: console hot updates require a manual deployment with an
+// operator-verified backup until restore automation exists. The error is
+// returned rather than panicked so the caller can release the staged binary
+// and report it.
 func (s *Server) requireHotUpdateSnapshot() error { //nolint:staticcheck // SA4023: fails closed on every current path by design; the signature keeps an error return so verified restore can make it nil
 	if s == nil || s.cfg == nil {
 		return fmt.Errorf("hot update refused: database rollback snapshot is unavailable; deploy manually with a verified PostgreSQL backup")
@@ -766,10 +767,10 @@ func (s *Server) requireHotUpdateSnapshot() error { //nolint:staticcheck // SA40
 	s.configMu.RLock()
 	driver := strings.ToLower(strings.TrimSpace(s.cfg.Database.Driver))
 	s.configMu.RUnlock()
-	if driver != "postgres" {
+	if driver != "postgres" && driver != "sqlite" && driver != "" {
 		return fmt.Errorf("hot update refused: unsupported database driver %q; deploy manually with a verified PostgreSQL backup", driver)
 	}
-	return fmt.Errorf("hot update refused for PostgreSQL: automatic database rollback is unavailable; take a verified product backup and deploy manually")
+	return fmt.Errorf("hot update refused for %s: automatic database rollback is unavailable; take a verified product backup and deploy manually", driver)
 }
 
 // updateReadyURL is the loopback probe the restarter uses independently of the

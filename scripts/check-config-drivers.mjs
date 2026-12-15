@@ -1,8 +1,8 @@
 // Every tracked config template/generator must emit a database driver the
-// server actually ships. v2.8 removed SQLite, but scripts/setup-dev.sh kept a
-// `driver: sqlite` heredoc: a fresh dev setup produced a config.yaml the server
-// refused at boot ("unsupported database driver"), and nothing in `npm run
-// check` noticed. The detector is exported so the shape is pinned by a test.
+// server actually ships. The supported backend set is sqlite + postgres; a
+// template drifting to an unknown driver produces a config.yaml the server
+// refuses at boot, and nothing in `npm run check` would notice. The detector
+// is exported so the shape is pinned by a test.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,8 +23,8 @@ export function analyzeSource(name, source) {
     const match = ACTIVE_DRIVER.exec(line);
     if (!match) return;
     declarations += 1;
-    if (match[1].toLowerCase() !== "postgres") {
-      findings.push(`${name}:${i + 1}: driver "${match[1]}" is unsupported (only postgres is shipped)`);
+    if (match[1].toLowerCase() !== "postgres" && match[1].toLowerCase() !== "sqlite") {
+      findings.push(`${name}:${i + 1}: driver "${match[1]}" is unsupported (use sqlite or postgres)`);
     }
   });
   if (declarations === 0) {
@@ -44,7 +44,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `check-config-drivers OK — ${SOURCES.length} tracked config template(s)/generator(s) declare postgres`,
+    `check-config-drivers OK — ${SOURCES.length} tracked config template(s)/generator(s) declare sqlite or postgres`,
   );
 }
 

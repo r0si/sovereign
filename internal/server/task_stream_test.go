@@ -19,14 +19,10 @@ func taskStreamRouter(s *Server) *gin.Engine {
 	router := gin.New()
 	auth := router.Group("/")
 	auth.Use(func(c *gin.Context) {
-		c.Set("user", "stream-viewer")
-		c.Set("user_role", "stream-custom")
-		c.Set("user_id", uint(2))
+		c.Set("user", "admin")
+		c.Set("user_role", db.RoleAdmin)
+		c.Set("user_id", uint(1))
 		c.Set(middleware.TenantIDContextKey, uint(1))
-		middleware.SetResolvedRolePermissions(c, permKeys(map[string]bool{
-			db.PermAgentsRead: true,
-			db.PermTasksRead:  true,
-		}))
 	})
 	s.registerTaskRoutes(auth)
 	return router

@@ -468,7 +468,7 @@ var schemaMigrations = []*gormigrate.Migration{
 			// Recreating the table restores the shape but not the seed data;
 			// the table is unused either way, so there is nothing to restore.
 			execMigration(tx, `CREATE TABLE IF NOT EXISTS role_permissions (
-				id SERIAL PRIMARY KEY,
+				id `+autoIncrementPrimaryKey(tx)+`,
 				role varchar(32),
 				permission varchar(64),
 				created_at timestamp
@@ -672,13 +672,12 @@ var schemaMigrations = []*gormigrate.Migration{
 				return err
 			}
 			if tx.Migrator().HasTable("listeners") {
-				if err := tx.Exec(`UPDATE build_logs AS b
-					SET tenant_id = l.tenant_id
-					FROM listeners AS l
-					WHERE b.listener_id IS NOT NULL AND b.listener_id <> 0
-						AND b.listener_id = l.id
-						AND l.tenant_id IS NOT NULL AND l.tenant_id <> 0
-						AND (b.tenant_id IS NULL OR b.tenant_id = 0)`).Error; err != nil {
+				if err := tx.Exec(`UPDATE build_logs
+					SET tenant_id = (SELECT l.tenant_id FROM listeners AS l WHERE l.id = build_logs.listener_id)
+					WHERE listener_id IS NOT NULL AND listener_id <> 0
+						AND EXISTS (SELECT 1 FROM listeners AS l WHERE l.id = build_logs.listener_id
+							AND l.tenant_id IS NOT NULL AND l.tenant_id <> 0)
+						AND (tenant_id IS NULL OR tenant_id = 0)`).Error; err != nil {
 					return err
 				}
 			}
@@ -1289,7 +1288,7 @@ var indexMigrations = []*gormigrate.Migration{
 		// missing table and 500.
 		ID: "2026-12-03-cluster-fanout-queue",
 		Migrate: func(tx *gorm.DB) error {
-			execMigration(tx, "CREATE TABLE IF NOT EXISTS cluster_fanout_queue (id BIGSERIAL PRIMARY KEY, node_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP NOT NULL)", "create_cluster_fanout_queue")
+			execMigration(tx, "CREATE TABLE IF NOT EXISTS cluster_fanout_queue (id "+autoIncrementPrimaryKey(tx)+", node_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP NOT NULL)", "create_cluster_fanout_queue")
 			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_cluster_fanout_created ON cluster_fanout_queue(created_at)", "idx_cluster_fanout_created")
 			return nil
 		},

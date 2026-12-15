@@ -7,7 +7,7 @@ describe("navigation single source", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     const labels = NAV_ITEMS.map((i) => i.labelKey);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(NAV_ITEMS.length).toBeGreaterThanOrEqual(15);
+    expect(NAV_ITEMS.length).toBeGreaterThanOrEqual(14);
   });
 
   it("every item label key uses the nav.* namespace", () => {
@@ -44,7 +44,7 @@ describe("navigation single source", () => {
       expect(sidebarHrefs).toContain(href);
     }
     // Palette-only pages stay addressable and labelled.
-    for (const href of ["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings", "/users"]) {
+    for (const href of ["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings"]) {
       expect(sidebarHrefs).not.toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }
@@ -78,6 +78,7 @@ describe("navigation single source", () => {
         "/transport-matrix",
         "/attack",
         "/roles",
+        "/users",
         "/integrations",
         "/tokens",
         "/topology",
@@ -118,7 +119,7 @@ describe("navigation single source", () => {
   it("keeps palette-only destinations out of the rail but labelled", () => {
     const paletteOnly = NAV_ITEMS.filter((i) => i.sidebar === false).map((i) => i.href);
     expect(paletteOnly).toEqual(
-      expect.arrayContaining(["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings", "/users"]),
+      expect.arrayContaining(["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings"]),
     );
     expect(paletteOnly).not.toContain("/audit");
     expect(NAV_BY_HREF["/settings"]).toBe("nav.settings");

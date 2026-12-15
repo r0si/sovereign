@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,7 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	// PostgreSQL driver (primary path — single driver for all deployments)
+	"github.com/glebarez/sqlite"
 	"gorm.io/driver/postgres"
 
 	"github.com/r0si/sovereign/internal/config"
@@ -35,7 +37,7 @@ func (l lockAwareLogger) Trace(ctx context.Context, begin time.Time, fc func() (
 		// broken on every boot.
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			sql, rows := fc()
-			slog.Error("PostgreSQL statement error", "error", err, "sql", sql, "rows", rows)
+			slog.Error("Database statement error", "error", err, "sql", sql, "rows", rows)
 		}
 	}
 	l.Interface.Trace(ctx, begin, fc, err)
@@ -65,7 +67,7 @@ func execMigration(db *gorm.DB, sql, label string) {
 	// the table from the model, columns included. Skip those, but keep recording a
 	// "no such table" for a table that DOES exist, which is the mis-ordered DDL the
 	// classification was written for.
-	if strings.Contains(err.Error(), "does not exist") {
+	if strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "no such table") {
 		if table := migrationTargetTable(sql); table != "" && !db.Migrator().HasTable(table) {
 			slog.Debug("Migration targets a table AutoMigrate will create", "label", label, "table", table)
 			return
@@ -109,6 +111,15 @@ func isMigrationIgnorable(err error) bool {
 	return false
 }
 
+// autoIncrementPrimaryKey returns the dialect's auto-incrementing integer
+// primary-key clause: SQLite spells it AUTOINCREMENT, PostgreSQL SERIAL.
+func autoIncrementPrimaryKey(db *gorm.DB) string {
+	if db != nil && db.Dialector != nil && db.Dialector.Name() == "postgres" {
+		return "SERIAL PRIMARY KEY"
+	}
+	return "INTEGER PRIMARY KEY AUTOINCREMENT"
+}
+
 // withMigrationTx wraps a data-migration body in one transaction. gormigrate
 // runs with UseTransaction:false, so a mid-loop failure previously persisted
 // half the rows without recording the migration ID; the next startup replayed
@@ -124,6 +135,21 @@ func withMigrationTx(tx *gorm.DB, fn func(*gorm.DB) error) error {
 		return err
 	}
 	return t.Commit().Error
+}
+
+// IsSQLiteLockError reports whether err is a SQLite lock-contention failure.
+// It covers both the extended messages ("database is locked") and the short
+// SQLITE_BUSY variants drivers surface, so callers share one matcher instead
+// of each hand-rolling substring checks that miss half the cases.
+func IsSQLiteLockError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "database is locked") ||
+		strings.Contains(s, "database table is locked") ||
+		strings.Contains(s, "SQLITE_BUSY") ||
+		strings.Contains(s, "database is busy")
 }
 
 // migrationRowExists gives data migrations rerun idempotency: rows imported
@@ -145,11 +171,10 @@ var LogGeneratedPassword = true
 // before InitDB/InitDBWithDriver. Defaults to true.
 func SetLogGeneratedPassword(v bool) { LogGeneratedPassword = v }
 
-// InitDBWithDriver initializes the database. Only "postgres" driver is
-// supported; driver="postgres" with a non-empty DSN opens PostgreSQL, any
-// other value falls back to PostgreSQL using the DSN from the fallback path
-// interpretation. SQLite is no longer supported — the project ships a single
-// database driver (PostgreSQL).
+// InitDBWithDriver initializes the database. "sqlite" (or an empty driver
+// name, retained for callers/tests that passed only a path) opens the pure-Go
+// SQLite database at fallbackPath. "postgres" opens PostgreSQL using dsn, or
+// the default local PostgreSQL DSN when dsn is empty.
 func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbMaxOpenConns int, dbMaxIdleConns int, dbConnMaxLifetime time.Duration, defaultPassword ...string) (*gorm.DB, error) {
 	gormConfig := &gorm.Config{
 		Logger: lockAwareLogger{Interface: logger.Default.LogMode(logger.Silent)},
@@ -158,37 +183,54 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 		gormConfig.Logger = lockAwareLogger{Interface: logger.Default.LogMode(logger.Info)}
 	}
 
-	if driver != "" && driver != "postgres" {
-		return nil, fmt.Errorf("unsupported database driver %q: only \"postgres\" is supported (sqlite was removed in v2.8)", driver)
+	if driver != "" && driver != "postgres" && driver != "sqlite" {
+		return nil, fmt.Errorf("unsupported database driver %q: supported drivers are sqlite and postgres", driver)
 	}
 
 	var db *gorm.DB
+	var isSQLite bool
 	var err error
 
-	if dsn != "" {
+	if driver == "postgres" {
+		if dsn == "" {
+			// No DSN: construct a default local PostgreSQL DSN. The operator
+			// must have PostgreSQL running (see docker-compose.yml).
+			dsn = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+		}
 		db, err = gorm.Open(postgres.Open(dsn), gormConfig)
 		if err != nil {
 			return nil, fmt.Errorf("failed to connect to PostgreSQL: %w", err)
 		}
 		slog.Info("Database initialized (PostgreSQL)", "dsn", redactDSN(dsn))
 	} else {
-		// No DSN: construct a default local PostgreSQL DSN. The operator
-		// must have PostgreSQL running (see docker-compose.yml --profile postgres).
-		defaultDSN := "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-		db, err = gorm.Open(postgres.Open(defaultDSN), gormConfig)
-		if err != nil {
-			return nil, fmt.Errorf("failed to connect to PostgreSQL (default DSN %s): %w", defaultDSN, err)
+		if strings.TrimSpace(fallbackPath) == "" {
+			fallbackPath = filepath.Join("data", "db", "sovereign.db") // check:runtime-paths-ok default SQLite path when caller leaves fallbackPath empty
 		}
-		slog.Info("Database initialized (PostgreSQL)", "dsn", "host=localhost user=sovereign dbname=sovereign port=5432 sslmode=disable")
+		if err := os.MkdirAll(filepath.Dir(fallbackPath), 0700); err != nil {
+			return nil, err
+		}
+		db, err = gorm.Open(sqlite.Open(sqliteDSN(fallbackPath)), gormConfig)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open SQLite database: %w", err)
+		}
+		isSQLite = true
+		slog.Info("Database initialized (SQLite)", "path", fallbackPath)
 	}
 
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("get underlying DB: %w", err)
 	}
-	sqlDB.SetMaxOpenConns(dbMaxOpenConns)
-	sqlDB.SetMaxIdleConns(dbMaxIdleConns)
-	sqlDB.SetConnMaxLifetime(dbConnMaxLifetime)
+	if isSQLite {
+		sqlDB.SetMaxOpenConns(SQLiteMaxOpenConns)
+		sqlDB.SetMaxIdleConns(SQLiteMaxIdleConns)
+		sqlDB.SetConnMaxLifetime(SQLiteConnMaxLifetime)
+		sqlDB.SetConnMaxIdleTime(SQLiteConnMaxIdleTime)
+	} else {
+		sqlDB.SetMaxOpenConns(dbMaxOpenConns)
+		sqlDB.SetMaxIdleConns(dbMaxIdleConns)
+		sqlDB.SetConnMaxLifetime(dbConnMaxLifetime)
+	}
 
 	// Apply gormigrate schema migrations FIRST. They must run before AutoMigrate
 	// so table renames (e.g. agents -> implants) operate on the pre-existing
@@ -215,6 +257,21 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 	// tenants are created on operator registration.
 	if err := ensureDefaultTenant(db); err != nil {
 		return nil, fmt.Errorf("default tenant bootstrap failed: %w", err)
+	}
+
+	if isSQLite {
+		// The DSN already carries these around pooled connections; these execs
+		// make the live connection's settings explicit and are also relied on
+		// by tests that open a path without pragmas.
+		execPragma(db, "PRAGMA foreign_keys = ON;", "pragma_foreign_keys")
+		execPragma(db, "PRAGMA journal_mode = WAL;", "pragma_wal")
+		execPragma(db, "PRAGMA journal_size_limit = 67108864;", "pragma_journal_limit")
+		execPragma(db, "PRAGMA cache_size = -2000;", "pragma_cache")
+		execPragma(db, "PRAGMA temp_store = MEMORY;", "pragma_temp_store")
+		execPragma(db, "PRAGMA synchronous = NORMAL;", "pragma_sync")
+		execPragma(db, "PRAGMA busy_timeout = 5000;", "pragma_busy_timeout")
+		execPragma(db, "PRAGMA mmap_size = 268435456;", "pragma_mmap")
+		execPragma(db, "PRAGMA auto_vacuum = INCREMENTAL;", "pragma_auto_vacuum")
 	}
 
 	// Backfill credential dedup keys for rows predating the column. Idempotent
@@ -268,6 +325,56 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 	}
 
 	return db, nil
+}
+
+// sqliteDSN appends connection-level pragmas so every pooled connection
+// inherits foreign-key enforcement, the busy timeout and the performance
+// settings. A DSN that already names _pragma is left untouched.
+func sqliteDSN(path string) string {
+	if strings.Contains(path, "_pragma=") {
+		return path
+	}
+	pragmas := fmt.Sprintf(
+		"_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=synchronous(NORMAL)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(67108864)&_pragma=cache_size(-2000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(268435456)&_pragma=auto_vacuum(INCREMENTAL)",
+		SQLiteBusyTimeoutMS,
+	)
+	if strings.Contains(path, "?") {
+		return path + "&" + pragmas
+	}
+	return path + "?" + pragmas
+}
+
+// VerifySQLiteFile opens a SQLite file read-mostly and runs integrity checks
+// without touching the live database: PRAGMA integrity_check must report ok
+// and the schema must contain at least one table. Used to vet a restore
+// candidate BEFORE it replaces the live DB.
+func VerifySQLiteFile(path string) error {
+	gdb, err := gorm.Open(sqlite.Open(path+"?mode=ro"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		return fmt.Errorf("open candidate: %w", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		return fmt.Errorf("pool candidate: %w", err)
+	}
+	defer sqlDB.Close()
+	var result string
+	if err := gdb.Raw("PRAGMA integrity_check").Scan(&result).Error; err != nil {
+		return fmt.Errorf("integrity_check failed: %w", err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("integrity_check reports corruption: %.120s", result)
+	}
+	var tables int64
+	if err := gdb.Table("sqlite_master").Where("type = 'table'").Count(&tables).Error; err != nil {
+		return fmt.Errorf("schema census failed: %w", err)
+	}
+	if tables == 0 {
+		return fmt.Errorf("candidate has no tables")
+	}
+	return nil
 }
 
 // DefaultTenantName is the name of the bootstrap tenant all legacy assets are

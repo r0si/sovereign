@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -317,7 +319,24 @@ func TestCredentialDedupKeyBackfill(t *testing.T) {
 }
 
 func TestVerifySQLiteFile(t *testing.T) {
-	t.Skip("VerifySQLiteFile removed with SQLite: PostgreSQL restores use pg_dump/pg_restore logical dumps")
+	dbPath := filepath.Join(t.TempDir(), "verify.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
+	if err != nil {
+		t.Fatalf("InitDBWithDriver(sqlite): %v", err)
+	}
+	if sqlDB, err := database.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+	if err := VerifySQLiteFile(dbPath); err != nil {
+		t.Fatalf("VerifySQLiteFile on a healthy database: %v", err)
+	}
+	garbage := filepath.Join(t.TempDir(), "garbage.db")
+	if err := os.WriteFile(garbage, []byte("not a sqlite database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifySQLiteFile(garbage); err == nil {
+		t.Fatal("VerifySQLiteFile accepted a non-SQLite file")
+	}
 }
 
 func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
@@ -1648,19 +1667,61 @@ func TestMigrateOldRoles(t *testing.T) {
 }
 
 func TestInitDBWithDriverSQLiteDSNPragmas(t *testing.T) {
-	// SQLite was removed in v2.8; InitDBWithDriver now rejects any non-postgres
-	// driver. This test verifies the rejection path rather than SQLite DSN
-	// pragmas.
-	if _, err := InitDBWithDriver("sqlite", "", "", slog.LevelWarn, 10, 5, time.Minute); err == nil {
-		t.Error("expected unsupported driver error for sqlite")
+	// The SQLite DSN must carry foreign_keys and busy_timeout pragmas so every
+	// pooled connection inherits them (per-connection PRAGMA execs only
+	// affect the single connection they run on). An empty driver name opens
+	// SQLite at the fallback path, preserving the legacy InitDB call shape.
+	dbPath := filepath.Join(t.TempDir(), "pragma.db")
+	database, err := InitDBWithDriver("", "", dbPath, slog.LevelWarn, 10, 5, time.Minute)
+	if err != nil {
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
-	// An empty DSN is documented to fall back to the default local PostgreSQL
-	// DSN, not to fail: it succeeds when that server is running (CI) and
-	// reports a connection error naming the default when it is not. Asserting
-	// an error made the test depend on whether a local server happened to
-	// exist.
-	if _, err := InitDBWithDriver("", "", "", slog.LevelWarn, 10, 5, time.Minute); err != nil && !strings.Contains(err.Error(), "default DSN") {
-		t.Errorf("empty DSN must fall back to the default local DSN, got: %v", err)
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	// foreign_keys fk enforcement must be active on the pooled connections.
+	_ = database.Exec(`CREATE TABLE fk_parent (id INTEGER PRIMARY KEY)`)
+	_ = database.Exec(`CREATE TABLE fk_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`)
+	_ = database.Exec(`INSERT INTO fk_parent (id) VALUES (1)`)
+
+	var childErr error
+	if res := database.Exec(`INSERT INTO fk_child (id, parent_id) VALUES (1, 999)`); res.Error != nil {
+		childErr = res.Error
+	}
+	if childErr == nil {
+		t.Error("expected foreign key violation when DSN pragma foreign_keys=1 is active")
+	}
+
+	// busy_timeout must be active: concurrent writers on distinct pooled
+	// connections must not race into "database is locked".
+	var wg sync.WaitGroup
+	errCh := make(chan error, 40)
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			if res := database.Exec(`INSERT INTO fk_parent (id) VALUES (?)`, 5000+n); res.Error != nil {
+				errCh <- res.Error
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Errorf("concurrent write failed: %v", err)
+	}
+
+	// An unsupported driver is rejected explicitly.
+	if _, err := InitDBWithDriver("bogus", "", dbPath, slog.LevelWarn, 1, 1, time.Minute); err == nil {
+		t.Error("expected unsupported driver error for bogus")
+	}
+	// An empty DSN with driver=postgres still reports a connection failure
+	// rather than silently opening SQLite.
+	if _, err := InitDBWithDriver("postgres", "", "", slog.LevelWarn, 1, 1, time.Minute); err == nil {
+		t.Error("expected PostgreSQL connection error on empty DSN without a local server")
 	}
 }
 

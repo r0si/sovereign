@@ -48,7 +48,7 @@ export default function AuditPage() {
   const [untilFilter, setUntilFilter] = useState("");
   const [appliedFilters, setAppliedFilters] = useState({ user: "", action: "", agent: "", since: "", until: "" });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
-  const [users, setUsers] = useState<{ username: string }[]>([]);
+  const [users] = useState<{ username: string }[]>([]);
   const [verifyState, setVerifyState] = useState<{
     running: boolean;
     result: { ok: boolean; checked: number; first_bad_id: number; reason: string; scope?: string; anchor_applicable?: boolean } | null;
@@ -95,18 +95,6 @@ export default function AuditPage() {
     },
     [searchParams, setSearchParams],
   );
-  useEffect(() => {
-    const controller = new AbortController();
-    api.get(paths.users.list, { signal: controller.signal })
-      .then((data) => {
-        const list = (data.users || data.data || []) as { username: string }[];
-        setUsers(list);
-      })
-      .catch(() => {
-        // Non-fatal: user filter can still use free text
-      });
-    return () => controller.abort();
-  }, []);
 
   const loadLogs = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
