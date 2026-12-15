@@ -75,9 +75,9 @@ Thumbs.db
 build/
 dist/
 
-# Embedded frontend (track these)
-!internal/webdist/webdist.go
-!internal/webdist/dist/
+# Desktop build outputs (synced from frontend/out during desktop builds)
+desktop/frontend_dist/
+desktop/build/bin/
 
 # Next.js (legacy — replaced by Vite; entries kept for stale tooling)
 .next/

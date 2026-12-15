@@ -6,7 +6,6 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -385,14 +384,6 @@ type Server struct {
 
 	// Serializes lazy /stage stage-2 payload builds per token so concurrent
 	// fetches for the same token do not trigger redundant toolchain builds.
-
-	// Embedded frontend static files (nil = API-only mode)
-	staticFS fs.FS
-
-	// Precomputed serving metadata for the embedded files (content-hash ETag,
-	// size, compressibility), built once by SetStaticFS before the server
-	// starts. Read-only afterwards, no lock needed.
-	staticMeta map[string]staticAssetMeta
 
 	// Main HTTP server (for graceful shutdown)
 	httpServer *http.Server

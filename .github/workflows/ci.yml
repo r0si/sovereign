@@ -627,13 +627,8 @@ jobs:
           npm run test:coverage
           npm run check:coverage
       - run: npm run build
-      # Both bundle gates read frontend/out, so they must run after the build.
-      # They used to sit above `npm run build`, where they could only ever have
-      # failed on ENOENT — a fresh CI checkout has no out/ directory. That was
-      # invisible while the audit step above was failing first.
+      # Bundle gate reads frontend/out, so it must run after the build.
       - run: npm run check:bundle
-      - name: Webdist freshness (internal/webdist/dist must match export)
-        run: node ../scripts/check-webdist.mjs
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -689,20 +684,34 @@ jobs:
       - name: Install Playwright Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium
+      - name: Start frontend dev proxy (points at headless server :8000)
+        working-directory: frontend
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 3000 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/vite.pid"
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:3000/ >/dev/null || { cat "$RUNNER_TEMP/vite.log"; exit 1; }
       - name: Playwright live (login + agents)
         working-directory: frontend
         env:
-          FORGEC2_E2E_BASE: http://127.0.0.1:8000
+          FORGEC2_E2E_BASE: http://127.0.0.1:3000
           FORGEC2_E2E_USER: admin
         run: |
           export FORGEC2_E2E_PASS="$(cat "$RUNNER_TEMP/e2e-pass.txt")"
           npx playwright test --config=playwright.live.config.ts
       - name: Server log (on failure)
         if: failure()
-        run: cat "$RUNNER_TEMP/server.log"
+        run: |
+          cat "$RUNNER_TEMP/server.log" || true
+          cat "$RUNNER_TEMP/vite.log" || true
       - name: Stop server
         if: always()
-        run: kill "$(cat "$RUNNER_TEMP/server.pid")" || true
+        run: |
+          kill "$(cat "$RUNNER_TEMP/server.pid")" || true
+          kill "$(cat "$RUNNER_TEMP/vite.pid")" || true
 
   c-implant-e2e:
     name: C implant E2E (Windows)

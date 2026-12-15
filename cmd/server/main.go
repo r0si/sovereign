@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,7 +16,6 @@ import (
 	"github.com/r0si/sovereign/internal/payload"
 	"github.com/r0si/sovereign/internal/server"
 	"github.com/r0si/sovereign/internal/server/middleware"
-	"github.com/r0si/sovereign/internal/webdist"
 )
 
 func main() {
@@ -125,15 +123,7 @@ func main() {
 	// fail with "Invalid listener configuration" — seed a loopback default.
 	srv.EnsureDefaultListener(cfg.Server.Host, cfg.Server.Port)
 
-	// Serve embedded frontend static files (strip dist/ prefix)
-	sub, err := fs.Sub(webdist.FrontendFS, "dist")
-	if err != nil {
-		slog.Error("Failed to create sub FS", "err", err)
-		os.Exit(1)
-	}
-	srv.SetStaticFS(sub)
-
-	// Set up routes AFTER static FS so SPA middleware runs first
+	// Set up routes for headless operator API + beacon planes
 	srv.SetupRoutes()
 
 	// Initialize optimizations
@@ -142,7 +132,7 @@ func main() {
 	// Generate deployment manifest
 	server.GenerateDeployManifest(*configPath)
 
-	slog.Info("Sovereign ready", "web_ui", fmt.Sprintf("http://localhost:%d", cfg.Server.Port))
+	slog.Info("Sovereign headless teamserver ready", "api_addr", fmt.Sprintf("http://%s:%d", cfg.Server.Host, cfg.Server.Port))
 
 	// Signal handling for graceful shutdown
 	sigCh := make(chan os.Signal, 2)

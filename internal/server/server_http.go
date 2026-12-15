@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,175 +16,6 @@ import (
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
 
-// spaFS wraps http.FileSystem to serve index.html for SPA client-side routes.
-type spaFS struct {
-	inner http.FileSystem
-}
-
-func (s *spaFS) Open(name string) (http.File, error) {
-	f, err := s.inner.Open(name)
-	if err != nil {
-		return s.inner.Open("index.html")
-	}
-	// Next.js static export emits both a `<route>/` directory (RSC chunks) and a
-	// sibling `<route>.html` page. embed.FS.Open("<route>") resolves to the
-	// directory, so serve the sibling .html page, not the root index.html —
-	// otherwise /login and /dashboard boot the root Home page, which redirects to
-	// /dashboard -> 401 -> /login, an infinite redirect loop.
-	if fi, err := f.Stat(); err == nil && fi.IsDir() && name != "" && name != "/" {
-		f.Close()
-		if hf, herr := s.inner.Open(name + ".html"); herr == nil {
-			return hf, nil
-		}
-		return s.inner.Open("index.html")
-	}
-	return f, nil
-}
-
-// SetStaticFS configures the server to serve embedded frontend static files.
-// Must be called BEFORE SetupRoutes() so the middleware runs before route handlers.
-func (s *Server) SetStaticFS(staticFS fs.FS) {
-	s.staticFS = staticFS
-	s.staticMeta = buildStaticAssetMeta(staticFS)
-
-	// A beacon-only instance has no console to serve, and installing this
-	// middleware anyway would answer index.html for arbitrary paths on the plane a
-	// redirector points at. Keep the asset metadata (other code reads it) but skip
-	// the handler.
-	if !s.consoleEnabled() {
-		slog.Info("Console bundle not served (server.console_enabled: false)")
-		return
-	}
-
-	// http.FileServer with SPA fallback
-	fsrv := http.FileServer(&spaFS{http.FS(staticFS)})
-
-	// The console bundle belongs to the operator plane: install the middleware on the
-	// engine that serves it, which is the dedicated console engine when
-	// server.console_listen is set.
-	s.operatorEngine().Use(func(c *gin.Context) {
-		if c.Request.Method != "GET" && c.Request.Method != "HEAD" {
-			c.Next()
-			return
-		}
-		path := c.Request.URL.Path
-
-		// Never intercept API, WS, beacon, health, extc2, admin, or JSON (XHR) requests.
-		// NOTE /generate_204 and /th are beacon endpoints: the SPA middleware
-		// previously swallowed every unmatched GET (malleable profile URIs
-		// included), feeding implants HTML instead of task replies and killing
-		// all GET-based C2 channels (P1).
-		if strings.HasPrefix(path, "/api") ||
-			strings.HasPrefix(path, "/ws") ||
-			strings.HasPrefix(path, "/extc2") ||
-			strings.HasPrefix(path, "/admin/") ||
-			strings.HasPrefix(path, "/debug/") ||
-			strings.HasPrefix(path, "/rd/") ||
-			strings.Contains(c.GetHeader("Accept"), "application/json") ||
-			c.GetHeader("X-Requested-With") == "XMLHttpRequest" ||
-			c.GetHeader("X-CSRF-Token") != "" ||
-			path == "/th" || path == "/generate_204" || path == "/collect" || path == "/health" ||
-			path == "/ready" || path == "/metrics" ||
-			strings.HasPrefix(path, "/payloads/") ||
-			strings.HasPrefix(path, "/stage/") ||
-			strings.HasPrefix(path, "/screenshots/") {
-			c.Next()
-			return
-		}
-
-		// Malleable-profile safety net (P1): with a malleable profile active,
-		// any GET that is NOT a real SPA asset and NOT browser navigation
-		// (Accept: text/html) can only be a profile-defined beacon URI — it
-		// must fall through to the router so the NoRoute beacon handler sees
-		// it. Previously every unmatched GET was fed index.html, silently
-		// killing ALL GET-based C2 channels while malleable mode was on.
-		if s.malleableEnabled() && !spaAssetExists(staticFS, path) &&
-			!strings.Contains(c.GetHeader("Accept"), "text/html") {
-			c.Next()
-			return
-		}
-
-		// Unauthenticated root/dashboard access: redirect to /login so the
-		// user sees the login form immediately instead of a blank SPA shell.
-		if path == "/" || path == "/dashboard" {
-			if tokenStr, err := c.Cookie("sovereign_session"); err != nil || tokenStr == "" {
-				c.Redirect(http.StatusFound, "/login")
-				c.Abort()
-				return
-			}
-		}
-
-		// Normalize trailing slash for SPA client routes so http.FileServer
-		// never emits a 301. Browsers cache 301s aggressively, and the
-		// /login <-> /login/ pair becomes an infinite redirect loop client-side
-		// that never reaches the server. Done before the cache/ETag lookup so
-		// both see the same canonical path.
-		if len(path) > 1 && strings.HasSuffix(path, "/") {
-			path = path[:len(path)-1]
-			c.Request.URL.Path = path
-		}
-
-		// Cache policy for the embedded files. Only Vite's content-addressed
-		// /assets/ files may be immutable. Everything else (index.html, the
-		// per-route HTML shells, the vendored /js and /css files) keeps its
-		// name across upgrades, so it is served no-cache with a content-hash
-		// ETag: revalidation is a cheap 304, and embed.FS has no mtime to
-		// offer as a Last-Modified fallback.
-		//
-		// middleware.NoCache() ran before this middleware and stamped the API
-		// policy (Pragma/Expires) onto every response; drop those so nothing
-		// contradicts the per-file policy below.
-		name, meta, resolved := s.resolveStaticAsset(path)
-		c.Writer.Header().Del("Pragma")
-		c.Writer.Header().Del("Expires")
-		if resolved && strings.HasPrefix(name, "assets/") && name == strings.TrimPrefix(path, "/") {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			c.Header("Cache-Control", "no-cache")
-		}
-		if resolved {
-			c.Header("ETag", meta.etag)
-			if inm := c.GetHeader("If-None-Match"); inm != "" && etagMatches(inm, meta.etag) {
-				c.Status(http.StatusNotModified)
-				c.Abort()
-				return
-			}
-		}
-
-		// gzip only for a plain GET of a text body big enough to pay for the
-		// framing and accepted by the client (a Range request needs identity
-		// bytes for Content-Range; a HEAD has no body). Beacon/malleable and
-		// API paths never reach this middleware, so no C2 channel is touched.
-		compressible := resolved && meta.compressible && meta.size >= minCompressBytes
-		if compressible {
-			// Announce negotiability even on the identity variant so shared
-			// caches never hand a gzipped body to a client that refused it.
-			c.Header("Vary", "Accept-Encoding")
-		}
-		var gw *gzipResponseWriter
-		if compressible && c.Request.Method == http.MethodGet && c.GetHeader("Range") == "" &&
-			acceptsGzip(c.GetHeader("Accept-Encoding")) {
-			gw = newGzipResponseWriter(c.Writer)
-		}
-		body := http.ResponseWriter(c.Writer)
-		if gw != nil {
-			body = gw
-		}
-
-		fsrv.ServeHTTP(body, c.Request)
-		if gw != nil {
-			gw.Close()
-		}
-		c.Abort()
-	})
-
-	slog.Info("Embedded frontend enabled")
-}
-
-// malleableEnabled reports whether a malleable C2 profile is active (its GET
-// URIs must never be shadowed by the SPA fallback). Nil-safe for tests.
-// Runs on every static-asset request, so it takes the same read lock the
-// malleable save uses — an unlocked read here raced the settings write.
 // consoleListenAddr returns the configured address for the operator-plane listener,
 // or "" when the console shares the main listener.
 func (s *Server) consoleListenAddr() string {
@@ -264,21 +94,6 @@ func (s *Server) malleableEnabled() bool {
 	s.configMu.RLock()
 	defer s.configMu.RUnlock()
 	return s.cfg.Malleable.Enabled
-}
-
-// spaAssetExists reports whether the raw static FS holds a real file at path
-// (directories and the index.html fallback of spaFS do not count).
-func spaAssetExists(staticFS fs.FS, path string) bool {
-	if path == "" || path == "/" {
-		return false
-	}
-	f, err := staticFS.Open(strings.TrimPrefix(path, "/"))
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	return err == nil && !fi.IsDir()
 }
 
 // newHTTPServer creates an http.Server with standard timeout configuration.

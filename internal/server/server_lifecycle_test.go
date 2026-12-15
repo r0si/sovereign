@@ -61,7 +61,6 @@ func TestShutdownCompletes(t *testing.T) {
 
 	srv := New(cfg, db)
 	srv.SetupRoutes()
-	srv.SetStaticFS(nil)
 
 	done := make(chan struct{})
 	go func() {

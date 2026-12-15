@@ -205,19 +205,23 @@ try {
     }
 
     # ------------------------------------------------------------------ 1. build
-    Step "Build"
-    $buildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $PSScriptRoot "build-embedded.ps1"))
-    if ($SkipChecks) { $buildArgs += "-SkipChecks" }
-    if ($SkipFrontend) { $buildArgs += "-SkipFrontend" }
-    # -NoRestart: this script owns the stop/start/health/rollback sequence.
-    $buildArgs += "-NoRestart"
-    & powershell @buildArgs
-    if ($LASTEXITCODE -ne 0) { throw "build failed (see the output above)" }
-    Ok "build finished"
-
+    Step "Build headless teamserver"
     $binary = Join-Path $root "sovereign-server.exe"
     $candidate = Join-Path $root "sovereign-server.new.exe"
     $previous = Join-Path $root "sovereign-server.exe.prev"
+    Push-Location $root
+    try {
+        if (-not $SkipChecks -and -not $SkipFrontend) {
+            Push-Location (Join-Path $root "frontend")
+            try {
+                & npm run check
+                if ($LASTEXITCODE -ne 0) { throw "static checks failed" }
+            } finally { Pop-Location }
+        }
+        & go build -o $candidate ./cmd/server
+        if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+    } finally { Pop-Location }
+    Ok "build finished"
     if (-not (Test-Path -LiteralPath $candidate)) {
         throw "build reported success but candidate '$candidate' is missing"
     }

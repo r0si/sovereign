@@ -3,32 +3,10 @@
 # builds from). Dependabot's docker ecosystem refreshes the digests — do not
 # replace them with floating tags.
 
-# Stage 1: Build Vite frontend
-# Node 24.15 is the project floor (Vitest 5 needs >=22.12, jsdom 30 needs
-# >=24.15). Vite 7 itself only needs 20.19: require(esm) must be enabled by
-# default, otherwise loading the ESM-only @vitejs/plugin-react fails with
-# ERR_REQUIRE_ESM. The pinned builder image below is newer than the floor.
-#
-# The builder stages run on $BUILDPLATFORM (the machine doing the build), NOT
-# on the target platform: the console is architecture-independent, and the Go
-# binary is cross-compiled below. That is what makes a linux/arm64 image build
-# without QEMU emulation - the alternative was ~34 minutes of emulated npm and
-# go build for one extra architecture. It needs BuildKit (the default since
-# Docker 23); the classic builder does not understand --platform in FROM.
-FROM --platform=$BUILDPLATFORM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend-builder
-WORKDIR /build/frontend
-COPY frontend/package*.json ./
-RUN npm ci
-COPY frontend/ .
-RUN npm run build
-
-# Stage 2: Build Go binary with embedded frontend
+# Stage 1: Build headless Go teamserver binary
 # The Go version here must equal go.mod's `toolchain` line: the stdlib is
 # linked into the shipped binary, so the builder is the version that matters
-# for CVEs. scripts/check-docker-go-version.mjs enforces it. GO-2026-6859 was
-# fixed in 1.26.11 and 1.27.**4**; the 1.26.12 backport then closed
-# GO-2026-7052/7051/7049/7039/7037 (net/http, mime/multipart, IDNA), which is why
-# Dependabot's blind golang:1.27.0 bump is still refused.
+# for CVEs. scripts/check-docker-go-version.mjs enforces it.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS backend-builder
 # TARGETOS/TARGETARCH are the platform the IMAGE is for; the build itself runs
 # on the builder platform, so the binary is cross-compiled rather than emulated.
@@ -37,9 +15,7 @@ ARG TARGETARCH
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN go mod download
-# Copy frontend output into embed directory BEFORE copying source
-COPY --from=frontend-builder /build/frontend/out /build/internal/webdist/dist
-# Copy source code (local webdist/dist not needed in build context)
+# Copy source code
 COPY cmd/ ./cmd/
 # api/ is not optional: internal/server/handlers_api_docs.go imports the api package,
 # which //go:embed's openapi.yaml so the docs endpoint serves the copy baked into the
@@ -61,7 +37,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w
 # alpine builder image, so chown numerically instead of by name.
 RUN mkdir -p /data && chown -R 65532:65532 /data
 
-# Stage 3: Runtime — distroless for minimal attack surface
+# Stage 2: Runtime — distroless for minimal attack surface
 FROM gcr.io/distroless/static-debian12:latest@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2
 LABEL org.opencontainers.image.title="Sovereign"
 LABEL org.opencontainers.image.description="Single-Operator Command & Control Framework"

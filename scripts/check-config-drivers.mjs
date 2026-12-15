@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 export const SOURCES = [
   "config.example.yaml",
   "scripts/setup-dev.sh",
-  "deploy/demo/deploy.sh",
 ];
 
 // Only active declarations count: a commented-out legacy example is allowed.

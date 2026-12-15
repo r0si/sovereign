@@ -106,27 +106,11 @@ if [ "$NO_START" -eq 0 ] && [ -f "$BINARY" ]; then
 fi
 
 # -------------------------------------------------------------------- 1. build
-step "Build"
-BUILD_ARGS=("-NoProfile" -ExecutionPolicy Bypass -File "$SCRIPT_DIR/build-embedded.ps1")
-[ "$SKIP_CHECKS" -eq 1 ] && BUILD_ARGS+=("-SkipChecks")
-[ "$SKIP_FRONTEND" -eq 1 ] && BUILD_ARGS+=("-SkipFrontend")
-BUILD_ARGS+=("-NoRestart")
-if command -v pwsh >/dev/null 2>&1; then
-  pwsh "${BUILD_ARGS[@]}"
-else
-  # No PowerShell on the box: do the same steps by hand.
-  if [ "$SKIP_FRONTEND" -eq 0 ]; then
-    ( cd frontend && npm run gen:openapi && npm run build )
-    rm -rf internal/webdist/dist.new
-    mkdir -p internal/webdist/dist.new
-    cp -r frontend/out/. internal/webdist/dist.new/
-    rm -rf internal/webdist/dist
-    mv internal/webdist/dist.new internal/webdist/dist
-    node scripts/normalize-webdist.mjs
-    if [ "$SKIP_CHECKS" -eq 0 ]; then ( cd frontend && npm run check ); fi
-  fi
-  go build -o sovereign-server ./cmd/server
+step "Build headless teamserver"
+if [ "$SKIP_FRONTEND" -eq 0 ] && [ "$SKIP_CHECKS" -eq 0 ]; then
+  ( cd frontend && npm run check )
 fi
+go build -o sovereign-server ./cmd/server
 ok "build finished"
 
 if [ "$NO_START" -eq 1 ]; then
