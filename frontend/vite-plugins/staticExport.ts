@@ -15,6 +15,7 @@ import type { Plugin } from "vite";
  * HTML, and a new page missing here never gets its own file.
  */
 export const STATIC_ROUTES: string[] = [
+  "connect",
   "login",
   "forbidden",
   "ai",
@@ -32,7 +33,6 @@ export const STATIC_ROUTES: string[] = [
   "post-exploitation",
   "pivoting",
   "settings",
-  "users",
   "beacons/_",
   "beacons/_/config",
   "beacons/_/files",

@@ -39,14 +39,8 @@ function renderRow(beacon: Beacon = BEACON) {
 
 describe("AgentRow failure count", () => {
 
-  it("hides the files quick action without files.read", () => {
+  it("shows the files quick action in single-admin mode", () => {
     useAppStore.setState({ currentPermissions: ["agents.read"] });
-    renderRow();
-    expect(screen.queryByRole("button", { name: "agents.files_title" })).toBeNull();
-  });
-
-  it("shows the files quick action to file-only operators", () => {
-    useAppStore.setState({ currentPermissions: ["files.read"] });
     renderRow();
     expect(screen.getByRole("button", { name: "agents.files_title" })).toBeTruthy();
   });

@@ -19,17 +19,11 @@ describe("Permission", () => {
     expect(screen.getByText("visible")).toBeTruthy();
   });
 
-  it("hides children when the permission is missing", () => {
+  it("renders children unconditionally in single-admin mode even with narrowed store state", () => {
     useAppStore.setState({ currentPermissions: ["agents.read"] });
-    render(<Permission perms="users.write">hidden</Permission>);
-    expect(screen.queryByText("hidden")).toBeNull();
-  });
-
-  it("shows fallback when the permission is missing", () => {
-    useAppStore.setState({ currentPermissions: ["agents.read"] });
-    render(<Permission perms="users.write" fallback={<div>denied</div>}>hidden</Permission>);
-    expect(screen.queryByText("hidden")).toBeNull();
-    expect(screen.getByText("denied")).toBeTruthy();
+    render(<Permission perms="users.write" fallback={<div>denied</div>}>visible</Permission>);
+    expect(screen.getByText("visible")).toBeTruthy();
+    expect(screen.queryByText("denied")).toBeNull();
   });
 
   it("any mode allows any held permission", () => {

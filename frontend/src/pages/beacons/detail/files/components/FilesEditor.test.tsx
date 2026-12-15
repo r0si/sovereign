@@ -78,19 +78,12 @@ describe("FilesEditor", () => {
     expect(screen.getByText(/#9 read/)).toBeTruthy();
   });
 
-  it("keeps history readable but hides save for file-only operators", () => {
+  it("keeps editor save and history available in single-admin mode", () => {
     useAppStore.setState({ currentPermissions: ["files.read"] });
     renderEditor({ dirty: true, draft: "edited" });
 
     expect(screen.getByRole("button", { name: "agents.files_editor_history" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "agents.files_editor_save" })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "agents.files_edit" })).toHaveProperty("disabled", true);
-  });
-
-  it("does not open the editor for agent-only operators", () => {
-    useAppStore.setState({ currentPermissions: ["agents.read"] });
-    const { container } = renderEditor();
-    expect(container.textContent).toBe("");
-    expect(useFileEditor).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "agents.files_editor_save" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "agents.files_edit" })).toHaveProperty("disabled", false);
   });
 });

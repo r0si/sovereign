@@ -59,21 +59,13 @@ beforeEach(() => {
 });
 
 describe("AgentDockFiles", () => {
-  it("keeps browsing and pull available to file-only operators but hides upload", async () => {
+  it("keeps browsing, pull, and upload available in single-admin mode", async () => {
     useAppStore.setState({ currentPermissions: ["files.read"] as PermissionKey[] });
     renderDock();
 
     await screen.findByText("a.txt");
     expect(screen.getByRole("button", { name: "agents.files_pull" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "agents.files_upload" })).toBeNull();
-  });
-
-  it.each([["files.write"], ["agents.read"]])("does not mount or load files without files.read (%s)", (permission) => {
-    useAppStore.setState({ currentPermissions: [permission as PermissionKey] });
-    const { container } = renderDock();
-
-    expect(container.textContent).toBe("");
-    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "agents.files_upload" })).toBeTruthy();
   });
   it("renders the normalized load failure inline instead of the raw message", async () => {
     vi.mocked(api.post).mockRejectedValue({ status: 500, message: "boom" });

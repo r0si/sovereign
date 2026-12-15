@@ -80,21 +80,8 @@ beforeEach(() => {
 });
 
 describe("AgentInteractDock", () => {
-  it("hides the files tab and falls back from a persisted files tab without files.read", async () => {
+  it("keeps the files tab available in single-admin mode", () => {
     useAppStore.setState({ currentPermissions: ["agents.read"] as PermissionKey[] });
-    const onTabChange = vi.fn();
-    render(
-      <MemoryRouter>
-        <AgentInteractDock beacon={beacon} height={320} pinned={false} tab="files" onTabChange={onTabChange} onHeightChange={vi.fn()} onTogglePin={vi.fn()} onClose={vi.fn()} onOpenDetails={vi.fn()} />
-      </MemoryRouter>,
-    );
-
-    expect(screen.queryByRole("tab", { name: /agents\.dock_tab_files/ })).toBeNull();
-    expect(onTabChange).toHaveBeenCalledWith("shell");
-  });
-
-  it("shows the files tab to file-only operators", () => {
-    useAppStore.setState({ currentPermissions: ["files.read"] as PermissionKey[] });
     renderDock();
     expect(screen.getByRole("tab", { name: /agents\.dock_tab_files/ })).toBeTruthy();
   });

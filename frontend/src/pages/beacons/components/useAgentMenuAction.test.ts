@@ -99,11 +99,11 @@ describe("useAgentMenuAction", () => {
     expect(setMenuPoint).toHaveBeenCalledWith(null);
   });
 
-  it("does not navigate to files without files.read", () => {
+  it("navigates to files in single-admin mode", () => {
     useAppStore.setState({ currentPermissions: ["agents.read"] });
     const { result, navigate } = renderMenu();
     act(() => result.current.handleMenuAction("files", point));
-    expect(navigate).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith("/beacons/a1/files");
   });
 
   it("navigates quick-nav files for file-only operators", () => {

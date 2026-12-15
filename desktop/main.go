@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -50,6 +49,8 @@ func main() {
 
 	app := NewApp(proxy, proxyBaseURL, profiles, filepath.Join(cfgDir, "prefs.json"))
 
+	assets := frontendAssets()
+
 	err = wails.Run(&options.App{
 		Title:     "Sovereign",
 		Width:     1440,
@@ -57,14 +58,8 @@ func main() {
 		MinWidth:  1024,
 		MinHeight: 680,
 		AssetServer: &assetserver.Options{
-			Assets: frontendAssets(),
-			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if isProxiedRequest(r) {
-					proxy.ServeHTTP(w, r)
-					return
-				}
-				http.NotFound(w, r)
-			}),
+			Assets:  assets,
+			Handler: newAssetHandler(assets, proxy),
 		},
 		BackgroundColour: &options.RGBA{R: 15, G: 18, B: 24, A: 1},
 		OnStartup:        app.startup,
@@ -81,27 +76,4 @@ func main() {
 		slog.Error("wails desktop exited with error", "err", err)
 		os.Exit(1)
 	}
-}
-
-func isProxiedRequest(r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return true
-	}
-	if strings.Contains(r.Header.Get("Accept"), "application/json") ||
-		r.Header.Get("X-Requested-With") == "XMLHttpRequest" ||
-		r.Header.Get("X-CSRF-Token") != "" {
-		return true
-	}
-	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/") ||
-		p == "/api" ||
-		strings.HasPrefix(p, "/ws") ||
-		p == "/health" ||
-		p == "/ready" ||
-		strings.HasPrefix(p, "/payloads/") ||
-		strings.HasPrefix(p, "/screenshots/") ||
-		strings.HasPrefix(p, "/agents/") ||
-		strings.HasPrefix(p, "/tasks/") ||
-		strings.HasPrefix(p, "/audit/") ||
-		strings.HasPrefix(p, "/collab/")
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { useAppStore } from "@/lib/store";
 import type { PermissionKey } from "@/lib/permission-keys";
 import type { TransferSession } from "@/lib/agent-files/file-transfer";
@@ -77,65 +77,44 @@ afterEach(() => {
   useAppStore.setState({ currentPermissions: null });
 });
 
-describe("file permissions", () => {
-  it("shows file-only operators the read toolbar without write actions", () => {
+describe("file permissions (single-admin mode)", () => {
+  it("shows full read and write toolbar actions", () => {
     setPermissions(["files.read"]);
     render(<FilesToolbar t={t} agentId="a1" onToggleFind={vi.fn()} onUpload={vi.fn()} onDrives={vi.fn()} onMkdir={vi.fn()} onUsb={vi.fn()} onRefresh={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "agents.files_find" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_drives" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_usb" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "agents.files_upload" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "agents.files_mkdir" })).toBeNull();
+    expect(screen.getByRole("button", { name: "agents.files_upload" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "agents.files_mkdir" })).toBeTruthy();
   });
 
-  it.each([["files.write"], ["agents.read"]])("hides the file toolbar without files.read (%s)", (permission) => {
-    setPermissions([permission as PermissionKey]);
-    const { container } = render(<FilesToolbar t={t} agentId="a1" onToggleFind={vi.fn()} onUpload={vi.fn()} onDrives={vi.fn()} onMkdir={vi.fn()} onUsb={vi.fn()} onRefresh={vi.fn()} />);
-    expect(container.textContent).toBe("");
-  });
-
-  it("keeps preview and pull available to file-only operators while hiding mutations", () => {
+  it("shows preview, pull, and mutation controls on file rows", () => {
     setPermissions(["files.read"]);
     render(<FilesTable {...tableProps()} />);
 
     expect(screen.getByRole("button", { name: "agents.files_preview_btn" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_pull" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "agents.files_edit" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "agents.files_rename" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "agents.files_chmod" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "common.delete" })).toBeNull();
-  });
-
-  it("shows mutation controls when files.write is also granted", () => {
-    setPermissions(["files.read", "files.write"]);
-    render(<FilesTable {...tableProps()} />);
-
     expect(screen.getByRole("button", { name: "agents.files_edit" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_rename" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_chmod" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "common.delete" })).toBeTruthy();
   });
 
-  it("keeps filename search readable but gates deep hunt behind files.write", () => {
+  it("shows filename search and deep hunt controls", () => {
     setPermissions(["files.read"]);
     const props = {
       t, sep: "/", currentPath: "/tmp", findPattern: "*", setFindPattern: vi.fn(),
       findResults: [], setFindResults: vi.fn(), huntDownload: false, setHuntDownload: vi.fn(),
       findFiles: vi.fn(), huntFiles: vi.fn(), navigateTo: vi.fn(), setSelectedFile: vi.fn(),
     };
-    const { rerender } = render(<FilesFindPanel {...props} />);
+    render(<FilesFindPanel {...props} />);
     expect(screen.getByRole("button", { name: "common.search" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "agents.files_hunt" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "agents.files_hunt_download" })).toBeNull();
-
-    act(() => setPermissions(["files.read", "files.write"]));
-    rerender(<FilesFindPanel {...props} />);
     expect(screen.getByRole("button", { name: "agents.files_hunt" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "agents.files_hunt_download" })).toBeTruthy();
   });
 
-  it("gates pull transfer controls with files.read and push controls with files.write", () => {
+  it("shows pull and push transfer controls", () => {
     setPermissions(["files.read"]);
     render(<TransferList {...transferProps([
       session({ id: 1, filename: "pull.bin" }),
@@ -151,14 +130,8 @@ describe("file permissions", () => {
     expect(pull.getByRole("button", { name: "agents.files_transfer_resume" })).toBeTruthy();
     expect(pullFailed.getByRole("button", { name: "agents.files_transfer_start_over" })).toBeTruthy();
     expect(pullDone.getByRole("button", { name: "agents.files_transfer_download" })).toBeTruthy();
-    expect(pull.queryByRole("button", { name: "agents.files_transfer_cancel" })).toBeNull();
-    expect(push.queryByRole("button", { name: "agents.files_transfer_resume" })).toBeNull();
-    expect(push.queryByRole("button", { name: "agents.files_transfer_cancel" })).toBeNull();
-  });
-
-  it.each([["files.write"], ["agents.read"]])("hides transfer controls without files.read (%s)", (permission) => {
-    setPermissions([permission as PermissionKey]);
-    const { container } = render(<TransferList {...transferProps([session({})])} />);
-    expect(container.textContent).toBe("");
+    expect(pull.getByRole("button", { name: "agents.files_transfer_cancel" })).toBeTruthy();
+    expect(push.getByRole("button", { name: "agents.files_transfer_resume" })).toBeTruthy();
+    expect(push.getByRole("button", { name: "agents.files_transfer_cancel" })).toBeTruthy();
   });
 });

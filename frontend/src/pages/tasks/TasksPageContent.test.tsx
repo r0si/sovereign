@@ -278,7 +278,7 @@ describe("TasksPageContent sorting and mobile keyboard", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("hides task mutations from read-only operators", async () => {
+  it("exposes task mutations in single-admin mode", async () => {
     useAppStore.setState({ currentPermissions: ["tasks.read"] });
     render(
       <MemoryRouter>
@@ -286,6 +286,6 @@ describe("TasksPageContent sorting and mobile keyboard", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("whoami")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "tasks.cancel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "tasks.cancel" })).toBeTruthy();
   });
 });
