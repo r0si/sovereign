@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted single-operator command-and-control (C2) framework.** A headless Go Teamserver (Linux/Windows) carries the REST/WebSocket API, beacon endpoints and embedded pure-Go SQLite (zero external database) under a single `admin` account, operated from a native Windows Wails desktop client: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted C/S command-and-control (C2) framework.** Built on a classic Cobalt Strike-style client/server architecture: a headless Go Teamserver (Linux/Windows) with embedded pure-Go SQLite (zero external database), operated from a native Windows Wails desktop client: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -13,22 +13,23 @@
 
 ## Quick start
 
-Docker Compose brings everything up in one container with embedded SQLite — no external database to install:
+Build and run the headless Teamserver directly on your Linux VPS or Windows host — embedded SQLite requires no external database:
 
 ```bash
-docker compose up -d --build
+go build -o sovereign-server ./cmd/server
+./sovereign-server
 ```
 
-- **Windows Desktop Client:** build with `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` (`dist/sovereign-desktop.exe`), then connect to `http://localhost:8000` or your remote Linux VPS Teamserver using the single-operator `admin` account (default password `admin`, seeded from `auth.default_password`). The legacy browser Web UI has been removed.
-- **TLS:** terminate in front of the Teamserver (reverse proxy) or enable `server.tls_enabled` in that config file; the desktop client supports self-signed SHA-256 certificate pinning (TOFU).
-- **State:** database, payloads, plugins and logs live in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
-- **Artifacts:** pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) for a reproducible deployment; `edge` is the rolling build. `docker compose up --build` builds the image from this tree, which is the only "release" this repository produces.
+- **Windows Desktop Client:** build with `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` (`dist/sovereign-desktop.exe`), then connect to `http://localhost:8000` or your remote Linux VPS Teamserver with the Teamserver password (`auth.default_password` in `config.yaml`, default `admin`).
+- **TLS:** terminate in front of the Teamserver (reverse proxy) or enable `server.tls_enabled` in `config.yaml`; the desktop client supports self-signed SHA-256 certificate pinning (TOFU).
+- **State:** SQLite database, payloads, plugins and logs are stored locally under `data/` and `logs/` next to the Teamserver binary.
+- **Cross-compile Linux Teamserver on Windows:** set `GOOS=linux`, `GOARCH=amd64`, `CGO_ENABLED=0` and run `go build -o dist/sovereign-server ./cmd/server`.
 
 ## What's inside
 
 | | |
 |---|---|
-| 🚀 **C/S separated, zero external DB** | Headless Go Teamserver (Linux/Windows + pure-Go SQLite) paired with a lightweight Windows Wails v2 desktop client (TLS TOFU pinning, DPAPI profile store, native save dialogs & tray). |
+| 🚀 **C/S architecture, zero external DB** | Headless Go Teamserver (Linux/Windows + pure-Go SQLite) paired with a lightweight Windows Wails v2 desktop client (TLS TOFU pinning, DPAPI profile store, native save dialogs & tray). |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |
@@ -39,11 +40,11 @@ docker compose up -d --build
 
 ## Configuration
 
-One YAML file: [config.example.yaml](config.example.yaml) is the reference, and the image copies it to `/data/config.yaml` inside the volume on first start — the server fills in the missing secrets there and keeps the file across restarts. Two ways to change a setting: edit that file in the volume, or pass the `FORGEC2_*` environment variables in `docker-compose.yml` (`FORGEC2_HOST`, `FORGEC2_PORT`, `FORGEC2_AI_API_KEY`, `FORGEC2_BEACON_KEY`, …), which win over the file. The knobs that matter on day one are `server.port` / `server.tls_enabled`, `implant.default_interval` / `default_jitter`, `ai.provider` / `api_key` / `model`, and `rate_limit.login.*`.
+One YAML file: [config.example.yaml](config.example.yaml) is the reference; copy it to `config.yaml` (or let the Teamserver initialize it on first start) — the server fills in missing secrets and preserves the file across restarts. You can edit `config.yaml` directly or override values via `FORGEC2_*` environment variables (`FORGEC2_HOST`, `FORGEC2_PORT`, `FORGEC2_AI_API_KEY`, `FORGEC2_BEACON_KEY`, …). The knobs that matter on day one are `server.port` / `server.tls_enabled`, `auth.default_password`, `implant.default_interval` / `default_jitter`, `ai.provider` / `api_key` / `model`, and `rate_limit.login.*`.
 
 ## Requirements
 
-Docker with the Compose plugin for the headless Teamserver, and Windows 10/11 (Edge WebView2) for the desktop client. Working on the code itself additionally needs Go <!--fact:go-->1.26<!--/fact--> and Node <!--fact:node-->24.15.0<!--/fact-->; `make build` emits the host server binary, `scripts/build-desktop.ps1` builds `dist/sovereign-desktop.exe`, and the test suites, gates and formatting rules that run locally are listed in the repository's agent instructions.
+Go <!--fact:go-->1.26<!--/fact--> for the headless Teamserver (Linux/Windows, pure Go with no CGO), Node <!--fact:node-->24.15.0<!--/fact--> to build the frontend bundle, and Windows 10/11 (Edge WebView2) to run the desktop client. `make build` emits the host server binary, `scripts/build-desktop.ps1` builds `dist/sovereign-desktop.exe`, and the test suites, gates and formatting rules are listed in the repository's agent instructions.
 
 ## Legal
 

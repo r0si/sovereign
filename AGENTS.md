@@ -31,7 +31,7 @@ Sovereign (version in `VERSION`: `2.7.1`) is a single-operator C/S Go (`net/http
 - Headless Teamserver binary: `sovereign-server` / `sovereign-server.exe` (`go build ./cmd/server`), default port **8000**, config `config.yaml`.
 - Windows Desktop client: `dist/sovereign-desktop.exe` (`powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1`), isolated Go module in `desktop/`.
 - Database: pure-Go SQLite (`github.com/glebarez/sqlite`, no cgo, single-writer pool clamped to 1/1).
-- Go version: `go.mod` specifies `1.26.0` with `toolchain go1.26.12`. The Dockerfile builder (`golang:1.26.12-alpine`) must match `toolchain` (`check:docker-go-version` enforces this; `.github/dependabot.yml` ignores `golang`).
+- Go version: `go.mod` specifies `1.26.0` with `toolchain go1.26.12`.
 - Node version: **24.15+** floor.
 
 ## Frontend & Windows Desktop Build
@@ -55,8 +55,6 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 | `check:owner-scope` | Handlers accessing tenantless tables by id scope through the owning relationship. |
 | `check:mitre-coverage` | Every task type in `attackTacticMap` is a dispatchable spec in `pkg/protocol`. |
 | `check:runtime-paths` | Server file ops do not use CWD-relative paths (implants exempt). |
-| `check:docker-context` | Dockerfile `COPY` covers all transitive in-module Go imports. |
-| `check:docker-go-version` | Dockerfile builder Go version matches `go.mod` `toolchain`. |
 | `check:nav-perms` | Sidebar `perms` align with backend route permissions. |
 | `check:discarded-results` | Delivery/notification/webhook errors are never discarded (`_ =` or bare calls). |
 | `check:http-status` | Outbound HTTP calls check `StatusCode` within 45 lines. |
@@ -96,4 +94,4 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 
 - Local deploy script: `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1` (Windows) or `bash scripts/deploy.sh` (Linux/macOS) — handles build, webdist sync, checks, detached restart, health probes, and `.prev` rollback.
 - Manual detached start on Windows must redirect stdout/stderr (`-RedirectStandardOutput logs\stdout.log -RedirectStandardError logs\stderr.log`) so the process does not hold caller console handles.
-- GitHub Release publication is retired; pushing `v*` tags must not publish binaries or containers. The container workflow (`.github/workflows/container.yml`) is independent; do not dispatch it implicitly.
+- GitHub Release and Docker/container image builds are retired; pushing `v*` tags must not publish binaries or containers.

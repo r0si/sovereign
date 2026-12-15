@@ -79,27 +79,3 @@ test("GitHub Release publication is retired without deleting verification tools"
     assert.ok(existsSync(new URL(name, import.meta.url)), name);
   }
 });
-
-test("container final tags are created only in the post-smoke promotion job", () => {
-  const container = readFileSync(new URL("../.github/workflows/container.yml", import.meta.url), "utf8");
-  const promotion = readFileSync(new URL("./promote-container.sh", import.meta.url), "utf8");
-  const build = container.slice(container.indexOf("  build:"), container.indexOf("  smoke:"));
-  const promote = container.slice(container.indexOf("\n  promote:"));
-  assert.match(container, /container-publish-\$\{\{ github\.ref \}\}/);
-  assert.match(container, /group: container-latest-promotion/);
-  assert.match(container, /\/health/);
-  assert.match(container, /\/ready/);
-  assert.match(container, /\/login/);
-  assert.match(build, /immutable="sha-\$GITHUB_SHA-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT"/);
-  assert.match(build, /tags: \$\{\{ env\.IMAGE \}\}:\$\{\{ env\.IMMUTABLE_TAG \}\}/);
-  assert.doesNotMatch(build, /echo "\$IMAGE:latest"/);
-  assert.doesNotMatch(build, /echo "\$IMAGE:\$IMAGE_TAG"/);
-  assert.match(container, /digest:\s*\n\s*description:[^\n]+\n\s*value: \$\{\{ jobs\.build\.outputs\.digest \}\}/);
-  assert.match(promote, /needs: \[build, smoke\]/);
-  assert.match(promote, /if: inputs\.promote/);
-  assert.match(promote, /run: bash scripts\/promote-container\.sh/);
-  assert.match(promotion, /source="\$IMAGE@\$DIGEST"/);
-  assert.match(promotion, /imagetools create --tag "\$IMAGE:\$IMAGE_TAG"/);
-  assert.match(promotion, /compareVersions/);
-  assert.match(promotion, /PUBLISH_LATEST/);
-});

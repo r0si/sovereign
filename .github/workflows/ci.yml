@@ -361,20 +361,6 @@ jobs:
             internal/server/testdata/fuzz/
             internal/malleable/testdata/fuzz/
 
-  docker:
-    name: Docker build + compose validation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Validate compose files
-        env:
-          FORGEC2_JWT_SECRET: ci-validation-only-not-a-secret
-        run: |
-          docker compose -f docker-compose.yml config > /dev/null
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml config > /dev/null
-      - name: Build image
-        run: docker build -t sovereign:ci .
-
   smoke:
     runs-on: ubuntu-latest
     steps:
@@ -786,7 +772,7 @@ jobs:
 
   verify:
     name: Aggregate verify
-    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
+    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"
