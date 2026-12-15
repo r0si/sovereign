@@ -59,7 +59,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: frontendAssets(),
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if isProxiedPath(r.URL.Path) {
+				if isProxiedRequest(r) {
 					proxy.ServeHTTP(w, r)
 					return
 				}
@@ -83,12 +83,25 @@ func main() {
 	}
 }
 
-func isProxiedPath(p string) bool {
+func isProxiedRequest(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return true
+	}
+	if strings.Contains(r.Header.Get("Accept"), "application/json") ||
+		r.Header.Get("X-Requested-With") == "XMLHttpRequest" ||
+		r.Header.Get("X-CSRF-Token") != "" {
+		return true
+	}
+	p := r.URL.Path
 	return strings.HasPrefix(p, "/api/") ||
 		p == "/api" ||
 		strings.HasPrefix(p, "/ws") ||
 		p == "/health" ||
 		p == "/ready" ||
 		strings.HasPrefix(p, "/payloads/") ||
-		strings.HasPrefix(p, "/screenshots/")
+		strings.HasPrefix(p, "/screenshots/") ||
+		strings.HasPrefix(p, "/agents/") ||
+		strings.HasPrefix(p, "/tasks/") ||
+		strings.HasPrefix(p, "/audit/") ||
+		strings.HasPrefix(p, "/collab/")
 }

@@ -1,4 +1,24 @@
+import { isDesktop, saveDesktopFile } from "./desktopBridge";
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
+  if (isDesktop()) {
+    void blob
+      .arrayBuffer()
+      .then((buf) => saveDesktopFile(filename, bytesToBase64(new Uint8Array(buf))))
+      .catch(() => {
+        // User cancellation or desktop dialog error should never crash callers.
+      });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

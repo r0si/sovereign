@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { DEFAULT_WS_HOST, DEFAULT_WS_PORT } from "./constants";
+import { getDesktopProxyBaseURL, isDesktop, notifyDesktop } from "./desktopBridge";
 import { probeSessionExpiry } from "./api";
 import { logger } from "./logger";
 
@@ -75,6 +76,10 @@ export function getHealthURL(): string {
 }
 
 export function getWSURL(path = "/ws"): string {
+  const desktopProxy = getDesktopProxyBaseURL();
+  if (desktopProxy) {
+    return desktopProxy.replace(/^http:/, "ws:").replace(/^https:/, "wss:") + path;
+  }
   const envURL = import.meta.env.VITE_FORGEC2_WS_URL;
   if (envURL) return envURL + path;
   const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -288,6 +293,19 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         try {
           const msg = JSON.parse(event.data) as WSMessage;
           if (msg.type === "pong") { lastPongRef.current = Date.now(); return; }
+          if (
+            isDesktop() &&
+            (msg.type === "agent_registered" || msg.type === "agent_online") &&
+            typeof document !== "undefined" &&
+            (document.hidden || !document.hasFocus())
+          ) {
+            const payload = (msg.data && typeof msg.data === "object" ? msg.data : msg) as Record<string, unknown>;
+            const host = typeof payload.hostname === "string" ? payload.hostname : typeof payload.agent_id === "string" ? payload.agent_id : "Beacon";
+            const user = typeof payload.username === "string" ? payload.username : "";
+            const ip = typeof payload.internal_ip === "string" ? payload.internal_ip : typeof payload.external_ip === "string" ? payload.external_ip : "";
+            const details = [user, ip].filter(Boolean).join(" · ") || "Connected";
+            void notifyDesktop(`Sovereign: ${host}`, details);
+          }
           dispatch(msg);
         } catch (err) {
           // Malformed frames used to vanish silently; log once per frame so

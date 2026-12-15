@@ -120,3 +120,19 @@ describe("downloadFromResponse", () => {
     expect(names).toEqual(["fallback.bin"]);
   });
 });
+
+describe("downloadBlob (desktop mode)", () => {
+  afterEach(() => {
+    delete (window as Window & { go?: unknown }).go;
+  });
+
+  it("delegates to native SaveFile when running in Wails desktop", async () => {
+    const SaveFile = vi.fn().mockResolvedValue("C:\\tmp\\notes.txt");
+    (window as Window & { go?: unknown }).go = { main: { App: { SaveFile } } };
+
+    downloadBlob(new Blob(["hello"], { type: "text/plain" }), "notes.txt");
+    await vi.waitFor(() => {
+      expect(SaveFile).toHaveBeenCalledWith("notes.txt", "aGVsbG8=");
+    });
+  });
+});

@@ -19,6 +19,7 @@ import NotFound from "@/pages/NotFound";
 import Forbidden from "@/pages/forbidden/ForbiddenPage";
 import { ROUTE_PAGE_IMPORTS } from "@/lib/route-imports";
 import { useAppStore } from "@/lib/store";
+import { isDesktop } from "@/lib/desktopBridge";
 import type { PermissionKey } from "@/lib/permission-keys";
 
 const lazyPage = (imp: () => Promise<{ default: unknown }>) =>
@@ -37,6 +38,7 @@ const MAIN_PAGES: Record<string, ReturnType<typeof lazyPage>> = Object.fromEntri
 // this chunk before redirecting (src/lib/login-preload.ts), so an expired
 // session still lands on an instantly painting form.
 const LoginPage = lazyPage(() => import("@/pages/login/LoginPage"));
+const ConnectPage = lazyPage(() => import("@/pages/connect/ConnectPage"));
 const BeaconDetailPage = lazyPage(() => import("@/pages/beacons/detail/BeaconDetailPage"));
 const BeaconConfigPage = lazyPage(() => import("@/pages/beacons/detail/config/ConfigPage"));
 const BeaconFilesPage = lazyPage(() => import("@/pages/beacons/detail/files/FilesPage"));
@@ -175,7 +177,12 @@ export const router = createBrowserRouter([
     path: "/",
     // HomePage was a spinner + navigate("/dashboard") stub; the redirect is
     // expressed directly so no chunk loads before the destination.
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to={isDesktop() ? "/connect" : "/dashboard"} replace />,
+    errorElement: <RouterErrorView />,
+  },
+  {
+    path: "/connect",
+    element: withSuspense(<ConnectPage />),
     errorElement: <RouterErrorView />,
   },
   {

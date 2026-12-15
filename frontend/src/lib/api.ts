@@ -4,6 +4,7 @@ import { logger } from "./logger";
 import { paths } from "./api-paths";
 import { TASK_HARD_TIMEOUT_MS, TASK_HIDDEN_POLL_MS, TASK_POLL_INTERVAL_MS, TASK_SOFT_TIMEOUT_MS } from "./task-poll";
 import { preloadLoginPage } from "./login-preload";
+import { isDesktop } from "./desktopBridge";
 
 const TIMEOUT_MS = 30000;
 
@@ -100,7 +101,7 @@ export function handleUnauthorized(res: Pick<Response, "status">): void {
   // Only session expiry (401) forces re-login. 403 = authenticated but denied — stay put.
   if (res.status !== 401 || typeof window === "undefined") return;
   const p = window.location.pathname;
-  if (p === "/login" || p === "/login/") return;
+  if (p === "/login" || p === "/login/" || p === "/connect" || p === "/connect/") return;
   if (authRedirecting) return;
   authRedirecting = true;
 
@@ -111,6 +112,10 @@ export function handleUnauthorized(res: Pick<Response, "status">): void {
   // Defer so concurrent 401s collapse into one navigation
   if (authRedirectTimer) clearTimeout(authRedirectTimer);
   authRedirectTimer = setTimeout(() => {
+    if (isDesktop()) {
+      window.location.href = "/connect?expired=1";
+      return;
+    }
     const next = p + (window.location.search || "");
     const params = new URLSearchParams();
     params.set("expired", "1");

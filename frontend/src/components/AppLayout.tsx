@@ -29,6 +29,8 @@ const UpdateDialog = lazy(() =>
 const AgentStatusBanner = lazy(() => import("@/components/AgentStatusBanner"));
 const ShortcutsHelp = lazy(() => import("@/components/ShortcutsHelp"));
 const CommandPalette = lazy(() => import("@/components/CommandPalette"));
+const DesktopServerBar = lazy(() => import("@/components/DesktopServerBar"));
+import { isDesktop } from "@/lib/desktopBridge";
 import { useLocation } from "react-router-dom";
 import { useAppStore, selectSidebarWidth } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -148,6 +150,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         >
           <TopBar onMenuToggle={handleMenuToggle} />
         </Suspense>
+        {isDesktop() && (
+          <Suspense fallback={null}>
+            <DesktopServerBar />
+          </Suspense>
+        )}
         <main
           id="main-content"
           tabIndex={-1}
