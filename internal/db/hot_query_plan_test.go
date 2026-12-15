@@ -2,6 +2,7 @@ package db
 
 import (
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,12 +31,8 @@ type hotQuery struct {
 // This is the executable version of the last three rounds' findings: without it the
 // next list page can reintroduce the same shape and only a fresh audit would notice.
 func TestHotQueriesHaveNoUnindexedSortOrScan(t *testing.T) {
-	// Skip if PostgreSQL is unavailable
-	if !postgresAvailable(t) {
-		t.Skip("PostgreSQL unavailable")
-	}
-
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelError, 1, 1, 0)
+	dbPath := filepath.Join(t.TempDir(), "hot-query.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
 	}

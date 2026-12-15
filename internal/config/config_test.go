@@ -407,30 +407,12 @@ func TestValidate(t *testing.T) {
 		{"tls enabled without cert", func(c *Config) { c.Server.TLSEnabled = true; c.Server.CertFile = "" }, true, "cert_file"},
 		{"tls enabled without key", func(c *Config) { c.Server.TLSEnabled = true; c.Server.KeyFile = "" }, true, "key_file"},
 		{"api capacity zero", func(c *Config) { c.RateLimit.API.Capacity = 0 }, true, "capacity"},
-		// SQLite is the default and is a single-writer database: the pool must
-		// stay at 1/1. The postgres branch below keeps the larger-pool policy.
+		// SQLite is the only supported database: the pool must stay at 1/1.
 		{"sqlite pool of one", func(c *Config) { c.Server.DBMaxOpenConns = 1; c.Server.DBMaxIdleConns = 1 }, false, ""},
 		{"sqlite pool above one", func(c *Config) { c.Server.DBMaxOpenConns = 2 }, true, "db_max_open_conns must be 1 for sqlite"},
 		{"sqlite negative pool", func(c *Config) { c.Server.DBMaxOpenConns = -1 }, true, "db_max_open_conns"},
 		{"sqlite idle above one", func(c *Config) { c.Server.DBMaxIdleConns = 2 }, true, "db_max_idle_conns"},
-		{"postgres pool of one", func(c *Config) {
-			c.Database.Driver = "postgres"
-			c.Server.DBMaxOpenConns = 1
-			c.Server.DBMaxIdleConns = 1
-		}, false, ""},
-		{"postgres pool above the ceiling", func(c *Config) {
-			c.Database.Driver = "postgres"
-			c.Server.DBMaxOpenConns = DBMaxOpenConnsCeiling + 1
-		}, true, "db_max_open_conns"},
-		{"postgres negative pool", func(c *Config) {
-			c.Database.Driver = "postgres"
-			c.Server.DBMaxOpenConns = -1
-		}, true, "db_max_open_conns"},
-		{"postgres idle above open", func(c *Config) {
-			c.Database.Driver = "postgres"
-			c.Server.DBMaxOpenConns = 2
-			c.Server.DBMaxIdleConns = 4
-		}, true, "db_max_idle_conns"},
+		{"postgres driver rejected", func(c *Config) { c.Database.Driver = "postgres" }, true, "database.driver"},
 		{"unknown database driver", func(c *Config) { c.Database.Driver = "mysql" }, true, "database.driver"},
 		{"invalid socks dest", func(c *Config) { c.Socks.Enabled = true; c.Socks.AllowedDests = []string{"nocolon"} }, true, "host:port"},
 		{"valid socks dest", func(c *Config) { c.Socks.Enabled = true; c.Socks.AllowedDests = []string{"10.0.0.1:443"} }, false, ""},

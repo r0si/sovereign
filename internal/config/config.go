@@ -921,27 +921,8 @@ func (c *Config) Validate() error {
 		if c.Server.DBMaxIdleConns > 1 {
 			errs = append(errs, errors.New("server.db_max_idle_conns must be 1 for sqlite (single writer)"))
 		}
-	} else if c.Database.Driver == "postgres" {
-		if strings.TrimSpace(c.Backup.RestoreCheckpoint) == "" {
-			errs = append(errs, errors.New("backup.restore_checkpoint is required for postgres restore readiness"))
-		}
-		// 0 keeps the driver default (gorm opens connections on demand); anything
-		// else is applied as-is up to a ceiling, because a pool larger than the
-		// server can serve is a way to exhaust PostgreSQL rather than to scale.
-		if c.Server.DBMaxOpenConns < 0 {
-			errs = append(errs, errors.New("server.db_max_open_conns must be >= 0 (0 = driver default)"))
-		}
-		if c.Server.DBMaxOpenConns > DBMaxOpenConnsCeiling {
-			errs = append(errs, fmt.Errorf("server.db_max_open_conns must be <= %d", DBMaxOpenConnsCeiling))
-		}
-		if c.Server.DBMaxIdleConns < 0 {
-			errs = append(errs, errors.New("server.db_max_idle_conns must be >= 0"))
-		}
-		if c.Server.DBMaxOpenConns > 0 && c.Server.DBMaxIdleConns > c.Server.DBMaxOpenConns {
-			errs = append(errs, errors.New("server.db_max_idle_conns must not exceed server.db_max_open_conns"))
-		}
 	} else {
-		errs = append(errs, fmt.Errorf("database.driver %q is unsupported (use sqlite or postgres)", c.Database.Driver))
+		errs = append(errs, fmt.Errorf("database.driver %q is unsupported (use sqlite)", c.Database.Driver))
 	}
 	if c.Server.OfflineThreshold < 1 {
 		errs = append(errs, errors.New("server.offline_threshold must be >= 1 second"))

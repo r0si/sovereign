@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +55,7 @@ func (c *migrationLogCapture) migrationWarnings() []string {
 	return out
 }
 
-// runMigrationsCaptured opens a throwaway PostgreSQL database, runs the full
+// runMigrationsCaptured opens a throwaway SQLite database, runs the full
 // migration chain, and returns every warning it produced.
 func runMigrationsCaptured(t *testing.T) []string {
 	t.Helper()
@@ -63,9 +64,10 @@ func runMigrationsCaptured(t *testing.T) []string {
 	slog.SetDefault(slog.New(cap))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelError, 1, 1, 0)
+	dbPath := filepath.Join(t.TempDir(), "migration-warn.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	if sqlDB, err := database.DB(); err == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })

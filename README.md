@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted single-operator command-and-control (C2) framework.** One Go binary carries the C2 server, the REST/WebSocket API, the beacon endpoints and the React console under a single `admin` account, with PostgreSQL as the only store: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted single-operator command-and-control (C2) framework.** One Go binary carries the C2 server, the REST/WebSocket API, the beacon endpoints and the React console under a single `admin` account, backed by embedded pure-Go SQLite (zero external database): <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -13,10 +13,9 @@
 
 ## Quick start
 
-Docker is the only supported deployment. The Compose stack brings PostgreSQL with it, so nothing has to be installed locally:
+Docker Compose brings everything up in one container with embedded SQLite — no external database to install:
 
 ```bash
-cp .env.example .env   # set DB_PASSWORD
 docker compose up -d --build
 ```
 
@@ -29,7 +28,7 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **One binary, one port** | Single-operator React console, REST/WS API and beacon endpoints in a single process; PostgreSQL is the only production database. |
+| 🚀 **One binary, one port** | Single-operator React console, REST/WS API, beacon endpoints and pure-Go SQLite in a single process with zero external dependencies. |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |

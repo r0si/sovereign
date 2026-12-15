@@ -2,17 +2,18 @@ package db
 
 import (
 	"log/slog"
+	"path/filepath"
 	"testing"
 	"time"
 )
 
-// TestPostgresPoolConfig pins the invariant that the connection pool is
-// configured with the expected max open connections. PostgreSQL can handle
-// multiple connections, but this deployment uses a single writer pool.
-func TestPostgresPoolConfig(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
+// TestSQLitePoolConfig pins the invariant that the SQLite connection pool is
+// clamped to a single writer connection.
+func TestSQLitePoolConfig(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "pool.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {
@@ -22,17 +23,17 @@ func TestPostgresPoolConfig(t *testing.T) {
 
 	stats := sqlDB.Stats()
 	if stats.MaxOpenConnections != 1 {
-		t.Fatalf("postgres pool max_open_conns = %d, want 1 (single writer deployment)", stats.MaxOpenConnections)
+		t.Fatalf("sqlite pool max_open_conns = %d, want 1 (single writer deployment)", stats.MaxOpenConnections)
 	}
 }
 
-// TestPostgresForeignKeysEnforced proves that foreign key enforcement is active
-// on a fresh PostgreSQL database: the schema's cascades and orphan rejection
-// depend on it.
-func TestPostgresForeignKeysEnforced(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
+// TestSQLiteForeignKeysEnforced proves that foreign key enforcement is active
+// on a fresh SQLite database.
+func TestSQLiteForeignKeysEnforced(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "fk-enforced.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {
@@ -40,23 +41,20 @@ func TestPostgresForeignKeysEnforced(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	// Create a parent table and a child table with a foreign key
-	_ = database.Exec(`CREATE TABLE fk_parent (id serial PRIMARY KEY)`).Error
-	_ = database.Exec(`CREATE TABLE fk_child (id serial PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
+	_ = database.Exec(`CREATE TABLE fk_parent (id INTEGER PRIMARY KEY)`).Error
+	_ = database.Exec(`CREATE TABLE fk_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
 	_ = database.Exec(`INSERT INTO fk_parent (id) VALUES (1)`).Error
 
-	// The referenced parent does not exist: foreign key must reject this
 	if res := database.Exec(`INSERT INTO fk_child (id, parent_id) VALUES (1, 999)`); res.Error == nil {
 		t.Fatal("an orphan row was accepted: foreign key enforcement is not active")
 	}
 }
 
-// TestPostgresDSNConfig pins that DSN parameters (like sslmode) are respected.
-func TestPostgresDSNConfig(t *testing.T) {
-	// Test with sslmode=disable
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 1, 1, time.Minute)
+func TestSQLiteSimpleQuery(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "query.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {
@@ -64,7 +62,6 @@ func TestPostgresDSNConfig(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	// Verify we can execute a simple query
 	var result int
 	if err := database.Raw("SELECT 1").Scan(&result).Error; err != nil {
 		t.Fatalf("query failed: %v", err)

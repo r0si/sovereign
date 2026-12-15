@@ -825,46 +825,28 @@ func (s *Server) handleDBVacuum(c *gin.Context) {
 		respondError(c, http.StatusInternalServerError, "Failed to get database connection")
 		return
 	}
-	if isPostgresDB(s.db) {
-		if _, err := rawDB.Exec("VACUUM (ANALYZE)"); err != nil {
-			respondError(c, http.StatusInternalServerError, "VACUUM failed")
-			return
-		}
-	} else {
-		if _, err := rawDB.Exec("VACUUM"); err != nil {
-			respondError(c, http.StatusInternalServerError, "VACUUM failed")
-			return
-		}
-		if _, err := rawDB.Exec("ANALYZE"); err != nil {
-			respondError(c, http.StatusInternalServerError, "ANALYZE failed")
-			return
-		}
+	if _, err := rawDB.Exec("VACUUM"); err != nil {
+		respondError(c, http.StatusInternalServerError, "VACUUM failed")
+		return
+	}
+	if _, err := rawDB.Exec("ANALYZE"); err != nil {
+		respondError(c, http.StatusInternalServerError, "ANALYZE failed")
+		return
 	}
 	dbSize := s.databaseSizeBytes()
 	slog.Info("Database vacuum completed", "size", dbSize)
 	respond(c, gin.H{"message": "Database vacuum completed", "size": dbSize})
 }
 
-// databaseSizeBytes returns the live database's on-disk size in bytes, using
-// whichever expression the active driver understands. PostgreSQL answers via
-// pg_database_size; the SQLite test harness (in-memory) has no file to stat, so
-// its page_count × page_size pragma product reports the real in-memory footprint.
-// An unrecognized driver reports 0 (size is advisory, not required).
+// databaseSizeBytes returns the live SQLite database's size in bytes using
+// page_count * page_size (works for both on-disk and :memory: databases).
 func (s *Server) databaseSizeBytes() int64 {
 	var size int64
-	switch {
-	case isSQLiteDB(s.db):
-		// page_count × page_size works for :memory: as well as on-disk databases.
-		if err := s.db.Raw("SELECT (SELECT page_count FROM pragma_page_count()) * (SELECT page_size FROM pragma_page_size())").Scan(&size).Error; err != nil {
-			slog.Error("Failed to query sqlite database size", "err", err)
-			return 0
-		}
-	case isPostgresDB(s.db):
-		if err := s.db.Raw("SELECT pg_database_size(current_database())").Scan(&size).Error; err != nil {
-			slog.Error("Failed to query database size after analyze", "err", err)
-			return 0
-		}
-	default:
+	if !isSQLiteDB(s.db) {
+		return 0
+	}
+	if err := s.db.Raw("SELECT (SELECT page_count FROM pragma_page_count()) * (SELECT page_size FROM pragma_page_size())").Scan(&size).Error; err != nil {
+		slog.Error("Failed to query sqlite database size", "err", err)
 		return 0
 	}
 	return size

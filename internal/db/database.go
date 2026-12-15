@@ -15,14 +15,13 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/glebarez/sqlite"
-	"gorm.io/driver/postgres"
 
 	"github.com/r0si/sovereign/internal/config"
 )
 
-// lockAwareLogger wraps a GORM logger so PostgreSQL connection errors are
-// surfaced through slog even when GORM runs in Silent mode, where statement
-// errors would otherwise be swallowed.
+// lockAwareLogger wraps a GORM logger so database errors are surfaced
+// through slog even when GORM runs in Silent mode, where statement errors
+// would otherwise be swallowed.
 type lockAwareLogger struct {
 	logger.Interface
 }
@@ -111,12 +110,9 @@ func isMigrationIgnorable(err error) bool {
 	return false
 }
 
-// autoIncrementPrimaryKey returns the dialect's auto-incrementing integer
-// primary-key clause: SQLite spells it AUTOINCREMENT, PostgreSQL SERIAL.
-func autoIncrementPrimaryKey(db *gorm.DB) string {
-	if db != nil && db.Dialector != nil && db.Dialector.Name() == "postgres" {
-		return "SERIAL PRIMARY KEY"
-	}
+// autoIncrementPrimaryKey returns the SQLite auto-incrementing integer
+// primary-key clause.
+func autoIncrementPrimaryKey(_ *gorm.DB) string {
 	return "INTEGER PRIMARY KEY AUTOINCREMENT"
 }
 
@@ -171,11 +167,9 @@ var LogGeneratedPassword = true
 // before InitDB/InitDBWithDriver. Defaults to true.
 func SetLogGeneratedPassword(v bool) { LogGeneratedPassword = v }
 
-// InitDBWithDriver initializes the database. "sqlite" (or an empty driver
-// name, retained for callers/tests that passed only a path) opens the pure-Go
-// SQLite database at fallbackPath. "postgres" opens PostgreSQL using dsn, or
-// the default local PostgreSQL DSN when dsn is empty.
-func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbMaxOpenConns int, dbMaxIdleConns int, dbConnMaxLifetime time.Duration, defaultPassword ...string) (*gorm.DB, error) {
+// InitDBWithDriver initializes the pure-Go SQLite database at fallbackPath.
+// The driver parameter accepts "" or "sqlite" (retained for caller compatibility).
+func InitDBWithDriver(driver, _ string, fallbackPath string, logLevel slog.Level, _ int, _ int, _ time.Duration, defaultPassword ...string) (*gorm.DB, error) {
 	gormConfig := &gorm.Config{
 		Logger: lockAwareLogger{Interface: logger.Default.LogMode(logger.Silent)},
 	}
@@ -183,54 +177,30 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 		gormConfig.Logger = lockAwareLogger{Interface: logger.Default.LogMode(logger.Info)}
 	}
 
-	if driver != "" && driver != "postgres" && driver != "sqlite" {
-		return nil, fmt.Errorf("unsupported database driver %q: supported drivers are sqlite and postgres", driver)
+	if driver != "" && driver != "sqlite" {
+		return nil, fmt.Errorf("unsupported database driver %q: only sqlite is supported", driver)
 	}
 
-	var db *gorm.DB
-	var isSQLite bool
-	var err error
-
-	if driver == "postgres" {
-		if dsn == "" {
-			// No DSN: construct a default local PostgreSQL DSN. The operator
-			// must have PostgreSQL running (see docker-compose.yml).
-			dsn = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-		}
-		db, err = gorm.Open(postgres.Open(dsn), gormConfig)
-		if err != nil {
-			return nil, fmt.Errorf("failed to connect to PostgreSQL: %w", err)
-		}
-		slog.Info("Database initialized (PostgreSQL)", "dsn", redactDSN(dsn))
-	} else {
-		if strings.TrimSpace(fallbackPath) == "" {
-			fallbackPath = filepath.Join("data", "db", "sovereign.db") // check:runtime-paths-ok default SQLite path when caller leaves fallbackPath empty
-		}
-		if err := os.MkdirAll(filepath.Dir(fallbackPath), 0700); err != nil {
-			return nil, err
-		}
-		db, err = gorm.Open(sqlite.Open(sqliteDSN(fallbackPath)), gormConfig)
-		if err != nil {
-			return nil, fmt.Errorf("failed to open SQLite database: %w", err)
-		}
-		isSQLite = true
-		slog.Info("Database initialized (SQLite)", "path", fallbackPath)
+	if strings.TrimSpace(fallbackPath) == "" {
+		fallbackPath = filepath.Join("data", "db", "sovereign.db") // check:runtime-paths-ok default SQLite path when caller leaves fallbackPath empty
 	}
+	if err := os.MkdirAll(filepath.Dir(fallbackPath), 0700); err != nil {
+		return nil, err
+	}
+	db, err := gorm.Open(sqlite.Open(sqliteDSN(fallbackPath)), gormConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
+	}
+	slog.Info("Database initialized (SQLite)", "path", fallbackPath)
 
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("get underlying DB: %w", err)
 	}
-	if isSQLite {
-		sqlDB.SetMaxOpenConns(SQLiteMaxOpenConns)
-		sqlDB.SetMaxIdleConns(SQLiteMaxIdleConns)
-		sqlDB.SetConnMaxLifetime(SQLiteConnMaxLifetime)
-		sqlDB.SetConnMaxIdleTime(SQLiteConnMaxIdleTime)
-	} else {
-		sqlDB.SetMaxOpenConns(dbMaxOpenConns)
-		sqlDB.SetMaxIdleConns(dbMaxIdleConns)
-		sqlDB.SetConnMaxLifetime(dbConnMaxLifetime)
-	}
+	sqlDB.SetMaxOpenConns(SQLiteMaxOpenConns)
+	sqlDB.SetMaxIdleConns(SQLiteMaxIdleConns)
+	sqlDB.SetConnMaxLifetime(SQLiteConnMaxLifetime)
+	sqlDB.SetConnMaxIdleTime(SQLiteConnMaxIdleTime)
 
 	// Apply gormigrate schema migrations FIRST. They must run before AutoMigrate
 	// so table renames (e.g. agents -> implants) operate on the pre-existing
@@ -259,32 +229,23 @@ func InitDBWithDriver(driver, dsn, fallbackPath string, logLevel slog.Level, dbM
 		return nil, fmt.Errorf("default tenant bootstrap failed: %w", err)
 	}
 
-	if isSQLite {
-		// The DSN already carries these around pooled connections; these execs
-		// make the live connection's settings explicit and are also relied on
-		// by tests that open a path without pragmas.
-		execPragma(db, "PRAGMA foreign_keys = ON;", "pragma_foreign_keys")
-		execPragma(db, "PRAGMA journal_mode = WAL;", "pragma_wal")
-		execPragma(db, "PRAGMA journal_size_limit = 67108864;", "pragma_journal_limit")
-		execPragma(db, "PRAGMA cache_size = -2000;", "pragma_cache")
-		execPragma(db, "PRAGMA temp_store = MEMORY;", "pragma_temp_store")
-		execPragma(db, "PRAGMA synchronous = NORMAL;", "pragma_sync")
-		execPragma(db, "PRAGMA busy_timeout = 5000;", "pragma_busy_timeout")
-		execPragma(db, "PRAGMA mmap_size = 268435456;", "pragma_mmap")
-		execPragma(db, "PRAGMA auto_vacuum = INCREMENTAL;", "pragma_auto_vacuum")
-	}
+	// The DSN already carries these around pooled connections; these execs
+	// make the live connection's settings explicit and are also relied on
+	// by tests that open a path without pragmas.
+	execPragma(db, "PRAGMA foreign_keys = ON;", "pragma_foreign_keys")
+	execPragma(db, "PRAGMA journal_mode = WAL;", "pragma_wal")
+	execPragma(db, "PRAGMA journal_size_limit = 67108864;", "pragma_journal_limit")
+	execPragma(db, "PRAGMA cache_size = -2000;", "pragma_cache")
+	execPragma(db, "PRAGMA temp_store = MEMORY;", "pragma_temp_store")
+	execPragma(db, "PRAGMA synchronous = NORMAL;", "pragma_sync")
+	execPragma(db, "PRAGMA busy_timeout = 5000;", "pragma_busy_timeout")
+	execPragma(db, "PRAGMA mmap_size = 268435456;", "pragma_mmap")
+	execPragma(db, "PRAGMA auto_vacuum = INCREMENTAL;", "pragma_auto_vacuum")
 
 	// Backfill credential dedup keys for rows predating the column. Idempotent
 	// by data state: it stops as soon as no empty key remains, so a fresh
 	// DB costs one bounded probe.
 	backfillCredentialDedupKeys(db)
-
-	// AI knowledge search is a set of `%token%` LIKE predicates over
-	// search_tokens. A pg_trgm GIN index over that column makes the planner
-	// use an index scan instead of a full scan on every query. Advisory only:
-	// if the extension cannot be created (insufficient privilege) or the
-	// index fails, the LIKE fallback still runs correctly, just slower.
-	ensureAIKnowledgeTrgmIndex(db)
 
 	// Seed default admin user if none exist
 	var userCount int64
@@ -440,25 +401,6 @@ func backfillCredentialDedupKeys(db *gorm.DB) {
 			slog.Warn("Credential dedup-key backfill aborted, will retry on next start", "err", err)
 			return
 		}
-	}
-}
-
-// ensureAIKnowledgeTrgmIndex creates the pg_trgm GIN index over
-// ai_knowledge_chunks.search_tokens so knowledge search can use the index
-// for its `%token%` LIKE predicates. It is advisory: on non-PostgreSQL
-// dialectors it is a no-op, and on PostgreSQL a failure (for example the
-// role cannot create extensions) only logs a warning — the LIKE fallback
-// still answers correctly, just with a sequential scan.
-func ensureAIKnowledgeTrgmIndex(db *gorm.DB) {
-	if db.Dialector.Name() != "postgres" {
-		return
-	}
-	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS pg_trgm").Error; err != nil {
-		slog.Warn("AI knowledge trigram index unavailable; search will scan", "err", err)
-		return
-	}
-	if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunks_search_trgm ON ai_knowledge_chunks USING gin (search_tokens gin_trgm_ops)").Error; err != nil {
-		slog.Warn("AI knowledge trigram index unavailable; search will scan", "err", err)
 	}
 }
 

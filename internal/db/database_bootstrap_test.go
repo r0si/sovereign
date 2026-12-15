@@ -62,14 +62,9 @@ func TestRedactDSN(t *testing.T) {
 // file: the migrations run, a schema is created, the default admin exists, and
 // calling it twice on the same file is safe (every startup does exactly that).
 func TestInitDBCreatesSchemaAndSeedsAdmin(t *testing.T) {
-	// Skip if PostgreSQL is unavailable
-	if !postgresAvailable(t) {
-		t.Skip("PostgreSQL unavailable")
-	}
-
 	path := filepath.Join(t.TempDir(), "bootstrap.db")
 
-	conn, err := InitDBWithDriver("postgres", testPostgresDSN, "", 0, 1, 1, 0)
+	conn, err := InitDBWithDriver("sqlite", "", path, 0, 1, 1, 0)
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
 	}
@@ -101,7 +96,7 @@ func TestInitDBCreatesSchemaAndSeedsAdmin(t *testing.T) {
 
 	// Re-running the bootstrap on the same file must not error or duplicate the
 	// seed (the server does this on every restart).
-	again, err := InitDBWithDriver("postgres", testPostgresDSN, path, 0, 25, 5, 30*time.Minute)
+	again, err := InitDBWithDriver("sqlite", "", path, 0, 1, 1, 30*time.Minute)
 	if err != nil {
 		t.Fatalf("second InitDB: %v", err)
 	}

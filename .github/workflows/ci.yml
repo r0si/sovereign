@@ -20,22 +20,6 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: sovereign
-          POSTGRES_PASSWORD: sovereign
-          POSTGRES_DB: sovereign
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U sovereign -d sovereign"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,19 +122,7 @@ jobs:
           go build -ldflags "-X github.com/r0si/sovereign/internal/buildinfo.Repo=ci/stamp-check" -o sovereign-repo-check ./cmd/server
           grep -qa "ci/stamp-check" sovereign-repo-check
           rm -f sovereign-repo-check
-      - name: Reset the smoke schema
-        # The unit tests run first on the same service. A user row left in the
-        # default schema makes the server skip its first-boot admin (the
-        # bootstrap only fires when the users table is empty), so the password
-        # this step injects would belong to nobody and the login smoke would
-        # 401. The integration tests use isolated schemas; only `public` is
-        # shared with the smoke.
-        run: |
-          psql "$TEST_POSTGRES_DSN" -v ON_ERROR_STOP=1 \
-            -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;'
       - name: API smoke (unauth + default admin)
-        # Reuse the job's healthy PostgreSQL service. Integration tests use
-        # isolated schemas; smoke keeps the default schema on the same service.
         run: |
           SMOKE_ADMIN_PASSWORD="S1mokeC2-$(openssl rand -hex 8)-9z!Z"
           sed "s/^  default_password:.*/  default_password: $SMOKE_ADMIN_PASSWORD/" config.example.yaml > config.ci.yaml
@@ -171,14 +143,9 @@ jobs:
             exit 1
           }
           kill $(cat /tmp/sovereign-smoke.pid) || true
-      - name: Boot log error patterns (PostgreSQL)
-        # Acceptance criterion 6 checks the demo host's boot log for stale
-        # driver errors. The smoke server boots the same code against
-        # PostgreSQL, so gate its boot log here too: SQLite-only FTS5 DDL, the
-        # removed hash_type column and ErrRecordNotFound leaking through the
-        # ERROR logger are the three patterns the current image must not log.
+      - name: Boot log error patterns (SQLite)
         run: |
-          patterns='ai_knowledge_fts|hash_type|PostgreSQL statement error.*record not found'
+          patterns='hash_type|Database statement error.*record not found'
           if head -n 2000 /tmp/sovereign-smoke.log | grep -Ei "$patterns"; then
             echo "boot log contains a stale-driver error pattern"
             exit 1
@@ -187,72 +154,11 @@ jobs:
       - name: Package smoke
         env:
           SERVER_BIN: ./sovereign-server
-          TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
         run: bash scripts/ci-package-smoke.sh
 
-  backup-restore:
-    name: PostgreSQL product backup restore drill
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-          cache-dependency-path: go.sum
-      - name: Product encrypted backup and verified scratch restore
-        run: bash scripts/ci-pg-restore-drill.sh
-
-
-  postgres-integration:
-    name: PostgreSQL integration contracts
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: sovereign
-          POSTGRES_PASSWORD: sovereign
-          POSTGRES_DB: sovereign
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U sovereign -d sovereign"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      CI: "true"
-      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-          cache-dependency-path: go.sum
-      - run: go mod download
-      - name: Real PostgreSQL migration, tenant, transaction and readiness contracts
-        run: go test ./internal/db ./internal/server -run '^TestPostgresIntegration' -count=1 -timeout 8m
   race:
     name: Race detector (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: sovereign
-          POSTGRES_PASSWORD: sovereign
-          POSTGRES_DB: sovereign
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U sovereign -d sovereign"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      TEST_POSTGRES_DSN: postgres://sovereign:sovereign@127.0.0.1:5432/sovereign?sslmode=disable
     strategy:
       fail-fast: false
       matrix:
@@ -462,15 +368,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate compose files
         env:
-          # The production overlay requires an explicit JWT secret and the
-          # postgres profile interpolates DB_PASSWORD; both values are
-          # throwaway validation-only strings, never real credentials.
           FORGEC2_JWT_SECRET: ci-validation-only-not-a-secret
-          DB_PASSWORD: ci-validation-only-not-a-secret
         run: |
           docker compose -f docker-compose.yml config > /dev/null
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config > /dev/null
-          docker compose --profile postgres -f docker-compose.yml config > /dev/null
       - name: Build image
         run: docker build -t sovereign:ci .
 
@@ -550,29 +451,6 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - run: go mod download
-      # The e2e server is PostgreSQL-only since v2.8 and config.example.yaml
-      # points at 127.0.0.1:5432. Start it beside the runner with the same
-      # role/db as config.example.yaml, waiting long enough for a cold pull +
-      # init (see the API smoke step for why 30s is not enough).
-      - name: Start PostgreSQL for the agent E2E
-        run: |
-          docker run -d --name sovereign-pg \
-            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=sovereign -e POSTGRES_DB=sovereign \
-            -p 5432:5432 postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
-          # Require two consecutive successes: the docker-entrypoint's
-          # temporary init server accepts briefly then shuts down, and one
-          # success can land in that window (see the API smoke step).
-          pg_ready=0
-          for i in $(seq 1 90); do
-            if docker exec sovereign-pg pg_isready -U sovereign -d sovereign >/dev/null 2>&1; then
-              pg_ready=$((pg_ready + 1))
-              if [ "$pg_ready" -ge 2 ]; then break; fi
-            else
-              pg_ready=0
-            fi
-            sleep 1
-          done
-          docker exec sovereign-pg pg_isready -U sovereign -d sovereign || { docker logs sovereign-pg | tail -n 50; exit 1; }
       - name: Generated-agent E2E (login -> listener -> generate -> beacon -> tasks)
         shell: pwsh
         run: |
@@ -784,29 +662,6 @@ jobs:
       - run: npm --prefix frontend ci
       # The server embeds internal/webdist/dist, which the frontend job proves
       # byte-identical to frontend/out — so the real binary serves the real UI.
-      #
-      # PostgreSQL is the only supported backend (v2.8) and config.example.yaml
-      # points at 127.0.0.1:5432. Without this the server exits on startup and
-      # the health poll only ever sees "connection refused".
-      - name: Start PostgreSQL for the live E2E
-        run: |
-          docker run -d --name sovereign-pg \
-            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=sovereign -e POSTGRES_DB=sovereign \
-            -p 5432:5432 postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
-          # Require two consecutive successes: the docker-entrypoint's
-          # temporary init server accepts briefly then shuts down, and one
-          # success can land in that window (see the API smoke step).
-          pg_ready=0
-          for i in $(seq 1 90); do
-            if docker exec sovereign-pg pg_isready -U sovereign -d sovereign >/dev/null 2>&1; then
-              pg_ready=$((pg_ready + 1))
-              if [ "$pg_ready" -ge 2 ]; then break; fi
-            else
-              pg_ready=0
-            fi
-            sleep 1
-          done
-          docker exec sovereign-pg pg_isready -U sovereign -d sovereign || { docker logs sovereign-pg | tail -n 50; exit 1; }
       - name: Build server
         run: go build -o "$RUNNER_TEMP/sovereign-server" ./cmd/server
       - name: Prepare e2e config (plain HTTP + seeded admin)
@@ -860,44 +715,6 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - run: go mod download
-      # Windows Docker cannot run the Linux postgres image. Use the native
-      # PostgreSQL already shipped by this runner (currently 17); the Linux
-      # integration and restore jobs continue to cover PostgreSQL 18.
-      - name: Start native PostgreSQL
-        shell: pwsh
-        env:
-          PGPASSWORD: root # Public default of the disposable hosted runner, not a production secret.
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
-            throw 'This database setup is only for the disposable Windows CI runner'
-          }
-          if (-not $env:PGBIN -or -not $env:PGROOT) { throw 'Runner PostgreSQL installation was not found' }
-          $major = Split-Path -Leaf $env:PGROOT
-          if ($major -notmatch '^\d+$' -or [int]$major -lt 16) { throw 'Runner PostgreSQL 16 or newer is required' }
-          $psql = Join-Path $env:PGBIN 'psql.exe'
-          $readyTool = Join-Path $env:PGBIN 'pg_isready.exe'
-          $createdb = Join-Path $env:PGBIN 'createdb.exe'
-          foreach ($tool in @($psql, $readyTool, $createdb)) {
-            if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Missing PostgreSQL tool: $tool" }
-          }
-          $serviceName = "postgresql-x64-$major"
-          Set-Service -Name $serviceName -StartupType Manual
-          Start-Service -Name $serviceName
-          & $psql --version
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read PostgreSQL version' }
-          $ready = 0
-          for ($i = 0; $i -lt 90; $i++) {
-            & $readyTool -h 127.0.0.1 -p 5432 -U postgres -d postgres | Out-Null
-            if ($LASTEXITCODE -eq 0) { $ready++ } else { $ready = 0 }
-            if ($ready -ge 2) { break }
-            Start-Sleep -Seconds 1
-          }
-          if ($ready -lt 2) { throw 'Native PostgreSQL did not become ready' }
-          & $psql -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE sovereign LOGIN PASSWORD 'sovereign'"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database role' }
-          & $createdb -h 127.0.0.1 -p 5432 -U postgres --owner=sovereign sovereign
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI database' }
       # The same gitignored amalgamation the Linux gate verifies. Without it
       # scripts/e2e-c-implant-local.ps1 aborts at "sqlite3.c: No such file or
       # directory", so the job could never reach the implant.
@@ -924,7 +741,7 @@ jobs:
 
   verify:
     name: Aggregate verify
-    needs: [go, postgres-integration, backup-restore, race, windows-agent-tests, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
+    needs: [go, race, windows-agent-tests, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

@@ -129,8 +129,8 @@ server:
   lportfwd_enabled: false
   auto_recon: []
 database:
-  driver: postgres
-  dsn: ""
+  driver: sqlite
+  path: /data/db/sovereign.db
 auth:
   default_password: "$ADMIN_PASSWORD"
   log_generated_password: false

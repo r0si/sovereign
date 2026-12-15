@@ -17,7 +17,6 @@ import (
 	"unicode"
 
 	_ "github.com/glebarez/go-sqlite"
-	_ "github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -52,7 +51,6 @@ func checkPasswordPolicy(password string) error {
 
 func main() {
 	dbPath := flag.String("db", strings.Join([]string{"data", "db", "sovereign.db"}, string(os.PathSeparator)), "SQLite database file")
-	dsn := flag.String("dsn", "", "PostgreSQL connection string (when set, PostgreSQL is used instead of -db)")
 	username := flag.String("user", "", "username to reset password for (required)")
 	password := flag.String("pass", "", "new password (required unless -pass-stdin)")
 	passStdin := flag.Bool("pass-stdin", false, "read new password from stdin (avoids argv exposure)")
@@ -74,7 +72,7 @@ func main() {
 	}
 
 	if *username == "" || pass == "" {
-		fmt.Fprintf(os.Stderr, "Usage: reset-password (-db <path> | -dsn <dsn>) -user <username> (-pass <password> | -pass-stdin)\n")
+		fmt.Fprintf(os.Stderr, "Usage: reset-password -db <path> -user <username> (-pass <password> | -pass-stdin)\n")
 		flag.PrintDefaults()
 		os.Exit(1)
 	}
@@ -88,14 +86,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "password policy bypassed by -force: %v\n", err)
 	}
 
-	driver, target := "sqlite", *dbPath
-	if *dsn != "" {
-		driver, target = "postgres", *dsn
-	} else if _, statErr := os.Stat(*dbPath); statErr != nil {
+	if _, statErr := os.Stat(*dbPath); statErr != nil {
 		fmt.Fprintf(os.Stderr, "db not found: %s\n", *dbPath)
 		os.Exit(1)
 	}
-	db, err := sql.Open(driver, target)
+	db, err := sql.Open("sqlite", *dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "open db: %v\n", err)
 		os.Exit(1)

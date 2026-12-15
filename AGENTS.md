@@ -21,16 +21,15 @@ Instructions for AI coding agents working in this repository.
 6. **Demo container**: image pin matches GHCR `edge` (`deploy/demo/verify-image.sh`), boot log error patterns at 0, `/ready` & `/health` 200, read-only boundary assertions green.
 7. **Docs / Pages**: live 200s (`https://r0si.github.io/sovereign/`, `/sitemap.xml`, GitHub wiki).
 8. **Knowledge search**: `TestSearchRerankerLiftsPhraseRecall` green in CI (200-chunk SQLite corpus).
-9. **Backup restore drill**: row counts match across `users`, `implants`, `tasks`, `tenants`, `agent_groups`, `agent_tags` on both `deploy/demo/restore-drill.sh` and CI `scripts/ci-pg-restore-drill.sh`.
 
 Coverage floors and bundle budgets are **ratchets**: raise them in the same commit that improves them; never lower a floor to make a regression pass.
 
 ## Project Overview
 
-Sovereign (version in `VERSION`: `2.7.1`) is a Go (`net/http` + Gin + PostgreSQL) C2 server with a Vite + React TypeScript operator console embedded into the Go binary.
+Sovereign (version in `VERSION`: `2.7.1`) is a single-operator Go (`net/http` + Gin + pure-Go SQLite) C2 framework with a Vite + React TypeScript console embedded into the Go binary.
 
 - Server binary: `sovereign-server.exe` (`go build ./cmd/server`), default port **8000**, config `config.yaml`.
-- Database: PostgreSQL in production (`gorm.io/driver/postgres`, default pool 10/5 via `server.db_max_open_conns` / `db_max_idle_conns`); pure-Go SQLite (`github.com/glebarez/sqlite`, no cgo, pool clamped to 1) for in-memory unit tests only.
+- Database: pure-Go SQLite (`github.com/glebarez/sqlite`, no cgo, single-writer pool clamped to 1/1).
 - Go version: `go.mod` specifies `1.26.0` with `toolchain go1.26.12`. The Dockerfile builder (`golang:1.26.12-alpine`) must match `toolchain` (`check:docker-go-version` enforces this; `.github/dependabot.yml` ignores `golang`).
 - Node version: **24.15+** floor.
 

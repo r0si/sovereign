@@ -326,9 +326,13 @@ func TestScheduledBackupFailureCountedOnce(t *testing.T) {
 	if got := promtestutil.ToFloat64(s.metrics.BackupReadyStatus); got != 1 {
 		t.Fatalf("successful scheduled backup ready_status = %v, want 1", got)
 	}
-	// The invalid PostgreSQL DSN fails before any external tool runs.
+	// Point backupDir at a regular file so VACUUM INTO fails deterministically.
+	blocker := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0600); err != nil {
+		t.Fatalf("create blocker file: %v", err)
+	}
 	bm.mu.Lock()
-	bm.postgresDSN = "invalid-dsn"
+	bm.backupDir = blocker
 	bm.mu.Unlock()
 
 	if err := bm.PerformBackup(); err == nil {
@@ -495,7 +499,11 @@ func TestManualBackupFailureCountedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bm.postgresDSN = "invalid-dsn"
+	blocker := filepath.Join(tmp, "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bm.backupDir = blocker
 	s.backupManager = bm
 	bm.setResultObserver(s.observeBackupResult)
 	w := httptest.NewRecorder()

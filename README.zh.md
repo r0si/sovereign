@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**自托管单兵命令与控制（C2）框架。** 一个 Go 二进制里装着 C2 服务端、REST/WebSocket 接口、Beacon 端点与 React 控制台，采用单管理员（`admin`）权限模型，数据库只有 PostgreSQL：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
+**自托管单兵命令与控制（C2）框架。** 一个 Go 二进制里装着 C2 服务端、REST/WebSocket 接口、Beacon 端点与 React 控制台，采用单管理员（`admin`）权限模型与内嵌纯 Go SQLite 单文件数据库（零外部数据库依赖）：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -13,10 +13,9 @@
 
 ## 快速开始
 
-部署只支持 Docker。Compose 栈自带 PostgreSQL，本地不需要安装任何东西：
+Docker Compose 单容器即可直接启动，内嵌 SQLite，无需安装任何外部数据库：
 
 ```bash
-cp .env.example .env   # 设置 DB_PASSWORD
 docker compose up -d --build
 ```
 
@@ -29,7 +28,7 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **一个二进制、一个端口** | 单兵 React 控制台、REST/WS 接口与 Beacon 端点在同一个进程；生产环境仅支持 PostgreSQL。 |
+| 🚀 **一个二进制、一个端口** | 单兵 React 控制台、REST/WS 接口、Beacon 端点与纯 Go SQLite 均在同一个进程，零外部依赖。 |
 | 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
 | 📡 **传输** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，另有 SMB/TCP P2P 与外部 C2。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude、Command Code 或任意 OpenAI 兼容网关，支持工具调用。 |

@@ -2,152 +2,39 @@ package db
 
 import (
 	"bytes"
-	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"github.com/go-gormigrate/gormigrate/v2"
 	"github.com/r0si/sovereign/internal/config"
 	"github.com/r0si/sovereign/internal/crypto"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
-// dsnWithSearchPath appends a private schema to the front of search_path in a
-// DSN, handling BOTH forms: a URL DSN (postgres://..., what CI's
-// TEST_POSTGRES_DSN uses) must carry it as a query parameter, while a keyword
-// DSN (host=... user=...) takes it as a trailing key. Naive string concatenation
-// ("<url> search_path=...") produces an unparseable DSN, which is exactly why a
-// nightly suite with a URL DSN silently skipped instead of running. Mirrors
-// dbtest.withSearchPath, reimplemented here because package db cannot import
-// dbtest (dbtest imports db -> import cycle).
-func dsnWithSearchPath(dsn, schema string) (string, error) {
-	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
-		u, err := url.Parse(dsn)
-		if err != nil {
-			return "", err
-		}
-		q := u.Query()
-		q.Set("search_path", schema+",public")
-		u.RawQuery = q.Encode()
-		return u.String(), nil
-	}
-	if strings.Contains(dsn, "search_path=") {
-		return "", fmt.Errorf("DSN must not set search_path; the test harness isolates it")
-	}
-	return dsn + " search_path=" + schema + ",public", nil
-}
-
 const testHexKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 
-// testPostgresDSN is the DSN used by every database test in this package.
-// TEST_POSTGRES_DSN (the CI convention, already set by the `go` job's postgres
-// service) overrides it; the default keeps local dev and the skip-when-
-// unavailable behaviour unchanged. Tests skip when PostgreSQL is unreachable.
-// A var, not a const, because the value is read once at package init.
-var testPostgresDSN = defaultTestPostgresDSN()
-
-const defaultPostgresDSN = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-
-func defaultTestPostgresDSN() string {
-	if dsn := os.Getenv("TEST_POSTGRES_DSN"); dsn != "" {
-		return dsn
-	}
-	return defaultPostgresDSN
-}
-
-// openTestDB opens a PostgreSQL test database in a schema private to the
-// calling test. The suite used to share one database: a migration test that
-// created `implants` or `role_permissions` then made the next test fail with
-// "relation already exists", and a leftover row changed an unrelated count.
-// A unique schema per test restores the isolation the SQLite-era suite got from
-// its own :memory: database. search_path travels in the DSN because it is a
-// per-session setting: on a pooled handle a bare SET applies to one connection
-// only.
+// openTestDB opens a private SQLite test database in t.TempDir().
 func openTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
-	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	database, err := gorm.Open(sqlite.Open(sqliteDSN(dbPath)), &gorm.Config{})
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable for test: %v", err)
+		t.Fatalf("open SQLite test db: %v", err)
 	}
-	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
-		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
-	}
-	dsn, err := dsnWithSearchPath(testPostgresDSN, schema)
-	if err != nil {
-		t.Fatalf("build isolated DSN: %v", err)
-	}
-	database, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open isolated schema %s: %v", schema, err)
-	}
-	// Close both pools when the test ends. A pooled handle keeps its
-	// connections for the process; leaking two handles per test exhausted
-	// PostgreSQL's max_connections mid-suite ("too many clients already").
-	t.Cleanup(func() {
-		if sqlDB, err := database.DB(); err == nil {
+	if sqlDB, err := database.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
+		sqlDB.SetMaxIdleConns(1)
+		t.Cleanup(func() {
 			_ = sqlDB.Close()
-		}
-		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
-		if sqlDB, err := admin.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
+		})
+	}
 	return database
-}
-
-// isolatedTestDSN creates a schema private to the calling test and returns a
-// DSN pinned to it. Use it for tests that hand the DSN to InitDBWithDriver:
-// otherwise the server scaffolding writes into public while the assertion
-// reads the private schema.
-func isolatedTestDSN(t *testing.T) string {
-	t.Helper()
-	schema := fmt.Sprintf("t_%d_%d", os.Getpid(), schemaSeq.Add(1))
-	admin, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
-	if err != nil {
-		t.Skipf("PostgreSQL unavailable for test: %v", err)
-	}
-	if err := admin.Exec("CREATE SCHEMA " + schema).Error; err != nil {
-		t.Skipf("PostgreSQL unavailable for test (create schema): %v", err)
-	}
-	t.Cleanup(func() {
-		_ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE").Error
-		// The caller opens a second pool from this DSN; this one is done.
-		if sqlDB, err := admin.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	scoped, err := dsnWithSearchPath(testPostgresDSN, schema)
-	if err != nil {
-		t.Fatalf("build isolated DSN: %v", err)
-	}
-	return scoped
-}
-
-// schemaSeq distinguishes the schemas one test binary creates.
-var schemaSeq atomic.Uint64
-
-// postgresAvailable checks if PostgreSQL is available without skipping.
-func postgresAvailable(t *testing.T) bool {
-	t.Helper()
-	database, err := gorm.Open(postgres.Open(testPostgresDSN), &gorm.Config{})
-	if err != nil {
-		return false
-	}
-	// The probe must not hold a pool open: the suite already runs close to
-	// PostgreSQL's max_connections.
-	if sqlDB, cerr := database.DB(); cerr == nil {
-		_ = sqlDB.Close()
-	}
-	return true
 }
 
 func setupTestDB(t *testing.T) *gorm.DB {
@@ -223,66 +110,6 @@ func TestCredentialTenantInheritanceAndBackfill(t *testing.T) {
 	}
 }
 
-// TestEnsureAIKnowledgeTrgmIndexIsIdempotent proves the pg_trgm index over
-// the blinded knowledge tokens exists after the advisory ensure step, that
-// calling it again does not error, and that the search-shape LIKE predicate
-// runs against it. Skips when PostgreSQL is unavailable (like every other
-// PG-backed test here). This is the user-visible speedup for knowledge search:
-// without the index every query is a sequential scan over all chunks.
-func TestEnsureAIKnowledgeTrgmIndex(t *testing.T) {
-	database := setupTestDB(t)
-	// The extension is database-wide; its functions and operator classes live
-	// in the schema CREATE EXTENSION put them in. Setup installs it in public,
-	// which the isolated search_path reaches through its trailing entry.
-	if err := database.Exec("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public").Error; err != nil {
-		t.Skipf("pg_trgm unavailable: %v", err)
-	}
-	// setupTestDB does not run the production InitDB advisory step, so the
-	// index only exists if this test is the one to create it.
-	if err := database.AutoMigrate(&AIKnowledgeChunk{}); err != nil {
-		t.Fatalf("migrate chunks: %v", err)
-	}
-	// A chunk is the unit search scans; seed two with distinct tokens.
-	if err := database.Create(&AIKnowledgeChunk{
-		TenantID: 1, CollectionID: 1, SourceID: 1, Position: 0,
-		Content: "ignored", SearchTokens: "ab12cd ef34gh",
-	}).Error; err != nil {
-		t.Fatalf("seed chunk: %v", err)
-	}
-	if err := database.Create(&AIKnowledgeChunk{
-		TenantID: 1, CollectionID: 1, SourceID: 1, Position: 1,
-		Content: "ignored", SearchTokens: "zz99yy xx77vv",
-	}).Error; err != nil {
-		t.Fatalf("seed second chunk: %v", err)
-	}
-
-	ensureAIKnowledgeTrgmIndex(database)
-	// Idempotent: a second run (e.g. a restart) must be a no-op, not an error.
-	ensureAIKnowledgeTrgmIndex(database)
-
-	var count int64
-	if err := database.Raw(
-		"SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'ai_knowledge_chunks' AND indexname = 'idx_ai_knowledge_chunks_search_trgm'",
-	).Scan(&count).Error; err != nil {
-		t.Fatalf("query pg_indexes: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("trigram index count = %d, want 1", count)
-	}
-
-	// The search predicate shape: OR of LIKEs over search_tokens.
-	var ids []uint
-	if err := database.Raw(
-		"SELECT id FROM ai_knowledge_chunks WHERE search_tokens LIKE ? OR search_tokens LIKE ?",
-		"%ab12cd%", "%ef34gh%",
-	).Scan(&ids).Error; err != nil {
-		t.Fatalf("search predicate: %v", err)
-	}
-	if len(ids) != 1 {
-		t.Fatalf("LIKE predicate matched %d rows, want the one chunk", len(ids))
-	}
-}
-
 // TestCredentialDedupKeyBackfill pins the columns the backfill selects. It
 // used to select a `hash_type` column that no model has any more, so every
 // startup logged "Credential dedup-key backfill failed" and rows predating the
@@ -341,12 +168,10 @@ func TestVerifySQLiteFile(t *testing.T) {
 
 func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	crypto.InitLootEncryption(testHexKey)
-	// The fixture creates a legacy `agents` table, which must not collide
-	// with any other test: openTestDB gives this test its own schema.
-	dsn := isolatedTestDSN(t)
-	raw, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	raw, err := gorm.Open(sqlite.Open(sqliteDSN(dbPath)), &gorm.Config{})
 	if err != nil {
-		t.Fatalf("open isolated schema: %v", err)
+		t.Fatalf("open legacy sqlite db: %v", err)
 	}
 	if err := raw.AutoMigrate(&User{}); err != nil {
 		t.Fatalf("failed to create users table: %v", err)
@@ -374,10 +199,15 @@ func TestUpgradePreservesLegacyAgentsData(t *testing.T) {
 	}
 
 	// Upgrade path used by InitDB: gormigrate migrations run BEFORE AutoMigrate.
-	db, err := InitDBWithDriver("postgres", dsn, "", slog.LevelWarn, 10, 5, time.Minute)
+	db, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Fatalf("InitDBWithDriver: %v", err)
 	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 
 	if db.Migrator().HasTable("agents") {
 		t.Error("legacy agents table should have been renamed to implants")
@@ -1718,10 +1548,8 @@ func TestInitDBWithDriverSQLiteDSNPragmas(t *testing.T) {
 	if _, err := InitDBWithDriver("bogus", "", dbPath, slog.LevelWarn, 1, 1, time.Minute); err == nil {
 		t.Error("expected unsupported driver error for bogus")
 	}
-	// An empty DSN with driver=postgres still reports a connection failure
-	// rather than silently opening SQLite.
-	if _, err := InitDBWithDriver("postgres", "", "", slog.LevelWarn, 1, 1, time.Minute); err == nil {
-		t.Error("expected PostgreSQL connection error on empty DSN without a local server")
+	if _, err := InitDBWithDriver("postgres", "", dbPath, slog.LevelWarn, 1, 1, time.Minute); err == nil {
+		t.Error("expected unsupported driver error for postgres")
 	}
 }
 
@@ -1819,11 +1647,6 @@ func TestImplantCanonicalColumnsMigrationHealsLegacyNames(t *testing.T) {
 // The first-boot banner is the only place the generated admin password is ever
 // shown, so it must be readable there. These tests pin both switch positions.
 func TestFirstBootBannerPrintsGeneratedPasswordInPlaintext(t *testing.T) {
-	// Skip if PostgreSQL is unavailable
-	if !postgresAvailable(t) {
-		t.Skip("PostgreSQL unavailable")
-	}
-
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -1833,7 +1656,8 @@ func TestFirstBootBannerPrintsGeneratedPasswordInPlaintext(t *testing.T) {
 	SetLogGeneratedPassword(true)
 	defer SetLogGeneratedPassword(prevFlag)
 
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 10, 5, time.Minute)
+	dbPath := filepath.Join(t.TempDir(), "banner-plain.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Fatalf("InitDBWithDriver: %v", err)
 	}
@@ -1861,11 +1685,6 @@ func TestFirstBootBannerPrintsGeneratedPasswordInPlaintext(t *testing.T) {
 }
 
 func TestFirstBootBannerRedactsWhenDisabled(t *testing.T) {
-	// Skip if PostgreSQL is unavailable
-	if !postgresAvailable(t) {
-		t.Skip("PostgreSQL unavailable")
-	}
-
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -1875,7 +1694,8 @@ func TestFirstBootBannerRedactsWhenDisabled(t *testing.T) {
 	SetLogGeneratedPassword(false)
 	defer SetLogGeneratedPassword(prevFlag)
 
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelWarn, 10, 5, time.Minute)
+	dbPath := filepath.Join(t.TempDir(), "banner-redacted.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelWarn, 1, 1, time.Minute)
 	if err != nil {
 		t.Fatalf("InitDBWithDriver: %v", err)
 	}

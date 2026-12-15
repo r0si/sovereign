@@ -198,15 +198,13 @@ jobs:
       IMAGE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Smoke server with PostgreSQL
+      - name: Smoke server with SQLite
         shell: bash
         run: |
           set -euo pipefail
           platform='${{ matrix.platform }}'
           arch=${platform#linux/}
           suffix="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$arch"
-          network="release-smoke-$suffix"
-          db="release-db-$suffix"
           app="release-app-$suffix"
           work="$RUNNER_TEMP/release-smoke-$arch"
 
@@ -223,24 +221,12 @@ jobs:
             status=$?
             if [ "$status" -ne 0 ]; then
               docker logs "$app" 2>/dev/null || true
-              docker logs "$db" 2>/dev/null || true
             fi
-            docker rm -f "$app" "$db" 2>/dev/null || true
-            docker network rm "$network" 2>/dev/null || true
+            docker rm -f "$app" 2>/dev/null || true
             rm -rf "$work" 2>/dev/null || true
             exit "$status"
           }
           trap cleanup EXIT
-          docker network create "$network" > /dev/null
-          docker run -d --name "$db" --network "$network" --network-alias db \
-            -e POSTGRES_USER=sovereign -e POSTGRES_PASSWORD=smoke-only \
-            -e POSTGRES_DB=sovereign \
-            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 > /dev/null
-          for _ in $(seq 1 60); do
-            if docker exec -e PGPASSWORD=smoke-only "$db" psql -h 127.0.0.1 -U sovereign -d sovereign -c 'SELECT 1' > /dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          docker exec -e PGPASSWORD=smoke-only "$db" psql -h 127.0.0.1 -U sovereign -d sovereign -c 'SELECT 1' > /dev/null
 
           echo "[smoke] pulling $IMAGE@$DIGEST ($platform)"
           docker pull --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
@@ -248,12 +234,12 @@ jobs:
           test "$got_version" = "$IMAGE_TAG" || { echo "version mismatch: got '$got_version', want '$IMAGE_TAG'" >&2; exit 1; }
           got_user=$(docker image inspect --format '{{.Config.User}}' "$IMAGE@$DIGEST")
           test "$got_user" = 'nonroot:nonroot' || { echo "user mismatch: got '$got_user', want 'nonroot:nonroot'" >&2; exit 1; }
-          docker create --name "$app" --platform "$platform" --network "$network" \
+          docker create --name "$app" --platform "$platform" \
             -v "$work/data:/data" -p 127.0.0.1::8000 \
             -e FORGEC2_DATA_DIR=/data \
             -e FORGEC2_HOST=0.0.0.0 -e FORGEC2_PORT=8000 \
-            -e FORGEC2_DB_DRIVER=postgres \
-            -e 'FORGEC2_DB_DSN=host=db user=sovereign password=smoke-only dbname=sovereign port=5432 sslmode=disable' \
+            -e FORGEC2_DB_DRIVER=sqlite \
+            -e FORGEC2_DB_PATH=/data/db/sovereign.db \
             -e FORGEC2_JWT_SECRET=1111111111111111111111111111111111111111111111111111111111111111 \
             -e FORGEC2_BEACON_KEY=2222222222222222222222222222222222222222222222222222222222222222 \
             -e FORGEC2_BACKUP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
@@ -288,9 +274,7 @@ jobs:
           csrf=$(awk '$6 == "sovereign_csrf" { print $7 }' "$work/cookies")
           test -n "$csrf"
 
-          # A fresh PostgreSQL deployment is intentionally /ready=503 until an
-          # encrypted backup has been restored into a scratch database.
-          code=$(curl -sk --max-time 180 -b "$work/cookies" -c "$work/cookies" \
+          code=$(curl -sk --max-time 60 -b "$work/cookies" -c "$work/cookies" \
             -H "X-CSRF-Token: $csrf" -o "$work/backup.json" -w '%{http_code}' \
             -X POST "$base/settings/db/backup")
           test "$code" = 200 || { echo "$platform backup returned $code" >&2; cat "$work/backup.json" >&2; exit 1; }
@@ -305,7 +289,7 @@ jobs:
             sleep 2
           done
           test "$ready" = true || { echo "$platform /ready did not become ready: $body" >&2; exit 1; }
-          echo "verified $platform: /health, /login, PostgreSQL backup restore, /ready"
+          echo "verified $platform: /health, /login, SQLite backup, /ready"
 
   promote:
     name: Promote verified tags

@@ -35,8 +35,7 @@ echo ""
 # "ecdh:" (legacy XOR/plaintext modes no longer exist), the logging section
 # (not "log:"), and all five REQUIRED 32-byte-hex storage keys (empty values
 # are rejected — the legacy JWT-derivation cascade was removed).
-# PostgreSQL is now the only supported backend; the generated config points at
-#   the local compose profile (see the start instructions at the end).
+# SQLite (pure-Go) is the only supported backend; no external DB required.
 gen_hex_key() {
   if command -v openssl &>/dev/null; then
     openssl rand -hex 32
@@ -64,8 +63,8 @@ server:
   data_dir: "data"
 
 database:
-  driver: "postgres"
-  dsn: "host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
+  driver: "sqlite"
+  path: "data/db/sovereign.db"
 
 plugins:
   # Verify the bundled plugin packages by default. Third-party packages must
@@ -156,9 +155,6 @@ go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal
 echo ""
 
 echo "=== Setup Complete ==="
-echo ""
-echo "Start PostgreSQL first (matches the generated dsn):"
-echo "  DB_PASSWORD=sovereign docker compose --profile postgres up -d"
 echo ""
 echo "Start the server:"
 echo "  ./$SERVER_BIN -config config.yaml"

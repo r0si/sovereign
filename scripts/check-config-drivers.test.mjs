@@ -14,8 +14,8 @@ test("a quoted unknown driver in a heredoc is reported", () => {
   assert.equal(analyzeSource("setup.sh", '  driver: "mysql"\n').length, 1);
 });
 
-test("postgres passes", () => {
-  assert.deepEqual(analyzeSource("t.yaml", "database:\n  driver: postgres\n  dsn: ''\n"), []);
+test("postgres is rejected", () => {
+  assert.match(analyzeSource("t.yaml", "database:\n  driver: postgres\n")[0], /driver "postgres"/);
 });
 
 test("sqlite passes", () => {
@@ -23,7 +23,7 @@ test("sqlite passes", () => {
 });
 
 test("a commented-out legacy example is not an active declaration", () => {
-  assert.deepEqual(analyzeSource("t.yaml", "  # driver: sqlite\n  driver: postgres\n"), []);
+  assert.deepEqual(analyzeSource("t.yaml", "  # driver: postgres\n  driver: sqlite\n"), []);
 });
 
 test("a source with no active declaration is reported", () => {

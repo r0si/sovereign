@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lib/pq"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -337,55 +335,11 @@ func (s *Server) clusterRelayLoop(ctx context.Context) {
 
 // clusterDsn rebuilds a lib/pq connection string from the server config. The
 // GORM pool speaks the same database, so the operator configures one DSN.
-func (s *Server) clusterDsn() string {
-	s.configMu.RLock()
-	dsn := s.cfg.Database.DSN
-	s.configMu.RUnlock()
-	if dsn == "" {
-		dsn = "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-	}
-	return dsn
-}
-
-// clusterListen opens one LISTEN connection and blocks until it fails or the
-// context is cancelled. Every notification is handed to clusterDeliver.
+// clusterListen is a no-op in single-node SQLite deployments and waits until
+// the context is cancelled.
 func (s *Server) clusterListen(ctx context.Context) error {
-	// pq.NewListener allocates its own notification channel (Listener.Notify);
-	// the callback only reports connection-state changes.
-	listener := pq.NewListener(s.clusterDsn(), 10*time.Second, time.Minute, func(ev pq.ListenerEventType, err error) {
-		if err != nil {
-			slog.Warn("Cluster relay: LISTEN connection event", "event", int(ev), "err", err)
-		}
-	})
-	defer listener.Close()
-
-	if err := listener.Listen(clusterNotifyChannel); err != nil {
-		return err
-	}
-	slog.Info("Cluster relay listening", "channel", clusterNotifyChannel, "node_id", s.cluster.nodeID)
-
-	// Deliver on the reader goroutine, and keep the connection honest with a
-	// ping: pq.Listener reconnects internally, so a dead socket shows up as a
-	// ping error (which restarts this loop with a fresh LISTEN).
-	ping := time.NewTicker(30 * time.Second)
-	defer ping.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case n, ok := <-listener.Notify:
-			if !ok {
-				return nil
-			}
-			if n != nil {
-				s.clusterDeliver(n.Extra)
-			}
-		case <-ping.C:
-			if err := listener.Ping(); err != nil {
-				return err
-			}
-		}
-	}
+	<-ctx.Done()
+	return nil
 }
 
 // clusterPublish relays one operator frame to the other nodes. The frame travels

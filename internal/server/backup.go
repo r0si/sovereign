@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -58,17 +59,10 @@ type BackupManager struct {
 	// Startup failures are distinct from backup attempts: a manager that never
 	// started must be visible without inflating backup_failures_total.
 	lastStartError string
-	// PostgreSQL logical backups use the configured DSN and external client
-	// tools. The command/lookPath seams keep the workflow deterministic in tests.
-	postgresDSN   string
-	commandRunner backupCommandRunner
-	lookPath      backupLookPathFunc
-	// Restore evidence is kept separately from backup freshness: a backup can
-	// succeed while its automatic scratch restore fails.
+	// Restore evidence is kept separately from backup freshness.
 	lastRestore        time.Time
 	lastRestoreFailure time.Time
 	lastRestoreError   string
-	checkpoint         *RestoreCheckpoint
 	// Sidecar, when set, supplies non-secret snapshot metadata written
 	// alongside each .fbk (key fingerprint, server identity). The restore
 	// path compares key_id up front for an early, explicit mismatch error.
@@ -99,23 +93,21 @@ func (bm *BackupManager) retention() int {
 }
 
 type BackupHealth struct {
-	Enabled            bool               `json:"enabled"`
-	Retain             int                `json:"retain"`
-	LastSuccess        time.Time          `json:"last_success,omitempty"`
-	LastFailure        time.Time          `json:"last_failure,omitempty"`
-	LastError          string             `json:"last_error,omitempty"`
-	AgeSeconds         float64            `json:"age_seconds"`
-	NeverSucceeded     bool               `json:"never_succeeded"`
-	ManagerUp          bool               `json:"manager_up"`
-	Ready              bool               `json:"ready"`
-	Warnings           []string           `json:"warnings,omitempty"`
-	ProbedAt           time.Time          `json:"probed_at"`
-	SnapshotDir        string             `json:"snapshot_dir"`
-	LastRestore        time.Time          `json:"last_restore,omitempty"`
-	LastRestoreFailure time.Time          `json:"last_restore_failure,omitempty"`
-	LastRestoreError   string             `json:"last_restore_error,omitempty"`
-	CheckpointReady    bool               `json:"checkpoint_ready"`
-	RestoreCheckpoint  *RestoreCheckpoint `json:"restore_checkpoint,omitempty"`
+	Enabled            bool      `json:"enabled"`
+	Retain             int       `json:"retain"`
+	LastSuccess        time.Time `json:"last_success,omitempty"`
+	LastFailure        time.Time `json:"last_failure,omitempty"`
+	LastError          string    `json:"last_error,omitempty"`
+	AgeSeconds         float64   `json:"age_seconds"`
+	NeverSucceeded     bool      `json:"never_succeeded"`
+	ManagerUp          bool      `json:"manager_up"`
+	Ready              bool      `json:"ready"`
+	Warnings           []string  `json:"warnings,omitempty"`
+	ProbedAt           time.Time `json:"probed_at"`
+	SnapshotDir        string    `json:"snapshot_dir"`
+	LastRestore        time.Time `json:"last_restore,omitempty"`
+	LastRestoreFailure time.Time `json:"last_restore_failure,omitempty"`
+	LastRestoreError   string    `json:"last_restore_error,omitempty"`
 }
 
 // Health reports backup and restore-verification freshness. AgeSeconds remains
@@ -142,11 +134,6 @@ func (bm *BackupManager) Health() BackupHealth {
 		LastRestore:        bm.lastRestore,
 		LastRestoreFailure: bm.lastRestoreFailure,
 		LastRestoreError:   bm.lastRestoreError,
-		CheckpointReady:    bm.checkpoint != nil,
-	}
-	if bm.checkpoint != nil {
-		cp := *bm.checkpoint
-		h.RestoreCheckpoint = &cp
 	}
 	bm.mu.Unlock()
 	if !h.LastSuccess.IsZero() {
@@ -162,11 +149,6 @@ func (bm *BackupManager) Health() BackupHealth {
 		h.Warnings = append(h.Warnings, "no encrypted database backup has succeeded")
 	} else if h.LastFailure.After(h.LastSuccess) {
 		h.Warnings = append(h.Warnings, "latest backup attempt failed: "+h.LastError)
-	}
-	if bm.isPostgresBackup() {
-		if ok, reason, _ := bm.postgresRestoreReadiness(now); !ok {
-			h.Warnings = append(h.Warnings, reason)
-		}
 	}
 	h.Ready = len(h.Warnings) == 0
 	return h
@@ -241,7 +223,6 @@ type backupSidecar struct {
 	SizeBytes       int64            `json:"size_bytes,omitempty"`
 	SHA256          string           `json:"sha256,omitempty"`
 	RowCounts       map[string]int64 `json:"row_counts,omitempty"`
-	RestoreReport   *RestoreReport   `json:"restore_report,omitempty"`
 }
 
 func NewBackupManager(db *gorm.DB, dbPath, backupDir, key string) (*BackupManager, error) {
@@ -294,24 +275,11 @@ func databaseDriver(database *gorm.DB) string {
 	return database.Dialector.Name()
 }
 
-func (bm *BackupManager) isPostgresBackup() bool {
-	bm.mu.Lock()
-	dsn := bm.postgresDSN
-	bm.mu.Unlock()
-	return dsn != "" || databaseDriver(bm.db) == "postgres"
-}
-
 func (bm *BackupManager) Start(cronSchedule string) error {
 	duration, err := parseCronSchedule(cronSchedule)
 	if err != nil {
 		bm.noteManagerFailure(err)
 		return err
-	}
-	if bm.isPostgresBackup() {
-		if err := bm.validatePostgresTools(); err != nil {
-			bm.noteManagerFailure(err)
-			return err
-		}
 	}
 	bm.mu.Lock()
 	if bm.running {
@@ -428,9 +396,6 @@ func (bm *BackupManager) createBackup() (string, int64, error) {
 	// One backup at a time: a scheduled run and a manual one can overlap.
 	bm.runMu.Lock()
 	defer bm.runMu.Unlock()
-	if bm.isPostgresBackup() {
-		return bm.createPostgresBackup()
-	}
 	if !isSQLiteDB(bm.db) {
 		return "", 0, fmt.Errorf("unsupported database driver %q for backups", databaseDriver(bm.db))
 	}
@@ -695,4 +660,54 @@ func (s *Server) backupKeyID() string {
 	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:8]
+}
+
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".atomic-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err == nil {
+		return nil
+	}
+	// Windows does not replace an existing destination with os.Rename. Keep a
+	// rollback copy so metadata updates never destroy the previous sidecar.
+	previous := path + ".old"
+	_ = os.Remove(previous)
+	if err := os.Rename(path, previous); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Rename(previous, path)
+		return err
+	}
+	_ = os.Remove(previous)
+	return nil
+}
+
+func writeBackupSidecar(path string, meta backupSidecar) error {
+	data, err := json.MarshalIndent(meta, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	return writeFileAtomic(path, data, 0600)
 }

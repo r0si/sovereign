@@ -50,8 +50,8 @@ services:
       # Loopback only: nginx owns the public port.
       - FORGEC2_HOST=127.0.0.1
       - FORGEC2_PORT=18000
-      - FORGEC2_DB_DRIVER=postgres
-      - FORGEC2_DB_DSN=host=127.0.0.1 port=5432 user=sovereign password=${DB_PASSWORD:?set in .env} dbname=sovereign sslmode=disable
+      - FORGEC2_DB_DRIVER=sqlite
+      - FORGEC2_DB_PATH=/data/db/sovereign.db
       - TZ=Asia/Shanghai
     mem_limit: 1g
     pids_limit: 512

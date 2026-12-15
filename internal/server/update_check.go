@@ -762,13 +762,16 @@ func acquireUpdateLock(dir string) (func(), error) {
 // and report it.
 func (s *Server) requireHotUpdateSnapshot() error { //nolint:staticcheck // SA4023: fails closed on every current path by design; the signature keeps an error return so verified restore can make it nil
 	if s == nil || s.cfg == nil {
-		return fmt.Errorf("hot update refused: database rollback snapshot is unavailable; deploy manually with a verified PostgreSQL backup")
+		return fmt.Errorf("hot update refused: database rollback snapshot is unavailable; deploy manually with a verified SQLite backup")
 	}
 	s.configMu.RLock()
 	driver := strings.ToLower(strings.TrimSpace(s.cfg.Database.Driver))
 	s.configMu.RUnlock()
-	if driver != "postgres" && driver != "sqlite" && driver != "" {
-		return fmt.Errorf("hot update refused: unsupported database driver %q; deploy manually with a verified PostgreSQL backup", driver)
+	if driver != "sqlite" && driver != "" {
+		return fmt.Errorf("hot update refused: unsupported database driver %q; deploy manually with a verified SQLite backup", driver)
+	}
+	if driver == "" {
+		driver = "sqlite"
 	}
 	return fmt.Errorf("hot update refused for %s: automatic database rollback is unavailable; take a verified product backup and deploy manually", driver)
 }

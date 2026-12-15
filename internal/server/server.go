@@ -967,18 +967,6 @@ func (s *Server) InitOptimizations(configPath string) {
 	if s.metrics != nil {
 		s.backupManager.setResultObserver(s.observeBackupResult)
 	}
-	if databaseDriver(s.db) == "postgres" {
-		if err := s.backupManager.SetPostgresDSN(s.cfg.Database.DSN); err != nil {
-			slog.Warn("Failed to configure PostgreSQL backups", "error", err)
-			s.backupManager.noteManagerFailure(err)
-			s.noteBackupManagerFailure()
-			return
-		}
-
-		if err := s.backupManager.loadRestoreCheckpoint(); err != nil {
-			slog.Warn("Failed to load PostgreSQL restore checkpoint", "error", err)
-		}
-	}
 	s.backupManager.Sidecar = func() backupSidecar {
 		keyID := s.backupKeyID()
 		s.configMu.RLock()

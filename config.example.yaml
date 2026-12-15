@@ -1,6 +1,6 @@
 # Sovereign example configuration �?copy to config.yaml and customize.
 # Sensitive values: leave empty to auto-generate on first run, or set via env:
-#   FORGEC2_JWT_SECRET, FORGEC2_AI_API_KEY, FORGEC2_DB_DRIVER, FORGEC2_DB_DSN
+#   FORGEC2_JWT_SECRET, FORGEC2_AI_API_KEY, FORGEC2_DB_PATH
 #
 # Storage keys (crypto.loot_key / extc2_key / backup_key / credential_key / csrf_key)
 # also ship empty. The server generates any missing key at startup and writes
@@ -38,9 +38,8 @@ server:
   # login route at all. Must not collide with server.port.
   console_listen: ""
   socks_listen_host: "127.0.0.1"
-  # Database pool. SQLite is single-writer, so the pool must stay at 1/1; the
-  # server also clamps SQLite to one connection at runtime. PostgreSQL
-  # deployments can raise db_max_open_conns up to 64.
+  # Database pool. SQLite is single-writer, so the pool stays at 1/1; the
+  # server also clamps SQLite to one connection at runtime.
   db_max_open_conns: 1
   db_max_idle_conns: 1
   allowed_origins: []
@@ -106,13 +105,9 @@ listeners:
     addr: ":8081"               # cleartext HTTP/2 (h2c) beacon listener bind addr
 
 database:
-  # sqlite (default, pure-Go driver, single file, no external service) or
-  # postgres (dsn below; docker-compose sets FORGEC2_DB_DRIVER/DSN to override).
+  # Pure-Go SQLite database (single file, no external service required).
   driver: sqlite
   path: data/db/sovereign.db
-  # PostgreSQL alternative:
-  # driver: postgres
-  # dsn: "host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
 
 implant:
   default_interval: 15

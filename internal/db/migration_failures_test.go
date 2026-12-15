@@ -2,6 +2,7 @@ package db
 
 import (
 	"log/slog"
+	"path/filepath"
 	"testing"
 )
 
@@ -52,12 +53,8 @@ func TestMigrationFailuresFailTheRun(t *testing.T) {
 // exposed: a schema migration that ALTERs a table this installation does not have yet must
 // not fail the run, because AutoMigrate creates it (columns included) immediately after.
 func TestMigrationSkipsTablesAutoMigrateCreates(t *testing.T) {
-	// Skip if PostgreSQL is unavailable
-	if !postgresAvailable(t) {
-		t.Skip("PostgreSQL unavailable")
-	}
-
-	database, err := InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelError, 1, 1, 0)
+	dbPath := filepath.Join(t.TempDir(), "migration-skip.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
 		t.Fatalf("fresh InitDB: %v", err)
 	}

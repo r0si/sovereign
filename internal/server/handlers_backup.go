@@ -3,9 +3,6 @@ package server
 import (
 	"bufio"
 	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -268,10 +265,6 @@ func (s *Server) handleDBBackup(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return
 	}
-	if databaseDriver(s.db) == "postgres" {
-		s.handlePostgresBackup(c)
-		return
-	}
 	if !s.requireSQLiteDB(c) {
 		return
 	}
@@ -290,18 +283,6 @@ func (s *Server) handleDBBackup(c *gin.Context) {
 	}
 	if s.backupManager == nil {
 		respondError(c, http.StatusInternalServerError, "encrypted backups unavailable: set crypto.backup_key (64 hex chars)")
-		return
-	}
-	s.createEncryptedBackupResponse(c)
-}
-
-func (s *Server) handlePostgresBackup(c *gin.Context) {
-	if c.Query("encrypt") == "false" {
-		respondError(c, http.StatusBadRequest, "plaintext PostgreSQL backups are not supported; use an encrypted .fbk backup")
-		return
-	}
-	if s.backupManager == nil {
-		respondError(c, http.StatusInternalServerError, "encrypted PostgreSQL backups unavailable: set crypto.backup_key (64 hex chars)")
 		return
 	}
 	s.createEncryptedBackupResponse(c)
@@ -331,10 +312,6 @@ func (s *Server) handleDBRestore(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "restore type must be 'upload' or 'file'")
 		return
 	}
-	if databaseDriver(s.db) == "postgres" {
-		s.handlePostgresRestore(c, restoreType)
-		return
-	}
 	if !s.requireSQLiteDB(c) {
 		return
 	}
@@ -344,138 +321,6 @@ func (s *Server) handleDBRestore(c *gin.Context) {
 	case "file":
 		s.handleRestoreFromFile(c)
 	}
-}
-
-func (s *Server) handlePostgresRestore(c *gin.Context, restoreType string) {
-	if s.backupManager == nil {
-		respondError(c, http.StatusInternalServerError, "PostgreSQL restore unavailable: set crypto.backup_key (64 hex chars)")
-		return
-	}
-	switch restoreType {
-	case "upload":
-		file, header, err := c.Request.FormFile("file")
-		if err != nil {
-			respondError(c, http.StatusBadRequest, "no file uploaded")
-			return
-		}
-		defer file.Close()
-		if header.Size == 0 {
-			respondError(c, http.StatusBadRequest, "uploaded file is empty")
-			return
-		}
-		if header.Size > MaxUploadSize {
-			respondError(c, http.StatusBadRequest, fmt.Sprintf("file too large (max %d bytes)", MaxUploadSize))
-			return
-		}
-		ext := strings.ToLower(filepath.Ext(header.Filename))
-		if ext != ".fbk" && ext != ".dump" {
-			respondError(c, http.StatusBadRequest, "only .fbk or .dump files are accepted")
-			return
-		}
-		s.restorePostgresRequest(c, file, ext, filepath.Base(header.Filename), "", backupSidecar{})
-	case "file":
-		name := c.PostForm("name")
-		if name == "" {
-			respondError(c, http.StatusBadRequest, "backup name is required")
-			return
-		}
-		name = filepath.Base(name)
-		ext := strings.ToLower(filepath.Ext(name))
-		if ext != ".fbk" && ext != ".dump" {
-			respondError(c, http.StatusBadRequest, "invalid backup file type")
-			return
-		}
-		backupPath := filepath.Join(s.backupDir(), name)
-		meta, err := s.validatePostgresRestoreSidecar(backupPath, ext)
-		if err != nil {
-			respondError(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		file, err := os.Open(backupPath)
-		if err != nil {
-			respondError(c, http.StatusNotFound, "backup file not found")
-			return
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil {
-			respondError(c, http.StatusInternalServerError, "failed to stat backup file")
-			return
-		}
-		if info.Size() == 0 || info.Size() > MaxUploadSize {
-			respondError(c, http.StatusBadRequest, "backup file is empty or too large")
-			return
-		}
-		s.restorePostgresRequest(c, file, ext, name, backupPath, meta)
-	}
-}
-
-func (s *Server) validatePostgresRestoreSidecar(path, ext string) (backupSidecar, error) {
-	var meta backupSidecar
-	data, err := os.ReadFile(path + ".meta.json")
-	if err != nil {
-		if os.IsNotExist(err) {
-			return meta, nil
-		}
-		return meta, errors.New("failed to read backup sidecar")
-	}
-	if err := json.Unmarshal(data, &meta); err != nil {
-		return meta, errors.New("invalid backup sidecar")
-	}
-	if ext == ".fbk" {
-		if meta.KeyID != "" && meta.KeyID != s.backupKeyID() {
-			return meta, errors.New("backup was sealed with a different key")
-		}
-		if meta.Format != "" && meta.Format != postgresBackupFormat {
-			return meta, errors.New("backup is not a PostgreSQL custom-format dump")
-		}
-		if meta.DBDriver != "" && meta.DBDriver != "postgres" {
-			return meta, errors.New("backup was not created from PostgreSQL")
-		}
-		if meta.SHA256 != "" {
-			digest, size, err := sha256File(path)
-			if err != nil || digest != meta.SHA256 || (meta.SizeBytes != 0 && size != meta.SizeBytes) {
-				return meta, errors.New("backup digest does not match its sidecar")
-			}
-		}
-	}
-	return meta, nil
-}
-
-func (s *Server) restorePostgresRequest(c *gin.Context, src io.Reader, ext, name, backupPath string, meta backupSidecar) {
-	hash := sha256.New()
-	ctx, cancel := context.WithTimeout(c.Request.Context(), postgresCommandTimeout)
-	defer cancel()
-	report, err := s.backupManager.restorePostgres(ctx, io.TeeReader(src, hash), ext == ".fbk", meta.RowCounts)
-	s.backupManager.noteRestoreResult(err)
-	if err != nil {
-		slog.Error("PostgreSQL scratch restore failed", "backup", name, "error", err)
-		s.LogAuditRecord(c, "db_restore", "system", "", "PostgreSQL scratch restore failed for "+name, false, err)
-		respondError(c, http.StatusInternalServerError, "PostgreSQL scratch restore verification failed; live database was not changed")
-		return
-	}
-	now := time.Now().UTC()
-	meta.Version = "fbk1"
-	meta.KeyID = s.backupKeyID()
-	meta.DBDriver = "postgres"
-	meta.RestoredAt = now.Format(time.RFC3339Nano)
-	meta.RestoreReport = &report
-	snapshotSHA := hex.EncodeToString(hash.Sum(nil))
-	if backupPath != "" {
-		if err := writeBackupSidecar(backupPath+".meta.json", meta); err != nil {
-			s.backupManager.noteRestoreResult(err)
-			respondError(c, http.StatusInternalServerError, "scratch restore succeeded but its checkpoint could not be persisted")
-			return
-		}
-	}
-	s.backupManager.setCheckpoint(name, snapshotSHA, meta, report)
-	s.LogAuditRecord(c, "db_restore", "system", "", "PostgreSQL scratch restore verified for "+name, true, nil)
-	respond(c, gin.H{
-		"message":          "PostgreSQL snapshot restored into a disposable scratch database and verified. Live database was not changed.",
-		"restart":          false,
-		"scratch_database": report.ScratchDatabase,
-		"report":           report,
-	})
 }
 
 func (s *Server) handleRestoreFromUpload(c *gin.Context) {

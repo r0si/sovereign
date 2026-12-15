@@ -578,18 +578,15 @@ func (s *Server) apiHealth(c *gin.Context) {
 			"last_restore":         bh.LastRestore,
 			"last_restore_failure": bh.LastRestoreFailure,
 			"last_restore_error":   bh.LastRestoreError,
-			"checkpoint_ready":     bh.CheckpointReady,
-			"restore_checkpoint":   bh.RestoreCheckpoint,
 		}
 	} else {
 		health["backup"] = gin.H{
-			"enabled":          false,
-			"never_succeeded":  true,
-			"manager_up":       false,
-			"ready":            false,
-			"warnings":         []string{"backup manager is not initialized"},
-			"probed_at":        time.Now().UTC(),
-			"checkpoint_ready": false,
+			"enabled":         false,
+			"never_succeeded": true,
+			"manager_up":      false,
+			"ready":           false,
+			"warnings":        []string{"backup manager is not initialized"},
+			"probed_at":       time.Now().UTC(),
 		}
 	}
 

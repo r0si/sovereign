@@ -2,15 +2,17 @@ package db
 
 import (
 	"log/slog"
+	"path/filepath"
 	"testing"
 )
 
 // TestForeignKeysSurviveStartup proves that foreign key enforcement is active on a
-// fresh PostgreSQL database: the schema's cascades and orphan rejection depend on it.
+// fresh SQLite database: the schema's cascades and orphan rejection depend on it.
 func TestForeignKeysSurviveStartup(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelError, 1, 1, 0)
+	dbPath := filepath.Join(t.TempDir(), "fk.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {
@@ -19,8 +21,8 @@ func TestForeignKeysSurviveStartup(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	// Create a parent table and a child table with a foreign key
-	_ = database.Exec(`CREATE TABLE fk_parent (id serial PRIMARY KEY)`).Error
-	_ = database.Exec(`CREATE TABLE fk_child (id serial PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
+	_ = database.Exec(`CREATE TABLE fk_parent (id INTEGER PRIMARY KEY)`).Error
+	_ = database.Exec(`CREATE TABLE fk_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES fk_parent(id))`).Error
 	_ = database.Exec(`INSERT INTO fk_parent (id) VALUES (1)`).Error
 
 	// The referenced parent does not exist: foreign key must reject this
@@ -32,9 +34,10 @@ func TestForeignKeysSurviveStartup(t *testing.T) {
 // TestMigrationFailureTracking pins the behavior that failed migrations are counted
 // and failed pragmas/non-DDL statements are not.
 func TestMigrationFailureTracking(t *testing.T) {
-	database, err := InitDBWithDriver("postgres", isolatedTestDSN(t), "", slog.LevelError, 1, 1, 0)
+	dbPath := filepath.Join(t.TempDir(), "mig-track.db")
+	database, err := InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
+		t.Fatalf("InitDBWithDriver: %v", err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {

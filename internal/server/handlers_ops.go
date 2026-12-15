@@ -221,32 +221,6 @@ func (s *Server) handleReadyCheck(c *gin.Context) {
 		}
 	}
 
-	// PostgreSQL recovery is only considered deployable after a real custom
-	// dump has been restored and verified in a disposable database. SQLite
-	// readiness retains its historical behaviour.
-	if s != nil && databaseDriver(s.db) == "postgres" {
-		health := BackupHealth{}
-		if s.backupManager != nil {
-			health = s.backupManager.Health()
-		}
-		ok, reason, age := false, "backup manager is not initialized", float64(0)
-		if s.backupManager != nil {
-			ok, reason, age = s.backupManager.postgresRestoreReadiness(time.Now())
-		}
-		checks["backup_restore"] = gin.H{
-			"status":             reason,
-			"age_seconds":        age,
-			"last_restore":       health.LastRestore,
-			"last_failure":       health.LastRestoreFailure,
-			"last_error":         health.LastRestoreError,
-			"checkpoint_ready":   health.CheckpointReady,
-			"restore_checkpoint": health.RestoreCheckpoint,
-		}
-		if !ok {
-			ready = false
-		}
-	}
-
 	// Cluster role is reported, not gating: a follower is a healthy node that
 	// simply must not be written to, and /ready must stay 200 for it or a load
 	// balancer would remove the very node that can still answer reads.

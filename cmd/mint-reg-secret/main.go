@@ -36,14 +36,12 @@ import (
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
 	"gopkg.in/yaml.v3"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 func main() {
 	dbPath := flag.String("db", "data/db/sovereign.db", "path to the server's SQLite database")
-	dsn := flag.String("dsn", "", "PostgreSQL connection string (when set, PostgreSQL is used instead of -db)")
 	configPath := flag.String("config", "", "server config.yaml to read server.beacon_key from (ignored when -beacon-key is given)")
 	keyHex := flag.String("beacon-key", "", "server.beacon_key as hex")
 	tenantFlag := flag.String("tenant", "", "minting tenant id (numeric); omitted = legacy unscoped row")
@@ -74,15 +72,8 @@ func main() {
 		fatal(fmt.Errorf("beacon key must be the server's 64-char hex key (32 bytes): %v", err))
 	}
 
-	var gdb *gorm.DB
-	var openErr error
 	storage := *dbPath
-	if *dsn != "" {
-		gdb, openErr = gorm.Open(postgres.Open(*dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-		storage = "PostgreSQL"
-	} else {
-		gdb, openErr = gorm.Open(sqlite.Open(*dbPath+"?_pragma=busy_timeout(5000)"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	}
+	gdb, openErr := gorm.Open(sqlite.Open(*dbPath+"?_pragma=busy_timeout(5000)"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if openErr != nil {
 		fatal(fmt.Errorf("open %s: %w (start the server once so it creates the database)", storage, openErr))
 	}
