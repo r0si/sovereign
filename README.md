@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted single-operator command-and-control (C2) framework.** One Go binary carries the C2 server, the REST/WebSocket API, the beacon endpoints and the React console under a single `admin` account, backed by embedded pure-Go SQLite (zero external database): <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted single-operator command-and-control (C2) framework.** A headless Go Teamserver (Linux/Windows) carries the REST/WebSocket API, beacon endpoints and embedded pure-Go SQLite (zero external database) under a single `admin` account, operated from a native Windows Wails desktop client: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@ Docker Compose brings everything up in one container with embedded SQLite — no
 docker compose up -d --build
 ```
 
-- **Console:** `http://localhost:8000`. Single-operator `admin` account (default password `admin`, seeded from `auth.default_password` in the config on first start).
+- **Windows Desktop Client:** build with `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` (`dist/sovereign-desktop.exe`), then connect to `http://localhost:8000` or your remote Linux VPS Teamserver using the single-operator `admin` account (default password `admin`, seeded from `auth.default_password`).
 - **TLS:** terminate in front of the console (reverse proxy) or enable `server.tls_enabled` in that config file.
 - **State:** database, payloads, plugins and logs live in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
 - **Artifacts:** pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) for a reproducible deployment; `edge` is the rolling build. `docker compose up --build` builds the image from this tree, which is the only "release" this repository produces.
@@ -28,7 +28,7 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **One binary, one port** | Single-operator React console, REST/WS API, beacon endpoints and pure-Go SQLite in a single process with zero external dependencies. |
+| 🚀 **C/S separated, zero external DB** | Headless Go Teamserver (Linux/Windows + pure-Go SQLite) paired with a lightweight Windows Wails v2 desktop client (TLS TOFU pinning, DPAPI profile store, native save dialogs & tray). |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |

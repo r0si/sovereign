@@ -14,11 +14,11 @@ Instructions for AI coding agents working in this repository.
 "Done" for an optimization round requires every applicable criterion green (recheck tip SHA and deployment before declaring done):
 
 1. **CI on tip**: `completed/success` (only Fuzz skipped).
-2. **`npm run check`**: green (`nav-perms`, bundle ≤ 675 kB public / 720 kB authenticated / 5.0 MB total, `webdist` byte-identical, all static gates).
+2. **`npm run check`**: green (`nav-perms`, bundle ≤ 675 kB public / 720 kB authenticated / 5.0 MB total, all static gates).
 3. **Lint / gosec debt**: `windows=0`, `linux=0` (`scripts/lint-backlog.txt`).
 4. **Go coverage**: ≥ **58%** (`.github/workflows/ci.yml`).
 5. **Frontend coverage**: ≥ **44.5%** (`frontend/scripts/check-coverage.mjs`).
-6. **Demo container**: image pin matches GHCR `edge` (`deploy/demo/verify-image.sh`), boot log error patterns at 0, `/ready` & `/health` 200, read-only boundary assertions green.
+6. **Windows desktop client**: `windows-desktop` CI job green (`desktop/` `go vet`, `go test`, and `sovereign-desktop.exe` build).
 7. **Docs / Pages**: live 200s (`https://r0si.github.io/sovereign/`, `/sitemap.xml`, GitHub wiki).
 8. **Knowledge search**: `TestSearchRerankerLiftsPhraseRecall` green in CI (200-chunk SQLite corpus).
 
@@ -26,24 +26,18 @@ Coverage floors and bundle budgets are **ratchets**: raise them in the same comm
 
 ## Project Overview
 
-Sovereign (version in `VERSION`: `2.7.1`) is a single-operator Go (`net/http` + Gin + pure-Go SQLite) C2 framework with a Vite + React TypeScript console embedded into the Go binary.
+Sovereign (version in `VERSION`: `2.7.1`) is a single-operator C/S Go (`net/http` + Gin + pure-Go SQLite) C2 framework: a headless cross-platform Teamserver (`cmd/server`, Linux/Windows) paired with a Windows-only Wails v2 desktop client (`desktop/`, Edge WebView2 + React TypeScript console).
 
-- Server binary: `sovereign-server.exe` (`go build ./cmd/server`), default port **8000**, config `config.yaml`.
+- Headless Teamserver binary: `sovereign-server` / `sovereign-server.exe` (`go build ./cmd/server`), default port **8000**, config `config.yaml`.
+- Windows Desktop client: `dist/sovereign-desktop.exe` (`powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1`), isolated Go module in `desktop/`.
 - Database: pure-Go SQLite (`github.com/glebarez/sqlite`, no cgo, single-writer pool clamped to 1/1).
 - Go version: `go.mod` specifies `1.26.0` with `toolchain go1.26.12`. The Dockerfile builder (`golang:1.26.12-alpine`) must match `toolchain` (`check:docker-go-version` enforces this; `.github/dependabot.yml` ignores `golang`).
 - Node version: **24.15+** floor.
 
-## Frontend Build, Embedding & Verification
+## Frontend & Windows Desktop Build
 
-- Build from `frontend/`: `npm run build` → `frontend/out`.
-- Embedded via `//go:embed all:dist` in `internal/webdist/webdist.go` (`internal/webdist/dist`).
-- **Canonical sync**: `scripts/build-embedded.ps1` (cleans + copies `frontend/out/*` → `internal/webdist/dist` + runs `scripts/normalize-webdist.mjs`). Verify with `node scripts/check-webdist.mjs`.
-- **Cross-platform byte-identity**:
-  - Keep LF checkout (`git config core.autocrlf false`) so Vite does not emit `\r\r\n`.
-  - Keep CSS target pinned to `safari16` in `vite.config.ts` (prevents lightningcss `oklch()`→`lab()` float drift).
-  - Never give two frontend modules the same basename (chunk disambiguation differs between Windows and Linux).
-  - Refresh Linux bundle if needed via `.github/workflows/webdist-export.yml`.
-- If uncommitted frontend edits make `frontend/out` diverge from committed `internal/webdist/dist`, restore `frontend/out` from `internal/webdist/dist` — do not commit a mixed dist.
+- Frontend source lives in `frontend/` (`npm run build` → `frontend/out`).
+- Desktop embedding: `scripts/build-desktop.ps1` syncs `frontend/out/*` into git-ignored `desktop/frontend_dist/` and compiles `dist/sovereign-desktop.exe` (never commit `desktop/frontend_dist/` or `desktop/build/bin/`).
 - Verification commands (from `frontend/`): `npm run build`, `npm run check`, `npm run test`, `npm run lint`, `npx tsc --noEmit`, `npm run gen:openapi`.
 
 ## Static Gates (`npm run check` & `npm run check:pre`)

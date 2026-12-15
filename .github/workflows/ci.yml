@@ -748,9 +748,45 @@ jobs:
         shell: pwsh
         run: ./scripts/e2e-c-implant-local.ps1
 
+  windows-desktop:
+    name: Windows desktop client (Wails v2)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.12'
+          cache: true
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend assets
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Sync frontend_dist and verify Windows desktop build & tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path desktop/frontend_dist | Out-Null
+          Copy-Item -Recurse -Force -Path frontend/out/* -Destination desktop/frontend_dist
+          Push-Location desktop
+          try {
+            go vet ./...
+            go test -v ./...
+            $env:CGO_ENABLED = '0'
+            go build -tags production -ldflags="-H windowsgui -s -w" -o build/bin/sovereign-desktop.exe .
+          } finally {
+            Pop-Location
+          }
+
   verify:
     name: Aggregate verify
-    needs: [go, race, windows-agent-tests, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
+    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, docker, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**自托管单兵命令与控制（C2）框架。** 一个 Go 二进制里装着 C2 服务端、REST/WebSocket 接口、Beacon 端点与 React 控制台，采用单管理员（`admin`）权限模型与内嵌纯 Go SQLite 单文件数据库（零外部数据库依赖）：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
+**自托管单兵命令与控制（C2）框架。** 无头 Go Teamserver（支持 Linux/Windows）提供 REST/WebSocket 接口、Beacon 端点与内嵌纯 Go SQLite 单文件数据库（单 `admin` 权限，零外部依赖），搭配原生 Windows Wails 桌面客户端进行作战操作：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@ Docker Compose 单容器即可直接启动，内嵌 SQLite，无需安装任何�
 docker compose up -d --build
 ```
 
-- **控制台：** `http://localhost:8000`。单兵 `admin` 账号登录（默认密码 `admin`，来自镜像首次启动时播种到卷里的配置 `auth.default_password`）。
+- **Windows 桌面客户端：** 运行 `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` 构建 `dist/sovereign-desktop.exe`，启动后在连接管理器中连接本机 `http://localhost:8000` 或远程 Linux VPS 上的 Teamserver（单兵 `admin` 账号，默认密码 `admin`，来自 `auth.default_password`）。
 - **TLS：** 在控制台前面终止（反向代理），或在该配置文件里开启 `server.tls_enabled`。
 - **状态：** 数据库、载荷、插件与日志都在 Compose 卷里，升级就是 `docker compose pull && docker compose up -d`。
 - **产物：** 需要可复现部署就固定摘要（`ghcr.io/r0si/sovereign@sha256:…`）；`edge` 是滚动构建。`docker compose up --build` 从本仓库树构建镜像，这也是本仓库唯一产出"发布物"的方式。
@@ -28,7 +28,7 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| 🚀 **一个二进制、一个端口** | 单兵 React 控制台、REST/WS 接口、Beacon 端点与纯 Go SQLite 均在同一个进程，零外部依赖。 |
+| 🚀 **C/S 分离、零外部数据库** | 无头 Go Teamserver（Linux/Windows + 纯 Go SQLite）搭配轻量 Windows Wails v2 桌面客户端（支持自签名 TLS 指纹钉扎、DPAPI 加密配置、原生保存对话框与系统托盘）。 |
 | 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
 | 📡 **传输** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，另有 SMB/TCP P2P 与外部 C2。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude、Command Code 或任意 OpenAI 兼容网关，支持工具调用。 |
