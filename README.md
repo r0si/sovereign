@@ -19,8 +19,8 @@ Docker Compose brings everything up in one container with embedded SQLite — no
 docker compose up -d --build
 ```
 
-- **Windows Desktop Client:** build with `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` (`dist/sovereign-desktop.exe`), then connect to `http://localhost:8000` or your remote Linux VPS Teamserver using the single-operator `admin` account (default password `admin`, seeded from `auth.default_password`).
-- **TLS:** terminate in front of the console (reverse proxy) or enable `server.tls_enabled` in that config file.
+- **Windows Desktop Client:** build with `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` (`dist/sovereign-desktop.exe`), then connect to `http://localhost:8000` or your remote Linux VPS Teamserver using the single-operator `admin` account (default password `admin`, seeded from `auth.default_password`). The legacy browser Web UI has been removed.
+- **TLS:** terminate in front of the Teamserver (reverse proxy) or enable `server.tls_enabled` in that config file; the desktop client supports self-signed SHA-256 certificate pinning (TOFU).
 - **State:** database, payloads, plugins and logs live in the Compose volumes, so an upgrade is `docker compose pull && docker compose up -d`.
 - **Artifacts:** pin a digest (`ghcr.io/r0si/sovereign@sha256:…`) for a reproducible deployment; `edge` is the rolling build. `docker compose up --build` builds the image from this tree, which is the only "release" this repository produces.
 
@@ -43,7 +43,7 @@ One YAML file: [config.example.yaml](config.example.yaml) is the reference, and 
 
 ## Requirements
 
-Docker with the Compose plugin — that is the whole deployment requirement. Working on the code itself additionally needs Go <!--fact:go-->1.26<!--/fact--> and Node <!--fact:node-->24.15.0<!--/fact-->; `make build` emits the host binary, and the test suites, gates and formatting rules that run locally are listed in the repository's agent instructions.
+Docker with the Compose plugin for the headless Teamserver, and Windows 10/11 (Edge WebView2) for the desktop client. Working on the code itself additionally needs Go <!--fact:go-->1.26<!--/fact--> and Node <!--fact:node-->24.15.0<!--/fact-->; `make build` emits the host server binary, `scripts/build-desktop.ps1` builds `dist/sovereign-desktop.exe`, and the test suites, gates and formatting rules that run locally are listed in the repository's agent instructions.
 
 ## Legal
 

@@ -19,8 +19,8 @@ Docker Compose 单容器即可直接启动，内嵌 SQLite，无需安装任何�
 docker compose up -d --build
 ```
 
-- **Windows 桌面客户端：** 运行 `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` 构建 `dist/sovereign-desktop.exe`，启动后在连接管理器中连接本机 `http://localhost:8000` 或远程 Linux VPS 上的 Teamserver（单兵 `admin` 账号，默认密码 `admin`，来自 `auth.default_password`）。
-- **TLS：** 在控制台前面终止（反向代理），或在该配置文件里开启 `server.tls_enabled`。
+- **Windows 桌面客户端：** 运行 `powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1` 构建 `dist/sovereign-desktop.exe`，启动后在连接管理器中连接本机 `http://localhost:8000` 或远程 Linux VPS 上的 Teamserver（单兵 `admin` 账号，默认密码 `admin`，来自 `auth.default_password`）。原浏览器 Web 端已彻底移除。
+- **TLS：** 在 Teamserver 前面终止（反向代理），或在该配置文件里开启 `server.tls_enabled`；桌面客户端支持自签名证书 SHA-256 指纹钉扎（TOFU）。
 - **状态：** 数据库、载荷、插件与日志都在 Compose 卷里，升级就是 `docker compose pull && docker compose up -d`。
 - **产物：** 需要可复现部署就固定摘要（`ghcr.io/r0si/sovereign@sha256:…`）；`edge` 是滚动构建。`docker compose up --build` 从本仓库树构建镜像，这也是本仓库唯一产出"发布物"的方式。
 
@@ -43,7 +43,7 @@ docker compose up -d --build
 
 ## 环境要求
 
-Docker 与 Compose 插件——部署要求就这些。改动代码本身另需 Go <!--fact:go-->1.26<!--/fact--> 与 Node <!--fact:node-->24.15.0<!--/fact-->；`make build` 生成当前系统二进制，本地跑的测试、门禁与格式化规则见仓库的 agent 说明。
+无头 Teamserver 仅需 Docker 与 Compose 插件，桌面客户端需要 Windows 10/11（内置 Edge WebView2）。改动代码本身另需 Go <!--fact:go-->1.26<!--/fact--> 与 Node <!--fact:node-->24.15.0<!--/fact-->；`make build` 生成当前系统服务端二进制，`scripts/build-desktop.ps1` 生成 `dist/sovereign-desktop.exe`，本地跑的测试、门禁与格式化规则见仓库的 agent 说明。
 
 ## 法律声明
 
