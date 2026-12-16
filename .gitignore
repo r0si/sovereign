@@ -84,6 +84,9 @@ node_modules/
 # Docker
 docker-data/
 
+# Local desktop console runtime data (APPDATA redirected for local runs)
+.desktop-data/
+
 # Temp
 tmp/
 .cache/
