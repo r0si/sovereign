@@ -42,7 +42,7 @@ export function AgentBulkBar({
       )}
 
       {bulkMode && selected.size > 0 && (
-        <div className="mb-3 px-4 py-3 bg-sidebar border border-border rounded-lg flex flex-wrap items-center gap-2 shadow-sm">
+        <div className="mb-3 px-4 py-3 bg-sidebar border border-border rounded-lg flex flex-wrap items-center gap-2">
           <span className="text-sm text-foreground font-medium mr-2">{t("agents.n_selected").replace("{n}", String(selected.size))}</span>
           <Permission perms="agents.write">
           <Button size="sm" onClick={onBulkShell} ><Terminal className="size-4" />{t("agents.execute_command")}</Button>
@@ -54,7 +54,7 @@ export function AgentBulkBar({
       )}
 
       {!bulkMode && selected.size > 0 && (
-        <div className="mb-3 px-4 py-3 bg-sidebar border border-border rounded-lg flex flex-wrap items-center gap-2 shadow-sm">
+        <div className="mb-3 px-4 py-3 bg-sidebar border border-border rounded-lg flex flex-wrap items-center gap-2">
           <span className="text-sm text-foreground font-medium mr-2">{t("agents.n_selected").replace("{n}", String(selected.size))}</span>
           <Permission perms="agents.write">
           <Button size="sm" onClick={onBulkShell} ><Terminal className="size-4" />{t("nav.beacon_shell")}</Button>

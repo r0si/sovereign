@@ -26,7 +26,7 @@ export default function TopBar({ onMenuToggle }: { onMenuToggle?: () => void }) 
   return (
     <>
     <header
-      className="fixed top-0 right-0 z-30 flex h-(--shell-topbar-height) items-center justify-between border-b border-border/75 bg-card px-3 shadow-sm transition-[left] duration-200 ease-in-out sm:px-4"
+      className="fixed top-0 right-0 z-30 flex h-(--shell-topbar-height) items-center justify-between border-b border-border/75 bg-card px-3 transition-[left] duration-100 ease-in-out sm:px-4"
       style={{ left: focusMode ? 0 : storeSidebarWidth }}
     >
       <div className="flex items-center gap-3 flex-1 min-w-0">

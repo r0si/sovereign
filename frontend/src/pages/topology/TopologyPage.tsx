@@ -67,7 +67,7 @@ function TopologySidebar({
   const { t } = useI18n();
   return (
     <>
-      <Card className="overflow-hidden p-0 shadow-sm hover:shadow-md transition-shadow duration-200">
+      <Card className="overflow-hidden p-0 transition-colors duration-100">
         <div className="bg-primary/10 border border-primary/20 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Info className="size-4" />
@@ -129,7 +129,7 @@ function TopologySidebar({
         </div>
       </Card>
 
-      <Card className="overflow-hidden p-0 shadow-sm hover:shadow-md transition-shadow duration-200">
+      <Card className="overflow-hidden p-0 transition-colors duration-100">
         <div className="bg-secondary/60 border border-border px-4 py-2.5">
           <div className="flex items-center gap-2">
             <List className="size-4" />
@@ -139,7 +139,7 @@ function TopologySidebar({
         <div className="p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <StatusDot tone="success" size="md" className="shadow-lg shadow-success/50" />
+              <StatusDot tone="success" size="md" className="shadow-lg" />
               <span className="text-xs text-muted-foreground">{t("topology.legend_online")}</span>
             </div>
             <span className="text-xs font-mono text-muted-foreground">{onlineCount}</span>
@@ -153,7 +153,7 @@ function TopologySidebar({
           </div>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="size-4 rounded bg-primary/100 shadow-lg shadow-primary/50 rotate-45"></span>
+              <span className="size-4 rounded bg-primary/100 shadow-lg rotate-45"></span>
               <span className="text-xs text-muted-foreground">{t("topology.legend_listener")}</span>
             </div>
             <span className="text-xs font-mono text-muted-foreground">{listenerCount}</span>
@@ -221,7 +221,7 @@ function TopologySidebar({
         </div>
       </Card>
 
-      <Card className="overflow-hidden p-0 shadow-sm hover:shadow-md transition-shadow duration-200">
+      <Card className="overflow-hidden p-0 transition-colors duration-100">
         <div className="bg-success/10 border border-success/20 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Zap className="size-4" />
@@ -444,7 +444,7 @@ export default function TopologyPage({ embedded = false }: { embedded?: boolean 
       {embedded && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
         <div className="xl:col-span-3">
-          <Card className="overflow-hidden p-0 shadow-sm hover:shadow-md transition-shadow duration-200">
+          <Card className="overflow-hidden p-0 transition-colors duration-100">
             <div className="bg-card border-b border-border px-4 py-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="flex gap-1">
@@ -467,7 +467,7 @@ export default function TopologyPage({ embedded = false }: { embedded?: boolean 
                       role="tab"
                       aria-selected={viewMode === mode}
                       onClick={() => setViewMode(mode)}
-                      className={`px-2.5 py-1 text-xs rounded-md transition-colors ${viewMode === mode ? "bg-background shadow-sm font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      className={`px-2.5 py-1 text-xs rounded-md transition-colors ${viewMode === mode ? "bg-background font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                     >
                       {label}
                     </button>

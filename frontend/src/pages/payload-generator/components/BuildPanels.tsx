@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { AdvancedSection, FieldLabel, PayloadCard } from "./PayloadCard";
 import { BuildResult, BuildStatusBadge } from "./BuildResult";
 
-const BTN_CLASS = "h-11 w-full rounded-xl text-sm font-semibold tracking-tight flex items-center justify-center gap-x-2 accent-gradient text-primary-foreground shadow-md shadow-primary/25 outline-none transition-all duration-200 hover:shadow-lg hover:shadow-primary/35 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none";
+const BTN_CLASS = "h-11 w-full rounded-lg text-sm font-semibold tracking-tight flex items-center justify-center gap-x-2 accent-gradient text-primary-foreground shadow-md outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50 disabled:pointer-events-none";
 
 // ─── Agent module selector (Go builds) ─────────────────────────
 
@@ -152,7 +152,7 @@ export const BinaryPanel = React.memo(function BinaryPanel({ variant, form, setF
           return show ? <div className="mt-1.5 inline-flex max-w-full items-center gap-1.5 truncate rounded-md bg-primary/10 px-2 py-1 font-mono text-xs text-primary ring-1 ring-primary/20">→ {preview} {form.lnk_disguise ? "+ .lnk" : ""}</div> : null;
         })()}
       </div>
-      <div className="space-y-3 rounded-xl border border-border/60 bg-gradient-to-b from-muted/40 to-muted/10 p-3.5 shadow-sm">
+      <div className="space-y-3 rounded-lg border border-border/60 p-3.5">
         <div className="flex items-center gap-2">
           <div className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
           <FieldLabel className="mb-0">{t("generate.panel.icon")}</FieldLabel>
@@ -191,10 +191,10 @@ export const BinaryPanel = React.memo(function BinaryPanel({ variant, form, setF
             }} />
           </div>
         </div>
-        {form.icon_b64 && <div className="flex items-center gap-2 rounded-lg bg-background/60 px-2.5 py-1.5 text-xs text-muted-foreground ring-1 ring-border/40"><img alt={t("generate.panel.icon") || "Icon preview"} src={`data:image/png;base64,${form.icon_b64}`} className="size-6 rounded-md border border-border shadow-sm" /><span className="min-w-0 flex-1 truncate">{t("generate.panel.icon_selected")}: {form.icon_file?.name || "preset"} ({Math.round(form.icon_b64.length * 0.75 / 1024)}KB)</span></div>}
+        {form.icon_b64 && <div className="flex items-center gap-2 rounded-lg bg-background/60 px-2.5 py-1.5 text-xs text-muted-foreground ring-1 ring-border/40"><img alt={t("generate.panel.icon") || "Icon preview"} src={`data:image/png;base64,${form.icon_b64}`} className="size-6 rounded-md border border-border" /><span className="min-w-0 flex-1 truncate">{t("generate.panel.icon_selected")}: {form.icon_file?.name || "preset"} ({Math.round(form.icon_b64.length * 0.75 / 1024)}KB)</span></div>}
         {form.icon_preset && !form.icon_b64 && (
           <div className="flex items-center gap-2 rounded-lg bg-background/60 px-2.5 py-1.5 text-xs text-muted-foreground ring-1 ring-border/40">
-            <span className={`inline-block size-6 shrink-0 rounded-md border border-border shadow-sm ${form.icon_preset === "pdf" ? "bg-destructive" : form.icon_preset === "word" || form.icon_preset === "doc" ? "bg-info" : form.icon_preset === "xls" ? "bg-success" : form.icon_preset === "txt" ? "bg-muted" : form.icon_preset === "png" ? "bg-primary" : form.icon_preset === "zip" ? "bg-warning" : form.icon_preset === "chrome" ? "bg-info" : "bg-primary"}`} aria-hidden="true" />
+            <span className={`inline-block size-6 shrink-0 rounded-md border border-border ${form.icon_preset === "pdf" ? "bg-destructive" : form.icon_preset === "word" || form.icon_preset === "doc" ? "bg-info" : form.icon_preset === "xls" ? "bg-success" : form.icon_preset === "txt" ? "bg-muted" : form.icon_preset === "png" ? "bg-primary" : form.icon_preset === "zip" ? "bg-warning" : form.icon_preset === "chrome" ? "bg-info" : "bg-primary"}`} aria-hidden="true" />
             <span className="truncate">Preset: {form.icon_preset} · {form.icon_preset === "pdf" ? "PDF" : form.icon_preset === "word" || form.icon_preset === "doc" ? "Word" : form.icon_preset === "xls" ? "Excel" : form.icon_preset}</span>
           </div>
         )}

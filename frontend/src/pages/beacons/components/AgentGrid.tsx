@@ -74,7 +74,7 @@ export const AgentGrid = memo(function AgentGrid({ beacons, tagsByAgent, taskCou
               onMenu({ x: e.clientX, y: e.clientY, beacon });
             }}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onInteract(id); } }}
-            className={`p-4 cursor-pointer hover:ring-2 hover:ring-primary/50 hover:shadow-md transition-all duration-200 ${agentStatusBorderClass(status)} group ring-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 ${activeId === id ? "ring-2 ring-primary/50" : ""} ${isSelected ? "ring-2 ring-primary/60" : ""}`}
+            className={`p-4 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-colors duration-100 ${agentStatusBorderClass(status)} group ring-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 ${activeId === id ? "ring-2 ring-primary/50" : ""} ${isSelected ? "ring-2 ring-primary/60" : ""}`}
           >
             <div className="flex items-start justify-between mb-2">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -119,7 +119,7 @@ export const AgentGrid = memo(function AgentGrid({ beacons, tagsByAgent, taskCou
             </div>
             <div className="flex items-center gap-1.5 mt-3 pt-2 border-t border-border/40">
               {(tagsByAgent[id] || []).slice(0, 5).map((tag) => (
-                <span key={tag.id} className="size-2.5 rounded-full ring-1.5 ring-white dark:ring-border shadow-sm" style={{ backgroundColor: tag.color }} title={tag.name} />
+                <span key={tag.id} className="size-2.5 rounded-full ring-1.5 ring-white dark:ring-border" style={{ backgroundColor: tag.color }} title={tag.name} />
               ))}
               <span className="ml-auto text-micro-sm text-muted-foreground">{t("agents.n_tasks").replace("{n}", String(taskCountMap[id] ?? 0))}</span>
             </div>

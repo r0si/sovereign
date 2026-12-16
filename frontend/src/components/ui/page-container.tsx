@@ -116,7 +116,7 @@ export function PageContainer({
       data-slot="page-container"
       className={cn(
         "flex min-h-0 w-full flex-col gap-(--page-gap)",
-        !embedded && "animate-fade-slide-up",
+        !embedded && "",
         !embedded && variant === "standard" && "mx-auto max-w-(--content-standard)",
         !embedded && variant === "wide" && "mx-auto max-w-(--content-wide)",
         variant === "workspace" && "h-full flex-1 gap-0 overflow-hidden",
@@ -142,7 +142,7 @@ export function PageContainer({
             // could never pin, because the sticky box is bounded by its
             // parent's top edge.
             stickyToolbar &&
-              "sticky top-0 z-20 -mx-1 border-b border-border/55 bg-background py-0.5 backdrop-blur supports-[backdrop-filter]:bg-background/90 sm:-mx-2 sm:py-1",
+              "sticky top-0 z-20 -mx-1 border-b border-border/55 bg-background py-0.5 supports-[backdrop-filter]:bg-background/90 sm:-mx-2 sm:py-1",
           )}
         >
           {toolbar}

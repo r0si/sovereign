@@ -1,38 +1,9 @@
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 
-// Inject <link rel="preload" as="font"> for the hashed woff2 assets emitted
-// during the build. The hashed filename is only known after bundling, so the
-// tags are appended in transformIndexHtml (build mode) from ctx.bundle.
-function fontPreloadPlugin(): Plugin {
-  return {
-    name: "sovereign:font-preload",
-    apply: "build",
-    transformIndexHtml: {
-      order: "post",
-      handler(_html, ctx) {
-        const bundle = ctx.bundle;
-        if (!bundle) return [];
-        return Object.keys(bundle)
-          // Inter is used by the application shell. JetBrains Mono is only
-          // needed by terminal/code surfaces, so let the browser fetch it
-          // when those surfaces are actually rendered.
-          .filter((f) => f.endsWith(".woff2") && f.includes("Inter-Variable"))
-          .map((f) => ({
-            tag: "link",
-            attrs: {
-              rel: "preload",
-              as: "font",
-              type: "font/woff2",
-              crossorigin: "",
-              href: "/" + f,
-            },
-          }));
-      },
-    },
-  };
-}
+// Desktop console uses the Windows system font stack; no webfonts are emitted,
+// so no font preload plugin is needed.
 
 // base-ui subpaths that no entry-reachable module imports. Measured with a
 // per-subpath build (every subpath in its own chunk) and the entry's static
@@ -114,7 +85,6 @@ export default defineConfig(({ command }) => {
   return {
   plugins: [
     react(),
-    fontPreloadPlugin(),
   ],
   resolve: {
     alias: {

@@ -37,7 +37,7 @@ export function AIComposer({
 }: AIComposerProps) {
   const { t } = useI18n();
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/90 bg-card shadow-lg shadow-foreground/5 transition-[border-color,box-shadow] duration-150 focus-within:border-primary/35 focus-within:shadow-xl focus-within:shadow-primary/8">
+    <div className="overflow-hidden rounded-lg border border-border/90 bg-card shadow-lg transition-[border-color,box-shadow] duration-150 focus-within:border-primary/35 focus-within:shadow-xl focus-within:">
       <div className="flex items-end gap-2 p-2 sm:p-2.5">
         <Textarea
           ref={textareaRef}
@@ -53,11 +53,11 @@ export function AIComposer({
           maxLength={maxLength}
         />
         {loading ? (
-          <Button variant="destructive" size="icon" onClick={onStop} className="mb-0.5 shrink-0 rounded-xl" aria-label={t("ai.stop_generation")}>
+          <Button variant="destructive" size="icon" onClick={onStop} className="mb-0.5 shrink-0 rounded-lg" aria-label={t("ai.stop_generation")}>
             <Square className="size-4" />
           </Button>
         ) : (
-          <Button size="icon" onClick={onSend} className="mb-0.5 shrink-0 rounded-xl" disabled={disabled || !input.trim()} aria-label={t("ai.send_message")}>
+          <Button size="icon" onClick={onSend} className="mb-0.5 shrink-0 rounded-lg" disabled={disabled || !input.trim()} aria-label={t("ai.send_message")}>
             <Send className="size-4" />
           </Button>
         )}

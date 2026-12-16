@@ -56,7 +56,7 @@ export default memo(function AgentsToolbar({
         onClick={onToggleBulk}
         aria-pressed={bulkMode}
         aria-label={t("agents.bulk_ops")}
-        className={`h-(--control-height-lg) px-3 rounded-lg gap-2 min-w-[2.75rem] min-h-[2.75rem] transition-all ${
+        className={`h-(--control-height-lg) px-3 rounded-lg gap-2 min-w-[2.75rem] min-h-[2.75rem] transition-colors ${
           bulkMode
             ? "bg-primary text-primary-foreground border-primary hover:bg-primary/80"
             : "text-muted-foreground"

@@ -37,7 +37,7 @@ function AccordionTrigger({ className, children, ...props }: AccordionPrimitive.
     <AccordionPrimitive.Trigger
       data-slot="accordion-trigger"
       className={cn(
-        "flex flex-1 items-center justify-between py-4 text-sm font-medium transition-all hover:underline text-left gap-2 [&[data-panel-open]>svg]:rotate-180",
+        "flex flex-1 items-center justify-between py-4 text-sm font-medium transition-colors hover:underline text-left gap-2 [&[data-panel-open]>svg]:rotate-180",
         className
       )}
       {...props}
@@ -53,7 +53,7 @@ function AccordionTrigger({ className, children, ...props }: AccordionPrimitive.
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="shrink-0 text-muted-foreground transition-transform duration-200"
+        className="shrink-0 text-muted-foreground transition-transform duration-100"
       >
         <path d="m6 9 6 6 6-6" />
       </svg>

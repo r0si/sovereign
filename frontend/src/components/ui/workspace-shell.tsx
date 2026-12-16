@@ -19,7 +19,7 @@ export function WorkspaceShell({
   return (
     <section data-slot="workspace-shell" className={cn("isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-background overscroll-none", className)}>
       {header && <div className="shrink-0 border-b border-border/75 bg-card px-4 py-3 sm:px-5">{header}</div>}
-      {toolbar && <div className="sticky top-0 z-20 shrink-0 border-b border-border/70 bg-card/95 px-3 py-2 backdrop-blur sm:px-4">{toolbar}</div>}
+      {toolbar && <div className="sticky top-0 z-20 shrink-0 border-b border-border/70 bg-card/95 px-3 py-2 sm:px-4">{toolbar}</div>}
       <div className="flex min-h-0 flex-1">
         {sidebar && <aside className="hidden w-64 shrink-0 overscroll-contain overflow-y-auto border-r border-border/75 bg-card scrollbar-thin lg:block">{sidebar}</aside>}
         <div className="content-auto min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable]">{children}</div>

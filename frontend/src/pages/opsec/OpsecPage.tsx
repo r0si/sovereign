@@ -245,7 +245,7 @@ export default function OpsecPage() {
     <>
       <PageContainer title={t("opsec.title")} subtitle={t("opsec.subtitle")} actions={<>
         <div className="flex items-center gap-2">
-          <span className={cn("size-2 rounded-full animate-pulse", rulesUnread ? "bg-warning" : "bg-success")}></span>
+          <span className={cn("size-2 rounded-full ", rulesUnread ? "bg-warning" : "bg-success")}></span>
           <span className={cn("text-xs font-medium", rulesUnread ? "text-warning-ink" : "text-success-ink")}>
             {rulesUnread ? "?" : rules.length} {t("opsec.active_rules")}
           </span>

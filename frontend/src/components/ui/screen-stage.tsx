@@ -172,7 +172,7 @@ function ScreenStageInner({
       </div>
 
       {controls && (
-        <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-full bg-background/85 p-1 shadow ring-1 ring-border backdrop-blur">
+        <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-full bg-background/85 p-1 shadow ring-1 ring-border">
           <div className="pointer-events-auto flex items-center gap-0.5" role="group" aria-label={t("agents.screen_zoom")}>
             <Button
               variant="ghost"

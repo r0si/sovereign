@@ -255,7 +255,7 @@ export default function EventsStream() {
       </PageToolbar>
 
       {partialFailureLabels.length > 0 && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-warning-ink">
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("events.partial_load_failed", { sources: partialFailureLabels.join(", ") })}</span>
         </div>

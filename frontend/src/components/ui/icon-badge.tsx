@@ -38,7 +38,7 @@ export const IconBadge = memo(function IconBadge({
   return (
     <div
       className={cn(
-        "flex items-center justify-center shrink-0 shadow-sm",
+        "flex items-center justify-center shrink-0",
         sizes.container,
         colors.bg,
         className

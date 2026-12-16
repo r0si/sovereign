@@ -95,14 +95,14 @@ export default function AISessionSidebar({ sessions, sessionsLoading = false, se
         {sessionsLoading ? (
           <div className="space-y-2 p-2">
             {[1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-11 w-full rounded-xl" />
+              <Skeleton key={i} className="h-11 w-full rounded-lg" />
             ))}
           </div>
         ) : sessionsError ? (
           <div className="px-4 py-10 text-center text-xs text-destructive-ink">{sessionsError}</div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 px-4 py-10 text-center">
-            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-card text-muted-foreground shadow-xs">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 px-4 py-10 text-center">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-card text-muted-foreground shadow-xs">
               <MessageSquare className="size-4" />
             </div>
             <p className="text-xs leading-5 text-muted-foreground">{query.trim() ? t("ai.no_session_matches") : t("ai.no_sessions")}</p>
@@ -111,7 +111,7 @@ export default function AISessionSidebar({ sessions, sessionsLoading = false, se
           filtered.map((s) => (
             <div
               key={s.id}
-              className={`group relative flex min-h-11 items-center gap-1 rounded-xl border px-1.5 py-1 text-sm transition-colors ${
+              className={`group relative flex min-h-11 items-center gap-1 rounded-lg border px-1.5 py-1 text-sm transition-colors ${
                 activeSessionId === s.id
                   ? "border-primary/20 bg-primary/8 text-foreground"
                   : "border-transparent text-muted-foreground hover:border-border/75 hover:bg-card"
@@ -129,7 +129,7 @@ export default function AISessionSidebar({ sessions, sessionsLoading = false, se
                   ? <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                   : <MessageSquare className="size-4 shrink-0" aria-hidden="true" />}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
-				  <span className="flex w-full items-center gap-1.5"><span className="min-w-0 flex-1 truncate">{s.title}</span>{runStatuses[s.id] && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary motion-reduce:animate-none" title={runStatuses[s.id]} />}</span>
+				  <span className="flex w-full items-center gap-1.5"><span className="min-w-0 flex-1 truncate">{s.title}</span>{runStatuses[s.id] && <span className="size-1.5 shrink-0 rounded-full bg-primary motion-reduce:animate-none" title={runStatuses[s.id]} />}</span>
                   <span className="text-micro-sm font-normal text-muted-foreground">{formatSessionWhen(s.updated_at)}</span>
                 </span>
               </Button>

@@ -152,7 +152,10 @@ For derived containers, prefer `useMemo` over a custom equality wrapper.
   - `--X-solid`: solid chip/button fill.
   - `--X-foreground`: ink placed on `--X-solid`.
   - `--X-ink`: text/icon color on neutral surfaces and `bg-X/8..20` tints.
-- Cards use `rounded-lg` + `shadow-sm→md` and `transition-[transform,box-shadow]`; animations stay within 150–220ms `ease-out` and respect `prefers-reduced-motion`.
+- Desktop styling is flat and opaque: cards use `rounded-lg` + a 1px border, no
+  hover lift. No glass blur (`backdrop-blur`), decorative gradients, entrance
+  animations or View Transitions; page swaps are instant. Colour
+  transitions are ≤100ms and respect `prefers-reduced-motion`.
 
 ### 6. Copy & i18n
 

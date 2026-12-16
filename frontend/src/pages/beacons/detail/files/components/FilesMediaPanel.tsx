@@ -615,7 +615,7 @@ export default function FilesMediaPanel({ t, agentId, rootPath, onReveal }: File
               {result.hits.map((hit) => (
                 <div
                   key={hit.path}
-                  className="group overflow-hidden rounded-lg border border-border/60 bg-card shadow-sm transition-colors hover:border-border"
+                  className="group overflow-hidden rounded-lg border border-border/60 bg-card transition-colors hover:border-border"
                 >
                   <div className="relative aspect-video overflow-hidden bg-muted/40">
                     <Thumb
@@ -632,7 +632,7 @@ export default function FilesMediaPanel({ t, agentId, rootPath, onReveal }: File
                         type="button"
                         size="icon-sm"
                         variant="secondary"
-                        className="absolute bottom-1.5 right-1.5 shadow-sm"
+                        className="absolute bottom-1.5 right-1.5"
                         aria-label={t("agents.files_media_play", { name: hit.name })}
                         title={t("agents.files_media_play", { name: hit.name })}
                         disabled={!!preparing}

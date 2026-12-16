@@ -66,24 +66,24 @@ export default function BuildHistorySection({ refreshKey }: { refreshKey?: numbe
   if (loading) return null;
 
   return (
-    <div className="rounded-xl border border-border/60 bg-card p-3.5 shadow-sm">
+    <div className="rounded-lg border border-border/60 bg-card p-3.5">
       <Collapsible open={expanded} onOpenChange={setExpanded}>
         <CollapsibleTrigger className="w-full">
           <div className="flex w-full items-center gap-x-3 text-left">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground ring-1 ring-border/40"><History className="size-4" /></div>
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground ring-1 ring-border/40"><History className="size-4" /></div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold tracking-tight text-foreground">{t("builds.history_title")}</div>
               <div className="text-xs leading-4 text-muted-foreground">{error ? t("generate.history_unread") : t("generate.history_recent", { count: builds.length })}</div>
             </div>
             <Badge variant="outline" className="rounded-full">{error ? "?" : builds.length}</Badge>
-            <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+            <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform duration-100 ${expanded ? "rotate-180" : ""}`} />
           </div>
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-4">
           {error ? (
             <DataError message={t("generate.history_unreadable", { message: error })} onRetry={() => void refresh()} />
           ) : builds.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 p-4">
+            <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4">
               <EmptyState
                 icon={History}
                 title={t("generate.history_empty")}
@@ -91,10 +91,10 @@ export default function BuildHistorySection({ refreshKey }: { refreshKey?: numbe
               />
             </div>
           ) : (
-            <Card className="overflow-hidden rounded-xl border-border/60 p-0 shadow-sm">
+            <Card className="overflow-hidden rounded-lg border-border/60 p-0">
               <div className="max-h-[420px] overflow-y-auto [scrollbar-width:thin]">
               <Table>
-                <TableHeader className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm">
+                <TableHeader className="sticky top-0 z-10 bg-muted/80">
                   <TableRow className="text-xs text-muted-foreground hover:bg-transparent">
                     <TableHead className="text-left font-medium">{t("builds.col_time")}</TableHead>
                     <TableHead className="text-left font-medium">{t("builds.col_format")}</TableHead>

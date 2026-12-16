@@ -31,7 +31,7 @@ import { useLocation } from "react-router-dom";
 import { useAppStore, selectSidebarWidth } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { getPageTitleKey } from "@/lib/navigation";
-import { startIdleRoutePrefetch } from "@/lib/route-prefetch";
+
 import { isFlushPath } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { useWS } from "@/lib/wsContext";
@@ -65,9 +65,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       prevWidthRef.current = w;
     };
     check();
-    window.addEventListener("resize", check);
+    window.addEventListener("resize", check, { passive: true });
     return () => window.removeEventListener("resize", check);
   }, [setIsMobile]);
+
+  // Desktop console: warming three route chunks at idle adds a burst of JS
+  // fetch/parse on startup. Hover/focus prefetch in the sidebar covers the
+  // operator's actual next page instead.
 
   useEffect(() => {
     if (isMobile) useAppStore.setState({ sidebarCollapsed: true });
@@ -90,9 +94,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setMobileMenuOpen(false);
   }, [pathname, setMobileMenuOpen]);
 
-  // Speculatively warm the pages operators open first, once the browser is
-  // idle (sidebar hover/focus covers the rest). No-op on save-data links.
-  useEffect(() => startIdleRoutePrefetch(), []);
+  // Hover/focus prefetch in the sidebar warms the next page on demand.
 
   // Per-page document.title derived from the route's nav label.
   useEffect(() => {
@@ -132,7 +134,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <div
-        className="flex flex-col flex-1 min-w-0 min-h-0 transition-[margin] duration-200 ease-in-out"
+        className="flex flex-col flex-1 min-w-0 min-h-0 transition-[margin] duration-100 ease-in-out"
         style={{ marginLeft: focusMode || isMobile ? 0 : sidebarWidth }}
       >
         <Suspense

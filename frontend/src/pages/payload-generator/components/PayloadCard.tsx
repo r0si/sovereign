@@ -30,10 +30,10 @@ export function PayloadCard({
   className?: string;
 }) {
   return (
-    <Card className={cn("group/card flex flex-col overflow-hidden border-border/60 bg-gradient-to-b from-card to-card/80 p-0 shadow-sm backdrop-blur-sm transition-all duration-200 hover:shadow-md hover:shadow-primary/5 hover:border-primary/15 dark:from-card dark:to-card/60", className)}>
-      <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-gradient-to-r from-muted/40 via-muted/20 to-transparent px-3.5 py-2.5">
+    <Card className={cn("group/card flex flex-col overflow-hidden border-border/60 p-0 transition-colors duration-100 hover:border-primary/15 ", className)}>
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-x-2.5">
-          <div className={cn("grid size-8 shrink-0 place-items-center rounded-lg shadow-sm ring-1 ring-border/40 transition-transform duration-200 group-hover/card:scale-105", tint)}>
+          <div className={cn("grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-border/40 transition-transform duration-100 group-hover/card:scale-105", tint)}>
             {icon}
           </div>
           <div className="min-w-0">
@@ -44,7 +44,7 @@ export function PayloadCard({
         {badge}
       </div>
       <div className="flex-1 space-y-3 p-3.5">{children}</div>
-      {footer && <div className="border-t border-border/60 bg-muted/20 px-3.5 py-3 backdrop-blur-sm">{footer}</div>}
+      {footer && <div className="border-t border-border/60 bg-muted/20 px-3.5 py-3">{footer}</div>}
     </Card>
   );
 }
@@ -76,7 +76,7 @@ export function AdvancedSection({
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="group flex w-full items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors select-none hover:text-foreground">
           <div className="grid size-5 place-items-center rounded-md bg-background ring-1 ring-border/50 transition-colors group-hover:ring-primary/20">
-            <ChevronDown className={cn("size-3 transition-transform duration-200", open && "rotate-180")} />
+            <ChevronDown className={cn("size-3 transition-transform duration-100", open && "rotate-180")} />
           </div>
           <span>{title}</span>
           <span className="ml-auto text-[10px] tracking-widest text-muted-foreground/60">{open ? "收起" : "展开"}</span>

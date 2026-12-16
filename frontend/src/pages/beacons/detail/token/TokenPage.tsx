@@ -578,7 +578,7 @@ export default function AgentTokenPage() {
                     <TableCell className="px-4 py-3 text-xs font-mono text-muted-foreground">{pid ? `[${pid}]` : ""} {procName || ""}</TableCell>
                     <TableCell className="px-4 py-3">
                       {active ? (
-                        <Badge variant="secondary" className="text-xs gap-1.5"><span className="size-2 bg-warning rounded-full animate-pulse"></span>{t("agents.token_active")}</Badge>
+                        <Badge variant="secondary" className="text-xs gap-1.5"><span className="size-2 bg-warning rounded-full"></span>{t("agents.token_active")}</Badge>
                       ) : (
                         <Badge variant="secondary" className="text-xs gap-1.5"><span className="size-2 bg-muted rounded-full"></span>{t("agents.token_inactive")}</Badge>
                       )}

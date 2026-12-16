@@ -622,7 +622,7 @@ function TasksPage({ embedded = false }: { embedded?: boolean }) {
             </div>
           ) : (
           <Table className="text-sm">
-            <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90 border-b border-border">
+            <TableHeader className="sticky top-0 z-10 bg-card/95 supports-[backdrop-filter]:bg-card/90 border-b border-border">
               <TableRow>
                 <TableHead className="w-10 py-3 px-3">
                   <Checkbox

@@ -330,7 +330,7 @@ export default function SettingsPage() {
     <PageContainer variant="standard" title={t("settings.title")} subtitle={t("settings.subtitle")}>
 
       {settingsLoaded && settingsError && (
-        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("settings.refresh_failed_stale", { message: settingsError })}</span>
           <Button onClick={retrySettings} size="sm" variant="outline" className="min-h-11 px-4 sm:min-h-7 sm:px-2.5">
@@ -342,7 +342,7 @@ export default function SettingsPage() {
       <Tabs value={activeSection} onValueChange={handleSectionChange} orientation="vertical">
         <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6 xl:grid-cols-[19rem_minmax(0,1fr)]">
           <aside className="hidden lg:block">
-            <div className="sticky top-24 overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+            <div className="sticky top-24 overflow-hidden rounded-lg border border-border/80 bg-card">
               <div className="border-b border-border/70 bg-muted/35 p-3">
                 <div className="mb-2 flex items-center justify-between px-0.5">
                   <span className="text-xs font-semibold text-foreground">{t("settings.sidebar_header")}</span>
@@ -385,7 +385,7 @@ export default function SettingsPage() {
           </aside>
 
           <div className="min-w-0">
-            <div className="sticky top-0 z-20 mb-4 rounded-xl border border-border/80 bg-background/95 p-2 shadow-sm backdrop-blur lg:hidden">
+            <div className="sticky top-0 z-20 mb-4 rounded-lg border border-border/80 bg-background/95 p-2 lg:hidden">
               <Select value={activeSection} onValueChange={(value) => { if (typeof value === "string") handleSectionChange(value); }}>
                 <SelectTrigger className="min-h-11 w-full bg-card" aria-label={t("settings.sidebar_header")}>
                   <SelectValue />
@@ -398,8 +398,8 @@ export default function SettingsPage() {
               </Select>
             </div>
 
-            <div className="mb-4 flex items-center gap-3 rounded-xl border border-border/75 bg-card px-4 py-3 shadow-xs">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">{activeSectionMeta.icon}</span>
+            <div className="mb-4 flex items-center gap-3 rounded-lg border border-border/75 bg-card px-4 py-3 shadow-xs">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{activeSectionMeta.icon}</span>
               <div className="min-w-0 flex-1">
                 <div className="mono-eyebrow text-muted-foreground">{activeGroup.label}</div>
                 <h2 className="truncate text-base font-semibold text-foreground">{activeSectionMeta.label}</h2>

@@ -408,7 +408,7 @@ export default function CredentialsPage() {
                 {stats.byType.every(s => s.count === 0) && <span className="text-xs text-muted-foreground">—</span>}
               </div>
             </div>
-            <span className="shrink-0 rounded-xl p-2.5 bg-primary/10 text-primary ring-1 ring-border/50"><Tag className="size-5" /></span>
+            <span className="shrink-0 rounded-lg p-2.5 bg-primary/10 text-primary ring-1 ring-border/50"><Tag className="size-5" /></span>
           </div>
         </Card>
       </div>
@@ -427,7 +427,7 @@ export default function CredentialsPage() {
               disabled={verifying}
               className="gap-x-2"
             >
-              <ShieldCheck className={`size-4 ${verifying ? "animate-pulse" : ""}`} />
+              <ShieldCheck className="size-4" />
               <span>{verifying ? t("cred.verifying") : `${t("cred.batch_verify")} (${selectedIds.size})`}</span>
             </Button>
           </>
@@ -550,7 +550,7 @@ export default function CredentialsPage() {
         </Card>
       )}
 
-      <Card className="overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-200">
+      <Card className="overflow-hidden transition-colors duration-100">
         <CardHeaderRow accent={false} icon={Lock} tone="primary" title={t("cred.vault_title")} action={filteredEntries.length > 0 ? <Badge variant="outline" className="font-mono">{filteredEntries.length}</Badge> : undefined} />
 
         <DataState
@@ -571,7 +571,7 @@ export default function CredentialsPage() {
         >
           <div role="region" aria-label={t("cred.vault_title")} tabIndex={0} className="content-auto overscroll-contain overflow-x-auto scrollbar-thin">
             <Table className="w-full text-sm">
-              <TableHeader className="bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90 sticky top-0 z-10 border-b border-border">
+              <TableHeader className="bg-card/95 supports-[backdrop-filter]:bg-card/90 sticky top-0 z-10 border-b border-border">
                 <TableRow className="text-xs text-muted-foreground hover:bg-transparent">
                   <TableHead className="text-left py-3 px-2 font-normal">
                     <Checkbox

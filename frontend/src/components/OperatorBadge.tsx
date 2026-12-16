@@ -22,7 +22,7 @@ function OperatorBadgeInner({ username, isCurrentUser, size = "sm", showDot = tr
       {showDot && (
         <span className={`size-1.5 rounded-full ${
           isCurrentUser ? "bg-primary" : "bg-success"
-        } ${!isCurrentUser ? "animate-pulse-glow" : ""}`} />
+        }`} />
       )}
       {username}{isCurrentUser ? " (you)" : ""}
     </Badge>

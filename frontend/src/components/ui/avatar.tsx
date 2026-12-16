@@ -11,7 +11,7 @@ const AVATAR_SIZES = {
 const AVATAR_SHAPES = {
   circle: "rounded-full",
   square: "rounded-lg",
-  xl: "rounded-xl",
+  xl: "rounded-lg",
 } as const;
 
 type AvatarSize = keyof typeof AVATAR_SIZES;

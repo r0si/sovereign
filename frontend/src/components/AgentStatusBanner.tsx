@@ -34,7 +34,7 @@ export default function AgentStatusBanner() {
         <Collapsible open={expanded} onOpenChange={setExpanded}>
         <div className="flex items-center gap-3 px-4 py-2.5">
           <span className="relative flex size-2.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-warning opacity-75"></span>
+            <span className="absolute inline-flex h-full w-full rounded-full bg-warning opacity-75"></span>
             <span className="relative inline-flex rounded-full size-2.5 bg-warning"></span>
           </span>
 

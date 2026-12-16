@@ -50,8 +50,8 @@ export default memo(function AgentStatusBar({ agent, agentId, status }: AgentSta
     <>
       <div ref={sentinelRef} className="absolute top-0 h-px w-px" aria-hidden="true" />
       {visible && (
-        <div className="sticky top-[96px] z-30 mb-4 animate-fade-slide-up">
-          <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/90 px-3.5 py-2 shadow-md backdrop-blur-xl">
+        <div className="sticky top-[96px] z-30 mb-4">
+          <div className="flex items-center gap-3 rounded-lg border border-border/70 bg-card/90 px-3.5 py-2 shadow-md">
             <h2 className="min-w-0 truncate text-sm font-semibold text-foreground">{agent.hostname || "\u2014"}</h2>
             <StatusBadge status={status} pulse={status === "online"} />
             <div className="ml-auto flex items-center gap-1.5 shrink-0">

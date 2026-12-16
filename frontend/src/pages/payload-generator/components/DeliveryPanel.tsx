@@ -45,13 +45,13 @@ export default function DeliveryPanel() {
       title={t("generate.delivery_title")}
       subtitle={t("generate.delivery_subtitle")}
       footer={
-        <Button type="button" onClick={onGenerate} disabled={busy} className="h-11 w-full rounded-xl text-sm font-semibold tracking-tight shadow-md shadow-primary/20 transition-all duration-200 hover:shadow-lg hover:brightness-110 active:scale-[0.98]">
+        <Button type="button" onClick={onGenerate} disabled={busy} className="h-11 w-full rounded-lg text-sm font-semibold tracking-tight shadow-md transition-colors duration-100">
           {busy ? t("generate.panel.generating") : t("generate.delivery_build")}
         </Button>
       }
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2 rounded-xl border border-info/20 bg-info/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
+        <div className="sm:col-span-2 rounded-lg border border-info/20 bg-info/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
           ISO+LNK 为经典钓鱼投递：挂载后可见文档图标 LNK，点击即启动隐藏载荷。
         </div>
         <div>

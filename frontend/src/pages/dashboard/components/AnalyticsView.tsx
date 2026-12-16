@@ -183,7 +183,7 @@ export default function AnalyticsView({
         </div>
 
         <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <DeferredAnalyticsSection><LazyListenerTrafficSection range={range} className="animate-fade-slide-up" /></DeferredAnalyticsSection>
+          <DeferredAnalyticsSection><LazyListenerTrafficSection range={range} className="" /></DeferredAnalyticsSection>
           <DeferredAnalyticsSection><ChartCard title={t("dashboard.beacon_geo")} icon={Globe} iconColor="rose" exportFilename="agent-geo.png"><LazyAgentGeo /></ChartCard></DeferredAnalyticsSection>
           <DeferredAnalyticsSection><ChartCard title={t("dashboard.attack_path")} icon={Route} iconColor="warning" exportFilename="attack-path.png"><LazyAttackPath /></ChartCard></DeferredAnalyticsSection>
         </div>

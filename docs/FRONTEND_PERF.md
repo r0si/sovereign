@@ -12,10 +12,9 @@ delivery contract, bundle budgets and the verification commands for that path.
 | `scripts/build-desktop.ps1` | `npm run build` → sync `frontend/out` into `desktop/frontend_dist` → `wails build` (or `go build -tags production`) |
 | `desktop/handler.go` | Custom Wails asset handler: proxies API/WS requests and returns `index.html` for deep client routes after injecting `/wails/runtime.js` and `/wails/ipc.js` |
 | `desktop/proxy.go` | Loopback proxy to the selected Teamserver; requires a per-process capability token |
-| `frontend/scripts/check-bundle.mjs` | Raw bundle budget, critical-path referee and first-paint font ceiling |
-| `frontend/scripts/subset-fonts.py` | Regenerates the committed Inter/JetBrains Mono subsets |
+| `frontend/scripts/check-bundle.mjs` | Raw bundle budget, critical-path referee and font ceiling (0 B: system fonts only) |
 | `frontend/vite.config.ts` | `manualChunks`, incl. the measured base-ui core/forms split |
-| `frontend/src/lib/route-prefetch.ts` + `route-imports.ts` | Hover/focus + idle route prefetch; shared with `router.tsx` |
+| `frontend/src/lib/route-prefetch.ts` + `route-imports.ts` | Hover/focus route prefetch; shared with `router.tsx` (no idle warm-up) |
 
 The Teamserver serves `/api/*`, `/ws`, `/health`, `/ready`, beacon endpoints and
 artifact downloads only. The root path and the retired `/login` page are not
@@ -43,7 +42,8 @@ change what it measures):
 - Total JS + CSS budget: 5.0 MB
 - Critical path (entry + transitive static imports): 675 KiB
 - Authenticated path (critical path + shell chrome): 720 KiB
-- Fonts (`woff2` total): 300 KiB
+- Fonts (`woff2` total): 300 KiB ceiling; the desktop console currently emits
+  0 B because it uses the Windows system font stack (`Segoe UI`, `Cascadia Mono`).
 
 `npm run build` writes `frontend/out`; `npm run check:bundle` reads that output
 and must run after a build. The production-alias split keeps the English

@@ -120,7 +120,7 @@ export default function DomainFrontingPage({ embedded = false }: { embedded?: bo
   const actions = (
     <>
       <Button onClick={handleCheck} disabled={checking || loading} size="sm">
-        <HeartPulse className={`size-4 ${checking ? "animate-pulse" : ""}`} />
+        <HeartPulse className="size-4" />
         {checking ? t("domain_fronting.checking") : t("domain_fronting.health_check")}
       </Button>
       <Button onClick={fetchStatus} variant="ghost" size="sm">
@@ -197,7 +197,7 @@ export default function DomainFrontingPage({ embedded = false }: { embedded?: bo
                           <span
                             className={`size-2.5 rounded-full shrink-0 ${
                               d.healthy ? "bg-success" : "bg-destructive"
-                            } ${d.active ? "animate-pulse" : ""}`}
+                            }`}
                           />
                         </TooltipTrigger>
                         <TooltipContent>{d.healthy ? t("domain_fronting.healthy") : t("domain_fronting.unhealthy")}</TooltipContent>

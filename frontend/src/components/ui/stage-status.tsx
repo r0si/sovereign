@@ -41,7 +41,7 @@ export const StageStatus = memo(function StageStatus({
     >
       <span
         aria-hidden="true"
-        className={cn("size-2 rounded-full", cfg.dot, pulse && "animate-pulse")}
+        className={cn("size-2 rounded-full", cfg.dot, pulse && "")}
       />
       {icon}
       <span>{label}</span>

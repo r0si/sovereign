@@ -23,7 +23,7 @@ function TaskBody({ data }: { data: TaskCounts }) {
     <div className="space-y-2">
       <div className="h-4 rounded-full overflow-hidden flex bg-secondary">
         {items.filter((i) => i.value > 0).map((i) => (
-          <Tooltip key={i.label}><TooltipTrigger><div className={`${i.color} h-full transition-all`} style={{ width: `${(i.value / total) * 100}%` }}></div></TooltipTrigger><TooltipContent>{`${i.label}: ${i.value}`}</TooltipContent></Tooltip>
+          <Tooltip key={i.label}><TooltipTrigger><div className={`${i.color} h-full transition-colors`} style={{ width: `${(i.value / total) * 100}%` }}></div></TooltipTrigger><TooltipContent>{`${i.label}: ${i.value}`}</TooltipContent></Tooltip>
         ))}
       </div>
       <div className="grid grid-cols-4 gap-1 text-micro-sm text-center">

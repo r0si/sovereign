@@ -50,7 +50,7 @@ export function WorkspaceToolbar({
         "flex shrink-0 flex-col border-b",
         terminal
           ? "border-white/10 bg-(--shell-terminal-bg) text-slate-100"
-          : "border-border/70 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85",
+          : "border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/85",
         className,
       )}
     >

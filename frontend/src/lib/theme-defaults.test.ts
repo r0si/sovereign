@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, resolveStoredTheme } from "./theme-defaults";
 
 describe("resolveStoredTheme", () => {
-  it("defaults missing storage to light", () => {
-    expect(DEFAULT_THEME).toBe("light");
-    expect(resolveStoredTheme(null)).toBe("light");
-    expect(resolveStoredTheme(undefined)).toBe("light");
-    expect(resolveStoredTheme("")).toBe("light");
-    expect(resolveStoredTheme("nope")).toBe("light");
+  it("defaults missing storage to the system theme", () => {
+    expect(DEFAULT_THEME).toBe("system");
+    expect(resolveStoredTheme(null)).toBe("system");
+    expect(resolveStoredTheme(undefined)).toBe("system");
+    expect(resolveStoredTheme("")).toBe("system");
+    expect(resolveStoredTheme("nope")).toBe("system");
   });
 
   it("preserves an explicit user choice", () => {

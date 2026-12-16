@@ -86,7 +86,7 @@ export default memo(function RdpStage({
   const viewOnly = (live || !!screenData) && !inputEnabled && status !== "waiting" && status !== "error";
 
   return (
-    <Card className="overflow-hidden shadow-sm flex-1 flex flex-col min-h-0 rounded-lg">
+    <Card className="overflow-hidden flex-1 flex flex-col min-h-0 rounded-lg">
       <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between border-b border-border shrink-0">
         <div className="flex items-center gap-2">
           <Users className="size-4" />
@@ -98,7 +98,7 @@ export default memo(function RdpStage({
           {inputEnabled && (
             <Tooltip>
               <TooltipTrigger>
-                <span className="ml-1 size-2 bg-success rounded-full animate-pulse" />
+                <span className="ml-1 size-2 bg-success rounded-full" />
               </TooltipTrigger>
               <TooltipContent>{t("agents.rdp_monitoring_active")}</TooltipContent>
             </Tooltip>
@@ -157,7 +157,7 @@ export default memo(function RdpStage({
             )}
             {status === "connected" && <RdpStats t={t} stats={stats} />}
             {cameraView && (
-              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg pointer-events-none">
+              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 px-3 py-1.5 rounded-lg pointer-events-none">
                 <Mouse className="size-4" />{t("agents.rdp_camera_view_only")}
               </div>
             )}
@@ -165,7 +165,7 @@ export default memo(function RdpStage({
               <div className="absolute inset-x-4 bottom-16 rounded-lg bg-destructive/90 px-3 py-2 text-xs text-white shadow-lg">{regionError}</div>
             )}
             {inputEnabled && status !== "error" && (
-              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg pointer-events-none">
+              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 px-3 py-1.5 rounded-lg pointer-events-none">
                 <Mouse className="size-4" />{t("agents.rdp_click_to_interact")}
                 <span className="text-white/40 mx-1">|</span>
                 <Keyboard className="size-4" />{t("agents.rdp_keyboard_active")}
@@ -202,7 +202,7 @@ export default memo(function RdpStage({
                 </svg>
               </div>
             )}
-            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full bg-black/55 px-1 py-1 backdrop-blur-sm">
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full bg-black/55 px-1 py-1">
               <Button variant="ghost" size="icon" className="size-6 rounded-full text-white hover:bg-white/20"
                 onClick={(e) => { e.stopPropagation(); setFrameScale((v) => Math.max(0.5, Math.round((v - 0.25) * 100) / 100)); }}
                 aria-label={t("agents.screen_zoom_out")} data-testid="rdp-zoom-out">
@@ -218,7 +218,7 @@ export default memo(function RdpStage({
               </Button>
             </div>
             {inputEnabled && (
-              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg pointer-events-none">
+              <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs-sm text-white/70 bg-black/50 px-3 py-1.5 rounded-lg pointer-events-none">
                 <Mouse className="size-4" />{t("agents.rdp_click_to_interact")}
                 <span className="text-white/40 mx-1">|</span>
                 <Keyboard className="size-4" />{t("agents.rdp_keyboard_active")}
@@ -240,7 +240,7 @@ export default memo(function RdpStage({
           </div>
         )}
         {viewOnly && (
-          <div role="status" className="absolute bottom-3 left-3 rounded-lg bg-black/55 px-3 py-1.5 text-xs-sm text-white/80 backdrop-blur-sm pointer-events-none">
+          <div role="status" className="absolute bottom-3 left-3 rounded-lg bg-black/55 px-3 py-1.5 text-xs-sm text-white/80 pointer-events-none">
             {pointerUnavailable ? t("agents.rdp_pointer_unavailable") : t("agents.rdp_view_only")}
           </div>
         )}
@@ -258,7 +258,7 @@ export default memo(function RdpStage({
           </div>
         )}
         {(status === "capturing" || status === "reconnecting") && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
             <div className="flex flex-col items-center gap-3">
               <Spinner size="xl" color="white" />
               <span className="text-white text-sm font-medium">

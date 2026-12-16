@@ -275,7 +275,7 @@ export function UpdateDialog() {
             </div>
             {indeterminate ? (
               <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+                <div className="h-full w-1/3 rounded-full bg-primary" />
               </div>
             ) : (
               <Progress value={Math.max(0, Math.min(100, progress.percent))} />

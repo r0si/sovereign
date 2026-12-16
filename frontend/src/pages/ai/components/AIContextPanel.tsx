@@ -236,7 +236,7 @@ export function AIContextPanel({
 
         <KnowledgeSearchPanel selectedCollectionIds={selectedCollectionIds} />
 
-        <section className="rounded-xl border border-border bg-card p-3">
+        <section className="rounded-lg border border-border bg-card p-3">
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1" checked={lowRiskAuto} onChange={(event) => void updatePolicy(event.target.checked)} />
             <span><span className="block text-sm font-medium">{t("ai.low_risk_auto")}</span><span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{t("ai.low_risk_auto_hint")}</span></span>

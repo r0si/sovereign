@@ -41,14 +41,14 @@ export function ScreenVideoPlayer({ src, wsLive, fps = 5, className, onFullscree
 
   if (!src) {
     return (
-      <div className={cn("flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20", className)}>
+      <div className={cn("flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-border/70 bg-muted/20", className)}>
         <span className="text-sm text-muted-foreground">{t("agents.screen_no_video")}</span>
       </div>
     );
   }
 
   return (
-    <div className={cn("group relative overflow-hidden rounded-xl border border-border bg-black", className)}>
+    <div className={cn("group relative overflow-hidden rounded-lg border border-border bg-black", className)}>
       <img
         ref={imgRef}
         src={src}
@@ -63,14 +63,14 @@ export function ScreenVideoPlayer({ src, wsLive, fps = 5, className, onFullscree
         </div>
       )}
       {/* Video-like overlay controls */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute inset-x-0 bottom-0 p-3 opacity-0 transition-opacity group-hover:opacity-100">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Button size="icon-xs" variant="ghost" className="text-white hover:bg-white/20" onClick={() => setIsPlaying(!isPlaying)} aria-label={isPlaying ? t("agents.screen_pause") : t("agents.screen_play")}>
               {isPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
             </Button>
             <Badge variant="secondary" className="gap-1 bg-black/40 text-white text-xs">
-              <Circle className={cn("size-2", wsLive ? "fill-success text-success animate-pulse" : "fill-muted text-muted")} />
+              <Circle className={cn("size-2", wsLive ? "fill-success text-success " : "fill-muted text-muted")} />
               {wsLive ? t("agents.screen_live") : t("agents.screen_poll")} · {lastFps || fps} fps
             </Badge>
             <span className="text-xs text-white/80">#{frameCount}</span>
@@ -80,12 +80,12 @@ export function ScreenVideoPlayer({ src, wsLive, fps = 5, className, onFullscree
           </Button>
         </div>
         <div className="mt-1 h-0.5 w-full bg-white/20 rounded-full overflow-hidden">
-          <div className="h-full bg-primary transition-all" style={{ width: wsLive ? "100%" : "45%" }} />
+          <div className="h-full bg-primary transition-colors" style={{ width: wsLive ? "100%" : "45%" }} />
         </div>
       </div>
       <div className="absolute top-2 left-2 flex items-center gap-1.5">
         <span className="inline-flex items-center gap-1 rounded-full bg-destructive/90 px-2 py-0.5 text-xs font-medium text-white">
-          <span className="size-1.5 rounded-full bg-white animate-pulse" /> REC
+          <span className="size-1.5 rounded-full bg-white" /> REC
         </span>
         {wsLive && <span className="rounded-full bg-success/90 px-2 py-0.5 text-xs font-medium text-white">WS</span>}
       </div>

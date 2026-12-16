@@ -248,7 +248,7 @@ export function DataTable<T>({
           style={shouldVirtualize ? { maxHeight } : undefined}
         >
           <table className={cn("w-full caption-bottom text-sm border-collapse", tableClassName)}>
-            <TableHeader className="sticky top-0 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+            <TableHeader className="sticky top-0 z-10 bg-background/95 supports-[backdrop-filter]:bg-background/80">
               <tr className="border-b border-border">
                 {columns.map((col) => {
                   const sortable = col.sortValue != null;

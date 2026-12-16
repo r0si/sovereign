@@ -159,7 +159,7 @@ export default function TokensPage({ embedded = false }: { embedded?: boolean } 
       cell: (token) =>
         token.active ? (
           <Badge variant="warning" className="gap-1.5 text-xs">
-            <span className="size-2 bg-warning rounded-full animate-pulse" />{t("tokens.active")}
+            <span className="size-2 bg-warning rounded-full" />{t("tokens.active")}
           </Badge>
         ) : (
           <Badge variant="secondary" className="text-xs">{t("tokens.inactive")}</Badge>
@@ -231,7 +231,7 @@ export default function TokensPage({ embedded = false }: { embedded?: boolean } 
           // An unread token list must not report zero tokens at every level.
           const count = error ? "—" : tokens.filter((t) => (t.integrity || "Medium") === level).length;
           return (
-            <Card key={level} className={`relative p-3 transition-all ${integrityFilter === level ? "ring-2 ring-primary" : ""}`}>
+            <Card key={level} className={`relative p-3 transition-colors ${integrityFilter === level ? "ring-2 ring-primary" : ""}`}>
               <Button
                 type="button"
                 variant="ghost"

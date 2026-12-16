@@ -79,7 +79,7 @@ export function AITracePanel({ steps, status, reasoning }: AITracePanelProps) {
 
   return (
     <div className="flex items-start gap-3">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary shadow-xs ring-1 ring-primary/15">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary shadow-xs ring-1 ring-primary/15">
         <Brain className="size-4" />
       </div>
       <Collapsible
@@ -88,7 +88,7 @@ export function AITracePanel({ steps, status, reasoning }: AITracePanelProps) {
           userTouchedRef.current = true;
           setOpen(next);
         }}
-        className="min-w-0 max-w-[94%] flex-1 rounded-2xl rounded-tl-md border border-primary/15 border-l-2 border-l-primary/45 bg-card shadow-sm"
+        className="min-w-0 max-w-[94%] flex-1 rounded-lg rounded-tl-md border border-primary/15 border-l-2 border-l-primary/45 bg-card"
       >
         <CollapsibleTrigger className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/35 sm:px-5">
           <span className="flex min-w-0 items-center gap-2">

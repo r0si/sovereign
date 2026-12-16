@@ -257,7 +257,7 @@ const DashboardStatTiles = memo(function DashboardStatTiles({ loading, healthUnk
     <MetricGrid count={tasksRedacted ? 3 : 5}>
       <Link to="/beacons">
         <Card interactive className="p-(--card-spacing) hover:ring-1 hover:ring-primary/20">
-          <StatTile label={t("dashboard.beacons")} value={loading && !stats ? "…" : `${online}/${total}`} sub={online === total && total > 0 ? t("dashboard.all_online") : t("dashboard.online_suffix")} tone="success" icon={<Radio className="size-5" />} trend={total > 0 ? <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-success animate-pulse" />{t("dashboard.live_agents")}</span> : undefined} />
+          <StatTile label={t("dashboard.beacons")} value={loading && !stats ? "…" : `${online}/${total}`} sub={online === total && total > 0 ? t("dashboard.all_online") : t("dashboard.online_suffix")} tone="success" icon={<Radio className="size-5" />} trend={total > 0 ? <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-success" />{t("dashboard.live_agents")}</span> : undefined} />
         </Card>
       </Link>
       {!tasksRedacted && (

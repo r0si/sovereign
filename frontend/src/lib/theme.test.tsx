@@ -81,12 +81,12 @@ describe("ThemeProvider", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns the light defaults outside a provider", () => {
+  it("returns the system defaults outside a provider", () => {
     const { result } = renderHook(() => useTheme());
-    expect(result.current.theme).toBe("light");
+    expect(result.current.theme).toBe("system");
     expect(result.current.resolved).toBe("light");
     act(() => result.current.setTheme("dark")); // context default is a no-op
-    expect(result.current.theme).toBe("light");
+    expect(result.current.theme).toBe("system");
   });
 
   it("applies the stored theme on boot", async () => {
@@ -95,14 +95,14 @@ describe("ThemeProvider", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("ignores an unknown stored theme and stays light", async () => {
+  it("ignores an unknown stored theme and follows system", async () => {
     localStorage.setItem("sovereign_theme", "neon");
-    await mount("light|light");
+    await mount("system|light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
   it("setTheme persists the choice and toggles the dark class", async () => {
-    await mount("light|light");
+    await mount("system|light");
 
     fireEvent.click(screen.getByTestId("to-dark"));
     expect(localStorage.getItem("sovereign_theme")).toBe("dark");
@@ -115,7 +115,7 @@ describe("ThemeProvider", () => {
   });
 
   it("system follows prefers-color-scheme and reacts to media changes", async () => {
-    await mount("light|light");
+    await mount("system|light");
     fireEvent.click(screen.getByTestId("to-system"));
     expect(localStorage.getItem("sovereign_theme")).toBe("system");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
@@ -127,7 +127,7 @@ describe("ThemeProvider", () => {
   });
 
   it("media changes are ignored while a fixed theme is stored", async () => {
-    await mount("light|light");
+    await mount("system|light");
     fireEvent.click(screen.getByTestId("to-light"));
 
     media.matches = true;
@@ -152,11 +152,11 @@ describe("ThemeProvider", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new DOMException("Blocked", "SecurityError");
     });
-    await mount("light|light");
+    await mount("system|light");
   });
 
   it("keeps system mode working in memory when preference writes fail", async () => {
-    await mount("light|light");
+    await mount("system|light");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Full", "QuotaExceededError");
     });

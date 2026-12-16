@@ -63,7 +63,7 @@ export function AIConfigPanel(props: AIConfigPanelProps) {
 
   return (
     <div className="min-h-full bg-card">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border/75 bg-card/95 px-5 py-4 backdrop-blur">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border/75 bg-card/95 px-5 py-4">
         <div>
           <h2 className="text-base font-semibold text-foreground">{t("ai.config_title")}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{provider} · {model || t("ai.model_custom")}</p>
@@ -73,7 +73,7 @@ export function AIConfigPanel(props: AIConfigPanelProps) {
         </Button>
       </div>
       <div className="space-y-5 p-5">
-        <Label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-muted/35 px-3 py-2.5 select-none">
+        <Label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 px-3 py-2.5 select-none">
           <span className="flex items-center gap-2">
             <StatusDot tone={enabled ? "success" : "muted"} size="sm" />
             <span>

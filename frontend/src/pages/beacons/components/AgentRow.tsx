@@ -88,7 +88,7 @@ export const AgentRow = memo(function AgentRow({
           onInteract(id);
         }
       }}
-      className={`group cursor-default hover:bg-secondary/60 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${borderLeft} ${isSelected ? "bg-primary/5" : ""}`}
+      className={`group cursor-default hover:bg-secondary/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${borderLeft} ${isSelected ? "bg-primary/5" : ""}`}
     >
       <TableCell className="py-1 px-2">
         <Checkbox aria-label={t("common.select_item")} name={`select-${id}`}
@@ -302,7 +302,7 @@ export const AgentRow = memo(function AgentRow({
           {tags && tags.length > 0 && (
             <span className="hidden xl:inline-flex items-center gap-1 mr-1">
               {tags.slice(0, 3).map((tag) => (
-                <span key={tag.id} className="size-2 rounded-full ring-1 ring-white dark:ring-border shadow-sm" style={{ backgroundColor: tag.color }} title={tag.name} />
+                <span key={tag.id} className="size-2 rounded-full ring-1 ring-white dark:ring-border" style={{ backgroundColor: tag.color }} title={tag.name} />
               ))}
               {tags.length > 3 && <span className="text-micro text-muted-foreground">+{tags.length - 3}</span>}
             </span>

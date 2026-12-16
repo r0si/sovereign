@@ -158,7 +158,7 @@ export default function BOFPage() {
           {quickBOFLibrary.map((bof) => {
             const isUploaded = files.some((f) => bofFileName(f).toLowerCase() === bof.name.toLowerCase());
             return (
-              <Card key={bof.name} className="p-(--card-spacing) hover:shadow-md transition-shadow">
+              <Card key={bof.name} className="p-(--card-spacing) transition-colors">
                 <div className="flex items-center justify-between mb-2">
                   <div className="text-sm font-medium text-foreground font-mono">{bof.name}</div>
                   <Badge variant={isUploaded ? "default" : "secondary"} className="text-micro-sm">

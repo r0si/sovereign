@@ -96,7 +96,7 @@ export function PendingAIIntents({ activeSessionId }: { activeSessionId: number 
           </DialogHeader>
           <div className="max-h-72 space-y-2 overflow-y-auto">
         {intents.map((intent) => (
-          <div key={intent.id} className="rounded-xl border border-border bg-card p-3 shadow-xs">
+          <div key={intent.id} className="rounded-lg border border-border bg-card p-3 shadow-xs">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge variant={intent.risk === "destructive" || intent.risk === "sensitive" ? "destructive" : "warning"}>
                 <AlertTriangle className="size-3" /> {intent.risk}

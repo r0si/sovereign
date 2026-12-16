@@ -19,7 +19,7 @@ export default memo(function RdpStats({ t, stats }: RdpStatsProps) {
     <dl
       role="status"
       aria-live="off"
-      className="pointer-events-none absolute left-3 top-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-black/55 px-3 py-2 text-micro-sm text-white/80 backdrop-blur-sm"
+      className="pointer-events-none absolute left-3 top-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-black/55 px-3 py-2 text-micro-sm text-white/80"
     >
       <dt>{t("agents.rdp_stats_fps")}</dt><dd>{fps}</dd>
       <dt>{t("agents.rdp_stats_bitrate")}</dt><dd>{bitrate}</dd>

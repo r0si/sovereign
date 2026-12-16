@@ -62,7 +62,7 @@ export default memo(function RdpAudio({
   t, enabled, muted, volume, error, mode, device, source, devices, quality, audioRef, onToggle, onSource, onRefresh, onQuality, onMute, onVolume,
 }: RdpAudioProps) {
   return (
-    <Card className="mt-3 rounded-lg px-3 py-2 shadow-sm">
+    <Card className="mt-3 rounded-lg px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         {enabled ? <Mic className="size-3.5 text-success-ink" /> : <MicOff className="size-3.5 text-muted-foreground" />}
         <span className="text-xs font-medium text-foreground">{t("agents.rdp_audio")}</span>

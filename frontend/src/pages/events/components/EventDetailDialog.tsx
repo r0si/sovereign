@@ -63,7 +63,7 @@ export default memo(function EventDetailDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/75 bg-muted/35 p-3.5 text-xs sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/75 bg-muted/35 p-3.5 text-xs sm:grid-cols-2">
           <div className="space-y-0.5">
             <div className="text-muted-foreground">{t("events.detail_source")}</div>
             <div className="font-medium text-foreground">{t(src.labelKey)}</div>
@@ -125,7 +125,7 @@ export default memo(function EventDetailDialog({
               </span>
             )}
           </div>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border/75 bg-muted/40 p-3.5 font-mono text-xs leading-relaxed text-foreground scrollbar-thin">
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border/75 bg-muted/40 p-3.5 font-mono text-xs leading-relaxed text-foreground scrollbar-thin">
             {event.detail || "—"}
           </pre>
         </div>

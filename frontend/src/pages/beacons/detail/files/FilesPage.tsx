@@ -311,7 +311,7 @@ function FilesPageContent() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/65 p-0.5 shadow-sm">
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/65 p-0.5">
           <Button
             type="button"
             size="sm"

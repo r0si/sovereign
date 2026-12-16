@@ -12,53 +12,34 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* ── Self-hosted fonts (was next/font/local) ── */
-/* Both files are SUBSETS: Latin + the punctuation/symbol ranges the console
-   prints. CJK falls back to system fonts. Regenerate with
-   `py scripts/subset-fonts.py`; check-bundle.mjs fails above 300 kB of woff2,
-   so do not replace them with the full families. */
-@font-face {
-  font-family: "Inter Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("./fonts/Inter-Variable.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "JetBrains Mono Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 800;
-  src: url("./fonts/JetBrainsMono-Variable.woff2") format("woff2");
-}
-
+/* Desktop-native typography: use the fonts Windows ships with so the embedded
+   WebView2 does not download or parse webfonts on startup. */
 :root {
-  --font-inter: "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-jbmono: "JetBrains Mono Variable", ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+  --font-inter: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+  --font-jbmono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", ui-monospace, monospace;
 }
 
 /* ── Sovereign Design System (v2) ── */
 :root {
-  /* ── Ink-wash palette: rice paper, graphite, muted mineral pigments ── */
-  --code-accent: oklch(0.82 0.012 80);
-  --code-text: oklch(0.93 0.006 80);
-  --code-bg: oklch(0.205 0.008 80);
+  /* ── Windows Fluent palette: neutral grays and the Windows accent blue ── */
+  --code-accent: oklch(0.82 0 0);
+  --code-text: oklch(0.93 0 0);
+  --code-bg: oklch(0.205 0 0);
 
-  --background: oklch(0.963 0.006 80);
-  --foreground: oklch(0.205 0.008 80);
-  --card: oklch(0.992 0.002 80);
-  --card-foreground: oklch(0.205 0.008 80);
-  --popover: oklch(0.996 0.002 80);
-  --popover-foreground: oklch(0.205 0.008 80);
-  --primary: oklch(0.245 0.010 80);
-  --primary-foreground: oklch(0.972 0.004 80);
-  --secondary: oklch(0.935 0.008 80);
-  --secondary-foreground: oklch(0.235 0.008 80);
-  --muted: oklch(0.940 0.006 80);
-  --muted-foreground: oklch(0.455 0.010 80);
-  --accent: oklch(0.925 0.008 80);
-  --accent-foreground: oklch(0.205 0.008 80);
+  --background: oklch(0.957 0 0);
+  --foreground: oklch(0.22 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0 0);
+  --primary: oklch(0.465 0.135 248);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.915 0 0);
+  --secondary-foreground: oklch(0.22 0 0);
+  --muted: oklch(0.93 0 0);
+  --muted-foreground: oklch(0.47 0 0);
+  --accent: oklch(0.90 0 0);
+  --accent-foreground: oklch(0.22 0 0);
   /* Status color roles (see docs/FRONTEND_CONVENTIONS.md):
      --X        base hue — fills, borders, dots; never text on light surfaces
      --X-solid  full-strength chip/button fill (dark theme darkens warning/
@@ -69,9 +50,9 @@
   --destructive-solid: oklch(0.520 0.170 27);
   --destructive-foreground: oklch(0.980 0.002 80);
   --destructive-ink: oklch(0.455 0.160 27);
-  --input: oklch(0.875 0.008 80);
-  --ring: oklch(0.380 0.012 80);
-  --border: oklch(0.885 0.008 80);
+  --input: oklch(0.80 0 0);
+  --ring: oklch(0.49 0.14 248);
+  --border: oklch(0.87 0 0);
   --warning: oklch(0.700 0.120 75);
   --warning-solid: var(--warning);
   --warning-foreground: oklch(0.300 0.060 75);
@@ -82,31 +63,30 @@
   --success: oklch(0.580 0.100 155);
   --success-foreground: oklch(0.150 0.025 155);
   --success-ink: oklch(0.440 0.090 155);
-  --radius: 0.75rem;
-  /* small-control caps (buttons, selects must not over-round).
-     Derived directly from --radius so xs < sm actually differ. */
-  --radius-control-xs: calc(var(--radius) * 0.55);
-  --radius-control-sm: calc(var(--radius) * 0.7);
+  --radius: 0.25rem;
+  /* WinUI uses 4px corners on cards and 2-3px on controls. */
+  --radius-control-xs: 0.125rem;
+  --radius-control-sm: 0.1875rem;
 
   /* Layered light surfaces. Dark values are mapped in .dark below. */
-  --surface-1: oklch(0.963 0.006 80);
-  --surface-2: oklch(0.985 0.004 80);
-  --surface-3: oklch(0.945 0.007 80);
-  --surface-4: oklch(0.915 0.009 80);
-  --surface-hover: oklch(0.950 0.007 80);
-  --table-header: oklch(0.945 0.007 80);
-  --table-stripe: oklch(0.975 0.004 80);
+  --surface-1: oklch(0.957 0 0);
+  --surface-2: oklch(0.985 0 0);
+  --surface-3: oklch(0.935 0 0);
+  --surface-4: oklch(0.91 0 0);
+  --surface-hover: oklch(0.94 0 0);
+  --table-header: oklch(0.935 0 0);
+  --table-stripe: oklch(0.975 0 0);
 
-  --sidebar: oklch(0.985 0.004 80);
-  --sidebar-foreground: oklch(0.205 0.008 80);
-  --sidebar-accent: oklch(0.925 0.008 80);
-  --sidebar-accent-foreground: oklch(0.205 0.008 80);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.22 0 0);
+  --sidebar-accent: oklch(0.92 0 0);
+  --sidebar-accent-foreground: oklch(0.22 0 0);
 
   --fs-micro: 0.5625rem;      /* 9px  — badge counters, kbd */
   --fs-micro-sm: 0.625rem;    /* 10px — eyebrow, tiny labels */
   --fs-xs-sm: 0.6875rem;      /* 11px — dense captions */
   --fs-compact: 0.8125rem;    /* 13px — dense UI text */
-  --fs-body: 0.9375rem;       /* 15px — default body (html root) */
+  --fs-body: 0.875rem;        /* 14px — default body (Windows UI size) */
   --fs-xs: 0.75rem;           /* 12px */
   --fs-sm: 0.875rem;          /* 14px */
   --fs-base: 1rem;            /* 16px */
@@ -118,7 +98,7 @@
   --fs-5xl: 3rem;             /* 48px */
   --fs-6xl: 3.75rem;          /* 60px */
   --fs-7xl: 4.5rem;           /* 72px — error pages */
-  --fs-page-title: 1.5rem;    /* 24px — PageHeader h1 */
+  --fs-page-title: 1.25rem;   /* 20px — PageHeader h1 */
   --fs-section: var(--fs-lg); /* 18px — section titles (CardHeaderRow / SectionCard) */
   --fs-stat-value: 1.625rem;  /* 26px — StatCard value */
   --fs-prose: 1.05rem;        /* 16.8px — markdown body */
@@ -132,7 +112,7 @@
   --lh-2xl: 2rem;
   --lh-3xl: 2.25rem;
   --lh-4xl: 2.5rem;
-  --lh-body: 1.625;
+  --lh-body: 1.45;
 
   --avatar-1: oklch(0.30 0.012 80);
   --avatar-2: oklch(0.58 0.100 155);
@@ -152,11 +132,11 @@
   --avatar-7-fg: oklch(0.972 0.004 80);
   --avatar-8-fg: oklch(0.160 0.030 180);
 
-  --elevation-1: 0 1px 2px oklch(0.20 0.01 80 / 0.06), 0 1px 3px oklch(0.20 0.01 80 / 0.04);
-  --elevation-2: 0 2px 6px oklch(0.20 0.01 80 / 0.07), 0 8px 20px oklch(0.20 0.01 80 / 0.06);
-  --elevation-3: 0 6px 14px oklch(0.20 0.01 80 / 0.08), 0 16px 36px oklch(0.20 0.01 80 / 0.11);
-  --elevation-4: 0 10px 22px oklch(0.20 0.01 80 / 0.10), 0 28px 64px oklch(0.20 0.01 80 / 0.14);
-  --shadow-dock-up: 0 -8px 24px -12px oklch(0.20 0.01 80 / 0.30);
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 0.06);
+  --elevation-2: 0 2px 4px oklch(0 0 0 / 0.08);
+  --elevation-3: 0 4px 12px oklch(0 0 0 / 0.12);
+  --elevation-4: 0 8px 24px oklch(0 0 0 / 0.16);
+  --shadow-dock-up: 0 -4px 12px -8px oklch(0 0 0 / 0.20);
 
   --chart-1: oklch(0.56 0.100 155);   /* moss */
   --chart-2: oklch(0.55 0.085 245);   /* slate blue */
@@ -192,14 +172,13 @@
   --content-width: var(--content-wide);
   --shell-sidebar-expanded: 14.5rem;
   --shell-sidebar-collapsed: 4rem;
-  --shell-topbar-height: 3.5rem;
-  --shell-terminal-bg: oklch(0.135 0.008 80);
+  --shell-topbar-height: 3rem;
+  --shell-terminal-bg: oklch(0.135 0 0);
   --z-scroll-to-top: 70;
   --z-skip-link: 100;
   --tracking-wide: 0.08em;
   --tracking-label: 0.12em;
   --tracking-sublabel: 0.08em;
-  --blur-orb: 60px;
 }
 
 /* The shell rhythm steps up with the viewport, mirroring the padding scale the
@@ -219,33 +198,33 @@
 }
 
 .dark {
-  --code-accent: oklch(0.84 0.020 80);
+  --code-accent: oklch(0.84 0 0);
   /* Code blocks stay dark in the dark theme so markdown and tool output do
      not inherit the light-theme paper palette. */
-  --code-text: oklch(0.92 0.008 80);
-  --code-bg: oklch(0.105 0.006 80);
+  --code-text: oklch(0.92 0 0);
+  --code-bg: oklch(0.105 0 0);
 
-  --background: oklch(0.135 0.007 80);
-  --foreground: oklch(0.925 0.006 80);
-  --card: oklch(0.175 0.008 80);
-  --card-foreground: oklch(0.925 0.006 80);
-  --popover: oklch(0.205 0.009 80);
-  --popover-foreground: oklch(0.925 0.006 80);
-  --primary: oklch(0.925 0.006 80);
-  --primary-foreground: oklch(0.160 0.008 80);
-  --secondary: oklch(0.225 0.009 80);
-  --secondary-foreground: oklch(0.925 0.006 80);
-  --muted: oklch(0.225 0.009 80);
-  --muted-foreground: oklch(0.700 0.010 80);
-  --accent: oklch(0.255 0.010 80);
-  --accent-foreground: oklch(0.925 0.006 80);
+  --background: oklch(0.21 0 0);
+  --foreground: oklch(0.93 0 0);
+  --card: oklch(0.255 0 0);
+  --card-foreground: oklch(0.93 0 0);
+  --popover: oklch(0.28 0 0);
+  --popover-foreground: oklch(0.93 0 0);
+  --primary: oklch(0.80 0.11 245);
+  --primary-foreground: oklch(0.20 0.04 245);
+  --secondary: oklch(0.30 0 0);
+  --secondary-foreground: oklch(0.93 0 0);
+  --muted: oklch(0.30 0 0);
+  --muted-foreground: oklch(0.78 0 0);
+  --accent: oklch(0.33 0 0);
+  --accent-foreground: oklch(0.93 0 0);
   --destructive: oklch(0.700 0.160 27);
   --destructive-solid: oklch(0.540 0.170 27);
   --destructive-foreground: oklch(0.980 0.002 80);
   --destructive-ink: oklch(0.780 0.140 27);
-  --input: oklch(0.275 0.012 80);
-  --ring: oklch(0.780 0.008 80);
-  --border: oklch(0.290 0.010 80);
+  --input: oklch(0.38 0 0);
+  --ring: oklch(0.80 0.11 245);
+  --border: oklch(0.36 0 0);
   --warning: oklch(0.800 0.120 80);
   --warning-solid: oklch(0.460 0.100 80);
   --warning-foreground: oklch(0.960 0.040 85);
@@ -257,24 +236,24 @@
   --success-foreground: oklch(0.140 0.020 155);
   --success-ink: oklch(0.780 0.090 155);
 
-  --surface-1: oklch(0.135 0.007 80);
-  --surface-2: oklch(0.175 0.008 80);
-  --surface-3: oklch(0.205 0.009 80);
-  --surface-4: oklch(0.240 0.010 80);
-  --surface-hover: oklch(0.225 0.009 80);
-  --table-header: oklch(0.215 0.009 80);
-  --table-stripe: oklch(0.150 0.007 80);
+  --surface-1: oklch(0.21 0 0);
+  --surface-2: oklch(0.255 0 0);
+  --surface-3: oklch(0.28 0 0);
+  --surface-4: oklch(0.32 0 0);
+  --surface-hover: oklch(0.32 0 0);
+  --table-header: oklch(0.29 0 0);
+  --table-stripe: oklch(0.23 0 0);
 
-  --sidebar: oklch(0.115 0.006 80);
-  --sidebar-foreground: oklch(0.925 0.006 80);
-  --sidebar-accent: oklch(0.245 0.010 80);
-  --sidebar-accent-foreground: oklch(0.925 0.006 80);
+  --sidebar: oklch(0.18 0 0);
+  --sidebar-foreground: oklch(0.93 0 0);
+  --sidebar-accent: oklch(0.32 0 0);
+  --sidebar-accent-foreground: oklch(0.93 0 0);
 
-  --elevation-1: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 1px 2px oklch(0 0 0 / 0.38);
-  --elevation-2: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 3px 8px oklch(0 0 0 / 0.42), 0 10px 24px oklch(0 0 0 / 0.28);
-  --elevation-3: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 8px 16px oklch(0 0 0 / 0.48), 0 22px 52px oklch(0 0 0 / 0.42);
-  --elevation-4: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 10px 20px oklch(0 0 0 / 0.52), 0 28px 72px oklch(0 0 0 / 0.50);
-  --shadow-dock-up: 0 -8px 24px -12px oklch(0 0 0 / 0.55);
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 0.35);
+  --elevation-2: 0 2px 4px oklch(0 0 0 / 0.42);
+  --elevation-3: 0 4px 12px oklch(0 0 0 / 0.48);
+  --elevation-4: 0 8px 24px oklch(0 0 0 / 0.55);
+  --shadow-dock-up: 0 -4px 12px -8px oklch(0 0 0 / 0.55);
 
   --chart-1: oklch(0.740 0.090 155);
   --chart-2: oklch(0.720 0.080 245);
@@ -326,40 +305,20 @@
   box-shadow: none;
 }
 
-/* ── Ink-wash paper: a faint mineral wash and a quiet drafting grid. ── */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.18;
-  background:
-    radial-gradient(1000px 560px at 84% -12%, color-mix(in oklch, var(--foreground) 5%, transparent) 0%, transparent 62%),
-    radial-gradient(720px 420px at 6% 8%, color-mix(in oklch, var(--foreground) 3%, transparent) 0%, transparent 68%),
-    linear-gradient(to right, color-mix(in oklch, var(--border) 36%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklch, var(--border) 28%, transparent) 1px, transparent 1px);
-  background-size: auto, auto, 48px 48px, 48px 48px;
-  mask-image: linear-gradient(to bottom, black 0%, transparent 88%);
-}
-.dark body::before { opacity: 0.14; }
-
 /* ════════════════════════════════════════════════════════════════
-   INK-WASH SURFACE LANGUAGE
+   DESKTOP SURFACE LANGUAGE — flat, opaque, no decoration
    ════════════════════════════════════════════════════════════════ */
 @layer utilities {
-  /* Layered surfaces for depth without heavy shadows */
-  .surface-raised { background: var(--surface-2); box-shadow: var(--elevation-2); }
+  /* Layered surface for depth without heavy shadows */
+  .surface-raised { background: var(--surface-2); box-shadow: var(--elevation-1); }
 
-  /* Primary action stays flat ink; no decorative gradient. */
+  /* Primary action stays flat; no decorative gradient. */
   .accent-gradient {
     background-image: none;
     background-color: var(--primary);
   }
   .ring-accent-glow {
-    box-shadow:
-      0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent),
-      var(--elevation-1);
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 32%, transparent);
   }
 
   /* One restrained wash behind card headers — never a gradient rail. */
@@ -379,11 +338,9 @@ body::before {
     box-shadow: var(--elevation-1);
   }
 
-  /* Active sidebar item — crisp inset primary bar + soft surface lift */
+  /* Active sidebar item — a flat accent bar, like WinUI NavigationView. */
   .nav-item-active {
-    box-shadow:
-      inset 2.5px 0 0 0 var(--primary),
-      0 1px 2px color-mix(in oklch, var(--foreground) 5%, transparent);
+    box-shadow: inset 3px 0 0 0 var(--primary);
   }
 
   /* Long operator surfaces should yield rendering time to the viewport. */
@@ -393,39 +350,30 @@ body::before {
   }
 }
 
-/* Data cards wrapping tables stay planted — no hover lift */
-[data-slot="card"]:has([data-slot="table-container"]):hover {
-  transform: none;
-  box-shadow: var(--elevation-1);
-}
-
-/* Shared surface treatment: quiet depth in light mode, clear separation in
-   dark mode. Interactive cards opt into a slightly stronger hover affordance
-   while data cards stay stable for scanning. */
-/* Shared surface treatment: a quiet paper plane for scanning; only
-   interactive cards receive a stronger hover affordance. */
+/* Cards are flat: border only. Interactive cards get a border highlight on
+   hover instead of a shadow lift. */
 [data-slot="card"] {
-  box-shadow: var(--elevation-1);
-  border-color: color-mix(in oklch, var(--border) 88%, transparent);
+  box-shadow: none;
+  border-color: var(--border);
 }
 [data-slot="card"][data-interactive="true"]:hover {
-  border-color: color-mix(in oklch, var(--primary) 32%, var(--border));
-  box-shadow: var(--elevation-2);
+  border-color: color-mix(in oklch, var(--primary) 55%, var(--border));
+  box-shadow: none;
 }
 [data-slot="card"]:focus-within {
-  border-color: color-mix(in oklch, var(--ring) 42%, var(--border));
+  border-color: var(--ring);
 }
 
 /* Tables use an opaque working plane so sticky headers and horizontal
    scrolling remain legible against the warm page background. */
 [data-slot="table-container"] {
-  border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 3%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: none;
   overscroll-behavior-x: contain;
 }
 [data-slot="table-header"] {
   background: var(--table-header);
-  box-shadow: 0 1px 0 color-mix(in oklch, var(--border) 82%, transparent);
+  box-shadow: 0 1px 0 var(--border);
 }
 
 [data-slot="table-body"] > [data-slot="table-row"]:nth-child(even) {
@@ -445,7 +393,7 @@ body::before {
   position: sticky;
   right: 0;
   z-index: 1;
-  box-shadow: -1px 0 0 0 color-mix(in oklch, var(--border) 70%, transparent);
+  box-shadow: -1px 0 0 0 var(--border);
 }
 [data-slot="table-head"].sticky-end {
   background-color: var(--table-header);
@@ -475,86 +423,39 @@ select:focus-visible {
   outline: none;
 }
 
-/* Light mode uses solid working surfaces; translucent cards look muddy over
-   the command-center background and weaken table/form hierarchy. */
-:root:not(.dark) [data-slot="card"] {
-  background-color: var(--card);
-}
-
 /* ── Base ── */
-html { -webkit-text-size-adjust: 100%; height: 100%; scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+html { -webkit-text-size-adjust: 100%; height: 100%; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--foreground);
-  transition: background-color 0.3s ease, color 0.3s ease;
   height: 100%;
   letter-spacing: -0.001em;
 }
 
 /* ── Scrollbar ── */
-::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--border) 70%, transparent); border-radius: 4px; transition: background 0.2s; }
+::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--border) 70%, transparent); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklch, var(--muted-foreground) 50%, transparent); }
 .dark ::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--muted-foreground) 35%, transparent); }
 
 /* ══════════════════════════════════════════
-   KEYFRAMES (only animations used in TSX)
-   ══════════════════════════════════════════ */
-
-@keyframes fadeSlideUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
-@keyframes scaleIn {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 oklch(0.65 0.20 150 / 0.4); }
-  50% { box-shadow: 0 0 0 4px oklch(0.65 0.20 150 / 0); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-@keyframes orbFloat {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  25% { transform: translate(10px, -15px) scale(1.05); }
-  50% { transform: translate(-5px, 10px) scale(0.95); }
-  75% { transform: translate(15px, 5px) scale(1.02); }
-}
-
-/* ══════════════════════════════════════════
-   TAILWIND UTILITIES (animation classes)
+   MOTION: none. The console is a desktop tool; page transitions are instant
+   and decorative entrance animations are dropped to save compositor work.
+   The legacy utility names stay as no-ops so existing call sites remain
+   harmless.
    ══════════════════════════════════════════ */
 
 @layer utilities {
-  .animate-fade-slide-up {
-    animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  .animate-fade-in {
-    animation: fadeIn 0.25s ease-out;
-  }
-  .animate-scale-in {
-    animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  .animate-pulse-glow {
-    animation: pulseGlow 2s ease-in-out infinite;
-  }
-  .animate-float {
-    animation: float 3s ease-in-out infinite;
-  }
+  .animate-fade-slide-up,
+  .animate-fade-in,
+  .animate-scale-in,
+  .animate-pulse-glow,
+  .animate-float,
   .animate-orb-float {
-    animation: orbFloat 8s ease-in-out infinite;
+    animation: none;
   }
 }
 
@@ -621,7 +522,7 @@ body {
    SHADCN THEME
    ══════════════════════════════════════════ */
 
-/* ── Self-hosted fonts (next/font) ── */
+/* ── System fonts (Windows UI stack, no webfont download) ── */
 @theme {
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jbmono);
@@ -738,13 +639,12 @@ body {
   --tracking-wide: 0.08em;
   --tracking-label: 0.12em;
   --tracking-sublabel: 0.08em;
-  --blur-orb: 60px;
   --content-standard: 80rem;
   --content-wide: 96rem;
   --content-width: var(--content-wide);
   --shell-sidebar-expanded: 14.5rem;
   --shell-sidebar-collapsed: 4rem;
-  --shell-topbar-height: 3.5rem;
+  --shell-topbar-height: 3rem;
   --shell-terminal-bg: #0b1220;
 }
 
@@ -787,27 +687,4 @@ mark.keylog-user {
   padding: 0 0.15rem;
 }
 
-/* ── Page Transitions (View Transitions API) ── */
-@view-transition {
-  navigation: auto;
-}
-
-::view-transition-old(root) {
-  animation: fadeSlideOut 0.15s ease-in forwards;
-}
-
-::view-transition-new(root) {
-  animation: fadeSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-  }
-}
-
-@keyframes fadeSlideOut {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(-8px); }
-}
+/* Dual light/dark palettes are selectable; transitions remain instant. */

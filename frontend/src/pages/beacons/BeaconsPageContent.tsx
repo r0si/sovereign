@@ -367,7 +367,7 @@ export default function AgentsPageContent() {
       )}
 
       {metaFailures.length > 0 && (
-        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("agents.meta_partial_failed", { sources: metaFailures.join(", ") })}</span>
           {locksError && (
@@ -499,7 +499,7 @@ export default function AgentsPageContent() {
           {Array.from({ length: 8 }).map((_, i) => (
             <Card key={`gskel-${i}`} className="p-(--card-spacing) space-y-3">
               <div className="flex items-center gap-2.5">
-                <Skeleton className="size-10 rounded-xl" />
+                <Skeleton className="size-10 rounded-lg" />
                 <div className="space-y-1.5 flex-1"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-16" /></div>
               </div>
               <Skeleton className="h-3 w-full" />

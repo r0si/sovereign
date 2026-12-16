@@ -309,14 +309,14 @@ export default function ListenersPageContent() {
       )}
 
       {healthError && (
-        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("listeners.health_unavailable", { message: healthError })}</span>
         </div>
       )}
 
       {agentCountError && (
-        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("listeners.agent_counts_unavailable", { message: agentCountError })}</span>
         </div>
@@ -375,7 +375,7 @@ export default function ListenersPageContent() {
 
       <Card className="overflow-hidden">
         <Table label={t("listeners.title")}>
-          <TableHeader className="bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90 sticky top-0 z-10 border-b border-border">
+          <TableHeader className="bg-card/95 supports-[backdrop-filter]:bg-card/90 sticky top-0 z-10 border-b border-border">
             <TableRow className="hover:bg-transparent">
               <TableHead className="text-left py-3 px-4 sm:py-4 sm:px-6 font-medium text-muted-foreground min-w-[120px]">{t("listeners.col_name")}</TableHead>
               <TableHead className="max-lg:hidden text-left py-3 px-3 sm:py-4 sm:px-4 font-medium text-muted-foreground min-w-[80px]">{t("listeners.col_type")}</TableHead>
@@ -491,7 +491,7 @@ export default function ListenersPageContent() {
         </div>
       </Card>
 
-      <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-primary/10 border border-primary/20 rounded-xl text-xs text-primary">
+      <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-primary/10 border border-primary/20 rounded-lg text-xs text-primary">
         <Info className="size-4" />
         <strong>{t("listeners.tip")}</strong> {t("listeners.tip_text")}
       </div>

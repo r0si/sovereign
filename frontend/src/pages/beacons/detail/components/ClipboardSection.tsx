@@ -170,7 +170,7 @@ export default memo(function ClipboardSection({ agentId, online }: ClipboardSect
                 {t("agents.clipboard_current")}
                 {online && live && (
                   <span className="inline-flex items-center gap-1 text-micro-sm font-normal text-success-ink">
-                    <span className="size-1.5 animate-pulse rounded-full bg-success" />
+                    <span className="size-1.5 rounded-full bg-success" />
                     {t("agents.clipboard_live_on")}
                   </span>
                 )}

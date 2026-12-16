@@ -20,12 +20,12 @@ export function UserDropdown() {
       <DropdownMenuTrigger render={
         <Button variant="ghost" className="flex items-center gap-2 px-2 py-1.5" />
       }>
-        <div className="transition-transform duration-150 hover:scale-105">
+        <div className="transition-transform duration-150">
           <AvatarFallback
             name={name}
             size="md"
             shape="square"
-            className="bg-primary shadow-sm text-primary-foreground"
+            className="bg-primary text-primary-foreground"
           />
         </div>
         <div className="hidden md:block text-left">

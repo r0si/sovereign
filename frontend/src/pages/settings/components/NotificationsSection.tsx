@@ -120,7 +120,7 @@ export default function NotificationsSection() {
   return (
     <Card className="overflow-hidden">
       {loading ? (
-        <div className="p-5 animate-pulse space-y-3">
+        <div className="p-5 space-y-3">
           <div className="h-4 bg-muted rounded w-1/3" />
           <div className="h-20 bg-muted rounded-lg" />
         </div>

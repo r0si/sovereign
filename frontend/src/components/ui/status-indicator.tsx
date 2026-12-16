@@ -76,7 +76,7 @@ export const StatusIndicator = memo(function StatusIndicator({
           "inline-block rounded-full",
           dotSize,
           cfg.dot,
-          pulse && "animate-pulse-glow",
+          pulse && "",
           className
         )}
       />
@@ -98,7 +98,7 @@ export const StatusIndicator = memo(function StatusIndicator({
             dotSize,
             cfg.dot,
             cfg.ring,
-            pulse && "animate-pulse-glow"
+            pulse && ""
           )}
         />
         <span className={cn("text-xs font-medium", cfg.text)}>{displayLabel}</span>
@@ -124,7 +124,7 @@ export const StatusIndicator = memo(function StatusIndicator({
           "rounded-full",
           dotSize,
           cfg.dot,
-          pulse && "animate-pulse-glow"
+          pulse && ""
         )}
       />
       {displayLabel}

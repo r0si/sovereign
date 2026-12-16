@@ -74,12 +74,12 @@ export default memo(function AgentHeader({
   const version = knownImplantVersion(agent.version);
 
   return (
-    <Card className="overflow-hidden border-border/70 bg-card/90 shadow-sm">
+    <Card className="overflow-hidden border-border/70 bg-card/90">
       <div className={`h-0.5 w-full ${STATUS_BAR_CLASS[status] ?? "bg-border"}`} />
       <div className="p-(--card-spacing)">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3.5">
-            <div className="flex size-12 shrink-0 select-none items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/15">
+            <div className="flex size-12 shrink-0 select-none items-center justify-center rounded-lg bg-primary/10 ring-1 ring-primary/15">
               {getOSIcon(os)}
             </div>
             <div className="min-w-0 flex-1">

@@ -142,13 +142,13 @@ export default function PivotingPageContent() {
       </>}>
 
       {throughAgent && (
-        <Banner tone="info" icon={<Route className="size-4" />} className="animate-fade-in" action={<Button variant="ghost" size="icon" onClick={() => setThroughAgent("")} className="text-info-ink hover:text-primary" aria-label={t("common.clear")}><X className="size-4" /></Button>}>
+        <Banner tone="info" icon={<Route className="size-4" />} className="" action={<Button variant="ghost" size="icon" onClick={() => setThroughAgent("")} className="text-info-ink hover:text-primary" aria-label={t("common.clear")}><X className="size-4" /></Button>}>
           {t("pivoting.routing_strip")}: <strong className="font-mono">{throughAgent.substring(0, 12)}</strong>
         </Banner>
       )}
 
       {!loading && partialFailures.length > 0 && (
-        <Banner tone="warning" icon={<TriangleAlert className="size-4" />} className="mb-4 animate-fade-in">
+        <Banner tone="warning" icon={<TriangleAlert className="size-4" />} className="mb-4">
           {t("pivoting.partial_load_failed", { sources: partialFailures.join(", ") })}
         </Banner>
       )}
@@ -222,8 +222,8 @@ export default function PivotingPageContent() {
                       <span className="flex items-center gap-1"><ArrowUp className="size-4" />{formatBytes(s.bytes_out || 0)} up</span>
                     </div>
                     <div className="flex h-2 bg-secondary rounded-full overflow-hidden">
-                      <div className="bg-success transition-all" style={{ width: `${tabOverallMax > 0 ? ((s.bytes_in || 0) / tabOverallMax) * 100 : 0}%` }}></div>
-                      <div className="bg-info transition-all" style={{ width: `${tabOverallMax > 0 ? ((s.bytes_out || 0) / tabOverallMax) * 100 : 0}%` }}></div>
+                      <div className="bg-success transition-colors" style={{ width: `${tabOverallMax > 0 ? ((s.bytes_in || 0) / tabOverallMax) * 100 : 0}%` }}></div>
+                      <div className="bg-info transition-colors" style={{ width: `${tabOverallMax > 0 ? ((s.bytes_out || 0) / tabOverallMax) * 100 : 0}%` }}></div>
                     </div>                  </div>
                 ))}
               </div>            )}
@@ -321,7 +321,7 @@ export default function PivotingPageContent() {
                 <Spinner size="sm" />
               </div>
             ) : agents.length > 0 ? (              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {agents.map(a => (                  <Card key={a.id} className="hover:border-warning/40 dark:hover:border-warning hover:shadow-sm transition-all">
+                {agents.map(a => (                  <Card key={a.id} className="hover:border-warning/40 dark:hover:border-warning transition-colors">
                     <CardContent className="p-4">
                       <div className="flex justify-between items-center mb-1">
                         <div className="font-medium text-foreground">{a.hostname}</div>

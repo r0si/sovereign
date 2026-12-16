@@ -1100,7 +1100,7 @@ export default function AIPage() {
                 <Badge variant={configured ? "success" : "warning"} className="hidden max-w-48 truncate font-mono text-micro-sm sm:inline-flex">
                   {configLoading ? t("common.loading") : configError ? t("ai.config_status_unknown") : enabled ? (model || provider) : t("ai.status_disabled")}
                 </Badge>
-				{activeSessionId != null && runStatuses[activeSessionId] && <Badge variant="info" className="animate-pulse motion-reduce:animate-none">{runStatuses[activeSessionId]}</Badge>}
+				{activeSessionId != null && runStatuses[activeSessionId] && <Badge variant="info" className="motion-reduce:animate-none">{runStatuses[activeSessionId]}</Badge>}
               </div>
               <p className="truncate text-xs text-muted-foreground">
                 {activeSessionId != null ? `${t("ai.sessions")} #${activeSessionId}` : t("ai.new_chat")}
@@ -1189,7 +1189,7 @@ export default function AIPage() {
                 setShowJumpToLatest(false);
                 scheduleScrollToBottom(true);
               }}
-              className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card/95 shadow-md backdrop-blur"
+              className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card/95 shadow-md"
               aria-label={t("ai.jump_latest")}
             >
               <ArrowDown className="size-3.5" />

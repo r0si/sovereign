@@ -6,7 +6,7 @@
     <meta name="description" content="Sovereign - open-source, self-hosted command and control (C2) framework for authorized red team operations: 223 implant tasks, 9 transports, an in-browser payload factory and an AI copilot. Single binary, MIT." />
     <meta name="keywords" content="Sovereign, C2 framework, command and control, red team, adversary simulation, Cobalt Strike alternative, Sliver alternative, open source C2, implant, post-exploitation, MITRE ATT&CK" />
     <meta name="author" content="Sovereign" />
-    <meta name="theme-color" content="#0b0e13" />
+    <meta name="theme-color" content="#f3f3f3" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sovereign" />
     <meta property="og:title" content="Sovereign - Professional Red Team C2 Framework" />
@@ -35,8 +35,7 @@
           var dark;
           if (t === "dark") dark = true;
           else if (t === "light") dark = false;
-          else if (t === "system") dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          else dark = false;
+          else dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           if (dark) document.documentElement.classList.add("dark");
         } catch (e) {
           /* silent */

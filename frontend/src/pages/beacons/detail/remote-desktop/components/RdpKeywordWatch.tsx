@@ -42,7 +42,7 @@ export default memo(function RdpKeywordWatch({ t, enabled, alerts, onConfigure }
   };
 
   return (
-    <Card className="mt-3 rounded-lg px-3 py-2 shadow-sm">
+    <Card className="mt-3 rounded-lg px-3 py-2">
       <div className="flex items-center gap-2">
         <BellRing className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="text-xs font-medium text-foreground">{t("agents.rdp_keywords")}</span>
@@ -52,7 +52,7 @@ export default memo(function RdpKeywordWatch({ t, enabled, alerts, onConfigure }
           onClick={() => apply(!enabled)}
           title={enabled ? t("agents.rdp_keywords_stop") : t("agents.rdp_keywords_start")}
         >
-          <Radio className={`size-3.5 ${enabled ? "animate-pulse" : ""}`} />
+          <Radio className="size-3.5" />
           {enabled ? t("agents.rdp_keywords_stop") : t("agents.rdp_keywords_start")}
         </Button>
         {!enabled && <span className="text-micro-sm text-muted-foreground">{t("agents.rdp_keywords_hint")}</span>}

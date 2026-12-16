@@ -42,7 +42,7 @@ export default memo(function ScreenGallery({ t, agentId, gallery, onOpen, onActi
               onKeyDown={(event) => onActivate(event, item.data)}
             >
               <SafeImg src={safeImageSrc(item.data)} alt={t("agents.screen_alt_thumb")} className="aspect-video h-auto w-full object-cover" loading="lazy" decoding="async" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100">{item.timestamp}</div>
+              <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100">{item.timestamp}</div>
               <Button
                 size="icon-xs"
                 variant="secondary"

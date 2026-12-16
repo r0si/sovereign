@@ -10,11 +10,10 @@
 //      imports, transitively) — catches the failure the total budget cannot
 //      see: a route chunk that stops being lazily fetched.
 //
-// A third check guards the fonts: the preloaded Inter face is the largest
-// single first-paint asset (bigger than any JS chunk), and replacing the
-// subset with the full family is invisible to both byte budgets above. Total
-// .woff2 bytes must stay under FONT_LIMIT_BYTES; the subset is produced by
-// scripts/subset-fonts.py and documented in docs/FRONTEND_PERF.md.
+// A third check guards the font bytes: the desktop console uses the Windows
+// system font stack and emits no .woff2 today. FONT_LIMIT_BYTES stays as the
+// ceiling so a reintroduced full family still trips the gate. See
+// docs/FRONTEND_PERF.md.
 //
 // The second budget exists because this app shipped 928 kB of route JS inside
 // the first-paint path (route-agents-list, route-agents-detail, route-ai,
@@ -247,7 +246,7 @@ if (authenticatedBytes > AUTHENTICATED_PATH_LIMIT_BYTES) {
 }
 if (fontBytes > FONT_LIMIT_BYTES) {
   console.error(`FAIL: fonts are ${kb(fontBytes)} (${fontFiles} files) — exceeds ${kb(FONT_LIMIT_BYTES)}.`);
-  console.error("Re-run scripts/subset-fonts.py instead of committing the full Inter/JetBrains families.");
+  console.error("The desktop console uses system fonts; do not add webfonts without trimming the budget deliberately.");
   failed = true;
 }
 if (leakedLazy.length) {

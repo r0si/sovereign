@@ -34,7 +34,7 @@ const SidebarLogo = memo(function SidebarLogo({
   return (
     <div className={`border-b border-border/70 flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'px-3 py-2.5'}`}>
       <Button variant="ghost" onClick={onToggle}
-        className={`flex items-center gap-x-2.5 rounded-md transition-colors duration-200 hover:bg-sidebar-accent ${collapsed ? 'justify-center w-full' : ''}`}
+        className={`flex items-center gap-x-2.5 rounded-md transition-colors duration-100 hover:bg-sidebar-accent ${collapsed ? 'justify-center w-full' : ''}`}
         aria-label={collapsed ? expandLabel : collapseLabel}
         aria-expanded={!collapsed}>
         <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -299,7 +299,7 @@ const stats = useAppStore((s) => s.stats);
 
   // Desktop: fixed aside
   return (
-    <aside className={`flex h-screen flex-col overflow-hidden transition-all duration-200 ease-in-out supports-[height:100dvh]:h-[100dvh]
+    <aside className={`flex h-screen flex-col overflow-hidden transition-colors duration-100 ease-in-out supports-[height:100dvh]:h-[100dvh]
       bg-sidebar border-r border-border fixed left-0 top-0 z-40
       ${collapsed ? 'w-[var(--shell-sidebar-collapsed)]' : 'w-[var(--shell-sidebar-expanded)]'}`}
     >

@@ -20,7 +20,7 @@ function Progress({
     >
       <ProgressPrimitive.Indicator
         className={cn(
-          "h-full w-full flex-1 rounded-full bg-primary transition-all duration-300 ease-in-out",
+          "h-full w-full flex-1 rounded-full bg-primary transition-colors duration-300 ease-in-out",
           indicatorClassName
         )}
       />

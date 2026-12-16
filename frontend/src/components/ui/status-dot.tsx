@@ -27,8 +27,8 @@ const DOT_SIZES: Record<StatusDotSize, string> = {
  * `bg-success/warning/destructive rounded-full` spans scattered across the
  * app so status colors stay theme-aware and consistent.
  *
- * Pulse uses the tone-agnostic `animate-pulse` (opacity) rather than the
- * success-only `animate-pulse-glow` keyframe.
+ * Pulse uses the tone-agnostic `` (opacity) rather than the
+ * success-only `` keyframe.
  */
 export const StatusDot = memo(function StatusDot({
   tone,
@@ -46,7 +46,7 @@ export const StatusDot = memo(function StatusDot({
         "inline-block rounded-full",
         DOT_SIZES[size],
         cfg.dot,
-        pulse && "animate-pulse",
+        pulse && "",
         className
       )}
     />

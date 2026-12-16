@@ -219,7 +219,7 @@ export function NotificationDropdown() {
             ?
           </Badge>
         ) : unreadCount > 0 && (
-          <Badge variant="destructive" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center animate-scale-in">
+          <Badge variant="destructive" className="absolute -top-0.5 -right-0.5 min-size-4 px-0.5 text-micro font-bold rounded-full flex items-center justify-center">
             {unreadCount > 99 ? "99+" : String(unreadCount)}
           </Badge>
         )}

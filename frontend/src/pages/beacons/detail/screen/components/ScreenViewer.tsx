@@ -98,8 +98,8 @@ export default memo(function ScreenViewer({
           <EmptyState icon={Monitor} title={t("agents.screen_no_screenshots")} message={`${t("agents.screen_start")} / ${t("agents.screen_capture")}`} />
         )}
         {capturing && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/75 backdrop-blur-sm">
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-5 shadow-lg">
+          <div className="absolute inset-0 flex items-center justify-center bg-background/75">
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-6 py-5 shadow-lg">
               <Spinner size="xl" />
               <span className="text-sm font-medium text-foreground">{t("screen.waiting_for_agent")}</span>
             </div>

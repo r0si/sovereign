@@ -111,18 +111,18 @@ interface HueStyle {
 }
 
 export const hueStyles: Record<Hue, HueStyle> = {
-  primary: { text: "text-primary", bg: "bg-primary/10", glow: "shadow-primary/10" },
-  success: { text: "text-success-ink", bg: "bg-success/10", glow: "shadow-success/10" },
-  warning: { text: "text-warning-ink", bg: "bg-warning/10", glow: "shadow-warning/10" },
+  primary: { text: "text-primary", bg: "bg-primary/10", glow: "" },
+  success: { text: "text-success-ink", bg: "bg-success/10", glow: "" },
+  warning: { text: "text-warning-ink", bg: "bg-warning/10", glow: "" },
   info: { text: "text-info-ink", bg: "bg-info/10", glow: "shadow-info/10" },
-  destructive: { text: "text-destructive-ink", bg: "bg-destructive/10", glow: "shadow-destructive/10" },
+  destructive: { text: "text-destructive-ink", bg: "bg-destructive/10", glow: "" },
   muted: { text: "text-muted-foreground", bg: "bg-muted/50", glow: "shadow-muted-foreground/10" },
-  emerald: { text: "text-chart-1", bg: "bg-chart-1/10", glow: "shadow-chart-1/10" },
-  cyan: { text: "text-chart-2", bg: "bg-chart-2/10", glow: "shadow-chart-2/10" },
-  indigo: { text: "text-chart-3", bg: "bg-chart-3/10", glow: "shadow-chart-3/10" },
-  amber: { text: "text-chart-4", bg: "bg-chart-4/10", glow: "shadow-chart-4/10" },
-  rose: { text: "text-chart-5", bg: "bg-chart-5/10", glow: "shadow-chart-5/10" },
-  violet: { text: "text-chart-6", bg: "bg-chart-6/10", glow: "shadow-chart-6/10" },
+  emerald: { text: "text-chart-1", bg: "bg-chart-1/10", glow: "" },
+  cyan: { text: "text-chart-2", bg: "bg-chart-2/10", glow: "" },
+  indigo: { text: "text-chart-3", bg: "bg-chart-3/10", glow: "" },
+  amber: { text: "text-chart-4", bg: "bg-chart-4/10", glow: "" },
+  rose: { text: "text-chart-5", bg: "bg-chart-5/10", glow: "" },
+  violet: { text: "text-chart-6", bg: "bg-chart-6/10", glow: "" },
 };
 
 /** Legacy hue names kept as aliases for compatibility. */

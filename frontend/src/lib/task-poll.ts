@@ -9,7 +9,7 @@
 // - SOFT: tell the operator the task is still running, keep tracking.
 // - HARD: stop tracking and report timeout (matches the server sweep).
 // - HIDDEN: background-tab cadence (browsers throttle timers anyway).
-export const TASK_POLL_INTERVAL_MS = 1500;
+export const TASK_POLL_INTERVAL_MS = 3000;
 export const TASK_SOFT_TIMEOUT_MS = 60_000;
 export const TASK_HARD_TIMEOUT_MS = 600_000;
 export const TASK_HIDDEN_POLL_MS = 10_000;

@@ -30,7 +30,7 @@ interface RdpKeysProps {
 /** Live keystroke feed (键盘记录), the real-time form of the keylogger task. */
 export default memo(function RdpKeys({ t, enabled, feed, onToggle }: RdpKeysProps) {
   return (
-    <Card className="mt-3 rounded-lg px-3 py-2 shadow-sm">
+    <Card className="mt-3 rounded-lg px-3 py-2">
       <div className="flex items-center gap-2">
         <Keyboard className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="text-xs font-medium text-foreground">{t("agents.rdp_keys")}</span>
@@ -40,7 +40,7 @@ export default memo(function RdpKeys({ t, enabled, feed, onToggle }: RdpKeysProp
           onClick={() => onToggle(!enabled)}
           title={enabled ? t("agents.rdp_keys_stop") : t("agents.rdp_keys_start")}
         >
-          <Radio className={`size-3.5 ${enabled ? "animate-pulse" : ""}`} />
+          <Radio className="size-3.5" />
           {enabled ? t("agents.rdp_keys_stop") : t("agents.rdp_keys_start")}
         </Button>
         {!enabled && <span className="text-micro-sm text-muted-foreground">{t("agents.rdp_keys_hint")}</span>}

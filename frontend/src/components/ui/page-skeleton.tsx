@@ -15,7 +15,7 @@ export function PageSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn("space-y-3 animate-fade-in", className)} aria-hidden="true">
+    <div className={cn("space-y-3 ", className)} aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}

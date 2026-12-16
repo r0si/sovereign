@@ -63,7 +63,7 @@ export function SectionCard({
   const headerAction = (
     <>
       {action}
-      {collapsible && <ChevronDown className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-[panel-open]/trigger:rotate-180" />}
+      {collapsible && <ChevronDown className="size-3.5 text-muted-foreground transition-transform duration-100 group-data-[panel-open]/trigger:rotate-180" />}
       {href && linkLabel && (
         // `-my-2 py-2` grows the hit area to 32px without changing the
         // header height; a 16px-tall link is not a viable touch target.

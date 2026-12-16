@@ -72,7 +72,7 @@ interface DataSpinnerProps {
 
 export function DataSpinner({ message, className }: DataSpinnerProps) {
   return (
-    <div role="status" aria-live="polite" aria-busy="true" className={cn("flex min-h-24 flex-col items-center justify-center py-6 animate-fade-in sm:py-8", className)}>
+    <div role="status" aria-live="polite" aria-busy="true" className={cn("flex min-h-24 flex-col items-center justify-center py-6 sm:py-8", className)}>
       <Spinner size="md" />
       {message && <p className="text-xs text-muted-foreground mt-3">{message}</p>}
     </div>
@@ -93,7 +93,7 @@ export function DataError({ message, onRetry, onDismiss, className }: DataErrorP
       role="alert"
       aria-live="assertive"
       className={cn(
-        "flex min-h-32 flex-col items-center justify-center py-8 text-center animate-fade-in",
+        "flex min-h-32 flex-col items-center justify-center py-8 text-center ",
         className
       )}
     >

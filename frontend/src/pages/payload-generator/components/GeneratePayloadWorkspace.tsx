@@ -31,7 +31,7 @@ const FORMAT_KEY = "sovereign_gen_format";
 function SectionHeading({ icon, tint, title, desc, className }: { icon: ReactNode; tint: string; title: string; desc: string; className?: string }) {
   return (
     <div className={cn("mb-3 flex items-center gap-x-2.5", className)}>
-      <div className={cn("grid size-8 place-items-center rounded-lg shadow-sm ring-1 ring-border/30", tint)}>{icon}</div>
+      <div className={cn("grid size-8 place-items-center rounded-lg ring-1 ring-border/30", tint)}>{icon}</div>
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold tracking-tight text-foreground">{title}</div>
         <div className="truncate text-xs leading-4 text-muted-foreground">{desc}</div>
@@ -180,7 +180,7 @@ export default function GeneratePayloadWorkspace() {
         onCreate={g.handleCreateListener}
       />
       {showBanner && (
-        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-warning/25 bg-gradient-to-r from-warning/15 via-warning/10 to-transparent px-3 py-2 shadow-sm">
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-warning/25 px-3 py-2">
           <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning-ink ring-1 ring-warning/20">
             <Info className="size-4" />
           </div>
@@ -195,7 +195,7 @@ export default function GeneratePayloadWorkspace() {
       )}
 
       {g.profilesError && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("generate.profiles_blocked")}</span>
           <Button onClick={() => { void g.loadData(); }} size="sm" variant="outline" className="min-h-11 px-4 sm:min-h-7 sm:px-2.5">{t("common.try_again")}</Button>
@@ -203,7 +203,7 @@ export default function GeneratePayloadWorkspace() {
       )}
 
       {g.listenersError && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning-ink">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t("generate.listeners_blocked")}</span>
           <Button onClick={() => { void g.loadData(); }} size="sm" variant="outline" className="min-h-11 px-4 sm:min-h-7 sm:px-2.5">{t("common.try_again")}</Button>
@@ -235,7 +235,7 @@ export default function GeneratePayloadWorkspace() {
 
         {/* ── 右栏：生成载荷 ── */}
         <div className="min-w-0 space-y-4">
-          <section className="animate-fade-slide-up">
+          <section className="">
             <SectionHeading
               icon={<AppWindow className="size-4" />}
               tint="bg-primary/10 text-primary"
@@ -254,40 +254,40 @@ export default function GeneratePayloadWorkspace() {
                     aria-selected={active}
                     onClick={() => pickFormat(key)}
                     className={cn(
-                      "group relative flex items-center gap-2 rounded-lg border px-2 py-2 text-left outline-none transition-all duration-150 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+                      "group relative flex items-center gap-2 rounded-lg border px-2 py-2 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ",
                       active
-                        ? cn("shadow-sm ring-1", meta.activeRing)
+                        ? cn(" ring-1", meta.activeRing)
                         : "border-border/60 bg-card hover:border-primary/20 hover:bg-muted/40"
                     )}
                   >
-                    <div className={cn("grid size-7 shrink-0 place-items-center rounded-md ring-1 ring-border/30 transition-transform duration-200 group-hover:scale-105", meta.iconTint)}>
+                    <div className={cn("grid size-7 shrink-0 place-items-center rounded-md ring-1 ring-border/30 transition-transform duration-100 ", meta.iconTint)}>
                       {meta.icon}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-semibold leading-4 text-foreground">{t(PAYLOAD_FORMAT_LABEL[key])}</div>
                       <div className="truncate text-[11px] leading-3 text-muted-foreground">{t(meta.desc)}</div>
                     </div>
-                    {active && <div className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary shadow-sm" aria-hidden="true" />}
+                    {active && <div className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
-            <div className="animate-fade-slide-up" key={format}>{formatPanel(format)}</div>
+            <div className="" key={format}>{formatPanel(format)}</div>
             <div className="mt-2.5 flex justify-center">
-              <Button type="button" variant="outline" size="xs" onClick={() => setShowAllFormats((v) => !v)} className="h-7 rounded-full px-3 text-xs shadow-sm">
+              <Button type="button" variant="outline" size="xs" onClick={() => setShowAllFormats((v) => !v)} className="h-7 rounded-full px-3 text-xs">
                 {showAllFormats ? t("generate.hide_all_formats") : t("generate.show_all_formats")}
               </Button>
             </div>
             {showAllFormats && (
               <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {PAYLOAD_FORMATS.filter((key) => key !== format).map((key) => (
-                  <div key={key} className="animate-fade-slide-up">{formatPanel(key)}</div>
+                  <div key={key} className="">{formatPanel(key)}</div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="rounded-xl border border-border/60 bg-muted/20 p-3">
+          <section className="rounded-lg border border-border/60 bg-muted/20 p-3">
             <Button type="button" variant="ghost" size="sm" onClick={() => setShowDelivery((v) => !v)} className="h-9 w-full justify-start rounded-lg px-2.5 py-1.5 hover:bg-card">
               <span className="grid size-8 place-items-center rounded-lg bg-chart-6/10 text-chart-6 ring-1 ring-border/40">
                 <PackageOpen className="size-4" />
@@ -295,7 +295,7 @@ export default function GeneratePayloadWorkspace() {
               <span className="flex-1 text-left text-sm font-medium">{showDelivery ? t("generate.hide_delivery") : t("generate.show_delivery")}</span>
             </Button>
             {showDelivery && (
-              <div className="mt-3 animate-fade-slide-up space-y-4">
+              <div className="mt-3 space-y-4">
                 <div>
                   <SectionHeading
                     icon={<PackageOpen className="size-4" />}
@@ -328,7 +328,7 @@ export default function GeneratePayloadWorkspace() {
           <Suspense fallback={null}><QuickPresets onApply={g.applyPreset} /></Suspense>
           <Suspense fallback={null}><BuildHistorySection refreshKey={historyRefresh} /></Suspense>
 
-          <div className="rounded-xl border border-border/60 bg-card px-4 py-3 text-center text-xs leading-5 text-muted-foreground">
+          <div className="rounded-lg border border-border/60 bg-card px-4 py-3 text-center text-xs leading-5 text-muted-foreground">
             {t("generate.footer_text")}
             <span className="mt-1 block font-medium text-warning-ink">{t("generate.footer_warning")}</span>
           </div>

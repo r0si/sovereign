@@ -57,7 +57,7 @@ export default memo(function RdpClipboard({
   const hasText = Boolean(clipboard?.text);
 
   return (
-    <Card className="rounded-lg px-3 py-2 shadow-sm">
+    <Card className="rounded-lg px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-foreground">{t("agents.rdp_clipboard")}</span>
         {clipboard ? (

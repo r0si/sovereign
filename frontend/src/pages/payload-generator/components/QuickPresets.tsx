@@ -40,7 +40,7 @@ const PRESETS = [
 export default React.memo(function QuickPresets({ onApply }: QuickPresetsProps) {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-border/60 bg-card p-3.5 shadow-sm">
+    <div className="rounded-lg border border-border/60 bg-card p-3.5">
       <div className="mb-3 flex items-center gap-x-2.5">
         <IconBadge icon={Wand2} color="cyan" size="md" />
         <div>
@@ -50,16 +50,16 @@ export default React.memo(function QuickPresets({ onApply }: QuickPresetsProps) 
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {PRESETS.map((p) => (
-          <Card key={p.key} className="group relative overflow-hidden p-(--card-spacing) transition-all duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-md">
+          <Card key={p.key} className="group relative overflow-hidden p-(--card-spacing) transition-colors duration-100 hover:border-primary/20">
             <Button
               type="button"
               variant="ghost"
               onClick={() => onApply(p.key)}
-              className="absolute inset-0 z-10 h-auto rounded-xl"
+              className="absolute inset-0 z-10 h-auto rounded-lg"
               aria-label={t(p.labelKey)}
             />
             <div className="flex items-center gap-2.5">
-              <div className={`grid size-9 shrink-0 place-items-center ${p.iconBg} rounded-xl ring-1 ring-border/30 transition-transform duration-200 group-hover:scale-105`}><span className={p.iconColor}>{p.icon}</span></div>
+              <div className={`grid size-9 shrink-0 place-items-center ${p.iconBg} rounded-lg ring-1 ring-border/30 transition-transform duration-100 `}><span className={p.iconColor}>{p.icon}</span></div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-foreground">{t(p.labelKey)}</div>
                 <p className="truncate text-xs text-muted-foreground">{t(p.descKey)}</p>

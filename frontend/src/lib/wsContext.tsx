@@ -94,8 +94,8 @@ export function getWSURL(path = "/ws"): string {
 const MAX_RECONNECT_DELAY = 30000;
 const MAX_RECONNECT_ATTEMPTS = 20;
 const BACKGROUND_RETRY_DELAY_MS = 60000;
-const HEARTBEAT_INTERVAL_MS = 30000;
-const HEARTBEAT_TIMEOUT_MS = 60000;
+const HEARTBEAT_INTERVAL_MS = 60000;
+const HEARTBEAT_TIMEOUT_MS = 120000;
 const MAX_BUFFER_SIZE = 50;
 // Critical outbox (operator-intent frames like emergency arm/disarm): small,
 // flushed ahead of the normal buffer on reconnect, same overflow discipline.

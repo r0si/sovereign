@@ -65,7 +65,7 @@ export function AIMessageList({
         )}
         {messages.length === 0 ? (
           <div className="mx-auto flex w-full max-w-2xl flex-col items-center px-1 py-3 text-center sm:m-auto sm:py-12">
-            <div className="mb-3 flex size-12 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary shadow-sm sm:mb-5 sm:size-14">
+            <div className="mb-3 flex size-12 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary sm:mb-5 sm:size-14">
               <Bot className="size-5 sm:size-6" />
             </div>
             <h2 className="text-xl font-semibold tracking-tight text-foreground">{t("ai.greeting_title")}</h2>
@@ -79,7 +79,7 @@ export function AIMessageList({
                     variant="outline"
                     onClick={() => onFollowUp(q.query)}
                     data-query={q.query}
-                    className="h-auto min-h-12 justify-start gap-3 rounded-xl bg-card px-3.5 py-2 text-left font-normal shadow-xs hover:border-primary/30 hover:bg-primary/5 sm:py-3"
+                    className="h-auto min-h-12 justify-start gap-3 rounded-lg bg-card px-3.5 py-2 text-left font-normal shadow-xs hover:border-primary/30 hover:bg-primary/5 sm:py-3"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                       <QuickIcon className="size-4" />
@@ -108,12 +108,12 @@ export function AIMessageList({
         )}
         {loading && !messages.some((m) => m.thinking || m.trace_status === "running") && (
           <div className="flex items-start gap-3">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bot className="size-4" /></div>
-            <div className="rounded-2xl rounded-tl-md border border-border/75 bg-card px-4 py-3 shadow-xs">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Bot className="size-4" /></div>
+            <div className="rounded-lg rounded-tl-md border border-border/75 bg-card px-4 py-3 shadow-xs">
               <div className="flex gap-1.5" aria-label={t("ai.thinking")}>
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground" />
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground delay-100" />
-                <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground delay-200" />
+                <span className="size-1.5 rounded-full bg-muted-foreground" />
+                <span className="size-1.5 rounded-full bg-muted-foreground" />
+                <span className="size-1.5 rounded-full bg-muted-foreground" />
               </div>
             </div>
           </div>
@@ -185,15 +185,15 @@ const AIMessageItem = memo(function AIMessageItem({
   if (msg.thinking) {
     return (
       <div className="content-auto flex items-start gap-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bot className="size-4" /></div>
-        <div className="rounded-2xl rounded-tl-md border border-border/75 bg-card px-4 py-3 shadow-xs">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Bot className="size-4" /></div>
+        <div className="rounded-lg rounded-tl-md border border-border/75 bg-card px-4 py-3 shadow-xs">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Brain className="size-4 text-primary" />
             <span>{t("ai.thinking")}</span>
             <span className="ml-1 flex gap-1" aria-hidden="true">
-              <span className="size-1.5 animate-bounce rounded-full bg-primary" />
-              <span className="size-1.5 animate-bounce rounded-full bg-primary delay-150" />
-              <span className="size-1.5 animate-bounce rounded-full bg-primary delay-300" />
+              <span className="size-1.5 rounded-full bg-primary" />
+              <span className="size-1.5 rounded-full bg-primary" />
+              <span className="size-1.5 rounded-full bg-primary" />
             </span>
           </div>
         </div>
@@ -205,10 +205,10 @@ const AIMessageItem = memo(function AIMessageItem({
   }
   return (
     <div className={`content-auto group flex items-start gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
-      <div className={`flex size-8 shrink-0 items-center justify-center rounded-xl shadow-xs ring-1 ${msg.role === "user" ? "bg-foreground text-background ring-foreground/10" : msg.error ? "bg-destructive/10 text-destructive-ink ring-destructive/20" : "bg-primary/10 text-primary ring-primary/15"}`}>
+      <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg shadow-xs ring-1 ${msg.role === "user" ? "bg-foreground text-background ring-foreground/10" : msg.error ? "bg-destructive/10 text-destructive-ink ring-destructive/20" : "bg-primary/10 text-primary ring-primary/15"}`}>
         {msg.role === "user" ? <User className="size-4" /> : <Bot className="size-4" />}
       </div>
-      <div className={`min-w-0 ${msg.role === "user" ? "max-w-[85%] rounded-2xl rounded-tr-md bg-primary px-4 py-3 text-primary-foreground shadow-sm sm:max-w-[72%]" : msg.error ? "max-w-[94%] flex-1 rounded-2xl rounded-tl-md border border-destructive/25 border-l-2 border-l-destructive/60 bg-card px-4 py-4 text-card-foreground shadow-sm sm:px-5" : "max-w-[94%] flex-1 rounded-2xl rounded-tl-md border border-border/80 border-l-2 border-l-primary/45 bg-card px-4 py-4 text-card-foreground shadow-sm sm:px-5"}`}>
+      <div className={`min-w-0 ${msg.role === "user" ? "max-w-[85%] rounded-lg rounded-tr-md bg-primary px-4 py-3 text-primary-foreground sm:max-w-[72%]" : msg.error ? "max-w-[94%] flex-1 rounded-lg rounded-tl-md border border-destructive/25 border-l-2 border-l-destructive/60 bg-card px-4 py-4 text-card-foreground sm:px-5" : "max-w-[94%] flex-1 rounded-lg rounded-tl-md border border-border/80 border-l-2 border-l-primary/45 bg-card px-4 py-4 text-card-foreground sm:px-5"}`}>
         {msg.role !== "user" && (
           <div className="mb-3 flex min-h-6 items-center justify-between gap-3 border-b border-border/55 pb-2.5">
             <div className={`flex min-w-0 items-center gap-1.5 text-xs font-semibold ${msg.error ? "text-destructive-ink" : "text-foreground"}`}>
@@ -276,7 +276,7 @@ function ToolResultBlock({ toolName, content, status = "success", expandAll }: {
   const StatusIcon = view.status === "running" ? LoaderCircle : view.status === "error" ? CircleAlert : view.status === "waiting_approval" ? Shield : CheckCircle2;
   return (
     <div className={cn(
-      "-my-1 overflow-hidden rounded-xl border bg-muted/25 shadow-xs sm:ml-11",
+      "-my-1 overflow-hidden rounded-lg border bg-muted/25 shadow-xs sm:ml-11",
       view.status === "error" && "border-destructive/25 bg-destructive/4",
       view.status === "waiting_approval" && "border-warning/30 bg-warning/4",
     )}>

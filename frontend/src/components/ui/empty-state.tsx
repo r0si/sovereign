@@ -29,7 +29,7 @@ export function EmptyState({ icon, title, message, action, className, compact = 
   return (
     // Dense-console sizing keeps empty panels compact instead of reserving
     // a large block of unused vertical space.
-    <div role="status" className={cn("flex min-h-24 flex-col items-center justify-center whitespace-normal py-6 text-center animate-fade-in sm:py-8 md:py-10", className)}>
+    <div role="status" className={cn("flex min-h-24 flex-col items-center justify-center whitespace-normal py-6 text-center sm:py-8 md:py-10", className)}>
       <div className="mb-2 flex size-9 items-center justify-center rounded-lg border border-border/70 bg-card shadow-xs" aria-hidden="true">
         <IconComponent className="size-5 text-muted-foreground/85" aria-hidden="true" />
       </div>

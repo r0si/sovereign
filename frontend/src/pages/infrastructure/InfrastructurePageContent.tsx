@@ -164,7 +164,7 @@ export default function InfrastructurePage() {
         </TabsList>
 
         <TabsContent value="config" className="mt-0 space-y-3">
-          <Card className="gap-0 overflow-hidden py-0 shadow-sm hover:shadow-md transition-shadow duration-200">
+          <Card className="gap-0 overflow-hidden py-0 transition-colors duration-100">
             <CardHeader
               icon={Plug}
               tone="primary"
@@ -265,7 +265,7 @@ export default function InfrastructurePage() {
                       </Button>
                     </div>
                   </div>
-                   <pre className="bg-card text-chart-1 p-4 rounded-xl text-xs overflow-auto max-h-[400px] whitespace-pre-wrap font-mono leading-relaxed select-all border border-border">{configOutput}</pre>
+                   <pre className="bg-card text-chart-1 p-4 rounded-lg text-xs overflow-auto max-h-[400px] whitespace-pre-wrap font-mono leading-relaxed select-all border border-border">{configOutput}</pre>
                 </div>
               )}
             </CardContent>
@@ -435,7 +435,7 @@ export default function InfrastructurePage() {
               {rdConfig && (
                 <div>
                   <Label>{t("infra.generated_config")} ({rdType.toUpperCase()})</Label>
-                   <pre className="bg-card text-chart-1 p-4 rounded-xl text-xs overflow-auto max-h-[300px] whitespace-pre-wrap font-mono leading-relaxed border border-border">{rdConfig}</pre>
+                   <pre className="bg-card text-chart-1 p-4 rounded-lg text-xs overflow-auto max-h-[300px] whitespace-pre-wrap font-mono leading-relaxed border border-border">{rdConfig}</pre>
                 </div>
               )}
 

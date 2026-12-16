@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 
 import { cn } from "@/lib/utils"
@@ -11,12 +12,12 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
 }
 
 function PopoverContent({
+  className,
+  children,
   align = "center",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
-  className,
-  children,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
@@ -26,7 +27,6 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
-        className="isolate z-50 outline-none"
         align={align}
         alignOffset={alignOffset}
         side={side}
@@ -35,7 +35,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 w-72 origin-(--transform-origin) rounded-xl border border-border/60 bg-popover/95 p-4 text-popover-foreground shadow-lg backdrop-blur-md duration-200 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-50 w-72 origin-(--transform-origin) rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none ",
             className
           )}
           {...props}
@@ -66,10 +66,21 @@ function PopoverDescription({
   )
 }
 
+function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
+  return (
+    <PopoverPrimitive.Title
+      data-slot="popover-title"
+      className={cn("text-base font-medium", className)}
+      {...props}
+    />
+  )
+}
+
 export {
   Popover,
-  PopoverTrigger,
   PopoverContent,
-  PopoverClose,
   PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+  PopoverClose,
 }

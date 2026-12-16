@@ -147,7 +147,7 @@ export default memo(function AgentsTable(props: AgentsTableProps) {
   );
 
   return (
-    <Card className="overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-200">
+    <Card className="overflow-hidden transition-colors duration-100">
       <div
         ref={agentScrollRef}
         onScroll={onAgentScroll}
@@ -157,7 +157,7 @@ export default memo(function AgentsTable(props: AgentsTableProps) {
         className={agentVirtualized ? "content-auto overscroll-contain overflow-auto max-h-[min(70vh,720px)] scrollbar-thin" : "content-auto overscroll-contain overflow-auto scrollbar-thin"}
       >
       <Table className="text-sm min-w-[640px] xl:min-w-[850px]">
-        <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90 border-b border-border">
+        <TableHeader className="sticky top-0 z-10 bg-card/95 supports-[backdrop-filter]:bg-card/90 border-b border-border">
           <TableRow className="hover:bg-transparent">
             <TableHead className="text-left py-3 px-4 sm:py-3.5 sm:px-5 w-10">
               <Checkbox aria-label={t("agents.select_all")} name="input-4"

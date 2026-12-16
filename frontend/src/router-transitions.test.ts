@@ -1,10 +1,8 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// M1: every router-driven navigation opts into the View Transitions API. The
-// wrapper is installed on `router.navigate` at import time; here
-// createBrowserRouter is replaced with a spy so the wrapper's options handling
-// is asserted without running a real navigation (React Router's data router
-// needs browser APIs jsdom does not implement).
+// Desktop console: route transitions are disabled outright so page swaps are
+// instant. The wrapper installed on `router.navigate` forces viewTransition to
+// false for every non-history navigation; the test asserts that contract.
 const { navigateCalls } = vi.hoisted(() => ({
   navigateCalls: [] as Array<{ to: unknown; options: Record<string, unknown> | undefined }>,
 }));
@@ -25,63 +23,26 @@ vi.mock("react-router-dom", async () => {
 
 import { router } from "./router";
 
-function installTransitionApi() {
-  Object.defineProperty(document, "startViewTransition", {
-    configurable: true,
-    writable: true,
-    value: () => ({
-      finished: Promise.resolve(),
-      ready: Promise.resolve(),
-      updateCallbackDone: Promise.resolve(),
-      skipTransition: () => {},
-    }),
-  });
-}
-
-function removeTransitionApi() {
-  delete (document as unknown as Record<string, unknown>).startViewTransition;
-}
-
-describe("route transitions", () => {
+describe("route transitions are disabled", () => {
   beforeEach(() => {
     navigateCalls.length = 0;
-    installTransitionApi();
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    removeTransitionApi();
-  });
-
-  // `Link` forwards its own `viewTransition` prop on every click, so the key is
-  // present-but-undefined when unset; an unconditional spread would clobber the
-  // default and transitions would silently stop firing on link navigation.
-  it("defaults link-driven navigations into a view transition", () => {
+  it("forces viewTransition false for link-driven navigations", () => {
     router.navigate("/beacons", { viewTransition: undefined });
-    expect(navigateCalls).toHaveLength(1);
-    expect(navigateCalls[0].options?.viewTransition).toBe(true);
-  });
-
-  it("keeps an explicit opt-out untouched", () => {
-    router.navigate("/beacons", { viewTransition: false });
     expect(navigateCalls).toHaveLength(1);
     expect(navigateCalls[0].options?.viewTransition).toBe(false);
   });
 
-  it("skips the API when the user prefers reduced motion", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-    );
-    router.navigate("/beacons", { viewTransition: undefined });
+  it("overrides an explicit opt-in with false", () => {
+    router.navigate("/beacons", { viewTransition: true });
     expect(navigateCalls).toHaveLength(1);
-    expect(navigateCalls[0].options?.viewTransition).not.toBe(true);
+    expect(navigateCalls[0].options?.viewTransition).toBe(false);
   });
 
-  it("leaves navigations untouched when the API is unavailable", () => {
-    removeTransitionApi();
-    router.navigate("/beacons", { viewTransition: undefined });
+  it("passes history deltas straight through", () => {
+    router.navigate(-1);
     expect(navigateCalls).toHaveLength(1);
-    expect(navigateCalls[0].options?.viewTransition).not.toBe(true);
+    expect(navigateCalls[0].to).toBe(-1);
   });
 });
