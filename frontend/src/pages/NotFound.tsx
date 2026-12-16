@@ -11,7 +11,7 @@ export default function NotFound() {
       code="404"
       title={t("notfound.title")}
       message={t("notfound.message")}
-      action={<Button render={<Link to="/beacons" />}>{t("notfound.back")}</Button>}
+      action={<Button render={<Link to="/dashboard" />}>{t("notfound.back")}</Button>}
     />
   );
 }

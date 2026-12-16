@@ -5,7 +5,7 @@ import { useAppStore } from "@/lib/store";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Settings, ChevronDown } from "lucide-react";
+import { Settings, Shield, ChevronDown } from "lucide-react";
 
 export function UserDropdown() {
   const navigate = useNavigate();
@@ -41,6 +41,9 @@ export function UserDropdown() {
         </div>
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <Settings className="size-4" />{t("topbar.settings")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate("/audit")}>
+          <Shield className="size-4" />{t("topbar.audit_log")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

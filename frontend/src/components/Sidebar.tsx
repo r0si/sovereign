@@ -62,6 +62,7 @@ const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, sea
   unreadNotifications: number;
 }) {
   function isActive(href: string) {
+    if (href === "/dashboard") return pathname === "/dashboard";
     return pathname.startsWith(href);
   }
 

@@ -667,8 +667,6 @@ export const enAgents: Record<string, string> = {
   "agents.header_operations": "Audit log",
   "agents.header_privesc_hint": "Recon check only — not a guaranteed elevation",
   "agents.host_sessions": "{n} beacons",
-  "agents.host_control_title": "Host Control",
-  "agents.host_control_offline": "Host is offline — connect before sending commands.",
   "agents.history_title": "Browser History",
   "agents.history_browser": "Browser",
   "agents.history_all_browsers": "All browsers",

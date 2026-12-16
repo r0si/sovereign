@@ -18,7 +18,7 @@ describe("routeIdFromPath", () => {
     expect(routeIdFromPath("/beacons")).toBe("beacons");
     expect(routeIdFromPath("/beacons/")).toBe("beacons");
     expect(routeIdFromPath("/beacons?tab=1")).toBe("beacons");
-    expect(routeIdFromPath("/payload-generator#top")).toBe("payload-generator");
+    expect(routeIdFromPath("/dashboard#top")).toBe("dashboard");
     // Detail routes must not warm the list chunk they are not going to use.
     expect(routeIdFromPath("/beacons/42/shell")).toBeNull();
     expect(routeIdFromPath("/not-a-route")).toBeNull();
@@ -73,7 +73,7 @@ describe("startIdleRoutePrefetch", () => {
 
   it("warms the priority pages once the browser is idle", async () => {
     const { startIdleRoutePrefetch, spy } = await fresh();
-    const load = spy("payload-generator");
+    const load = spy("dashboard");
     const cancel = startIdleRoutePrefetch();
     vi.advanceTimersByTime(1500);
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
@@ -82,7 +82,7 @@ describe("startIdleRoutePrefetch", () => {
 
   it("cancels a pending warm on unmount", async () => {
     const { startIdleRoutePrefetch, spy } = await fresh();
-    const load = spy("payload-generator");
+    const load = spy("dashboard");
     const cancel = startIdleRoutePrefetch();
     cancel();
     vi.advanceTimersByTime(5000);
@@ -92,7 +92,7 @@ describe("startIdleRoutePrefetch", () => {
   it("skips speculative prefetch on save-data connections", async () => {
     Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
     const { startIdleRoutePrefetch, spy } = await fresh();
-    const load = spy("payload-generator");
+    const load = spy("dashboard");
     startIdleRoutePrefetch();
     vi.advanceTimersByTime(5000);
     expect(load).not.toHaveBeenCalled();

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // DonutConfig holds parameters for Donut shellcode generation.
@@ -142,6 +144,7 @@ func generateWithDonutCLI(ctx context.Context, donutPath string, cfg DonutConfig
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, donutPath, args...)
+	winproc.HideConsole(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

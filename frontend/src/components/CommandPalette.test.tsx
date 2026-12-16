@@ -52,9 +52,8 @@ describe("CommandPalette", () => {
     useAppStore.setState({ commandPaletteOpen: true });
     render(<CommandPalette />);
     expect(screen.getByLabelText(/type to jump/i)).toBeTruthy();
+    expect(screen.getByText("nav.dashboard")).toBeTruthy();
     expect(screen.getByText("nav.beacons")).toBeTruthy();
-    expect(screen.getByText("nav.generate")).toBeTruthy();
-    expect(screen.getByText("nav.listeners")).toBeTruthy();
     expect(screen.getByText("nav.settings")).toBeTruthy();
   });
 
@@ -62,11 +61,12 @@ describe("CommandPalette", () => {
     useAppStore.setState({ commandPaletteOpen: true });
     render(<CommandPalette />);
     const input = screen.getByLabelText(/type to jump/i);
-    fireEvent.change(input, { target: { value: "listeners" } });
-    expect(screen.getByText("nav.listeners")).toBeTruthy();
-    expect(screen.queryByText("nav.beacons")).toBeNull();
-    fireEvent.change(input, { target: { value: "generate" } });
-    expect(screen.getByText("nav.generate")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "loot" } });
+    expect(screen.getByText("nav.loot")).toBeTruthy();
+    expect(screen.queryByText("nav.dashboard")).toBeNull();
+    // Every routed page is discoverable now (toolbox/admin entries included).
+    fireEvent.change(input, { target: { value: "pivoting" } });
+    expect(screen.getByText("nav.pivoting")).toBeTruthy();
     fireEvent.change(input, { target: { value: "kerberoast" } });
     expect(screen.getByText(/no results/i)).toBeTruthy();
   });
@@ -106,7 +106,7 @@ describe("CommandPalette", () => {
     fireEvent.change(input, { target: { value: "shell" } });
     expect(screen.getByText(/desktop-win11 → Shell/)).toBeTruthy();
     expect(screen.getByText(/srv-linux-01 → Shell/)).toBeTruthy();
-    expect(screen.queryByText("nav.beacons")).toBeNull();
+    expect(screen.queryByText("nav.dashboard")).toBeNull();
   });
 
   it("closes on Escape", () => {

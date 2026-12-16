@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 func (c *ttlCache) get() string {
@@ -299,6 +301,7 @@ func runGoModTidy(ctx context.Context, goCmd, workDir string, win7 bool) error {
 	ctx, cancel := context.WithTimeout(ctx, buildTidyTimeout)
 	defer cancel()
 	tidyCmd := exec.CommandContext(ctx, goCmd, "mod", "tidy")
+	winproc.HideConsole(tidyCmd)
 	tidyCmd.Dir = workDir
 	tidyCmd.Env = goToolchainEnv(win7)
 	var tidyOut, tidyErr bytes.Buffer
@@ -345,6 +348,7 @@ func buildAgentBinary(ctx context.Context, goCmd, workDir, ldflags, outPath stri
 		}
 		args = append(args, ".")
 		cmd := exec.CommandContext(ctx, garblePath, args...)
+		winproc.HideConsole(cmd)
 		cmd.Dir = workDir
 		cmd.Env = goModuleEnv("GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 		var stderr bytes.Buffer
@@ -375,6 +379,7 @@ func buildAgentBinary(ctx context.Context, goCmd, workDir, ldflags, outPath stri
 	}
 	buildArgs = append(buildArgs, ".")
 	cmd := exec.CommandContext(ctx, goCmd, buildArgs...)
+	winproc.HideConsole(cmd)
 	cmd.Dir = workDir
 	cmd.Env = goToolchainEnv(win7, "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 	var stderr bytes.Buffer

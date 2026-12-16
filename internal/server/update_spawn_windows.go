@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // restartCommand builds the command that runs the generated restarter.
@@ -21,7 +23,9 @@ func restartCommand(scriptPath string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exec.Command(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath), nil
+	cmd := exec.Command(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
+	winproc.HideConsole(cmd)
+	return cmd, nil
 }
 
 // powershellPath locates the PowerShell interpreter.
@@ -42,5 +46,9 @@ func powershellPath() (string, error) {
 
 // detachCommand keeps the restarter alive when this process exits.
 func detachCommand(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= syscall.CREATE_NEW_PROCESS_GROUP
+	winproc.HideConsole(cmd)
 }

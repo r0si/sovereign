@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/tetratelabs/wazero/api"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // Plugin package validation: this is the check half of the authoring loop
@@ -195,7 +197,9 @@ func probeInterpreter(interpreter string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
+	probeCmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	winproc.HideConsole(probeCmd)
+	out, err := probeCmd.CombinedOutput()
 	if err != nil {
 		if tail := truncateForReport(string(out), 200); tail != "" {
 			return fmt.Errorf("%s does not run (%v): %s", args[0], err, tail)

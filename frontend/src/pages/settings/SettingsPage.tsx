@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Bot, Cpu, Database, FileCode, Lock, AlertTriangle, SearchX, Shield, Palette, Server } from "lucide-react";
+import { Bot, Cpu, Database, FileCode, IdCard, Lock, Palette, Plug, Server, Shield, Radio, AlertTriangle, ScanSearch, SearchX } from "lucide-react";
 import { useSettingsData } from "./components/useSettingsData";
 import AppearanceSection from "./components/AppearanceSection";
 import SecuritySection from "./components/SecuritySection";
@@ -37,18 +37,23 @@ const MalleableSection = lazy(() => import("./components/MalleableSection"));
 const DatabaseSection = lazy(() => import("./components/DatabaseSection"));
 const MaintenanceSection = lazy(() => import("./components/MaintenanceSection"));
 const AboutSection = lazy(() => import("./components/AboutSection"));
+const NotificationsSection = lazy(() => import("./components/NotificationsSection"));
 const BackupSection = lazy(() => import("./components/BackupSection"));
+const ExtC2Section = lazy(() => import("./components/ExtC2Section"));
+const SIEMRulesSection = lazy(() => import("./components/SIEMRulesSection"));
 const CertificatesSection = lazy(() => import("./components/CertificatesSection"));
 const ModulesSection = lazy(() => import("./components/ModulesSection"));
 const EmergencySection = lazy(() => import("./components/EmergencySection"));
 const ReloadStatusCard = lazy(() => import("./components/ReloadStatusCard"));
+const IntegrationsTab = lazy(() => import("@/pages/integrations/IntegrationsPage"));
+const TokensTab = lazy(() => import("@/pages/tokens/TokensPage"));
 
 // Keep hash navigation aligned with the actual tab values below. These legacy
 // aliases are retained so bookmarks from older releases never land on a blank
 // panel after the settings groups were consolidated.
 const SETTINGS_SECTION_KEYS = new Set([
   "appearance", "security", "server", "agent", "malleable", "database",
-  "certificates", "modules", "emergency", "about",
+  "extc2", "siem", "integrations", "tokens", "certificates", "modules", "emergency", "about",
 ]);
 
 const SETTINGS_SECTION_ALIASES: Record<string, string> = {
@@ -58,6 +63,7 @@ const SETTINGS_SECTION_ALIASES: Record<string, string> = {
   access: "security",
   backup: "database",
   maintenance: "database",
+  notifications: "integrations",
   telemetry: "about",
 };
 
@@ -176,6 +182,8 @@ export default function SettingsPage() {
     } catch { /* silent */ }
   };
 
+  // G8 fix: use the single i18n setLocale to keep localStorage+cookie in sync.
+  // Previously only cookie was written here, causing language to revert on reload.
   const handleSetLanguage = (code: string) => {
     setLanguage(code);
     try { setLocale(code as "en" | "zh"); } catch { /* silent */ }
@@ -240,6 +248,8 @@ export default function SettingsPage() {
         toast.success(t("settings.toast.update_new", { version: String(d.latest_version) }));
         openUpdateDialog({ latest: String(d.latest_version), downloadUrl: d.download_url });
       } else if (d.check_ok === false) {
+        // The check itself failed: saying "you are up to date" would hide
+        // the update that is waiting to be found.
         toast.error(d.check_error ? String(d.check_error) : t("settings.toast.update_failed"));
       } else {
         toast.success(t("settings.toast.update_latest"));
@@ -247,6 +257,9 @@ export default function SettingsPage() {
     } catch (e) { toastError(e, "settings.toast.update_failed"); }
   };
 
+  // One shared pending flag keeps every settings action button disabled while
+  // any save is in flight (pre-migration behavior), now derived from the
+  // per-action mutations instead of a hand-rolled setSaving.
   const saving =
     savingAgent || savingServer || savingMalleable || savingJwt ||
     savingVacuum || savingBackup || savingPurge;
@@ -262,24 +275,29 @@ export default function SettingsPage() {
   );
 
   const sections = [
-    { key: "appearance", label: t("settings.appearance"), icon: <Palette className="size-4" /> },
-    { key: "security", label: t("settings.security"), icon: <Lock className="size-4" /> },
-    { key: "server", label: t("settings.server"), icon: <Server className="size-4" /> },
+      { key: "appearance", label: t("settings.appearance"), icon: <Palette className="size-4" /> },
+      { key: "security", label: t("settings.security"), icon: <Lock className="size-4" /> },
+      { key: "server", label: t("settings.server"), icon: <Server className="size-4" /> },
     { key: "agent", label: t("settings.agent"), icon: <Bot className="size-4" /> },
     { key: "malleable", label: t("settings.malleable"), icon: <Shield className="size-4" /> },
     { key: "database", label: t("settings.database"), icon: <Database className="size-4" /> },
+    { key: "extc2", label: t("settings.extc2"), icon: <Radio className="size-4" /> },
+    { key: "siem", label: t("settings.siem"), icon: <ScanSearch className="size-4" /> },
+    { key: "integrations", label: t("nav.integrations"), icon: <Plug className="size-4" /> },
+    { key: "tokens", label: t("nav.token_store"), icon: <IdCard className="size-4" /> },
     { key: "certificates", label: t("settings.certificates.label"), icon: <Lock className="size-4" /> },
     { key: "modules", label: t("settings.modules.title"), icon: <FileCode className="size-4" /> },
-    { key: "emergency", label: t("settings.emergency.title"), icon: <AlertTriangle className="size-4" /> },
-    { key: "about", label: t("settings.about"), icon: <Cpu className="size-4" /> },
+      { key: "emergency", label: t("settings.emergency.title"), icon: <AlertTriangle className="size-4" /> },
+      { key: "about", label: t("settings.about"), icon: <Cpu className="size-4" /> },
   ];
   const visibleSections = sections.filter((section) =>
     canGlobalManage || section.key !== "emergency");
 
   const sectionGroups = [
-    { key: "account", label: t("settings.group_account"), members: ["appearance", "security"] },
-    { key: "server", label: t("settings.group_server"), members: ["server", "database", "certificates"] },
-    { key: "agent", label: t("settings.group_agent"), members: ["agent", "malleable", "modules"] },
+      { key: "account", label: t("settings.group_account"), members: ["appearance", "security"] },
+      { key: "server", label: t("settings.group_server"), members: ["server", "database", "certificates"] },
+      { key: "agent", label: t("settings.group_agent"), members: ["agent", "malleable", "modules"] },
+      { key: "integrations", label: t("settings.group_integrations"), members: ["integrations", "extc2", "siem", "tokens"] },
     { key: "maintenance", label: t("settings.group_maintenance"), members: ["emergency", "about"] },
   ].map((group) => ({
     ...group,
@@ -328,15 +346,15 @@ export default function SettingsPage() {
               <div className="border-b border-border/70 bg-muted/35 p-3">
                 <div className="mb-2 flex items-center justify-between px-0.5">
                   <span className="text-xs font-semibold text-foreground">{t("settings.sidebar_header")}</span>
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-micro-sm font-semibold text-primary">{sections.length}</span>
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">{sections.length}</span>
                 </div>
-                <SearchInput
-                  value={sectionQuery}
-                  onChange={setSectionQuery}
-                  onClear={() => setSectionQuery("")}
-                  placeholder={t("settings.search_sections")}
-                  label={t("settings.search_sections")}
-                />
+              <SearchInput
+                value={sectionQuery}
+                onChange={setSectionQuery}
+                onClear={() => setSectionQuery("")}
+                placeholder={t("settings.search_sections")}
+                label={t("settings.search_sections")}
+              />
               </div>
               <nav aria-label={t("settings.sidebar_header")} className="min-h-0 max-h-[calc(100vh-13rem)] overscroll-contain overflow-y-auto p-3 scrollbar-thin supports-[height:100dvh]:max-h-[calc(100dvh-13rem)]">
                 <div className="space-y-5">
@@ -346,7 +364,7 @@ export default function SettingsPage() {
                       <TabsList variant="sidebar" className="gap-1.5">
                         {group.items.map((s) => (
                           <TabsTrigger key={s.key} value={s.key}
-                            className="relative flex min-h-11 w-full items-center justify-start gap-3 rounded-lg border-l-2 border-transparent px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-primary/5 data-[selected]:border-l-primary data-[selected]:bg-primary/10 data-[selected]:font-semibold data-[selected]:text-primary data-[selected]:shadow-none">
+                            className="relative flex min-h-11 w-full items-center justify-start gap-3 rounded-lg border-l-2 border-transparent px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-primary/5 data-[selected]:border-l-primary data-[selected]:bg-primary/10 data-[selected]:font-semibold data-[selected]:text-primary data-[selected]:shadow-none data-[selected]:[&>span:first-child]:bg-primary/10 data-[selected]:[&>span:first-child]:text-primary">
                             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/75 text-muted-foreground">{s.icon}</span>
                             <span className="truncate">{s.label}</span>
                           </TabsTrigger>
@@ -390,7 +408,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-col gap-(--page-gap)">
-              <TabsContent value="appearance" className="mt-0"><AppearanceSection theme={theme} onApplyTheme={handleApplyTheme} language={language} onSetLanguage={handleSetLanguage} /></TabsContent>
+        <TabsContent value="appearance" className="mt-0"><AppearanceSection theme={theme} onApplyTheme={handleApplyTheme} language={language} onSetLanguage={handleSetLanguage} /></TabsContent>
               <TabsContent value="security" className="mt-0">
                 <SecuritySection data={data} saving={saving} onRegenerateJWT={handleRegenerateJWT} />
                 <div className="mt-4"><ApiKeysSection /></div>
@@ -406,10 +424,17 @@ export default function SettingsPage() {
                 {canGlobalManage && <Suspense fallback={null}><BackupSection /></Suspense>}
                 <Suspense fallback={null}><MaintenanceSection purgeDays={purgeDays} setPurgeDays={setPurgeDays} saving={saving} onPurge={handlePurge} onPurgeScreenshots={async () => { if (await confirmPurge({ message: t("settings.confirm.purge_screenshots"), confirmText: t("settings.btn.purge") })) handlePurge("screenshots"); }} /></Suspense>
               </TabsContent>
+              <TabsContent value="about" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<AboutSection data={data} onCheckUpdate={handleCheckUpdate} />)}</Suspense></TabsContent>
+              <TabsContent value="extc2" className="mt-0"><Suspense fallback={null}><ExtC2Section /></Suspense></TabsContent>
+              <TabsContent value="siem" className="mt-0"><Suspense fallback={null}><SIEMRulesSection /></Suspense></TabsContent>
+              <TabsContent value="integrations" className="mt-0 space-y-6">
+                <Suspense fallback={null}><NotificationsSection /></Suspense>
+                {activeSection === "integrations" && <Suspense fallback={<PageSpinner />}><IntegrationsTab embedded /></Suspense>}
+              </TabsContent>
+              <TabsContent value="tokens" className="mt-0">{activeSection === "tokens" && <Suspense fallback={<PageSpinner />}><TokensTab embedded /></Suspense>}</TabsContent>
               <TabsContent value="certificates" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<CertificatesSection data={data} saving={saving} onRefresh={loadSettings} />)}</Suspense></TabsContent>
               <TabsContent value="modules" className="mt-0"><Suspense fallback={null}><ModulesSection /></Suspense></TabsContent>
               <TabsContent value="emergency" className="mt-0">{canGlobalManage && <Suspense fallback={null}><EmergencySection /></Suspense>}</TabsContent>
-              <TabsContent value="about" className="mt-0"><Suspense fallback={null}>{gateSettingsData(<AboutSection data={data} onCheckUpdate={handleCheckUpdate} />)}</Suspense></TabsContent>
             </div>
           </div>
         </div>

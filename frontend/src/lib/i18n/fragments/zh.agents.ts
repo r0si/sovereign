@@ -636,8 +636,6 @@ export const zhAgents: Record<string, string> = {
   "agents.header_operations": "操作日志",
   "agents.header_privesc_hint": "仅侦察检查，不保证提权成功",
   "agents.host_sessions": "{n} 个 Beacon",
-  "agents.host_control_title": "主机控制",
-  "agents.host_control_offline": "目标离线——上线后才能下发命令。",
   "agents.history_title": "浏览器历史记录",
   "agents.history_browser": "浏览器",
   "agents.history_all_browsers": "全部浏览器",

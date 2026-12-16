@@ -12,7 +12,7 @@ export function isFlushPath(pathname: string | null | undefined): boolean {
 /** Hide the breadcrumb strip when it would be empty or redundant (top-level pages). */
 export function showBreadcrumbBar(pathname: string | null | undefined, focusMode: boolean): boolean {
   if (focusMode || !pathname) return false;
-  if (pathname === "/beacons" || pathname === "/") return false;
+  if (pathname === "/dashboard" || pathname === "/") return false;
   if (isFlushPath(pathname)) return false;
   return pathname.split("/").filter(Boolean).length > 1;
 }

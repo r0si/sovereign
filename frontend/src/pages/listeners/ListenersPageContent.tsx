@@ -7,15 +7,17 @@ registerFragment(enGenerate);
 registerFragment(enDashboard);
 registerFragment(enListeners);
 
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { useI18n } from "@/lib/i18n";
 import { useForm } from "@/lib/hooks/useForm";
 import { Field } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
+import { PageSpinner } from "@/components/ui/spinner";
 import { PageToolbar } from "@/components/ui/page-toolbar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetricGrid } from "@/components/ui/metric-grid";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import { useConfirm } from "@/lib/hooks/useConfirm";
@@ -33,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ArrowLeftRight, Check, Copy, Info, Pencil, Plug, Plus, Power, Trash2, Radio, Globe, Network, Flame, AlertTriangle } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, Info, Pencil, Plug, Plus, Power, SlidersHorizontal, Trash2, Radio, Globe, Network, Flame, AlertTriangle } from "lucide-react";
 import type { Listener } from "./components/types";
 import { emptyCreateForm, emptyEditForm, isTLSScheme } from "./components/types";
 import { useListenersData } from "./components/useListenersData";
@@ -41,8 +43,21 @@ import type { CreateListenerForm, EditListenerForm } from "./components/types";
 import { ListenerHealthCell } from "./components/ListenerHealthCell";
 import { healthForListener, isProblemHealth } from "@/lib/listener-health";
 
+const DnsTab = lazy(() => import("@/pages/dns/DnsPage"));
+
 export default function ListenersPageContent() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "dns" ? "dns" : "listeners";
+  const setActiveTab = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "dns") {
+      params.set("tab", "dns");
+    } else {
+      params.delete("tab");
+    }
+    setSearchParams(params, { replace: true });
+  };
   const {
     listeners,
     loading,
@@ -261,6 +276,10 @@ export default function ListenersPageContent() {
               payload to paths.circuitBreaker.config. The page owns it, and it
               also carries the reset/toggle actions and event history that the
               dialog never had. */}
+          <Button variant="outline" render={<Link to="/opsec?tab=circuit-breaker" />}>
+            <SlidersHorizontal className="size-4" />
+            <span>{t("listeners.breaker_config")}</span>
+          </Button>
           <Button onClick={() => setShowCreate(true)}>
             <Plus className="size-4" />
             <span>{t("listeners.create_listener")}</span>
@@ -268,7 +287,19 @@ export default function ListenersPageContent() {
         </>
       }
     >
-      <div className="space-y-3">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList sticky>
+          <TabsTrigger value="listeners">
+            <Radio className="size-3.5" />
+            <span>{t("nav.listeners")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="dns">
+            <Network className="size-3.5" />
+            <span>{t("nav.dns")}</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="listeners" className="mt-0 space-y-3">
       {error && (
         <DataError
           message={error}
@@ -627,7 +658,15 @@ export default function ListenersPageContent() {
         </DialogContent>
       </Dialog>
       {modal}
-      </div>
+        </TabsContent>
+
+        <TabsContent value="dns" className="mt-0">
+          <Suspense fallback={<PageSpinner />}>
+            <DnsTab embedded />
+          </Suspense>
+        </TabsContent>
+      </Tabs>
     </PageContainer>
   );
 }
+

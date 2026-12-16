@@ -1,10 +1,26 @@
 /**
  * Route id -> lazy page import, shared by the router table (src/router.tsx)
  * and nav prefetching (src/lib/route-prefetch.ts).
+ *
+ * Keeping the map in its own module matters: prefetch must request the exact
+ * same dynamic import the router's lazy() will use, otherwise Vite would emit
+ * (and the browser would fetch) a second chunk for the same page. This module
+ * holds only import stubs, so it stays tiny in the entry chunk.
  */
 export const ROUTE_PAGE_IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   beacons: () => import("@/pages/beacons/BeaconsPageContent"),
-  listeners: () => import("@/pages/listeners/ListenersPageContent"),
+  "post-exploitation": () => import("@/pages/post-exploitation/PostExploitationPage"),
+  ai: () => import("@/pages/ai/AIPageContent"),
+  audit: () => import("@/pages/audit/AuditPage"),
+  bof: () => import("@/pages/bof/BOFPage"),
+  credentials: () => import("@/pages/credentials/CredentialsPageContent"),
+  dashboard: () => import("@/pages/dashboard/DashboardPage"),
   "payload-generator": () => import("@/pages/payload-generator/PayloadGeneratorPage"),
+  infrastructure: () => import("@/pages/infrastructure/InfrastructurePageContent"),
+  listeners: () => import("@/pages/listeners/ListenersPageContent"),
+  loot: () => import("@/pages/loot/LootPage"),
+  opsec: () => import("@/pages/opsec/OpsecPage"),
+  pivoting: () => import("@/pages/pivoting/PivotingPageContent"),
   settings: () => import("@/pages/settings/SettingsPage"),
+  events: () => import("@/pages/events/components/EventsPageContent"),
 };

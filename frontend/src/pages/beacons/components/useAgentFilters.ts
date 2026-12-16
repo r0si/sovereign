@@ -26,8 +26,8 @@ export function useAgentFilters(beacons: Beacon[]) {
   // operations failed on each beacon; "how long ago" is part of that
   // question, so the operator picks the window.
   const [failureWindow, setFailureWindow] = useState<FailureWindow>("24h");
-  const [viewMode, setViewMode] = useState<"table" | "grid">("grid");
-  const [groupByHost, setGroupByHost] = useState(true);
+  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
+  const [groupByHost, setGroupByHost] = useState(false);
   const [visibleCols, setVisibleCols] = useState<Record<string, boolean>>({
     hostname: true, username: true, os: true, ip: true, last_seen: true,
     window: true, lock: true, tasks: true, status: true, version: true,

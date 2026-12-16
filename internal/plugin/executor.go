@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // execResult contains the raw output of a script execution.
@@ -256,6 +258,7 @@ func (e *executor) run(ctx context.Context, pluginDir string, m *Manifest, input
 
 	args := interpreterArgs(m.Interpreter, m.Entry)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	winproc.HideConsole(cmd)
 	cmd.Dir = pluginDir
 	// New process group on Unix so timeout/guard can kill the whole tree.
 	isolateProcessGroup(cmd)

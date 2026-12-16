@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // checkCgoCrossCompiler returns an error if CGO cross-compilation for
@@ -244,6 +246,7 @@ func buildAgentBinaryDLL(ctx context.Context, goCmd, workDir, ldflags, outPath s
 		"-buildvcs=false",
 		".",
 	)...)
+	winproc.HideConsole(cmd)
 	cmd.Dir = workDir
 	cmd.Env = goToolchainEnv(win7,
 		"GOOS="+goos,

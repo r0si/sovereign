@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // finalizePE applies the full per-build PE forensic randomization pipeline:
@@ -540,6 +542,7 @@ func maybeCompressUPX(ctx context.Context, outPath string, cfg ImplantConfig, fo
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, upxPath, "--lzma", "-q", outPath)
+	winproc.HideConsole(cmd)
 	cmd.Env = goModuleEnv()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

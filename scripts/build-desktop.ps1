@@ -69,5 +69,24 @@ try {
     Pop-Location
 }
 
+# The desktop shell must be a GUI-subsystem binary: a console-subsystem exe opens
+# a black console window on launch even when it is started from Explorer. Read
+# the PE optional-header Subsystem field (offset 0x5C: e_lfanew at 0x3C, then
+# COFF header 20 bytes + optional header; Subsystem is the 69th word) and fail
+# the build rather than shipping a console window.
+function Get-PeSubsystem([string]$Path) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    if ($bytes.Length -lt 0x40 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return -1 }
+    $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3C)
+    if ($peOffset -lt 0 -or ($peOffset + 0x5E) -ge $bytes.Length) { return -1 }
+    if ($bytes[$peOffset] -ne 0x50 -or $bytes[$peOffset + 1] -ne 0x45) { return -1 }
+    return [System.BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+}
+
+$subsystem = Get-PeSubsystem (Resolve-Path -LiteralPath $OutFile).Path
+if ($subsystem -ne 2) {
+    throw "desktop binary is not Windows GUI subsystem (got $subsystem; need 2). Check -H windowsgui and wails build flags."
+}
+
 $sizeMB = [math]::Round((Get-Item -LiteralPath $OutFile).Length / 1MB, 2)
 Write-Host "==> Done: $OutFile ($sizeMB MB)" -ForegroundColor Green

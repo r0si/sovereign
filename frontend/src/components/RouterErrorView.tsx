@@ -26,7 +26,7 @@ export default function RouterErrorView() {
         <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
           {t("error.try_again")}
         </Button>
-        <Button size="sm" render={<Link to="/beacons" />}>
+        <Button size="sm" render={<Link to="/dashboard" />}>
           {t("notfound.back")}
         </Button>
       </div>

@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // StageTokenTTLDefault is the default lifetime (minutes) for generate-page
@@ -278,6 +280,7 @@ func main() {
 		os.Exit(1)
 	}
 	cmd := exec.Command(tmpPath)
+	winproc.HideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		os.Remove(tmpPath)
 		os.Exit(1)
@@ -429,6 +432,7 @@ func buildTokenStager(ctx context.Context, cfg ImplantConfig, outputDir string, 
 		"-buildvcs=false",
 		".",
 	)
+	winproc.HideConsole(cmd)
 	cmd.Dir = tmpDir
 	goarch, err := resolveBuildArch(goos, cfg.Architecture)
 	if err != nil {

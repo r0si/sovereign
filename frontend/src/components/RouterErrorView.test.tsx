@@ -23,7 +23,7 @@ it("keeps loader exception details out of the error view and offers navigation",
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("error.boundary_message");
     expect(alert.textContent).not.toContain(rawMessage);
-    expect(screen.getByRole("link", { name: "notfound.back" }).getAttribute("href")).toBe("/beacons");
+    expect(screen.getByRole("link", { name: "notfound.back" }).getAttribute("href")).toBe("/dashboard");
     expect(screen.getByRole("button", { name: "error.try_again" })).toBeTruthy();
   } finally {
     router.dispose();

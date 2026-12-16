@@ -193,4 +193,23 @@ describe("AgentTokenPage", () => {
     // …and the PID draft from the old agent must be gone (submit disabled).
     await waitFor(() => expect((stealButton() as HTMLButtonElement).disabled).toBe(true));
   });
+  it("sends only a vault credential reference in Vault mode", async () => {
+    render(<AgentTokenPage />);
+    await screen.findByRole("combobox");
+    fireEvent.click(screen.getByTestId("token-mode-vault"));
+    fireEvent.focus(screen.getByTestId("credential-picker-search"));
+    await screen.findByTestId("credential-picker-option-7");
+    fireEvent.change(screen.getByTestId("credential-picker-select"), { target: { value: "7" } });
+
+    expect(screen.queryByLabelText("agents.token_password")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "agents.token_make" }));
+    });
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(paths.agents.tokenMake("a1"), { credential_id: "7" }));
+    const body = vi.mocked(api.post).mock.calls.find(([p]) => String(p) === paths.agents.tokenMake("a1"))?.[1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty("password");
+    expect(body).not.toHaveProperty("user");
+    expect(body).not.toHaveProperty("domain");
+  });
 });

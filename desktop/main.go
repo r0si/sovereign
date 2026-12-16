@@ -17,6 +17,8 @@ import (
 )
 
 func main() {
+	hideAttachedConsole()
+
 	cfgDir, err := DefaultConfigDir()
 	if err != nil {
 		slog.Error("failed to resolve config directory", "err", err)

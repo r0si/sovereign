@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 // Build preflight: what the SERVER would need in order to build, checked from the server's own process.
@@ -103,7 +105,9 @@ func (s *Server) handleBuildToolchain(c *gin.Context) {
 func commandOutput(binary string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), toolchainCheckTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binary, args...).CombinedOutput()
+	probeCmd := exec.CommandContext(ctx, binary, args...)
+	winproc.HideConsole(probeCmd)
+	output, err := probeCmd.CombinedOutput()
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", context.DeadlineExceeded
 	}

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/r0si/sovereign/pkg/winproc"
 )
 
 const (
@@ -118,7 +120,9 @@ func GoToolchainFingerprint() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, goCmd, "version").Output()
+	goVersionCmd := exec.CommandContext(ctx, goCmd, "version")
+	winproc.HideConsole(goVersionCmd)
+	out, err := goVersionCmd.Output()
 	if err != nil || ctx.Err() != nil {
 		return fingerprintUnavailable
 	}
