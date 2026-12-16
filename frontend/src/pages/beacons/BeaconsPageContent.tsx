@@ -17,11 +17,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DataError } from "@/components/ui/data-state";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageSpinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Pagination } from "@/components/ui/pagination";
 
-const TopologyTab = lazy(() => import("@/pages/topology/TopologyPage"));
 import { AgentFilters } from "./components/AgentFilters";
 import { AgentBulkBar } from "./components/AgentBulkBar";
 import { AgentGrid } from "./components/AgentGrid";
@@ -78,19 +75,14 @@ export function parseAgentSavedViewState(state: Record<string, unknown>): AgentS
     linked: state.linked === "direct" || state.linked === "chained" ? state.linked : "",
     sortKey: AGENT_SORT_KEYS.find((key) => key === state.sortKey) ?? "last_seen",
     sortDir: state.sortDir === "asc" || state.sortDir === "desc" ? state.sortDir : "desc",
-    viewMode: state.viewMode === "table" || state.viewMode === "grid" ? state.viewMode : "table",
-    groupByHost: state.groupByHost === true,
+    viewMode: state.viewMode === "table" || state.viewMode === "grid" ? state.viewMode : "grid",
+    groupByHost: state.groupByHost !== false,
     failureWindow: FAILURE_WINDOWS.find((failureWindow) => failureWindow === state.failureWindow) ?? "24h",
   };
 }
 
 export default function AgentsPageContent() {
   const { t } = useI18n();
-  const [surfaceTab, setSurfaceTab] = useState<"list" | "topology">(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "topology"
-      ? "topology"
-      : "list",
-  );
   const isMobile = useAppStore((state) => state.isMobile);
   const navigate = useNavigate();
   const { subscribe, connected } = useWS();
@@ -328,6 +320,7 @@ export default function AgentsPageContent() {
   }, [beacons]);
 
   const { onlineCount, staleCount, offlineCount, windowsCount, linuxCount, darwinCount } = counts;
+  // SilverFox-like host tree: grouped cards first, table stays one click away.
   const effectiveViewMode = isMobile ? "grid" : viewMode;
 
   const emptyColSpan = Object.values(visibleCols).filter(Boolean).length + 2;
@@ -336,7 +329,7 @@ export default function AgentsPageContent() {
     <PageContainer
       title={t("agents.title")}
       subtitle={`${total} ${t("agents.total_label")} · ${onlineCount} ${t("nav.online_label")}${staleCount > 0 ? `, ${staleCount} ${t("agents.stale_label")}` : ""}${offlineCount > 0 ? `, ${offlineCount} ${t("agents.offline_label")}` : ""}`}
-      actions={surfaceTab === "list" ? <AgentsToolbar
+      actions={<AgentsToolbar
         t={t}
         bulkMode={bulkMode}
         onToggleBulk={() => { setBulkMode((p) => !p); if (!bulkMode) setSelected(new Set()); }}
@@ -349,14 +342,8 @@ export default function AgentsPageContent() {
         groupByHost={groupByHost}
         onToggleGroupByHost={() => setGroupByHost((p) => !p)}
         onRefresh={() => { setPage(1); loadBeacons(); }}
-      /> : undefined}
+      />}
     >
-      <Tabs value={surfaceTab} onValueChange={(v) => setSurfaceTab(v === "topology" ? "topology" : "list")}>
-        <TabsList sticky>
-          <TabsTrigger value="list">{t("nav.beacons")}</TabsTrigger>
-          <TabsTrigger value="topology">{t("nav.topology")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="list">
       {error && (
         <DataError
           message={error}
@@ -604,15 +591,6 @@ export default function AgentsPageContent() {
         currentUser={currentOperator}
         canForce={canForceLock}
       />
-        </TabsContent>
-        <TabsContent value="topology">
-          {surfaceTab === "topology" && (
-            <Suspense fallback={<PageSpinner />}>
-              <TopologyTab embedded />
-            </Suspense>
-          )}
-        </TabsContent>
-      </Tabs>
     </PageContainer>
   );
 }

@@ -5,7 +5,7 @@ import { ROUTE_PAGE_IMPORTS } from "./route-imports";
  * three: each entry is a full page chunk, and speculative bandwidth on a C2
  * console should stay a rounding error.
  */
-const IDLE_PREFETCH_PATHS = ["/dashboard", "/beacons", "/listeners"];
+const IDLE_PREFETCH_PATHS = ["/beacons", "/payload-generator", "/listeners"];
 
 /** Route ids whose import already started (hover fires repeatedly). */
 const started = new Set<string>();

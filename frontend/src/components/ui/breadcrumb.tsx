@@ -24,7 +24,7 @@ function Breadcrumb() {
   const { pathname } = useLocation();
   const { t } = useI18n();
 
-  if (!pathname || pathname === "/dashboard") return null;
+  if (!pathname || pathname === "/beacons") return null;
 
   const segments = pathname.split("/").filter(Boolean);
   // Top-level single-segment pages already render their own h1 title;
@@ -32,7 +32,7 @@ function Breadcrumb() {
   if (segments.length <= 1) return null;
 
   const items: { label: string; href?: string }[] = [
-    { label: t("nav.dashboard"), href: "/dashboard" },
+    { label: t("nav.beacons"), href: "/beacons" },
   ];
 
   let accPath = "";

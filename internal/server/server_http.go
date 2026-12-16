@@ -60,7 +60,6 @@ func (s *Server) newPlaneEngine() *gin.Engine {
 	r.Use(middleware.SecurityHeaders(s.cfg != nil && s.cfg.Server.TLSEnabled))
 	r.Use(middleware.NoCache())
 	r.Use(middleware.ErrorHandler())
-	r.Use(middleware.RequestLogger())
 	r.Use(middleware.CORSWithOrigins(func() []string {
 		s.configMu.RLock()
 		defer s.configMu.RUnlock()

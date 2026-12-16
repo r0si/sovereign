@@ -3,14 +3,7 @@
 // so a page added here is automatically labelled everywhere.
 import type { LucideIcon } from "lucide-react";
 import type { PermissionKey } from "./permission-keys";
-import {
-  Activity, Bot, Shield, Bug, Clock, Crosshair,
-  Boxes,
-  Radio, Server, Key, Archive,
-  Route,
-  FileCode,
-  Settings,
-} from "lucide-react";
+import { Bug, Boxes, Radio, Settings } from "lucide-react";
 
 interface NavItemDef {
   href: string;
@@ -46,21 +39,9 @@ interface NavSectionDef {
  *  `sidebar: false` items stay routed, searchable in Ctrl+K and labelled in
  *  breadcrumbs, but the rail only carries the operator's daily destinations. */
 export const NAV_ITEMS: NavItemDef[] = [
-  { href: "/dashboard", labelKey: "nav.dashboard", icon: Activity, perms: ["agents.read"] },
   { href: "/beacons", labelKey: "nav.beacons", icon: Bug, badge: "agents", perms: ["agents.read"] },
-  { href: "/post-exploitation", labelKey: "nav.post_exploitation", icon: Crosshair, perms: ["agents.read"] },
+  { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
   { href: "/listeners", labelKey: "nav.listeners", icon: Radio, badge: "listeners", perms: ["listeners.read"] },
-  { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
-  { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
-  { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
-  { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
-  { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
-  // Palette-only pages: reachable from Ctrl+K and direct links.
-  { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"], sidebar: false },
-  { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server, sidebar: false },
-  { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"], sidebar: false },
-  { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"], sidebar: false },
-  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, sidebar: false },
   { href: "/settings", labelKey: "nav.settings", icon: Settings, sidebar: false },
 ];
 

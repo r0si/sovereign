@@ -67,13 +67,10 @@ const MAIN_ROUTES: MainRoute[] = [
  *  zh keys in the base zh dictionary. At most two namespaces per page. */
 function zhNamespacesFor(pathname: string): string[] {
   if (pathname === "/settings") return ["settings", "generate"];
-  if (pathname === "/payload-generator") return ["generate", "listeners", "profiles"];
-  if (pathname === "/listeners") return ["listeners", "generate", "dashboard"];
+  if (pathname === "/payload-generator") return ["generate", "listeners"];
+  if (pathname === "/listeners") return ["listeners", "generate"];
   if (pathname.startsWith("/listeners/")) return ["listeners"];
-  if (pathname === "/ai") return ["ai"];
-  if (pathname === "/credentials") return ["cred"];
-  if (pathname === "/beacons") return ["agents", "generate", "topology"];
-  if (pathname === "/post-exploitation") return ["agents"];
+  if (pathname === "/beacons") return ["agents", "generate"];
   if (pathname.startsWith("/beacons/")) {
     const rest = pathname.slice("/beacons/".length).split("/");
     if (rest.length >= 2) {
@@ -83,15 +80,8 @@ function zhNamespacesFor(pathname: string): string[] {
         return ["agents"];
       }
     }
-    return ["agents", "ai", "generate", "cred"];
+    return ["agents", "generate"];
   }
-  if (pathname === "/dashboard") return ["dashboard", "listeners", "tasks"];
-  if (pathname === "/events") return ["tasks", "ai"];
-  if (pathname === "/bof") return ["bof"];
-  if (pathname === "/loot") return ["agents"];
-  if (pathname === "/pivoting") return ["pivoting"];
-  if (pathname === "/opsec") return ["opsec"];
-  if (pathname === "/infrastructure") return ["infra", "domain_fronting"];
   return [];
 }
 
@@ -167,13 +157,13 @@ export const router = createBrowserRouter([
   {
     path: "/",
     // Single-exe desktop architecture: no account, no password, no server
-    // picker. The console opens straight into the dashboard.
-    element: <Navigate to="/dashboard" replace />,
+    // picker. The console opens straight into the host tree.
+    element: <Navigate to="/beacons" replace />,
     errorElement: <RouterErrorView />,
   },
   {
     path: "/connect",
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to="/beacons" replace />,
     errorElement: <RouterErrorView />,
   },
   {

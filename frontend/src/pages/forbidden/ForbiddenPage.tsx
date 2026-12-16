@@ -14,7 +14,7 @@ export default function ForbiddenPage() {
       icon={<ShieldAlert className="size-7" aria-hidden="true" />}
       title={t("forbidden.title")}
       message={t("forbidden.message")}
-      action={<Button render={<Link to="/dashboard" />}>{t("forbidden.back")}</Button>}
+      action={<Button render={<Link to="/beacons" />}>{t("forbidden.back")}</Button>}
     />
   );
 }

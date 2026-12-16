@@ -1,10 +1,8 @@
 import { registerFragment } from "@/lib/i18n";
 import { enAgents } from "@/lib/i18n/fragments/en.agents";
-import { enAI } from "@/lib/i18n/fragments/en.ai";
 import { enCred } from "@/lib/i18n/fragments/en.cred";
 import { enGenerate } from "@/lib/i18n/fragments/en.generate";
 registerFragment(enAgents);
-registerFragment(enAI);
 registerFragment(enCred);
 registerFragment(enGenerate);
 
@@ -40,7 +38,7 @@ import AgentStatsGrid from "./components/AgentStatsGrid";
 import AgentChildList from "./components/AgentChildList";
 import AgentStatusBar from "./components/AgentStatusBar";
 import QuickShellSection from "./components/QuickShellSection";
-import { AISuggestCard } from "./components/AISuggestCard";
+import HostControlPanel from "./components/HostControlPanel";
 import NotesTagsSection from "./components/NotesTagsSection";
 // Below-fold sections load on demand so the detail chunk parses faster.
 const ConnectionLogSection = lazy(() => import("./components/ConnectionLogSection"));
@@ -458,7 +456,7 @@ export default memo(function BeaconDetailPage({ agentId: agentIdProp, onClose }:
         </div>
 
         <aside className="flex min-w-0 flex-col gap-(--page-gap) lg:sticky lg:top-4">
-          <AISuggestCard agentId={id} online={status === "online"} />
+          <HostControlPanel agentId={id} online={status === "online"} />
           <AgentStatsGrid
             agent={agent as Partial<AgentDetailExt>}
             linkQuality={data?.link_quality}

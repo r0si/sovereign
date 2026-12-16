@@ -7,7 +7,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { MetaChip } from "@/components/ui/meta-chip";
 import { StatusBadge } from "@/components/ui/status-indicator";
 import type { AgentDetail, AgentStatus } from "@/types/agent";
-import { Activity, Apple, Bot, Crown, FolderOpen, Key, Link as LinkIcon, MapPin, Monitor, MoreHorizontal, PictureInPicture2, Radio, RefreshCw, ScrollText, Shield, Skull, SlidersHorizontal, Terminal, Trash2 } from "lucide-react";
+import { Activity, Apple, Crown, FolderOpen, Key, Link as LinkIcon, MapPin, Monitor, MoreHorizontal, PictureInPicture2, Radio, RefreshCw, Shield, Skull, SlidersHorizontal, Terminal, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/lib/i18n";
@@ -157,10 +157,6 @@ export default memo(function AgentHeader({
               <span className="text-micro opacity-70"><QualityMark quality="hardened" /></span>
               <kbd className="ml-0.5 text-micro-sm opacity-50">D</kbd>
             </Button>
-            <Button variant="outline" size="sm" render={<Link to={`/ai?agent=${encodeURIComponent(agentId)}`} />}>
-              <Bot className="size-4" />
-              {t("ai.open_for_agent")}
-            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="secondary" size="sm" className="gap-1.5"><MoreHorizontal className="size-4" /> {t("agents.header_more")}</Button>} />
               <DropdownMenuContent className="w-52">
@@ -191,11 +187,6 @@ export default memo(function AgentHeader({
                 )}
                 <DropdownMenuItem render={<Link to={`/beacons/${agentId}/config`} />}><SlidersHorizontal className="size-4" /> {t("agents.config_hot_config")}</DropdownMenuItem>
                 <DropdownMenuItem render={<Link to={`/beacons/${agentId}/traffic`} />}><Activity className="size-4" /> {t("agents.traffic_title")}</DropdownMenuItem>
-                {can("audit.read") && (
-                  <DropdownMenuItem render={<Link to={`/audit?tab=operations&agent_id=${encodeURIComponent(agentId)}`} />}>
-                    <ScrollText className="size-4" /> {t("agents.header_operations")}
-                  </DropdownMenuItem>
-                )}
                 {onMigrate && can("agents.write") && (
                   <DropdownMenuItem onClick={onMigrate}><RefreshCw className="size-4" /> {t("agents.header_migrate")}</DropdownMenuItem>
                 )}

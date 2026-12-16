@@ -13,7 +13,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType>({
   theme: DEFAULT_THEME,
   setTheme: () => {},
-  resolved: "light",
+  resolved: DEFAULT_THEME === "dark" ? "dark" : "light",
 });
 
 function colorSchemeQuery(): MediaQueryList | null {

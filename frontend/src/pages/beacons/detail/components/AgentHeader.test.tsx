@@ -28,27 +28,15 @@ async function openMore() {
   fireEvent.click(screen.getByRole("button", { name: /agents\.header_more/ }));
 }
 
-describe("AgentHeader operation-log link", () => {
+describe("AgentHeader menu", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     can.mockImplementation((permission: PermissionKey) => permissions?.includes(permission) ?? false);
     permissions = null;
   });
 
-  it("opens the beacon's operations log when audit.read is granted", async () => {
+  it("does not link to the removed audit workspace even with audit.read", async () => {
     can.mockReturnValue(true);
-    renderHeader();
-    await openMore();
-
-    const item = await screen.findByRole("menuitem", { name: /agents\.header_operations/ });
-    expect(item.getAttribute("href")).toBe(
-      "/audit?tab=operations&agent_id=11111111-2222-4333-8444-555555555555",
-    );
-    expect(can).toHaveBeenCalledWith("audit.read");
-  });
-
-  it("hides the link without audit.read", async () => {
-    can.mockReturnValue(false);
     renderHeader();
     await openMore();
 

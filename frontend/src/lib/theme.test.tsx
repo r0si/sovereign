@@ -81,12 +81,12 @@ describe("ThemeProvider", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns the light defaults outside a provider", () => {
+  it("returns the dark defaults outside a provider", () => {
     const { result } = renderHook(() => useTheme());
-    expect(result.current.theme).toBe("light");
-    expect(result.current.resolved).toBe("light");
+    expect(result.current.theme).toBe("dark");
+    expect(result.current.resolved).toBe("dark");
     act(() => result.current.setTheme("dark")); // context default is a no-op
-    expect(result.current.theme).toBe("light");
+    expect(result.current.theme).toBe("dark");
   });
 
   it("applies the stored theme on boot", async () => {
@@ -95,45 +95,50 @@ describe("ThemeProvider", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("ignores an unknown stored theme and stays light", async () => {
+  it("ignores an unknown stored theme and stays dark", async () => {
     localStorage.setItem("sovereign_theme", "neon");
-    await mount("light|light");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    await mount("dark|dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("setTheme persists the choice and toggles the dark class", async () => {
-    await mount("light|light");
+    await mount("dark|dark");
+    fireEvent.click(screen.getByTestId("to-light"));
+    expect(localStorage.getItem("sovereign_theme")).toBe("light");
+    expect(screen.getByTestId("probe").textContent).toBe("light|light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     fireEvent.click(screen.getByTestId("to-dark"));
     expect(localStorage.getItem("sovereign_theme")).toBe("dark");
     expect(screen.getByTestId("probe").textContent).toBe("dark|dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-
-    fireEvent.click(screen.getByTestId("to-light"));
-    expect(localStorage.getItem("sovereign_theme")).toBe("light");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
   it("system follows prefers-color-scheme and reacts to media changes", async () => {
-    await mount("light|light");
+    await mount("dark|dark");
     fireEvent.click(screen.getByTestId("to-system"));
     expect(localStorage.getItem("sovereign_theme")).toBe("system");
+    expect(screen.getByTestId("probe").textContent).toBe("system|light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    media.matches = false;
+    act(() => fireMediaChange());
+    expect(screen.getByTestId("probe").textContent).toBe("system|light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     media.matches = true;
     act(() => fireMediaChange());
-    expect(screen.getByTestId("probe").textContent).toBe("system|dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("media changes are ignored while a fixed theme is stored", async () => {
-    await mount("light|light");
-    fireEvent.click(screen.getByTestId("to-light"));
+    await mount("dark|dark");
+    fireEvent.click(screen.getByTestId("to-dark"));
 
-    media.matches = true;
+    media.matches = false;
     act(() => fireMediaChange());
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(screen.getByTestId("probe").textContent).toBe("light|light");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(screen.getByTestId("probe").textContent).toBe("dark|dark");
   });
 
   it("removes the media listener on unmount", async () => {
@@ -152,11 +157,11 @@ describe("ThemeProvider", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new DOMException("Blocked", "SecurityError");
     });
-    await mount("light|light");
+    await mount("dark|dark");
   });
 
   it("keeps system mode working in memory when preference writes fail", async () => {
-    await mount("light|light");
+    await mount("dark|dark");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Full", "QuotaExceededError");
     });

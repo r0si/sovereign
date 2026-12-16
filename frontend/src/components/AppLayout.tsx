@@ -2,7 +2,6 @@
 import { useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import ScrollToTop from "@/components/ScrollToTop";
 import GlobalInteractDock from "@/components/GlobalInteractDock";
-import TelemetryCollector from "@/components/TelemetryCollector";
 import RateLimitBanner from "@/components/RateLimitBanner";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import WsOutboxToast from "@/components/WsOutboxToast";
@@ -192,7 +191,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <ShortcutsHelp />
         <CommandPalette />
       </Suspense>
-      <TelemetryCollector />
       {/* Session/link banners live inside the authenticated shell: they need
           the full dictionary and have nothing to say on the login page. */}
       <RateLimitBanner />

@@ -985,9 +985,6 @@ func (s *Server) InitOptimizations(configPath string) {
 }
 
 func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serves
-	// Request logging middleware
-	s.router.Use(middleware.RequestLogger())
-
 	// CORS middleware — applies to all routes
 	s.router.Use(middleware.CORSWithOrigins(func() []string {
 		s.configMu.RLock()

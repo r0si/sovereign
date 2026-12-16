@@ -1152,30 +1152,6 @@ func (s *Server) AuditMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Log the request before processing
-		var user string
-		if u, exists := c.Get("user"); exists {
-			if s, ok := u.(string); ok {
-				user = s
-			} else {
-				user = "anonymous"
-			}
-		} else {
-			user = "anonymous"
-		}
-
-		ip := c.ClientIP()
-		if ip == "" {
-			ip = c.Request.RemoteAddr
-		}
-
-		slog.Info("API access",
-			"method", c.Request.Method,
-			"path", path,
-			"user", user,
-			"ip", ip,
-		)
-
 		// Process the request
 		c.Next()
 
