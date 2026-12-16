@@ -19,7 +19,6 @@ import NotFound from "@/pages/NotFound";
 import Forbidden from "@/pages/forbidden/ForbiddenPage";
 import { ROUTE_PAGE_IMPORTS } from "@/lib/route-imports";
 import { useAppStore } from "@/lib/store";
-import { isDesktop } from "@/lib/desktopBridge";
 import type { PermissionKey } from "@/lib/permission-keys";
 
 const lazyPage = (imp: () => Promise<{ default: unknown }>) =>
@@ -31,13 +30,6 @@ const MAIN_PAGES: Record<string, ReturnType<typeof lazyPage>> = Object.fromEntri
   Object.entries(ROUTE_PAGE_IMPORTS).map(([name, load]) => [name, lazyPage(load)]),
 );
 
-// The login route is lazy like every other page. The sign-in form is the only
-// first-paint route that pulled in zod (its validation schema), which kept the
-// whole zod vendor chunk in the critical path for operators who never saw the
-// form; splitting it drops that chunk from first paint. The 401 handler warms
-// this chunk before redirecting (src/lib/login-preload.ts), so an expired
-// session still lands on an instantly painting form.
-const LoginPage = lazyPage(() => import("@/pages/login/LoginPage"));
 const ConnectPage = lazyPage(() => import("@/pages/connect/ConnectPage"));
 const BeaconDetailPage = lazyPage(() => import("@/pages/beacons/detail/BeaconDetailPage"));
 const BeaconConfigPage = lazyPage(() => import("@/pages/beacons/detail/config/ConfigPage"));
@@ -175,19 +167,14 @@ function RouteErrorBoundary({ routeKey, children }: { routeKey: string; children
 export const router = createBrowserRouter([
   {
     path: "/",
-    // HomePage was a spinner + navigate("/dashboard") stub; the redirect is
-    // expressed directly so no chunk loads before the destination.
-    element: <Navigate to={isDesktop() ? "/connect" : "/dashboard"} replace />,
+    // The Windows desktop client is the only console. The root always starts
+    // at server selection/login; there is no browser login page.
+    element: <Navigate to="/connect" replace />,
     errorElement: <RouterErrorView />,
   },
   {
     path: "/connect",
     element: withSuspense(<ConnectPage />),
-    errorElement: <RouterErrorView />,
-  },
-  {
-    path: "/login",
-    element: withSuspense(<LoginPage />),
     errorElement: <RouterErrorView />,
   },
   {

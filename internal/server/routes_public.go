@@ -11,17 +11,13 @@ import (
 // engines (server.console_listen) or by one (the default). The operator entries must
 // never land on the beacon engine: that is the port a redirector points at.
 //
-// registerOperatorPublicRoutes registers the login endpoints, the language setter and
-// the console's own WebSockets. The login endpoints sit on the operator plane: the IP
-// allowlist and mTLS gates apply before any credential processing.
+// registerOperatorPublicRoutes registers the API login endpoint and the console's own
+// WebSockets. The login endpoint sits on the operator plane: the IP allowlist and mTLS
+// gates apply before any credential processing. There is no browser UI served here;
+// the Windows desktop client is the only console.
 func (s *Server) registerOperatorPublicRoutes(engine *gin.Engine) {
 	loginRateLimiter := middleware.NewRateLimiter(s.ctx, LoginRequestRate, LoginRateWindow)
-	engine.GET("/login", s.operatorPlaneGuard(), s.handleLoginPage)
-	engine.POST("/login", s.operatorPlaneGuard(), loginRateLimiter.Limit(), middleware.RequestBodyLimit(MaxJSONBodySize), s.handleLogin)
 	engine.POST("/api/login", s.operatorPlaneGuard(), loginRateLimiter.Limit(), middleware.RequestBodyLimit(MaxJSONBodySize), s.handleLogin)
-	engine.GET("/lang/set", s.handleSetLanguage)
-	langRateLimiter := middleware.NewRateLimiter(s.ctx, 10, time.Minute)
-	engine.POST("/lang/set", middleware.RequestBodyLimit(MaxJSONBodySize), langRateLimiter.Limit(), s.handleSetLanguage)
 	operatorWSRateLimiter := middleware.NewRateLimiter(s.ctx, 10, time.Minute)
 	engine.GET("/ws", operatorWSRateLimiter.Limit(), s.handleWebSocket)
 	engine.GET("/ws/operator", operatorWSRateLimiter.Limit(), s.operatorPlaneGuard(), s.handleOperatorWS)

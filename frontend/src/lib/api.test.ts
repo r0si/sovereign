@@ -11,9 +11,6 @@ import {
   getRateLimitRetryAfter,
   parseRetryAfterSeconds,
 } from "./api";
-import { preloadLoginPage } from "./login-preload";
-
-vi.mock("./login-preload", () => ({ preloadLoginPage: vi.fn().mockResolvedValue(undefined) }));
 
 describe("formatThrownError", () => {
   it("uses the Error message without the class name prefix", () => {
@@ -100,29 +97,27 @@ describe("handleUnauthorized", () => {
     handleUnauthorized({ status: 403 });
     vi.advanceTimersByTime(100);
     expect(window.location.href).toBe(href);
-    expect(preloadLoginPage).not.toHaveBeenCalled();
   });
 
-  it("skips redirect when already on login", () => {
+  it("skips redirect when already on connect", () => {
     vi.stubGlobal("location", {
       ...window.location,
-      pathname: "/login",
+      pathname: "/connect",
       search: "",
-      href: "http://localhost/login",
+      href: "http://localhost/connect",
     });
     const assign = vi.fn();
     Object.defineProperty(window.location, "href", {
       configurable: true,
-      get: () => "http://localhost/login",
+      get: () => "http://localhost/connect",
       set: assign,
     });
     handleUnauthorized({ status: 401 });
     vi.advanceTimersByTime(100);
     expect(assign).not.toHaveBeenCalled();
-    expect(preloadLoginPage).not.toHaveBeenCalled();
   });
 
-  it("debounces concurrent 401s into one navigation with next", () => {
+  it("debounces concurrent 401s into one navigation to connect", () => {
     const hrefs: string[] = [];
     const loc = {
       pathname: "/agents/abc/shell",
@@ -145,11 +140,9 @@ describe("handleUnauthorized", () => {
     vi.advanceTimersByTime(100);
 
     expect(hrefs.length).toBe(1);
-    expect(hrefs[0]).toContain("/login?");
+    expect(hrefs[0]).toContain("/connect?");
     expect(hrefs[0]).toContain("expired=1");
-    expect(hrefs[0]).toMatch(/next=%2Fagents%2Fabc%2Fshell/);
-    // The login route is lazy; the redirect warms its chunk exactly once.
-    expect(preloadLoginPage).toHaveBeenCalledTimes(1);
+    expect(hrefs[0]).not.toContain("next=");
   });
 });
 

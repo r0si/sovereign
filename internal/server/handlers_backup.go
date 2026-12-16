@@ -46,17 +46,6 @@ func (s *Server) backupDir() string {
 	return filepath.Join(dataDir, "backups")
 }
 
-// removeStaleDBArtifacts deletes WAL/SHM sidecar files that belonged to the
-// pre-restore database. Without this, SQLite would try to replay the old
-// write-ahead log against the newly restored file on the next startup.
-func removeStaleDBArtifacts(dbPath string) {
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.Remove(dbPath + suffix); err != nil && !os.IsNotExist(err) {
-			slog.Warn("Failed to remove stale database sidecar", "path", dbPath+suffix, "error", err)
-		}
-	}
-}
-
 // verifyRestoredDB performs post-restore integrity checks on the SQLite database.
 func verifyRestoredDB(dbPath string) error {
 	f, err := os.Open(dbPath)
@@ -118,11 +107,12 @@ func (s *Server) prepareRestoreSource(src io.Reader, ext string) (io.Reader, err
 	return bytes.NewReader(plaintext), nil
 }
 
-// writeRestoredDB copies the source stream to a temp file in the database
-// directory, verifies it (magic, size, open, integrity_check, schema), saves
-// a timestamped copy of the LIVE database first, then atomically swaps.
-// The live database is left untouched if any step fails, and the pre-restore
-// copy allows manual rollback.
+// writeRestoredDB validates the source stream and stages it beside the live
+// database as a pending restore. The live file cannot be replaced while SQLite
+// has it open on Windows; the staged candidate is installed after the database
+// connection closes (shutdown) and applied on the next startup as a fallback.
+// The live database is untouched if any validation step fails, and the
+// pre-restore copy allows manual rollback.
 func writeRestoredDB(src io.Reader, dbPath string) error {
 	dir := filepath.Dir(dbPath)
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -157,11 +147,11 @@ func writeRestoredDB(src io.Reader, dbPath string) error {
 		prunePreRestores(dbPath, 3)
 	}
 
-	if err := os.Rename(tmpPath, dbPath); err != nil {
-		return fmt.Errorf("swap database file: %w", err)
+	candidate := db.RestoreCandidatePath(dbPath)
+	_ = os.Remove(candidate)
+	if err := os.Rename(tmpPath, candidate); err != nil {
+		return fmt.Errorf("stage restored database: %w", err)
 	}
-
-	removeStaleDBArtifacts(dbPath)
 	return nil
 }
 
@@ -246,8 +236,8 @@ func (s *Server) handleDBBackupList(c *gin.Context) {
 	respond(c, backups)
 }
 
-// requireSQLiteDB rejects maintenance operations that still rely on SQLite's
-// on-disk file format. PostgreSQL backup/restore have their own logical paths.
+// requireSQLiteDB rejects maintenance operations on a handle that is not the
+// SQLite database.
 var errSQLiteOnlyMaintenance = errors.New("this maintenance operation is SQLite only")
 
 func (s *Server) requireSQLiteDB(c *gin.Context) bool {
@@ -368,7 +358,7 @@ func (s *Server) handleRestoreFromUpload(c *gin.Context) {
 	slog.Info("Database restored from uploaded file", "filename", header.Filename, "size", header.Size)
 
 	respond(c, gin.H{
-		"message": "Database restored. Server will restart to apply changes.",
+		"message": "Database restore staged. The server will shut down; start it again to apply the restored database.",
 		"restart": true,
 	})
 
@@ -462,7 +452,7 @@ func (s *Server) handleRestoreFromFile(c *gin.Context) {
 	slog.Info("Database restored from backup", "backup", name, "size", fi.Size())
 
 	respond(c, gin.H{
-		"message": "Database restored. Server will restart to apply changes.",
+		"message": "Database restore staged. The server will shut down; start it again to apply the restored database.",
 		"restart": true,
 	})
 

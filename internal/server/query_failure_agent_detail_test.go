@@ -113,15 +113,6 @@ func TestMeshTopology_QueryFailureIsNotAnEmptyList(t *testing.T) {
 	})
 }
 
-// TestTimeline_QueryFailureIsNotAnEmptyList proves the merged timeline
-// refuses to answer with half its feeds missing: a silent drop shows a
-// partial history as if complete.
-func TestTimeline_QueryFailureIsNotAnEmptyList(t *testing.T) {
-	assertQueryFailureIs500(t, "timeline", "/api/timeline", func(s *Server, c *gin.Context) {
-		s.handleAPITimelineData(c)
-	})
-}
-
 // TestTagReads_QueryFailureIsNotAnEmptyList covers the inventory, per-agent,
 // and batch tag reads. Tags drive fleet classification and filters, so a
 // database failure must not look like an untagged fleet.

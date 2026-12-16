@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # One-click start for the Linux/macOS Sovereign bundle.
 #
-# The web console is embedded in the binary: no Node.js or Go toolchain is
-# required. PostgreSQL 18 is required; configure database.dsn in config.yaml
-# or set FORGEC2_DB_DSN before starting.
+# The operator API is headless and uses SQLite: no Node.js, Go toolchain, or
+# external database is required. The Windows Wails desktop client is the
+# console.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
@@ -28,9 +28,9 @@ fi
 cat <<'BANNER'
 
   Sovereign is starting.
-  Database : PostgreSQL (configure database.dsn or FORGEC2_DB_DSN)
-  Console  : https://127.0.0.1:8000/   (self-signed certificate: accept once)
-  Login    : the first start prints the generated "admin" password below.
+  Database : SQLite (data/db/sovereign.db)
+  API      : https://127.0.0.1:8000/   (self-signed certificate)
+  Desktop  : connect the Windows Wails client; the server prints the first-boot password.
   Stop     : press Ctrl+C in this terminal.
 
 BANNER

@@ -15,10 +15,8 @@ import (
 // writers contend, and the loser's write must ride out the contention instead
 // of failing the beacon (which would stall delivery until the next check-in).
 //
-// On PostgreSQL that contention surfaces as a serialization/deadlock error
-// (SQLSTATE 40001 / 40P01 — the direct analog of the SQLite-era SQLITE_BUSY) or
-// as a transient connection failure when the pool is exhausted or the server is
-// briefly unreachable. Both are retryable; everything else (constraint
+// SQLite reports contention as SQLITE_BUSY; transient connection failures are
+// retryable as well. Everything else (constraint
 // violations, bad SQL, a genuine logic bug) must return immediately so it is
 // never masked by a retry loop.
 //
@@ -35,8 +33,8 @@ const dbRetryBaseBackoff = 50 * time.Millisecond
 // real-time waits.
 var busyRetrySleep = time.Sleep
 
-// withBusyRetry runs fn, retrying transient PostgreSQL contention (serialization
-// / deadlock and connection failures) with linear backoff + jitter. Any other
+// withBusyRetry runs fn, retrying transient SQLite lock contention and
+// connection failures with linear backoff + jitter. Any other
 // error returns immediately. op names the call site for the DBBusyRetriesTotal
 // metric ("claim", "result", "sweep", "enroll").
 func (s *Server) withBusyRetry(op string, fn func() error) error {
@@ -63,9 +61,8 @@ func (s *Server) withBusyRetry(op string, fn func() error) error {
 	return err
 }
 
-// isTransientDBError reports whether err is a PostgreSQL failure worth retrying:
-// a serialization/deadlock conflict (the write-contention analog of SQLITE_BUSY)
-// or a transient connection problem (pool exhausted, server briefly down). It
+// isTransientDBError reports whether err is a database failure worth retrying:
+// SQLite lock contention or a transient connection problem. It
 // deliberately does NOT match constraint violations or SQL errors, which must
 // surface on the first attempt.
 func isTransientDBError(err error) bool {
@@ -76,26 +73,17 @@ func isTransientDBError(err error) bool {
 		return true
 	}
 	s := err.Error()
-	// Serialization / deadlock (SQLSTATE class 40): concurrent writers conflicted.
-	if strings.Contains(s, "deadlock detected") ||
-		strings.Contains(s, "could not serialize access") ||
-		strings.Contains(s, "SQLSTATE 40001") ||
-		strings.Contains(s, "SQLSTATE 40P01") {
-		return true
-	}
 	// Connection-level transient failures.
 	return strings.Contains(s, "connection refused") ||
-		strings.Contains(s, "too many clients") ||
-		strings.Contains(s, "database system is shutting down") ||
 		strings.Contains(s, "connection reset")
 }
 
 // withBusyRetryDB is withBusyRetry for single gorm statements: it returns the
 // last *gorm.DB so callers keep their .Error/.RowsAffected checks unchanged.
 //
-// Race note: a serialization conflict can (rarely) surface on COMMIT after the
-// write landed. A retry then sees RowsAffected==0 and follows the existing
-// duplicate path; the 5-minute reconcile heals any counter drift.
+// Race note: lock contention can surface after a write already landed. A retry
+// then sees RowsAffected==0 and follows the existing duplicate path; the
+// 5-minute reconcile heals any counter drift.
 func (s *Server) withBusyRetryDB(op string, fn func() *gorm.DB) *gorm.DB {
 	var res *gorm.DB
 	_ = s.withBusyRetry(op, func() error {

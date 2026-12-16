@@ -10,10 +10,7 @@ import (
 )
 
 // ensureTestImplant seeds the implant row a task references. Task.Agent is a
-// foreignKey association, so PostgreSQL enforces fk_tasks_agent; creating a
-// task with an arbitrary AgentID without the parent row fails there (SQLite
-// does not enforce it by default, which is why this only bites when the
-// PostreSQL-backed tests actually run).
+// foreignKey association, so the implant must exist before any task insert.
 func ensureTestImplant(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
 	if err := db.Clauses(clause.OnConflict{DoNothing: true}).

@@ -88,7 +88,7 @@ describe("ConnectPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Connect & Sign In/i }));
 
     await waitFor(() => {
-      expect(mockPost).toHaveBeenCalledWith("/login", { username: "admin", password: "Adm1nPass!" });
+      expect(mockPost).toHaveBeenCalledWith("/api/login", { username: "admin", password: "Adm1nPass!", remember_me: "" });
       expect(mockNavigate).toHaveBeenCalledWith("/dashboard", { replace: true });
     });
   });

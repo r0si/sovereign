@@ -7,7 +7,7 @@ import (
 // TestListPageIndexesExist pins the two composite indexes that make the console's
 // most-loaded pages cheap.
 //
-// Measured with EXPLAIN over realistic tables: without them PostgreSQL read
+// Measured with EXPLAIN over realistic tables: without them SQLite read
 // every row of the caller's tenant and sorted it just to produce one page.
 //
 // A model edit that drops one of these tags would silently restore the scan, so their
@@ -23,9 +23,9 @@ func TestListPageIndexesExist(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	indexes := func(table string) map[string]bool {
-		rows, err := sqlDB.Query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = $1", table)
+		rows, err := sqlDB.Query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?", table)
 		if err != nil {
-			t.Fatalf("pg_indexes(%s): %v", table, err)
+			t.Fatalf("sqlite_master indexes(%s): %v", table, err)
 		}
 		defer rows.Close()
 		out := map[string]bool{}

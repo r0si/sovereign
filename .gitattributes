@@ -1,9 +1,6 @@
-# Keep embedded frontend bytes identical to frontend/out (LF) so check-webdist passes
-# on Windows with core.autocrlf=true. Without this, git checks out CRLF and the
-# byte-compare against the LF build output always reports stale.
-/internal/webdist/dist/** -text
+# Keep desktop-embedded frontend bytes identical to frontend/out (LF).
 /frontend/out/** -text
-# Same reasoning, different byte-comparers: check-permissions.mjs and
+# check-permissions.mjs and
 # check-openapi-types.mjs both compare the committed file against freshly
 # generated output with a raw string/sha256 compare. Both generators emit LF, so
 # a CRLF checkout (core.autocrlf=true) always reports "stale" on Windows even

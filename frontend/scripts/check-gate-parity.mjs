@@ -6,7 +6,6 @@ const STANDALONE_CHECKS = new Set([
   "check:audit",
   "check:bundle",
   "check:coverage",
-  "check:webdist",
 ]);
 
 function runsGate(command, name) {

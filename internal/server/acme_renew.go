@@ -27,7 +27,7 @@ import (
 // It records the domain, account email, port and staging flag the certificate
 // was issued under, so a later process can re-run the same order without the
 // operator re-typing anything (and without a schema change). The renewal loop
-// polls at most daily, runs only on the cluster leader, and rewrites the pair
+// polls at most daily, runs in this standalone server, and rewrites the pair
 // in place; the live TLS server picks it up through tlsCertLoader's mtime
 // check, so no restart is needed.
 //
@@ -91,9 +91,8 @@ func readACMEState(dataDir string) (acmeRenewalState, bool) {
 	return st, true
 }
 
-// startACMERenewalLoop runs the daily renewal check. It is leader-only in a
-// cluster (two nodes renewing the same order would race the ACME account), and
-// a no-op when no certificate carries a state file.
+// startACMERenewalLoop runs the daily renewal check. It is a no-op when no
+// certificate carries a state file.
 func (s *Server) startACMERenewalLoop() {
 	if s.ctx == nil {
 		return
@@ -131,10 +130,6 @@ func (s *Server) startACMERenewalLoop() {
 // certificate inside its renewal window. Errors are per-domain: one broken
 // domain must not stop the others.
 func (s *Server) renewDueCertificates(reason string) {
-	if !s.isLeader() {
-		slog.Debug("ACME renewal skipped: this node is a follower", "reason", reason)
-		return
-	}
 	root, err := s.certsRootDir()
 	if err != nil {
 		return

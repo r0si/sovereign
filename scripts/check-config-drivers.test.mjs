@@ -14,7 +14,7 @@ test("a quoted unknown driver in a heredoc is reported", () => {
   assert.equal(analyzeSource("setup.sh", '  driver: "mysql"\n').length, 1);
 });
 
-test("postgres is rejected", () => {
+test("legacy postgres is rejected", () => {
   assert.match(analyzeSource("t.yaml", "database:\n  driver: postgres\n")[0], /driver "postgres"/);
 });
 

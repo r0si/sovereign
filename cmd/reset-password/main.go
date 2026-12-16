@@ -1,7 +1,7 @@
 // Command reset-password updates a user's password in the Sovereign database.
 // Usage: go run ./cmd/reset-password -db data/db/sovereign.db -user labtest -pass newpassword
 //
-//	go run ./cmd/reset-password -dsn "host=..." -user labtest -pass newpassword
+//	go run ./cmd/reset-password -db data/db/sovereign.db -user labtest -pass newpassword
 //
 // Prefer -pass-stdin (or FORGEC2_RESET_PASS env) over -pass: argv is visible
 // in process listings and shell history.

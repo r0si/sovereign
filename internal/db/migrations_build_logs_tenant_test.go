@@ -23,15 +23,13 @@ func buildLogTenantTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("sql db: %v", err)
 	}
-	// Migration helpers use unqualified table names, which PostgreSQL resolves
-	// against search_path - the openTestDB schema first. The legacy tables are
-	// created there (not TEMP: temp_table would live in pg_temp and the ALTER
-	// would miss it).
+	// Migration helpers use unqualified table names. Keep the legacy tables in
+	// the main schema (not TEMP: temp tables live in a separate schema).
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	stmts := []string{
-		`CREATE TABLE listeners (id serial PRIMARY KEY, tenant_id INTEGER)`,
-		`CREATE TABLE build_logs (id serial PRIMARY KEY, listener_id INTEGER, created_at TIMESTAMP)`,
+		`CREATE TABLE listeners (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER)`,
+		`CREATE TABLE build_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, listener_id INTEGER, created_at TIMESTAMP)`,
 		`INSERT INTO listeners (id, tenant_id) VALUES (10, 7), (11, 9), (12, 0), (13, NULL)`,
 		`INSERT INTO build_logs (id, listener_id) VALUES
 			(1, 10), (2, 11), (3, 12), (4, 13), (5, 0), (6, NULL), (7, 999)`,
@@ -94,19 +92,13 @@ func TestBuildLogTenantMigrationRollback(t *testing.T) {
 func TestBuildLogTenantMigrationSkipsMissingTables(t *testing.T) {
 	database := openTestDB(t)
 	if err := database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("CREATE SCHEMA build_log_missing_table_test").Error; err != nil {
-			return err
-		}
-		if err := tx.Exec("SET LOCAL search_path TO build_log_missing_table_test").Error; err != nil {
-			return err
-		}
 		if err := findMigration(t, buildLogTenantMigrationID).Migrate(tx); err != nil {
 			return err
 		}
 		if tx.Migrator().HasTable("build_logs") {
 			t.Fatal("migration created build_logs on a database without the table")
 		}
-		return tx.Exec("DROP SCHEMA build_log_missing_table_test CASCADE").Error
+		return nil
 	}); err != nil {
 		t.Fatalf("missing-table migration: %v", err)
 	}

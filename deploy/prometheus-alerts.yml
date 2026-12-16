@@ -17,7 +17,7 @@ groups:
           severity: critical
         annotations:
           summary: Sovereign backup manager is unavailable
-          description: Constructor, PostgreSQL DSN or scheduler startup failed; inspect /api/v1/health backup.manager_up and warnings.
+          description: Constructor, database initialization or scheduler startup failed; inspect /api/v1/health backup.manager_up and warnings.
 
       - alert: SovereignBackupNotReady
         expr: sovereign_backup_ready_status == 0

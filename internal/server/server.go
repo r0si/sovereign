@@ -446,10 +446,6 @@ type Server struct {
 	// Hot-reloadable TLS server cert/key pair (mtime-checked per handshake)
 	tlsCerts *tlsCertLoader
 
-	// Multi-node/HA state: advisory-lock leadership and the cross-node
-	// WebSocket relay. nil until the constructor fills it.
-	cluster *clusterState
-
 	// Operator-plane mTLS: cached CA pool verifying operator client certs.
 	// Loaded once at startup (restart to rotate); nil until then.
 	operatorCAPool     *x509.CertPool
@@ -601,10 +597,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	}
 
 	s.ctx, s.ctxCancel = context.WithCancel(context.Background())
-	s.cluster = &clusterState{enabled: cfg.Cluster.Enabled, nodeID: cfg.Cluster.NodeID}
-	if s.cluster.nodeID == "" {
-		s.cluster.nodeID = defaultClusterNodeID()
-	}
 	s.aiRuns = newAIRunBroker()
 	s.initializeAIRuns()
 
@@ -791,7 +783,7 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 	s.reloadKillSwitchState()
 
 	// NOTE: setupRoutes() is NOT called here. Call SetupRoutes() after
-	// SetStaticFS() to ensure the static file middleware runs before route handlers.
+	// configure the routes; the Teamserver serves JSON API and WebSocket traffic only.
 
 	// Initialize plugin marketplace
 	s.marketplace = plugin.NewMarketplace(database)
@@ -1016,7 +1008,7 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 		s.registerOperatorPublicRoutes(s.router)
 		s.registerOperatorPlane(s.router)
 	} else {
-		slog.Warn("Operator plane disabled (server.console_enabled: false): serving the beacon plane only — no /login, no console bundle, no operator API")
+		slog.Warn("Operator plane disabled (server.console_enabled: false): serving the beacon plane only — no operator API or login endpoint")
 	}
 	s.registerBeaconPublicRoutes(s.router)
 	s.registerBeaconPlane(s.router)
@@ -1026,15 +1018,12 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 //
 // The order inside the group matters only for readability: gin matches on the path,
 // and every handler here sits behind the same middleware chain (plane guard, auth,
-// CSRF, cluster write gate, body limit, per-user rate limit, audit, activity).
+// CSRF, body limit, per-user rate limit, audit, activity).
 func (s *Server) registerOperatorPlane(engine *gin.Engine) {
 	auth := engine.Group("/")
 	auth.Use(s.operatorPlaneGuard())
 	auth.Use(middleware.AuthRequired(s.db))
 	auth.Use(middleware.CSRFProtect())
-	// A cluster follower is read-only for operator mutations; beacons are
-	// registered outside this group and are never gated.
-	auth.Use(s.clusterWriteGate())
 	// JSON routes share a small default. Multipart uploads and the raw bundle
 	// verifier enforce their own larger limits inside the handler.
 	auth.Use(func(c *gin.Context) {
@@ -1132,9 +1121,9 @@ func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 	engine.POST("/th", middleware.RequestBodyLimit(BeaconMaxBodySize), s.rateLimiter.Limit(), s.beaconAdmission(), s.trafficMiddleware(), s.handleBeacon)
 	// Custom profile URIs must beacon even when no global malleable preset is
 	// enabled: per-implant profiles bake arbitrary URIs at build time. Gate on
-	// the Accept header (not the malleable flag) so SPA/API traffic still 404s
-	// while any non-JSON client falls through to beacon decoding, which
-	// rejects non-beacon bodies with 400. Rate limit + body limit apply
+	// the Accept header (not the malleable flag) so JSON operator requests on
+	// unmatched paths still answer 404 while any non-JSON client falls through
+	// to beacon decoding, which rejects non-beacon bodies with 400. Rate limit + body limit apply
 	// before the decrypt hot path in all cases.
 	engine.NoRoute(func(c *gin.Context) {
 		if c.GetHeader("Accept") != "application/json" {

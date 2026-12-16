@@ -1,5 +1,5 @@
 /**
- * Helpers for dual-use / multi-envelope API responses.
+ * Helpers for page-data and multi-envelope API responses.
  * Backend may return bare arrays, { data }, { agents }, PascalCase keys, etc.
  */
 
@@ -30,7 +30,7 @@ export function firstField<T = unknown>(data: unknown, keys: string[]): T | unde
   return undefined;
 }
 
-/** Coerce a dual-use page payload number field (snake or Pascal). */
+/** Coerce a page payload number field (snake or Pascal). */
 export function firstNumber(data: unknown, keys: string[], fallback = 0): number {
   const v = firstField(data, keys);
   if (typeof v === "number" && !Number.isNaN(v)) return v;

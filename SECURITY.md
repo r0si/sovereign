@@ -73,7 +73,7 @@ Sovereign includes the following built-in security measures:
 - Set `allowed_origins` to restrict WebSocket/CORS access
 - Rotate JWT secret via `POST /settings/jwt/regenerate`
 - Review audit logs regularly (`AuditLog` table)
-- Use `VACUUM` and DB backups via Settings UI
+- Use `VACUUM` (`POST /settings/db/vacuum`) and encrypted DB backups through the desktop Settings page
 - Set `require_tls_for_auth: true` in production
 
 ## Known Limitations

@@ -5,27 +5,18 @@
 .DESCRIPTION
     One command that takes the working tree to a running, verified server:
 
-        preflight -> build (frontend bundle + Go binary) -> stop the old
-        instance -> start the new one -> health/ready/login smoke -> rollback
+        preflight -> build (Go binary) -> stop the old instance -> start the
+        new one -> health/ready/API smoke -> rollback
 
     The previous binary is kept as sovereign-server.exe.prev. A new instance
     that does not come up healthy is rolled back to that binary and started
     again, so a bad build never leaves the box down.
-
-    The build itself lives in scripts/build-embedded.ps1 (the canonical
-    frontend -> webdist sync). This script only adds the deployment half.
 
 .PARAMETER Config
     Config file to run with (default: config.yaml).
 
 .PARAMETER Port
     Port for the deployment probes. 0 = read server.port from the config, else 8000.
-
-.PARAMETER SkipChecks
-    Skip the frontend gates (typecheck/lint/test/check) for a quick redeploy.
-
-.PARAMETER SkipFrontend
-    Skip the frontend build entirely (backend-only change).
 
 .PARAMETER NoStart
     Build only: do not touch the running instance.
@@ -34,19 +25,17 @@
     Do not roll back to the previous binary when the new instance fails.
 
 .PARAMETER HealthTimeoutSeconds
-    How long to wait for /health, /ready and /login (default 60).
+    How long to wait for /health, /ready and /api/me (default 60).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -SkipChecks -Port 8000
+    powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Port 8000
 #>
 param(
     [string]$Config = "config.yaml",
     [int]$Port = 0,
-    [switch]$SkipChecks,
-    [switch]$SkipFrontend,
     [switch]$NoStart,
     [switch]$NoRollback,
     [int]$HealthTimeoutSeconds = 60
@@ -90,7 +79,7 @@ function Test-DeploymentPort {
 # Windows PowerShell 5.1 predates -SkipCertificateCheck. Its process-wide
 # certificate policy is used only for this loopback probe; PowerShell 6+ uses
 # the per-request switch. Every endpoint uses the configured scheme, so a TLS
-# deployment is never declared healthy by a plaintext /ready or /login probe.
+# deployment is never declared healthy by a plaintext /ready or /api/login probe.
 function Invoke-DeploymentProbe {
     param([string]$Scheme, [int]$Port, [string]$Path)
     $uri = "${Scheme}://127.0.0.1:${Port}${Path}"
@@ -149,9 +138,14 @@ function Wait-ForDeployment {
             if ($ready.StatusCode -ne 200 -or $readyBody.status -ne "ok") {
                 throw "/ready returned a non-ok response: $($ready.Content)"
             }
-            $login = Invoke-DeploymentProbe -Scheme $Scheme -Port $Port -Path "/login"
-            if ($login.StatusCode -ne 200 -or $login.Content.Length -le 100 -or $login.Content -notmatch '<html') {
-                throw "/login did not serve the console bundle"
+            $login = $null
+            try {
+                $login = Invoke-DeploymentProbe -Scheme $Scheme -Port $Port -Path "/api/me"
+                throw "/api/me did not request authentication (HTTP $($login.StatusCode))"
+            } catch {
+                $status = 0
+                try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+                if ($status -ne 401) { throw }
             }
             return $true
         } catch {
@@ -171,7 +165,7 @@ try {
 
     # ---------------------------------------------------------------- 0. preflight
     Step "Preflight"
-    foreach ($cmd in @("go", "node", "npm")) {
+    foreach ($cmd in @("go")) {
         if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
             throw "$cmd is not on PATH - install it before deploying"
         }
@@ -195,13 +189,11 @@ try {
     $probeBase = "${probeScheme}://127.0.0.1:${Port}"
     Ok "probe scheme $probeScheme"
 
-    # The bind address decides whether the console is reachable from another
-    # host. Same-origin access needs no allowlist, so a wildcard bind means
-    # any host that can route here can reach the login page - the exposure is
-    # worth calling out even though authentication still gates everything.
+    # The bind address decides whether the operator API is reachable from
+    # another host. Authentication still gates every endpoint.
     $bindHost = if ($env:FORGEC2_HOST) { $env:FORGEC2_HOST } else { Get-ServerSetting -Key "host" -Default "0.0.0.0" }
     if ($bindHost -eq "0.0.0.0" -or $bindHost -eq "::" -or $bindHost -eq "") {
-        Warn "the console binds $bindHost - any host that can route to this machine can reach the login page; set server.host: 127.0.0.1 to keep it local"
+        Warn "the operator API binds $bindHost - any host that can route here can attempt /api/login; set server.host: 127.0.0.1 to keep it local"
     }
 
     # ------------------------------------------------------------------ 1. build
@@ -211,13 +203,6 @@ try {
     $previous = Join-Path $root "sovereign-server.exe.prev"
     Push-Location $root
     try {
-        if (-not $SkipChecks -and -not $SkipFrontend) {
-            Push-Location (Join-Path $root "frontend")
-            try {
-                & npm run check
-                if ($LASTEXITCODE -ne 0) { throw "static checks failed" }
-            } finally { Pop-Location }
-        }
         & go build -o $candidate ./cmd/server
         if ($LASTEXITCODE -ne 0) { throw "go build failed" }
     } finally { Pop-Location }
@@ -317,7 +302,7 @@ try {
             -ArgumentList "-config $Config" -PassThru `
             -RedirectStandardOutput "logs\stdout.log" -RedirectStandardError "logs\stderr.log"
         if (Wait-ForDeployment -Process $rollback -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds) {
-            Ok "rolled back to the previous build (PID $($rollback.Id)) - the console is ready again"
+            Ok "rolled back to the previous build (PID $($rollback.Id)) - the operator API is ready again"
         } else {
             Fail "the rollback did not become ready either ($script:ProbeError) - check logs/sovereign.log"
         }
@@ -330,10 +315,10 @@ try {
     }
 
     # ----------------------------------------------------------------- 5. verify
-    Step "Health, readiness and login check"
+    Step "Health, readiness and API check"
     $healthy = Wait-ForDeployment -Process $proc -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds
     if (-not $healthy) {
-        Fail "the new instance did not pass health + ready + login within ${HealthTimeoutSeconds}s: $script:ProbeError"
+        Fail "the new instance did not pass health + ready + API within ${HealthTimeoutSeconds}s: $script:ProbeError"
         if (Test-Path "logs/sovereign.log") {
             Write-Host "--- logs/sovereign.log (tail) ---" -ForegroundColor Yellow
             Get-Content "logs/sovereign.log" -Tail 30
@@ -355,7 +340,7 @@ try {
             -ArgumentList "-config $Config" -PassThru `
             -RedirectStandardOutput "logs\stdout.log" -RedirectStandardError "logs\stderr.log"
         if (Wait-ForDeployment -Process $rollback -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds) {
-            Ok "rolled back to the previous build (PID $($rollback.Id)) - health, readiness and login are ok"
+            Ok "rolled back to the previous build (PID $($rollback.Id)) - health, readiness and API are ok"
         } else {
             Fail "the rollback did not become ready either ($script:ProbeError) - check logs/sovereign.log"
         }
@@ -363,10 +348,10 @@ try {
     }
     Ok "health ok"
     Ok "ready ok"
-    Ok "console bundle served"
+    Ok "operator API auth gate reachable"
 
     Write-Host "`n==> Deployed (PID $($proc.Id))" -ForegroundColor Green
-    Write-Host "    console : $probeBase/  (bound to $bindHost)"
+    Write-Host "    API     : $probeBase/api/  (bound to $bindHost)"
     Write-Host "    health  : $probeBase/health"
     Write-Host "    ready   : $probeBase/ready"
     Write-Host "    logs    : logs/sovereign.log, logs/stdout.log, logs/stderr.log"

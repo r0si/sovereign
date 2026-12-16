@@ -17,49 +17,6 @@ import (
 // Token page (per-agent Token Management Center)
 // 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
-func (s *Server) handleTokenPage(c *gin.Context) {
-	id := c.Param("id")
-
-	// Tenant scope: the page (and its JSON branch) lists token entries with
-	// usernames/domains, so an unscoped read disclosed another tenant's
-	// tokens (same class as the shell/screen page IDORs).
-	var agent db.Implant
-	q := s.tenantScope(s.db.Model(&db.Implant{}), c)
-	if err := q.First(&agent, "id = ?", id).Error; err != nil {
-		c.Redirect(http.StatusFound, "/agents")
-		return
-	}
-
-	// load stored tokens for this agent
-	var tokens []db.TokenEntry
-	if err := s.db.Where("agent_id = ?", id).Order("created_at desc").Find(&tokens).Error; err != nil {
-		slog.Error("Failed to load agent tokens", "err", err)
-	}
-
-	// active token (most recent with Active=true)
-	var activeToken *db.TokenEntry
-	for i := range tokens {
-		if tokens[i].Active {
-			activeToken = &tokens[i]
-			break
-		}
-	}
-
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":       "Sovereign - Token Management - " + agent.Hostname,
-		"Agent":       agent,
-		"Tokens":      tokens,
-		"ActiveToken": activeToken,
-		"ActiveNav":   "agents",
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
-}
-
 // handleGlobalTokensPage shows all tokens across all agents
 func (s *Server) handleGlobalTokensPage(c *gin.Context) {
 	var tokens []db.TokenEntry

@@ -1,3 +1,5 @@
+import { downloadBlob } from "./download";
+
 export async function exportElementPng(element: HTMLElement, filename: string): Promise<void> {
   // Dynamically imported so html-to-image is only fetched when an export is triggered.
   const { toPng } = await import("html-to-image");
@@ -8,8 +10,6 @@ export async function exportElementPng(element: HTMLElement, filename: string): 
     pixelRatio: 2,
     backgroundColor: bgSafe,
   });
-  const link = document.createElement("a");
-  link.download = filename;
-  link.href = dataUrl;
-  link.click();
+  const blob = await (await fetch(dataUrl)).blob();
+  downloadBlob(blob, filename);
 }

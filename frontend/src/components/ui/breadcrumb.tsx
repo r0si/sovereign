@@ -24,7 +24,7 @@ function Breadcrumb() {
   const { pathname } = useLocation();
   const { t } = useI18n();
 
-  if (!pathname || pathname === "/dashboard" || pathname === "/login") return null;
+  if (!pathname || pathname === "/dashboard") return null;
 
   const segments = pathname.split("/").filter(Boolean);
   // Top-level single-segment pages already render their own h1 title;

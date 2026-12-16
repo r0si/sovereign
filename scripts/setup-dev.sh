@@ -21,12 +21,8 @@ check_cmd() {
 }
 
 check_cmd go "https://go.dev/dl/"
-check_cmd node "https://nodejs.org/"
-check_cmd npm "https://nodejs.org/"
 
 echo "Go:   $(go version)"
-echo "Node: $(node --version)"
-echo "npm:  $(npm --version)"
 echo ""
 
 # Create config.yaml if not present.
@@ -112,35 +108,6 @@ go mod download 2>/dev/null || go mod tidy
 echo "  Go dependencies ready"
 echo ""
 
-# Install frontend dependencies and build
-echo "Installing frontend dependencies..."
-cd frontend
-npm ci 2>/dev/null || npm install
-echo ""
-echo "Building frontend..."
-npm run build
-cd "$ROOT_DIR"
-echo "  Frontend built"
-echo ""
-
-# Copy frontend to embedded dist with the same contract as
-# scripts/build-embedded.ps1: staged swap + LF normalization. A raw cp leaves
-# CRLF in the committed bundle on Windows, which fails CI's byte-compare.
-echo "Copying frontend to embedded dist..."
-if [ ! -d frontend/out ] || [ -z "$(ls -A frontend/out)" ]; then
-  echo "frontend/out missing or empty after build — refusing to embed an empty bundle" >&2
-  exit 1
-fi
-rm -rf internal/webdist/dist.new
-mkdir -p internal/webdist/dist.new
-cp -r frontend/out/. internal/webdist/dist.new/
-rm -rf internal/webdist/dist
-mv internal/webdist/dist.new internal/webdist/dist
-node scripts/normalize-webdist.mjs
-node scripts/check-webdist.mjs
-echo "  Embedded dist ready"
-echo ""
-
 # Build the server binary (same host-OS suffix rule as `make build`)
 echo "Building sovereign-server..."
 SERVER_BIN="sovereign-server"
@@ -163,6 +130,7 @@ echo "Or build, deploy and verify in one step (build + restart + health + rollba
 echo "  bash scripts/deploy.sh          # Linux/macOS"
 echo "  powershell -File scripts/deploy.ps1   # Windows"
 echo ""
-echo "The console binds 0.0.0.0 (reachable from other hosts). Opening this"
-echo "server's own address works without configuration; server.allowed_origins"
-echo "is only needed when a console hosted on a DIFFERENT origin calls this API."
+echo "The operator API binds 0.0.0.0 (reachable from other hosts). The Windows"
+echo "desktop client is the only operator console; build it with"
+echo "scripts/build-desktop.ps1 and configure server.allowed_origins only for a"
+echo "browser or dev front-end served from a DIFFERENT origin."

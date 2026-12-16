@@ -33,7 +33,7 @@
 // entry, which carries the English dictionary. That is the floor this change
 // is not about; lower it by trimming vendor deps, not by raising this number.
 //
-// Batch S then took the critical path to 968 kB (7 chunks): the lazy login
+// Batch S then took the critical path to 968 kB (7 chunks): the lazy sign-in
 // route drops zod and the base-ui vendor chunk is split by measured
 // reachability; batch T held it at 968 kB with total 3.98 MB / 190 files
 // (measurements and commands in docs/FRONTEND_PERF.md).
@@ -61,7 +61,7 @@ const TOTAL_LIMIT_BYTES = 5.0 * 1024 * 1024;
 // then the generate/ai/cred zh fragments (697 kB) and the remaining page-owned
 // zh fragments (700 kB), then the demo-mode health preflight (701 kB).
 // 2026-11-10: AppLayout's Sidebar/TopBar became lazy chunks, so the public
-// /login closure dropped 701 -> 658 kB. The signed-in path still loads them
+// sign-in closure dropped 701 -> 658 kB. The signed-in path still loads them
 // (in parallel with the page): public 658 + chrome closure 48 = 706 kB, which
 // is what AUTHENTICATED_PATH_LIMIT_BYTES guards.
 const CRITICAL_PATH_LIMIT_BYTES = 675 * 1024;
@@ -153,7 +153,7 @@ const criticalBytes = [...critical.values()].reduce((a, b) => a + b, 0);
 
 // Authenticated first paint = the public entry closure PLUS the shell chrome
 // (Sidebar/TopBar), which AppLayout lazily imports. Splitting the chrome keeps
-// /login lean; this second budget keeps the real signed-in first paint honest
+// sign-in lean; this second budget keeps the real signed-in first paint honest
 // instead of letting the split hide ~45 kB behind a dynamic import.
 const shellChunks = [];
 const assetsDir = join(staticDir, "assets");
@@ -184,7 +184,7 @@ while (shellQueue.length) {
 const shellBytes = [...shellSeen.values()].reduce((a, b) => a + b, 0);
 const authenticatedBytes = criticalBytes + shellBytes;
 // The chrome must be dynamic: a static import would put it back in the public
-// closure and /login would pay it again.
+// closure and the signed-in view would pay it again.
 const shellInEntry = [...shellSeen.keys()].filter((n) => critical.has(n));
 
 // These buckets exist so their contents stay out of first paint. A static
@@ -232,7 +232,7 @@ if (criticalBytes > CRITICAL_PATH_LIMIT_BYTES) {
 }
 if (shellInEntry.length) {
   console.error(`FAIL: shell chrome is back in the public entry: ${shellInEntry.join(", ")}.`);
-  console.error("Keep Sidebar/TopBar behind lazy() in AppLayout; /login must not download them.");
+  console.error("Keep Sidebar/TopBar behind lazy() in AppLayout; the pre-auth view must not download them.");
   failed = true;
 }
 if (authenticatedBytes > AUTHENTICATED_PATH_LIMIT_BYTES) {

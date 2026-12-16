@@ -448,8 +448,8 @@ func (s *Server) updateBackupMetrics(now time.Time) {
 }
 
 // updateSlowMetricsFromDB refreshes the unfiltered COUNT(*) gauges (total
-// agents, total credentials). Both are full-table walks on PostgreSQL, so
-// they run on a much longer cadence instead of every 5-second tick.
+// agents, total credentials). Both are full-table walks, so they run on a
+// much longer cadence instead of every 5-second tick.
 func (s *Server) updateSlowMetricsFromDB() {
 	var total int64
 	if err := s.db.Model(&db.Implant{}).Count(&total).Error; err != nil {

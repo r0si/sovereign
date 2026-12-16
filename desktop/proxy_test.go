@@ -14,6 +14,7 @@ func TestProxy_NoTargetReturns503(t *testing.T) {
 	p := NewProxy()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
+	req.Header.Set(proxyTokenHeader, p.Token())
 	p.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusServiceUnavailable {
@@ -25,6 +26,22 @@ func TestProxy_NoTargetReturns503(t *testing.T) {
 	}
 	if body["error"] != "no teamserver connected" {
 		t.Fatalf("error = %q, want %q", body["error"], "no teamserver connected")
+	}
+}
+
+func TestProxy_RequiresCapabilityToken(t *testing.T) {
+	p := NewProxy()
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("request without token = %d, want 401", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
+	req.Header.Set(proxyTokenHeader, "wrong")
+	p.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("request with wrong token = %d, want 401", rec.Code)
 	}
 }
 
@@ -44,7 +61,12 @@ func TestProxy_RewritesSetCookieForLoopback(t *testing.T) {
 	proxySrv := httptest.NewServer(p)
 	defer proxySrv.Close()
 
-	resp, err := http.Get(proxySrv.URL + "/api/login")
+	req, err := http.NewRequest(http.MethodGet, proxySrv.URL+"/api/login", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	req.Header.Set(proxyTokenHeader, p.Token())
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -92,7 +114,7 @@ func TestProxy_ProxiesWebSocket(t *testing.T) {
 	proxySrv := httptest.NewServer(p)
 	defer proxySrv.Close()
 
-	wsURL := "ws" + strings.TrimPrefix(proxySrv.URL, "http") + "/ws"
+	wsURL := "ws" + strings.TrimPrefix(proxySrv.URL, "http") + "/ws?desktop_token=" + p.Token()
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	if err != nil {
 		t.Fatalf("dial proxy ws: %v", err)

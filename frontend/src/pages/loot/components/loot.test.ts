@@ -18,7 +18,7 @@ describe("normalizeLootData", () => {
     expect(r.download_tasks).toHaveLength(1);
   });
 
-  it("accepts PascalCase screenshot DTOs from dual-use /loot", () => {
+  it("accepts PascalCase screenshot DTOs from /loot", () => {
     const r = normalizeLootData({
       Screenshots: [{ AgentID: "host1", Filename: "shot.png", Path: "host1/shot.png" }],
     });

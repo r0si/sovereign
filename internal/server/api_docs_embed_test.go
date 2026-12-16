@@ -39,14 +39,6 @@ func TestAPIDocsServeTheEmbeddedSpec(t *testing.T) {
 		t.Fatal("the served document differs from api.OpenAPISpec")
 	}
 
-	// The UI page is independent of the spec file and must keep working.
-	w = httptest.NewRecorder()
-	c, _ = gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/docs/", nil)
-	s.handleAPIDocs(c)
-	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("swagger-ui")) {
-		t.Fatalf("docs page = %d, body %.120s", w.Code, w.Body.Bytes())
-	}
 }
 
 // TestOpenAPISpecIsTheRepoFile keeps the embed honest: if the embedded copy is ever replaced

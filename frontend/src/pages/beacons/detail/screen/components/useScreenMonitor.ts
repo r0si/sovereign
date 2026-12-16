@@ -9,6 +9,7 @@ import { nowTime } from "@/lib/utils";
 import { useWS } from "@/lib/wsContext";
 import { dataUrlToBlob, dataUrlToBlobUrl, revokeBlobUrl } from "@/lib/screenImage";
 import { parseRect, useFrameCompositor, type Rect } from "@/lib/screenCompositor";
+import { downloadBlob } from "@/lib/download";
 
 type TKey = (key: string, params?: Record<string, string | number>) => string;
 
@@ -394,10 +395,13 @@ export function useScreenMonitor(agentId: string, opts: ScreenMonitorOpts) {
   const downloadScreenshot = useCallback((image?: string, filename?: string) => {
     const target = image || screenshot;
     if (!target) return;
-    const link = document.createElement("a");
-    link.href = target;
-    link.download = filename || `screenshot_${agentId}_${Date.now()}.png`;
-    link.click();
+    void fetch(target, { credentials: "include" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => downloadBlob(blob, filename || `screenshot_${agentId}_${Date.now()}.png`))
+      .catch(() => { /* download failure is surfaced by the native dialog */ });
   }, [screenshot, agentId]);
 
   // Lightbox owns an independent copy of the image URL: gallery eviction

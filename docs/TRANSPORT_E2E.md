@@ -364,7 +364,7 @@ Related: Generate Shared Settings, Listeners page.
 powershell -File scripts/api-smoke.ps1 -TryDefaultAdmin
 ```
 
-Expect health/ready/login SPA + unauthenticated 401 on `/api/*`, then (if login works) agents/modules/listeners/attack coverage + CSRF gate.
+Expect health/ready + unauthenticated 401 on `/api/*`; login uses `POST /api/login` with a JSON success envelope (the retired HTML `/login` answers 404). Then agents/modules/listeners/attack coverage + CSRF gate.
 
 ## Automated Go-agent E2E (no UI required)
 
@@ -399,11 +399,10 @@ integration, not just this one:
    current working directory to find `go.mod`; started elsewhere, every build
    fails and the API only reports a sanitized "Build failed" (the real reason is
    in the server log).
-2. **Artifact downloads must ask for JSON.** The SPA middleware
-   (`internal/server/server_http.go`) answers any non-API GET that does not carry
-   `Accept: application/json`, `X-Requested-With: XMLHttpRequest` or a CSRF
-   header with `index.html` - a download request without the header silently
-   saves the SPA shell (2 KB "implant") instead of the binary.
+2. **Artifact downloads must ask for JSON.** Unmatched non-JSON GETs fall
+   through the beacon NoRoute handler; a download request without
+   `Accept: application/json` is treated as beacon traffic instead of an API
+   download.
 
 `shell` is asserted ops-profile-aware: on a host the agent classifies as a
 sandbox (VM heuristics in `env_windows.go`), the ops profile refuses shell by

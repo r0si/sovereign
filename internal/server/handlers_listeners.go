@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
-	"gorm.io/gorm"
 )
 
 // broadcastListenerUpdate notifies operators that the listener registry
@@ -68,46 +67,6 @@ func (s *Server) handleListListeners(c *gin.Context) {
 		"page":      p.Page,
 		"page_size": p.PageSize,
 	})
-}
-
-func (s *Server) handleListenerDetail(c *gin.Context) {
-	id := c.Param("id")
-	listener, ok := s.loadListenerScoped(c, id)
-	if !ok {
-		c.String(http.StatusNotFound, "Listener not found")
-		return
-	}
-
-	// Listeners are global; attached agent metadata still requires agents.read.
-	canViewAgents := middleware.HasPermission(c, db.PermAgentsRead)
-	agents := make([]db.Implant, 0)
-	var activeCount int64
-	if canViewAgents {
-		if err := s.tenantScope(s.db, c).Where("listener_id = ?", listener.ID).Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
-			slog.Error("Failed to query listener agents", "err", err)
-		}
-		if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("listener_id = ? AND last_seen > ?", listener.ID, time.Now().Add(-ListenerActiveThreshold)).Count(&activeCount).Error; err != nil {
-			slog.Error("Failed to count active agents", "err", err)
-			respondError(c, http.StatusInternalServerError, "failed to count active agents")
-			return
-		}
-	}
-
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":         fmt.Sprintf("Sovereign - Listener %s", listener.Name),
-		"ActiveNav":     "listeners",
-		"Listener":      listener,
-		"Agents":        agents,
-		"TotalAgents":   len(agents),
-		"ActiveAgents":  activeCount,
-		"AgentsVisible": canViewAgents,
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
 }
 
 // handleAPIGetListener returns listener detail JSON.
@@ -744,56 +703,6 @@ func (s *Server) handleDisableListener(c *gin.Context) {
 	s.broadcastListenerUpdate("disabled", &l)
 	s.LogAuditRecord(c, "listener_disable", "listener", id, l.Name+" "+l.Scheme, true, nil)
 	respond(c, gin.H{"message": "Listener disabled"})
-}
-
-func (s *Server) handleListenersPage(c *gin.Context) {
-	// Tenant-scoped like the JSON list endpoint: this handler serves the same
-	// rows to the same operators, and an unscoped read showed every tenant's
-	// listeners (host, port, DNS zone) on the page and in its JSON answer.
-	scoped := func() *gorm.DB { return s.tenantScope(s.db.Model(&db.Listener{}), c) }
-
-	var listeners []db.Listener
-	if err := scoped().Order("created_at desc").Limit(500).Find(&listeners).Error; err != nil {
-		slog.Error("Failed to list listeners for page", "err", err)
-	}
-
-	var total, enabled, httpC, tcpC, dnsC, icmpC int64
-	if err := scoped().Count(&total).Error; err != nil {
-		slog.Error("Failed to count listeners", "err", err)
-	}
-	if err := scoped().Where("enabled = ?", true).Count(&enabled).Error; err != nil {
-		slog.Error("Failed to count enabled listeners", "err", err)
-	}
-	if err := scoped().Where("type = ?", "http").Count(&httpC).Error; err != nil {
-		slog.Error("Failed to count HTTP listeners", "err", err)
-	}
-	if err := scoped().Where("type = ?", "tcp").Count(&tcpC).Error; err != nil {
-		slog.Error("Failed to count TCP listeners", "err", err)
-	}
-	if err := scoped().Where("type = ?", "dns").Count(&dnsC).Error; err != nil {
-		slog.Error("Failed to count DNS listeners", "err", err)
-	}
-	if err := scoped().Where("type = ?", "icmp").Count(&icmpC).Error; err != nil {
-		slog.Error("Failed to count ICMP listeners", "err", err)
-	}
-
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":        "Sovereign - Listeners",
-		"ActiveNav":    "listeners",
-		"Listeners":    listeners,
-		"Total":        len(listeners),
-		"EnabledCount": enabled,
-		"HttpCount":    httpC,
-		"TcpCount":     tcpC,
-		"DnsCount":     dnsC,
-		"IcmpCount":    icmpC,
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
 }
 
 // EnsureDefaultListener seeds a loopback HTTP listener matching the server's

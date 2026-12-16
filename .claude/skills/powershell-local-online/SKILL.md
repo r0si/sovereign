@@ -136,8 +136,7 @@ $psi.EnvironmentVariables['GOTMPDIR'] = "$((Get-Location).Path)\data\tmp"
    `completed`（`building` 之外的值都要读 `.data.error`）。
    `interval` 会被 `implant.min_interval` 夹住，用 5 起步最省事。
 
-4. **下载产物。** `GET /generate/builds/{id}/download` 必须带 `Accept: application/json`：
-   SPA 中间件会把任何不带该头的 GET 变成 `index.html`，于是你「下载成功」却拿到一个网页。
+4. **下载产物。** `GET /generate/builds/{id}/download` 直接返回二进制文件；
    下载后校验 MZ 魔数再执行。
 
 5. **启动。** 本机上线就是直接跑：
@@ -177,8 +176,8 @@ $psi.EnvironmentVariables['GOTMPDIR'] = "$((Get-Location).Path)\data\tmp"
 
 - 监听器绑 `127.0.0.1`：不触发防火墙、不出网，属于合法实验；绑 `0.0.0.0` 前先确认 ROE。
 - 一台机器只认一个 `sovereign_uuid.txt`（`%TEMP%`）：重复上线会复用旧 UUID，想模拟新主机就清掉它。
-- 本机最快的一次验证是 `scripts/e2e-agent-local.ps1`（自带一次性服务端 + 断言），但它需要一个
-  已存在的 PostgreSQL（`-PgDsn`，默认 5432；本仓库常用 15432），并且会建/删自己的临时库。
+- 本机最快的一次验证是 `scripts/e2e-agent-local.ps1`（自带一次性服务端 + 断言），
+  它使用临时 SQLite 文件，无需安装任何外部数据库。
 - 失败先看 `logs/sovereign.log`：beacon 拒绝原因（时间窗、plaintext、secret_id、seq）只在那里，
   HTTP 响应一律是笼统的 400/401。
 

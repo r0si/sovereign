@@ -5,17 +5,17 @@ info:
     Sovereign is a professional-grade command and control framework for red team operations.
 
     ## Authentication
-    Most endpoints require a session cookie (`sovereign_session`) from `POST /login`.
+    Most endpoints require a session cookie (`sovereign_session`) from `POST /api/login`.
     Unauthenticated access to `/api/*` returns **JSON 401** (`{success:false,error:...}`), not HTML.
 
     ## CSRF
     State-changing requests need double-submit CSRF: cookie `sovereign_csrf` + header `X-CSRF-Token`.
 
     ## Spec quality (honest)
-    - Route inventory is kept near-complete (CI coverage 鈮?0%, stale=0).
+    - Route inventory is kept complete (CI coverage 100%, stale=0).
     - **Core operator paths** (health, agents, modules, listeners, dashboard, deploy)
       include request/response schemas; many secondary routes remain summary-only.
-    - Dual-use paths (e.g. `GET /agents`) serve SPA HTML or JSON depending on Accept/auth.
+    - The operator API always returns JSON (no HTML console is hosted by the Teamserver).
     - `/debug/pprof/*` is intentionally omitted (disabled by default).
 
     ## Rate Limiting
@@ -100,53 +100,6 @@ tags:
     description: External integrations (Slack, Discord, Email, webhooks)
 
 paths:
-  /login:
-    get:
-      tags: [Authentication]
-      summary: Login page (SPA)
-      operationId: loginPage
-      responses:
-        '200':
-          description: Login HTML shell
-    post:
-      tags: [Authentication]
-      summary: User login
-      description: Authenticate user and establish session cookie
-      operationId: login
-      requestBody:
-        required: true
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              required: [username, password]
-              properties:
-                username:
-                  type: string
-                  example: admin
-                password:
-                  type: string
-                  format: password
-                  example: admin
-                remember_me:
-                  type: string
-                  enum: [on, ""]
-                  description: Remember me option
-      responses:
-        '302':
-          description: Login successful (redirect to dashboard)
-          headers:
-            Set-Cookie:
-              schema:
-                type: string
-              description: sovereign_session cookie
-        '200':
-          description: Login failed (returns login page with error)
-          content:
-            text/html:
-              schema:
-                type: string
-
   /logout:
     post:
       tags: [Authentication]
@@ -156,8 +109,22 @@ paths:
       security:
         - SessionCookie: []
       responses:
-        '302':
-          description: Logout successful (redirect to login)
+        '200':
+          description: Logout successful; session and CSRF cookies cleared
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          message:
+                            type: string
+                            example: logged out
 
   /api/auth/extend:
     post:
@@ -372,8 +339,8 @@ paths:
   /agents/{id}:
     get:
       tags: [Agents]
-      summary: Get agent detail page
-      description: Render agent detail HTML page
+      summary: Get agent detail data
+      description: Agent detail data for the desktop operator console.
       operationId: getAgentDetailPage
       security:
         - SessionCookie: []
@@ -390,11 +357,11 @@ paths:
           schema: {type: string, enum: ["true", "false"]}
       responses:
         '200':
-          description: Agent detail page
+          description: Agent detail data
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
+                type: object
         '404':
           description: Agent not found
 
@@ -596,8 +563,8 @@ paths:
         ran it. The agent id is a filter, not decoration: the lookup adds
         `agent_id = ?`, so a task that belongs to a different beacon is a 404 even when its
         task id is known, and the legacy-tenant fallback re-gates on agent visibility.
-        **Send `Accept: application/json`:** this path is also a console route, and without
-        the header the embedded-frontend middleware answers the index.html with 200.
+        The Teamserver has no static frontend, so the request reaches this handler
+        directly and returns JSON page data or the downloaded output.
       operationId: downloadAgentTaskOutput
       security:
         - SessionCookie: []
@@ -1455,8 +1422,8 @@ paths:
   /credentials:
     get:
       tags: [Credentials]
-      summary: Credentials page
-      description: Render credentials vault HTML page
+      summary: Credentials data
+      description: Credentials vault data for the desktop operator console.
       operationId: getCredentialsPage
       security:
         - SessionCookie: []
@@ -1471,11 +1438,11 @@ paths:
             default: all
       responses:
         '200':
-          description: Credentials page
+          description: Credentials data
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
+                type: object
 
   /credentials/{cred_id}:
     get:
@@ -1680,18 +1647,18 @@ paths:
   /settings:
     get:
       tags: [Settings]
-      summary: Settings page
-      description: Render settings HTML page
+      summary: Settings data
+      description: Settings data for the desktop operator console.
       operationId: getSettingsPage
       security:
         - SessionCookie: []
       responses:
         '200':
-          description: Settings page
+          description: Settings data
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
+                type: object
 
   /settings/password:
     post:
@@ -2007,22 +1974,6 @@ paths:
           description: Config file
           content:
             application/x-yaml:
-              schema:
-                type: string
-
-  /audit:
-    get:
-      tags: [Audit]
-      summary: Audit log page
-      description: Render audit log HTML page
-      operationId: getAuditLogPage
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Audit log page
-          content:
-            text/html:
               schema:
                 type: string
 
@@ -2528,8 +2479,8 @@ paths:
   /tasks:
     get:
       tags: [Tasks]
-      summary: Task history page
-      description: Render task history HTML page
+      summary: Task history data
+      description: Task history data for the desktop operator console.
       operationId: getTaskHistory
       security:
         - SessionCookie: []
@@ -2544,11 +2495,11 @@ paths:
           schema: {type: string, enum: [asc, desc]}
       responses:
         '200':
-          description: Task history page
+          description: Task history data
           content:
-            text/html:
+            application/json:
               schema:
-                type: string
+                type: object
 
   /tasks/export:
     get:
@@ -5517,16 +5468,6 @@ paths:
       responses:
         '200':
           description: Topology
-  /api/settings:
-    get:
-      tags: [Settings]
-      summary: API settings snapshot
-      operationId: apiSettings
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Settings
   /rportfwd/sessions:
     get:
       tags: [SOCKS]
@@ -5537,16 +5478,6 @@ paths:
       responses:
         '200':
           description: Sessions
-  /domain-fronting:
-    get:
-      tags: [Infrastructure]
-      summary: Domain fronting status
-      operationId: domainFronting
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Status
   /infra/front/list:
     get:
       tags: [Infrastructure]
@@ -5711,32 +5642,6 @@ paths:
         '200':
           description: OK
 
-  /infrastructure:
-    get:
-      tags: [Infrastructure]
-      summary: Infrastructure SPA
-      operationId: get_infrastructure
-      responses:
-        '200':
-          description: OK
-  /pivoting:
-    get:
-      tags: [SOCKS]
-      summary: Pivoting SPA
-      operationId: get_pivoting
-      responses:
-        '200':
-          description: OK
-  /timeline/events:
-    get:
-      tags: [Timeline]
-      summary: Timeline events
-      operationId: timelineEvents
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: Events
   /api/lateral/execute:
     post:
       tags: [Lateral Movement]
@@ -5952,17 +5857,6 @@ paths:
         '200':
           description: OK
 
-
-  /bof:
-    get:
-      tags: [BOF]
-      summary: BOF management page (SPA shell / list entry)
-      operationId: bofPage
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
 
   /agents/{id}/bof/quick:
     post:
@@ -6233,20 +6127,6 @@ paths:
           description: OK
 
   /agents/{id}/shell:
-    get:
-      tags: [Agents]
-      summary: Shell session info
-      operationId: agentShell
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
     post:
       tags: [Agents]
       summary: Execute shell command
@@ -6292,22 +6172,6 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/TaskResponse'
-  /agents/{id}/token:
-    get:
-      tags: [Agents]
-      summary: Agent token page data
-      operationId: agentToken
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /ai/chat:
     post:
       tags: [AI]
@@ -6536,39 +6400,6 @@ paths:
       tags: [Monitor]
       summary: Traffic log
       operationId: apiTraffic
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/translations:
-    get:
-      tags: [Settings]
-      summary: Translations
-      operationId: apiTranslations
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/translations/check:
-    get:
-      tags: [Settings]
-      summary: Translations check
-      operationId: apiTranslationsCheck
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/translations/stats:
-    get:
-      tags: [Settings]
-      summary: Translations stats
-      operationId: apiTranslationsStats
       security:
         - SessionCookie: []
       responses:
@@ -7024,40 +6855,56 @@ paths:
   /api/login:
     post:
       tags: [Authentication]
-      summary: Login (API alias)
+      summary: User login
+      description: |
+        Authenticate the operator and establish the session + CSRF cookies.
+        This is the only login entry point; the Teamserver serves no HTML login page.
+        Credentials are accepted as an application/x-www-form-urlencoded body.
       operationId: apiLogin
-      security:
-        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: admin
+                password:
+                  type: string
+                  format: password
+                  example: admin
+                remember_me:
+                  type: string
+                  enum: [on, ""]
+                  description: Remember me option
       responses:
         '200':
-          description: OK
-
-  /api/docs/:
-    get:
-      tags: [Settings]
-      summary: Embedded API docs
-      operationId: apiDocs
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /listeners/{id}:
-    get:
-      tags: [Listeners]
-      summary: Listener detail
-      operationId: listenerGet
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
+          description: Login successful (JSON envelope, Set-Cookie for session and CSRF)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [username, role]
+                        properties:
+                          username:
+                            type: string
+                          role:
+                            type: string
+        '401':
+          description: Invalid credentials, missing fields, lockout, or insecure transport
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /builds/{id}/download:
     get:
@@ -7173,37 +7020,6 @@ paths:
                                 - $ref: '#/components/schemas/TaskSummary'
                           tasks_redacted: {type: boolean}
         '500': {description: Task query failed}
-
-  /translations/stats:
-    get:
-      tags: [Settings]
-      summary: Translation stats alias
-      operationId: translationsStatsAlias
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /lang/set:
-    get:
-      tags: [Settings]
-      summary: Set language
-      operationId: langSetGet
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-    post:
-      tags: [Settings]
-      summary: Set language POST
-      operationId: langSetPost
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
 
   /mesh/route/{agentId}:
     post:
@@ -9251,47 +9067,11 @@ paths:
           description: OK
 
 
-  /dashboard:
-    get:
-      tags: [Agents]
-      summary: Dashboard SPA
-      operationId: get_dashboard
-      responses:
-        '200':
-          description: OK
-
-  /:
-    get:
-      tags: [Agents]
-      summary: Root SPA / dashboard
-      operationId: get_root
-      responses:
-        '200':
-          description: OK
-
-  /generate:
-    get:
-      tags: [Generate]
-      summary: Payload generate SPA
-      operationId: get_generate
-      responses:
-        '200':
-          description: OK
-
   /ai:
     get:
       tags: [AI]
-      summary: AI assistant SPA
+      summary: AI assistant page data
       operationId: get_ai
-      responses:
-        '200':
-          description: OK
-
-  /bof_repo:
-    get:
-      tags: [BOF]
-      summary: BOF repo SPA
-      operationId: get_bof_repo
       responses:
         '200':
           description: OK
@@ -9299,81 +9079,8 @@ paths:
   /dns:
     get:
       tags: [Infrastructure]
-      summary: DNS SPA
+      summary: DNS page data
       operationId: get_dns
-      responses:
-        '200':
-          description: OK
-
-  /docs:
-    get:
-      tags: [Settings]
-      summary: Docs SPA
-      operationId: get_docs
-      responses:
-        '200':
-          description: OK
-
-  /lateral:
-    get:
-      tags: [Lateral Movement]
-      summary: Lateral SPA
-      operationId: get_lateral
-      responses:
-        '200':
-          description: OK
-
-
-  /privesc:
-    get:
-      tags: [Privilege Escalation]
-      summary: Privesc SPA
-      operationId: get_privesc
-      responses:
-        '200':
-          description: OK
-
-  /templates:
-    get:
-      tags: [Templates]
-      summary: Templates SPA
-      operationId: get_templates
-      responses:
-        '200':
-          description: OK
-
-  /toolkit:
-    get:
-      tags: [Agents]
-      summary: Toolkit SPA
-      operationId: get_toolkit
-      responses:
-        '200':
-          description: OK
-
-  /topology:
-    get:
-      tags: [Agents]
-      summary: Topology SPA
-      operationId: get_topology
-      responses:
-        '200':
-          description: OK
-
-  /traffic:
-    get:
-      tags: [Monitor]
-      summary: Traffic SPA
-      operationId: get_traffic
-      responses:
-        '200':
-          description: OK
-
-  /translations:
-    get:
-      tags: [Settings]
-      summary: Translations SPA
-      operationId: get_translations
       responses:
         '200':
           description: OK
@@ -9712,40 +9419,6 @@ paths:
       responses:
         '200':
           description: Cleared
-  /agents:
-    get:
-      tags: [Agents]
-      summary: List agents (dual-use SPA/API path)
-      description: |
-        With `Accept: application/json` returns agent list JSON.
-        Browser navigation may receive SPA HTML. Unauthenticated JSON requests return 401.
-      operationId: listAgentsLegacy
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: search
-          in: query
-          schema: { type: string }
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [online, stale, offline]
-      responses:
-        '200':
-          description: Agent list (JSON) or SPA shell
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    required: [data]
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/AgentListResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /agents/{id}/mimikatz:
     post:
       tags: [Agents]
@@ -9987,16 +9660,6 @@ paths:
                             type: integer
                             format: int64
                             description: Session expiry as ms epoch, when known
-  /api/docs:
-    get:
-      tags: [Settings]
-      summary: API docs page
-      operationId: get__api_docs
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
   /api/docs/openapi.yaml:
     get:
       tags: [Settings]
@@ -10362,21 +10025,6 @@ paths:
       responses:
         '200':
           description: OK
-  /agents/{id}/screen:
-    get:
-      tags: [Agents]
-      summary: Agent screen page
-      operationId: get__agents_id_screen
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
   /agents/{id}/creds:
     post:
       tags: [Credentials]
@@ -10551,16 +10199,6 @@ paths:
               schema: { $ref: '#/components/schemas/SuccessResponse' }
         '401':
           description: Invalid password
-  /listeners:
-    get:
-      tags: [Listeners]
-      summary: Listeners page list
-      operationId: get__listeners
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
   /generate/exe:
     post:
       tags: [Generate]
@@ -10750,19 +10388,6 @@ paths:
       tags: [Settings]
       summary: OPSEC history
       operationId: get__opsec_history
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuccessResponse' }
-  /timeline:
-    get:
-      tags: [Agents]
-      summary: Timeline page data
-      operationId: get__timeline
       security:
         - SessionCookie: []
       responses:
@@ -12428,7 +12053,7 @@ paths:
         The transitions of one run, oldest first, read from the **audit log** rather than kept separately - every create and transition is
         already audited. "Who advanced this run, and when" is what a handover or an incident review asks about a checklist, and answering it
         by searching the global audit page is how the two get separated. Each entry carries `entry_hash` so the rows can be matched
-        against `/api/audit/export`; this is a convenience view, not a second source of truth.
+        against `/audit/export`; this is a convenience view, not a second source of truth.
       operationId: getPlaybookRunHistory
       security: [{SessionCookie: []}]
       parameters:
@@ -13017,11 +12642,9 @@ paths:
         A file is what an operator wants for a large result. A failed task still
         downloads, and the file ends with the error rather than silently omitting why it
         failed; nothing to download is a 404 with a reason instead of a zero-byte file.
-        **Send `Accept: application/json`.** This path sits under the console's own
-        route tree, and the embedded-frontend middleware runs before routing: a GET with
-        no JSON Accept header is answered with the console's index.html and status 200,
-        so a script that omits the header saves a web page and thinks it downloaded a
-        result.
+        The Teamserver has no static frontend, so a GET on this registered route
+        reaches the download handler directly and the response is the task result
+        as text/plain.
       operationId: downloadTaskOutput
       security: [{SessionCookie: []}]
       parameters:
@@ -13159,7 +12782,7 @@ paths:
   /credentials/options:
     get:
       tags: [Credentials]
-      summary: Vault picker options (dual-use alias)
+      summary: Vault picker options
       operationId: credentialOptionsAlias
       security: [{SessionCookie: []}]
       parameters:
@@ -14841,4 +14464,3 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-

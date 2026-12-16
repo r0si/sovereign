@@ -72,8 +72,8 @@ func (s *Server) newPlaneEngine() *gin.Engine {
 // consoleEnabled reports whether this instance serves the operator plane.
 //
 // Nil-safe and lock-guarded like malleableEnabled: it is read from route
-// registration (boot) and from SetStaticFS, and a bare test Server carries a nil
-// config. Defaulting to true when the field is unset keeps hand-built fixtures
+// registration (boot), and a bare test Server carries a nil config.
+// Defaulting to true when the field is unset keeps hand-built fixtures
 // behaving like a normal deployment.
 func (s *Server) consoleEnabled() bool {
 	if s == nil || s.cfg == nil {

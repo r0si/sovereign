@@ -70,7 +70,7 @@ func (s *Server) handlePlaybookRunHistory(c *gin.Context) {
 		"run_id":  id,
 		"entries": out,
 		"count":   len(out),
-		"note": "read from the audit log, oldest first; the same rows appear in /api/audit/export, and entry_hash is included so a " +
+		"note": "read from the audit log, oldest first; the same rows appear in /audit/export, and entry_hash is included so a " +
 			"reviewer can match them",
 	})
 }

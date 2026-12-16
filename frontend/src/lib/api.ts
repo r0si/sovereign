@@ -3,8 +3,7 @@ import { subscribeTyped } from "./typed-ws";
 import { logger } from "./logger";
 import { paths } from "./api-paths";
 import { TASK_HARD_TIMEOUT_MS, TASK_HIDDEN_POLL_MS, TASK_POLL_INTERVAL_MS, TASK_SOFT_TIMEOUT_MS } from "./task-poll";
-import { preloadLoginPage } from "./login-preload";
-import { isDesktop } from "./desktopBridge";
+import { clearDesktopProxyBaseURL, disconnectServer, isDesktop } from "./desktopBridge";
 
 const TIMEOUT_MS = 30000;
 
@@ -101,38 +100,35 @@ export function handleUnauthorized(res: Pick<Response, "status">): void {
   // Only session expiry (401) forces re-login. 403 = authenticated but denied — stay put.
   if (res.status !== 401 || typeof window === "undefined") return;
   const p = window.location.pathname;
-  if (p === "/login" || p === "/login/" || p === "/connect" || p === "/connect/") return;
+  if (p === "/connect" || p === "/connect/") return;
   if (authRedirecting) return;
   authRedirecting = true;
-
-  // The login route is lazily split; start its chunk fetch now so the redirect
-  // below lands on a form that is already (or about to be) cached.
-  void preloadLoginPage();
 
   // Defer so concurrent 401s collapse into one navigation
   if (authRedirectTimer) clearTimeout(authRedirectTimer);
   authRedirectTimer = setTimeout(() => {
     if (isDesktop()) {
-      window.location.href = "/connect?expired=1";
+      // The desktop proxy carries the authenticated session; sever it before
+      // returning to the connection screen so a stale cookie cannot be reused.
+      void disconnectServer()
+        .catch(() => { /* proxy teardown is best-effort before sign-in */ })
+        .finally(() => {
+          clearDesktopProxyBaseURL();
+          window.location.href = "/connect?expired=1";
+        });
       return;
     }
-    const next = p + (window.location.search || "");
-    const params = new URLSearchParams();
-    params.set("expired", "1");
-    if (next && next !== "/" && next !== "/login") {
-      params.set("next", next);
-    }
-    window.location.href = `/login?${params.toString()}`;
+    window.location.href = "/connect?expired=1";
   }, 80);
 }
 
 /**
  * Lightweight session probe used when the WebSocket drops: reuses the
- * debounced 401 redirect so an expired session sends the user to /login
+ * debounced 401 redirect so an expired session sends the user to /connect
  * while a merely flaky network only shows the reconnect banner.
  */
 export function probeSessionExpiry(): void {
-  if (typeof window === "undefined" || window.location.pathname === "/login") return;
+  if (typeof window === "undefined" || window.location.pathname === "/connect") return;
   fetch(buildUrl(paths.auth.me), { credentials: "include" })
     .then((res) => handleUnauthorized(res))
     .catch((err) => {
@@ -723,5 +719,4 @@ export async function runTask(
     onSoftTimeout: opts.onSoftTimeout,
   });
 }
-
 

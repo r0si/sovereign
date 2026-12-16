@@ -18,8 +18,10 @@
 //             <the original payload schema>
 //
 // File downloads (application/octet-stream) and YAML bodies are left alone.
-// Bare /health and /ready probes are explicit exceptions; schemas that already
-// reference SuccessResponse are skipped, so the script is idempotent.
+// Bare /health and /ready probes are explicit exceptions, and page-data routes
+// (renderPageOrJSON and its JSON-only siblings) return their document directly
+// for the desktop console rather than the operator API envelope. Schemas that
+// already reference SuccessResponse are skipped, so the script is idempotent.
 //
 // Usage:
 //   node scripts/apply-openapi-envelope.mjs          # rewrite in place
@@ -40,6 +42,7 @@ const out = [];
 let wrapped = 0;
 let currentPath = "";
 const bareProbePaths = new Set(["/health", "/ready"]);
+const barePagePaths = new Set(["/agents/{id}", "/credentials", "/settings", "/tasks"]);
 const unwrapped = [];
 
 for (let i = 0; i < lines.length; i++) {
@@ -91,7 +94,7 @@ for (let i = 0; i < lines.length; i++) {
     const payload = lines.slice(schemaIdx + 1, end);
     const already = payload.some((l) => l.includes("#/components/schemas/SuccessResponse"));
     const rel = payload.filter((l) => !isBlank(l)).map((l) => l.slice(schemaIndent + 2));
-    if (already || rel.length === 0 || bareProbePaths.has(currentPath)) {
+    if (already || rel.length === 0 || bareProbePaths.has(currentPath) || barePagePaths.has(currentPath)) {
       // Copy the schema (and its payload) through untouched and resume after it.
       for (let k = schemaIdx; k < end; k++) out.push(lines[k]);
       j = end;

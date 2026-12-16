@@ -1280,23 +1280,6 @@ var indexMigrations = []*gormigrate.Migration{
 			return nil
 		},
 	},
-	{
-		// Multi-node fan-out spill table. Frames that fit in a PostgreSQL
-		// NOTIFY payload travel inside it; only an oversized frame (a screen
-		// chunk) is written here and fetched by row id. Created unconditionally
-		// because a follower that boots before the leader must not see a
-		// missing table and 500.
-		ID: "2026-12-03-cluster-fanout-queue",
-		Migrate: func(tx *gorm.DB) error {
-			execMigration(tx, "CREATE TABLE IF NOT EXISTS cluster_fanout_queue (id "+autoIncrementPrimaryKey(tx)+", node_id VARCHAR(128) NOT NULL, payload TEXT NOT NULL, created_at TIMESTAMP NOT NULL)", "create_cluster_fanout_queue")
-			execMigration(tx, "CREATE INDEX IF NOT EXISTS idx_cluster_fanout_created ON cluster_fanout_queue(created_at)", "idx_cluster_fanout_created")
-			return nil
-		},
-		Rollback: func(tx *gorm.DB) error {
-			execMigration(tx, "DROP TABLE IF EXISTS cluster_fanout_queue", "drop_cluster_fanout_queue")
-			return nil
-		},
-	},
 }
 
 // Migrations is the combined migration history, kept for tooling and tests.

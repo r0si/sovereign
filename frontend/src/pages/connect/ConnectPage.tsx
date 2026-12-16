@@ -201,7 +201,7 @@ export default function ConnectPage() {
         return;
       }
 
-      await api.post(paths.auth.login, { username: "admin", password: passwordToUse });
+      await api.post(paths.auth.login, { username: "admin", password: passwordToUse, remember_me: form.rememberPassword ? "on" : "" });
       navigate("/dashboard", { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));

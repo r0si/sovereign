@@ -11,7 +11,7 @@ import (
 )
 
 // /health describes process/database liveness. Container health uses /ready so
-// a listener or PostgreSQL restore-checkpoint failure cannot be reported as
+// a listener or database restore-checkpoint failure cannot be reported as
 // healthy. The server enables self-signed TLS by default; plain HTTP is tried
 // only when the HTTPS connection itself fails.
 func endpoint(scheme string) string {

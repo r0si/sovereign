@@ -38,8 +38,6 @@ func TestDiffConfigTokenCoverage(t *testing.T) {
 		{"crypto.max_decrypted_payload_size", "hot", func(c *config.Config) { c.Crypto.MaxDecryptedPayloadSize++ }},
 		{"database.driver", "static", func(c *config.Config) { c.Database.Driver += "x" }},
 		{"database.path", "static", func(c *config.Config) { c.Database.Path += "x" }},
-		{"database.dsn", "static", func(c *config.Config) { c.Database.DSN += "x" }},
-		{"database.pool", "hot", func(c *config.Config) { c.Server.DBMaxOpenConns++ }},
 		{"logging.level", "hot", func(c *config.Config) { c.Logging.Level += "x" }},
 		{"server.tls", "static", func(c *config.Config) { c.Server.TLSEnabled = !c.Server.TLSEnabled }},
 		{"server.mtls", "static", func(c *config.Config) { c.Server.RequireClientCert = !c.Server.RequireClientCert }},

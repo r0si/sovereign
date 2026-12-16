@@ -26,7 +26,7 @@ const ALLOWLIST = new Map([
   ["internal/payload/update_signing.go:28", "default only; cmd/server calls SetUpdateSigningKeyFile with the configured data dir before first use"],
   ["internal/server/handlers_file_thumb.go:288", "the fallback branch only fires when data_dir is empty, and matches the documented data/ convention"],
   ["internal/payload/donut.go:50", "build-tool SEARCH path list; a relative entry means 'look under the cwd', not 'store state here'"],
-  ["internal/db/database.go:207", "default SQLite path when caller leaves fallbackPath empty"],
+  ["internal/db/database.go:185", "default SQLite path when caller leaves fallbackPath empty"],
 ]);
 
 // Package directories in scope. internal/payload/agent is excluded on purpose: an implant

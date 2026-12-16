@@ -38,12 +38,12 @@ func probePath(t *testing.T, s *Server, method, path string) *httptest.ResponseR
 }
 
 // TestConsolePlaneIsAbsentWhenDisabled is the point of server.console_enabled: an
-// instance that faces a redirector answers no login page, no language setter and no
-// operator API. Everything an implant needs must still be registered.
+// instance that faces a redirector answers no login endpoint and no operator API.
+// Everything an implant needs must still be registered.
 func TestConsolePlaneIsAbsentWhenDisabled(t *testing.T) {
 	s := consolePlaneServer(t, false)
 
-	for _, path := range []string{"/login", "/lang/set", "/api/v1/agents", "/api/agents", "/api/settings"} {
+	for _, path := range []string{"/login", "/lang/set", "/api/v1/agents", "/api/agents"} {
 		code := probePath(t, s, http.MethodGet, path).Code
 		if code != http.StatusNotFound {
 			t.Fatalf("%s on a beacon-only instance = %d, want 404", path, code)
@@ -75,14 +75,21 @@ func TestConsolePlaneIsAbsentWhenDisabled(t *testing.T) {
 	}
 }
 
-// TestConsolePlaneIsPresentByDefault is the other half of the switch: with the
-// default configuration the login page and operator API exist, so the knob cannot
-// silently disable the console for everybody.
+// TestConsolePlaneIsPresentWhenEnabled is the other half of the switch: with the
+// default configuration the API login endpoint and operator API exist, so the knob
+// cannot silently disable the console for everybody. The retired browser page is
+// gone: GET /login is 404 and only POST /api/login authenticates.
 func TestConsolePlaneIsPresentWhenEnabled(t *testing.T) {
 	s := consolePlaneServer(t, true)
 
-	if code := probePath(t, s, http.MethodGet, "/login").Code; code == http.StatusNotFound {
-		t.Fatal("/login answered 404 with console_enabled at its default")
+	if code := probePath(t, s, http.MethodPost, "/api/login").Code; code == http.StatusNotFound {
+		t.Fatal("/api/login answered 404 with console_enabled at its default")
+	}
+	if code := probePath(t, s, http.MethodGet, "/login").Code; code != http.StatusNotFound {
+		t.Fatalf("retired GET /login = %d, want 404 JSON", code)
+	}
+	if code := probePath(t, s, http.MethodPost, "/login").Code; code != http.StatusNotFound {
+		t.Fatalf("retired POST /login = %d, want 404", code)
 	}
 	// The operator API exists: unauthenticated access is refused by auth (401/403),
 	// which is a different answer from "no such route".
@@ -139,13 +146,14 @@ func TestConsoleListenerSplitsTheEngines(t *testing.T) {
 		t.Fatalf("beacon ingest on the beacon engine = %d %q, want 400 with a beacon error", w.Code, w.Body.String())
 	}
 
-	// Console engine: the login page and operator API live here, and the beacon
-	// ingest does not (its NoRoute answers JSON 404 for an API client).
+	// Console engine: the API login endpoint and operator API live here, and the
+	// beacon ingest does not (its NoRoute answers JSON 404 for an API client).
 	w = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/login", nil)
+	req = httptest.NewRequest(http.MethodPost, "/api/login", nil)
+	req.Header.Set("Accept", "application/json")
 	s.consoleRouter.ServeHTTP(w, req)
 	if w.Code == http.StatusNotFound {
-		t.Fatal("/login is missing from the console engine")
+		t.Fatal("/api/login is missing from the console engine")
 	}
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)

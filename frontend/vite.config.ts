@@ -1,7 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { staticExportPlugin } from "./vite-plugins/staticExport.js";
 
 // Inject <link rel="preload" as="font"> for the hashed woff2 assets emitted
 // during the build. The hashed filename is only known after bundling, so the
@@ -116,7 +115,6 @@ export default defineConfig(({ command }) => {
   plugins: [
     react(),
     fontPreloadPlugin(),
-    ...(command === "build" ? [staticExportPlugin()] : []),
   ],
   resolve: {
     alias: {
@@ -257,7 +255,6 @@ export default defineConfig(({ command }) => {
   server: {
     proxy: {
       "/api": { target: "http://127.0.0.1:8000", changeOrigin: true },
-      "/login": { target: "http://127.0.0.1:8000", changeOrigin: true },
       "/extc2": { target: "http://127.0.0.1:8000", changeOrigin: true },
       "/ws": { target: "ws://127.0.0.1:8000", ws: true },
     },

@@ -1,24 +1,23 @@
 Sovereign - one-click start
 =========================
 
-This archive contains a single self-contained server binary. The web console is
-embedded: no Node.js or Go toolchain is required. PostgreSQL 18 is required.
+This archive contains a single self-contained server binary and a local SQLite
+database: no Node.js, Go toolchain, or external database is required. The
+operator console is the Windows Wails desktop client (sovereign-desktop.exe).
 
 
 Windows (amd64 / arm64)
 -----------------------
 1. Unzip the archive anywhere, e.g. C:\sovereign.
 2. Double-click start.cmd.
-3. Configure PostgreSQL before the first start: set database.dsn in config.yaml
-   or set the FORGEC2_DB_DSN environment variable. The default expects
-   host=127.0.0.1 port=5432 user=sovereign password=sovereign dbname=sovereign.
+3. No database setup is required: the server creates data/db/sovereign.db.
 4. The first start
      - creates config.yaml from config.example.yaml,
-     - prints a "DEFAULT ADMIN CREDENTIALS" banner with the generated password
-       for the "admin" user,
-     - serves the console on https://127.0.0.1:8000/ (self-signed certificate:
-       accept the browser warning once).
-5. Log in as "admin", then change the password immediately.
+     - prints a "DEFAULT ADMIN CREDENTIALS" banner with the admin password,
+     - serves the operator API on https://127.0.0.1:8000/ (self-signed
+       certificate).
+5. Connect the Windows desktop client as "admin", then change the password
+   immediately in the desktop settings.
 
 Windows SmartScreen may flag the unsigned binary: "More info" -> "Run anyway".
 Verify the download first (below) if you do not trust the transport.
@@ -27,22 +26,21 @@ Verify the download first (below) if you do not trust the transport.
 Linux (amd64 / arm64)
 ---------------------
 1. tar xzf sovereign-v*-linux-*.tar.gz && cd sovereign-v*-linux-*
-2. Configure PostgreSQL (database.dsn or FORGEC2_DB_DSN), then run ./start.sh.
-3. The first start creates config.yaml, prints the generated "admin" password
-   and serves the console on https://127.0.0.1:8000/.
+2. Start the server with ./start.sh (SQLite needs no configuration), then
+   connect the Windows desktop client.
+3. The first start creates config.yaml, prints the "admin" password and serves
+   the operator API on https://127.0.0.1:8000/.
 
 
 Both platforms
 --------------
-- PostgreSQL holds durable database rows. Back up it with the product backup
-  workflow; data/ holds uploads, keys, backups and logs next to the binary.
-  Deleting data/ resets server state but does not delete PostgreSQL rows.
+- SQLite holds durable database rows in data/db/sovereign.db. Back it up with
+  the product backup workflow; data/ also holds uploads, keys, backups and logs
+  next to the binary.
 - logs/sovereign.log carries the structured log. The generated admin password is
-  printed once, on first boot, to the console (not to a browser-visible page).
-- The console listens on 0.0.0.0 by default, so it is reachable from another
-  host. A browser on another host must also be allowed: add its hostname to
-  server.allowed_origins in config.yaml, otherwise the API calls are refused as
-  cross-origin. Set server.host: 127.0.0.1 to keep the console local-only.
+  printed once, on first boot.
+- The operator API listens on 0.0.0.0 by default. Set server.host: 127.0.0.1 to
+  keep it local-only.
 - The SOCKS relay and remote port forwarding stay bound to 127.0.0.1
   (server.socks_listen_host) unless you change that too.
 - Stop with Ctrl+C (Windows) or Ctrl+C in the terminal (Linux); the server
@@ -53,13 +51,12 @@ Both platforms
 
 Verifying the download
 ----------------------
-Every release ships a .sha256 next to the archive, plus a detached Ed25519
-.signature (.sig) when the release key is configured:
+If your packaging pipeline produced a .sha256 next to the archive, verify it:
 
   Linux:   sha256sum -c sovereign-vX.Y.Z-linux-amd64.tar.gz.sha256
   Windows: Get-FileHash .\sovereign-vX.Y.Z-windows-amd64.zip -Algorithm SHA256
 
-Compare the hash against the .sha256 file. If the server's config carries
-crypto.update_signing_key, hot updates additionally verify the detached .sig.
+When the server's config carries crypto.update_signing_key, hot updates
+additionally verify a detached Ed25519 .sig.
 
-Docs: https://github.com/r0si/sovereign/blob/main/docs/DEPLOY.md
+Docs: https://github.com/r0si/sovereign/blob/main/README.md

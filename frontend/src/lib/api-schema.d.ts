@@ -4,27 +4,6 @@
  */
 
 export interface paths {
-    "/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Login page (SPA) */
-        get: operations["loginPage"];
-        put?: never;
-        /**
-         * User login
-         * @description Authenticate user and establish session cookie
-         */
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/logout": {
         parameters: {
             query?: never;
@@ -133,8 +112,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get agent detail page
-         * @description Render agent detail HTML page
+         * Get agent detail data
+         * @description Agent detail data for the desktop operator console.
          */
         get: operations["getAgentDetailPage"];
         put?: never;
@@ -258,7 +237,7 @@ export interface paths {
         };
         /**
          * One task's result as a plain text file (agent-scoped)
-         * @description Identical bytes to `GET /tasks/{taskId}/output`, addressed through the beacon that ran it. The agent id is a filter, not decoration: the lookup adds `agent_id = ?`, so a task that belongs to a different beacon is a 404 even when its task id is known, and the legacy-tenant fallback re-gates on agent visibility. **Send `Accept: application/json`:** this path is also a console route, and without the header the embedded-frontend middleware answers the index.html with 200.
+         * @description Identical bytes to `GET /tasks/{taskId}/output`, addressed through the beacon that ran it. The agent id is a filter, not decoration: the lookup adds `agent_id = ?`, so a task that belongs to a different beacon is a 404 even when its task id is known, and the legacy-tenant fallback re-gates on agent visibility. The Teamserver has no static frontend, so the request reaches this handler directly and returns JSON page data or the downloaded output.
          */
         get: operations["downloadAgentTaskOutput"];
         put?: never;
@@ -650,8 +629,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Credentials page
-         * @description Render credentials vault HTML page
+         * Credentials data
+         * @description Credentials vault data for the desktop operator console.
          */
         get: operations["getCredentialsPage"];
         put?: never;
@@ -778,8 +757,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Settings page
-         * @description Render settings HTML page
+         * Settings data
+         * @description Settings data for the desktop operator console.
          */
         get: operations["getSettingsPage"];
         put?: never;
@@ -1010,26 +989,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Audit log page
-         * @description Render audit log HTML page
-         */
-        get: operations["getAuditLogPage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/audit/logins": {
         parameters: {
             query?: never;
@@ -1178,8 +1137,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Task history page
-         * @description Render task history HTML page
+         * Task history data
+         * @description Task history data for the desktop operator console.
          */
         get: operations["getTaskHistory"];
         put?: never;
@@ -3009,23 +2968,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** API settings snapshot */
-        get: operations["apiSettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/rportfwd/sessions": {
         parameters: {
             query?: never;
@@ -3035,23 +2977,6 @@ export interface paths {
         };
         /** Reverse port-forward sessions */
         get: operations["rportfwdSessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/domain-fronting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Domain fronting status */
-        get: operations["domainFronting"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3283,57 +3208,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/infrastructure": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Infrastructure SPA */
-        get: operations["get_infrastructure"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/pivoting": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pivoting SPA */
-        get: operations["get_pivoting"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/timeline/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Timeline events */
-        get: operations["timelineEvents"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/lateral/execute": {
         parameters: {
             query?: never;
@@ -3517,23 +3391,6 @@ export interface paths {
         };
         /** Get screenshot file */
         get: operations["screenshotGet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/bof": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** BOF management page (SPA shell / list entry) */
-        get: operations["bofPage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3788,31 +3645,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Shell session info */
-        get: operations["agentShell"];
+        get?: never;
         put?: never;
         /**
          * Execute shell command
          * @description Alias of POST /agents/{id}/command used by the interactive shell.
          */
         post: operations["executeCommandViaShell"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agents/{id}/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Agent token page data */
-        get: operations["agentToken"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4058,57 +3897,6 @@ export interface paths {
         };
         /** Traffic log */
         get: operations["apiTraffic"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/translations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Translations */
-        get: operations["apiTranslations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/translations/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Translations check */
-        get: operations["apiTranslationsCheck"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/translations/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Translations stats */
-        get: operations["apiTranslationsStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4638,42 +4426,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login (API alias) */
+        /**
+         * User login
+         * @description Authenticate the operator and establish the session + CSRF cookies.
+         *     This is the only login entry point; the Teamserver serves no HTML login page.
+         *     Credentials are accepted as an application/x-www-form-urlencoded body.
+         */
         post: operations["apiLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/docs/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Embedded API docs */
-        get: operations["apiDocs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/listeners/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Listener detail */
-        get: operations["listenerGet"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4742,41 +4501,6 @@ export interface paths {
         get: operations["toolkitResults"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/translations/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Translation stats alias */
-        get: operations["translationsStatsAlias"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lang/set": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Set language */
-        get: operations["langSetGet"];
-        put?: never;
-        /** Set language POST */
-        post: operations["langSetPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6925,57 +6649,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dashboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Dashboard SPA */
-        get: operations["get_dashboard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Root SPA / dashboard */
-        get: operations["get_root"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Payload generate SPA */
-        get: operations["get_generate"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/ai": {
         parameters: {
             query?: never;
@@ -6983,25 +6656,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** AI assistant SPA */
+        /** AI assistant page data */
         get: operations["get_ai"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/bof_repo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** BOF repo SPA */
-        get: operations["get_bof_repo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7017,144 +6673,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** DNS SPA */
+        /** DNS page data */
         get: operations["get_dns"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/docs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Docs SPA */
-        get: operations["get_docs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lateral": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Lateral SPA */
-        get: operations["get_lateral"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/privesc": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Privesc SPA */
-        get: operations["get_privesc"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Templates SPA */
-        get: operations["get_templates"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/toolkit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Toolkit SPA */
-        get: operations["get_toolkit"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/topology": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Topology SPA */
-        get: operations["get_topology"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/traffic": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Traffic SPA */
-        get: operations["get_traffic"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/translations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Translations SPA */
-        get: operations["get_translations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7306,27 +6826,6 @@ export interface paths {
         post?: never;
         /** Clear all notifications */
         delete: operations["clearNotifications"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List agents (dual-use SPA/API path)
-         * @description With `Accept: application/json` returns agent list JSON.
-         *     Browser navigation may receive SPA HTML. Unauthenticated JSON requests return 401.
-         */
-        get: operations["listAgentsLegacy"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7484,23 +6983,6 @@ export interface paths {
         };
         /** Current user */
         get: operations["get__api_me"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/docs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** API docs page */
-        get: operations["get__api_docs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7872,23 +7354,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/{id}/screen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Agent screen page */
-        get: operations["get__agents_id_screen"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agents/{id}/creds": {
         parameters: {
             query?: never;
@@ -8043,23 +7508,6 @@ export interface paths {
         put?: never;
         /** Arm or disarm the fleet kill-switch broadcast */
         post: operations["post__admin_killswitch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/listeners": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Listeners page list */
-        get: operations["get__listeners"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8268,23 +7716,6 @@ export interface paths {
         };
         /** OPSEC history */
         get: operations["get__opsec_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/timeline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Timeline page data */
-        get: operations["get__timeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9644,7 +9075,7 @@ export interface paths {
         };
         /**
          * The audited history of one run
-         * @description The transitions of one run, oldest first, read from the **audit log** rather than kept separately - every create and transition is already audited. "Who advanced this run, and when" is what a handover or an incident review asks about a checklist, and answering it by searching the global audit page is how the two get separated. Each entry carries `entry_hash` so the rows can be matched against `/api/audit/export`; this is a convenience view, not a second source of truth.
+         * @description The transitions of one run, oldest first, read from the **audit log** rather than kept separately - every create and transition is already audited. "Who advanced this run, and when" is what a handover or an incident review asks about a checklist, and answering it by searching the global audit page is how the two get separated. Each entry carries `entry_hash` so the rows can be matched against `/audit/export`; this is a convenience view, not a second source of truth.
          */
         get: operations["getPlaybookRunHistory"];
         put?: never;
@@ -9824,7 +9255,7 @@ export interface paths {
         };
         /**
          * One task's result as a plain text file
-         * @description A file is what an operator wants for a large result. A failed task still downloads, and the file ends with the error rather than silently omitting why it failed; nothing to download is a 404 with a reason instead of a zero-byte file. **Send `Accept: application/json`.** This path sits under the console's own route tree, and the embedded-frontend middleware runs before routing: a GET with no JSON Accept header is answered with the console's index.html and status 200, so a script that omits the header saves a web page and thinks it downloaded a result.
+         * @description A file is what an operator wants for a large result. A failed task still downloads, and the file ends with the error rather than silently omitting why it failed; nothing to download is a 404 with a reason instead of a zero-byte file. The Teamserver has no static frontend, so a GET on this registered route reaches the download handler directly and the response is the task result as text/plain.
          */
         get: operations["downloadTaskOutput"];
         put?: never;
@@ -9882,7 +9313,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Vault picker options (dual-use alias) */
+        /** Vault picker options */
         get: operations["credentialOptionsAlias"];
         put?: never;
         post?: never;
@@ -11003,70 +10434,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    loginPage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Login HTML shell */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    login: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/x-www-form-urlencoded": {
-                    /** @example admin */
-                    username: string;
-                    /**
-                     * Format: password
-                     * @example admin
-                     */
-                    password: string;
-                    /**
-                     * @description Remember me option
-                     * @enum {string}
-                     */
-                    remember_me?: "on" | "";
-                };
-            };
-        };
-        responses: {
-            /** @description Login failed (returns login page with error) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Login successful (redirect to dashboard) */
-            302: {
-                headers: {
-                    /** @description sovereign_session cookie */
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     logout: {
         parameters: {
             query?: never;
@@ -11076,12 +10443,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Logout successful (redirect to login) */
-            302: {
+            /** @description Logout successful; session and CSRF cookies cleared */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            /** @example logged out */
+                            message?: string;
+                        };
+                    };
+                };
             };
         };
     };
@@ -11239,13 +10613,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Agent detail page */
+            /** @description Agent detail data */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "application/json": Record<string, never>;
                 };
             };
             /** @description Agent not found */
@@ -12133,13 +11507,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Credentials page */
+            /** @description Credentials data */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -12336,13 +11710,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Settings page */
+            /** @description Settings data */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -12648,26 +12022,6 @@ export interface operations {
                 };
                 content: {
                     "application/x-yaml": string;
-                };
-            };
-        };
-    };
-    getAuditLogPage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Audit log page */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
                 };
             };
         };
@@ -13060,13 +12414,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Task history page */
+            /** @description Task history data */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -16006,24 +15360,6 @@ export interface operations {
             };
         };
     };
-    apiSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Settings */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     rportfwdSessions: {
         parameters: {
             query?: never;
@@ -16034,24 +15370,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Sessions */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    domainFronting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Status */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16328,60 +15646,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_infrastructure: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_pivoting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    timelineEvents: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Events */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16678,24 +15942,6 @@ export interface operations {
                 agent_id: string;
                 filename: string;
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    bofPage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -17032,26 +16278,6 @@ export interface operations {
             };
         };
     };
-    agentShell: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     executeCommandViaShell: {
         parameters: {
             query?: never;
@@ -17084,26 +16310,6 @@ export interface operations {
                         data: components["schemas"]["TaskResponse"];
                     };
                 };
-            };
-        };
-    };
-    agentToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -17398,60 +16604,6 @@ export interface operations {
         };
     };
     apiTraffic: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    apiTranslations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    apiTranslationsCheck: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    apiTranslationsStats: {
         parameters: {
             query?: never;
             header?: never;
@@ -18106,52 +17258,47 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** @example admin */
+                    username: string;
+                    /**
+                     * Format: password
+                     * @example admin
+                     */
+                    password: string;
+                    /**
+                     * @description Remember me option
+                     * @enum {string}
+                     */
+                    remember_me?: "on" | "";
+                };
+            };
+        };
         responses: {
-            /** @description OK */
+            /** @description Login successful (JSON envelope, Set-Cookie for session and CSRF) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: {
+                            username: string;
+                            role: string;
+                        };
+                    };
+                };
             };
-        };
-    };
-    apiDocs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
+            /** @description Invalid credentials, missing fields, lockout, or insecure transport */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-        };
-    };
-    listenerGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
-                content?: never;
             };
         };
     };
@@ -18284,60 +17431,6 @@ export interface operations {
             };
             /** @description Task query failed */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    translationsStatsAlias: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    langSetGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    langSetPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21016,60 +20109,6 @@ export interface operations {
             };
         };
     };
-    get_dashboard: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_root: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_generate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     get_ai: {
         parameters: {
             query?: never;
@@ -21088,169 +20127,7 @@ export interface operations {
             };
         };
     };
-    get_bof_repo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     get_dns: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_docs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_lateral: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_privesc: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_templates: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_toolkit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_topology: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_traffic: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_translations: {
         parameters: {
             query?: never;
             header?: never;
@@ -21597,32 +20474,6 @@ export interface operations {
             };
         };
     };
-    listAgentsLegacy: {
-        parameters: {
-            query?: {
-                search?: string;
-                status?: "online" | "stale" | "offline";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Agent list (JSON) or SPA shell */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"] & {
-                        data: components["schemas"]["AgentListResponse"];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
     agentMimikatz: {
         parameters: {
             query?: never;
@@ -21878,24 +20729,6 @@ export interface operations {
                         };
                     };
                 };
-            };
-        };
-    };
-    get__api_docs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -22347,26 +21180,6 @@ export interface operations {
             };
         };
     };
-    get__agents_id_screen: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     post__agents_id_creds: {
         parameters: {
             query?: never;
@@ -22590,24 +21403,6 @@ export interface operations {
             };
             /** @description Invalid password */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get__listeners: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22893,26 +21688,6 @@ export interface operations {
         };
     };
     get__opsec_history: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessResponse"];
-                };
-            };
-        };
-    };
-    get__timeline: {
         parameters: {
             query?: never;
             header?: never;

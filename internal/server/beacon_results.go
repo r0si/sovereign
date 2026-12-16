@@ -300,7 +300,7 @@ func (s *Server) storeHarvestedCredentialEntries(agentID string, taskID uint, so
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		for i := range entries {
 			// A nested transaction isolates a rejected row (for example a vault
-			// crypto failure) without aborting the whole PostgreSQL transaction.
+			// crypto failure) without aborting the whole transaction.
 			if err := tx.Transaction(func(rowTx *gorm.DB) error {
 				return rowTx.Create(&entries[i]).Error
 			}); err != nil {

@@ -37,15 +37,6 @@ type acmeProvisionRequest struct {
 	UseStaging bool   `json:"use_staging"`
 }
 
-func (s *Server) handleInfrastructurePage(c *gin.Context) {
-	listeners := s.getListeners(c)
-	s.renderPageOrJSON(c, gin.H{
-		"Title":     "Infrastructure Automation",
-		"ActiveNav": "infrastructure",
-		"Listeners": listeners,
-	})
-}
-
 func (s *Server) handleGenerateNginx(c *gin.Context) {
 	var req infraGenerateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

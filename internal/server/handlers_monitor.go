@@ -740,7 +740,7 @@ func (s *Server) handleGetAgentStatus(c *gin.Context) {
 	}
 
 	// Per-agent thresholds (long-sleep agents use 3x their interval), counted
-	// in Go so the math stays identical across sqlite/postgres. Column-light:
+	// in Go for a single SQLite query. Column-light:
 	// only what the status computation needs.
 	//
 	// Tenant-scoped like every other fleet query in this file: the counters are
@@ -804,33 +804,6 @@ func (s *Server) TriggerAlertForEvent(evt Event) {
 		s.monitorCollector.triggerAlert(&rule, evt.AgentID, evt.AgentHost,
 			string(evt.Type), evt.Data)
 	}
-}
-
-func (s *Server) handleScreenMonitorPage(c *gin.Context) {
-	id := c.Param("id")
-
-	// Tenant scope: this page renders agent identity/hostname, and the JSON
-	// branch exposes the same fields — an unscoped read was a cross-tenant
-	// disclosure (mirrors the shell page fix).
-	var agent db.Implant
-	q := s.tenantScope(s.db.Model(&db.Implant{}), c)
-	if err := q.First(&agent, "id = ?", id).Error; err != nil {
-		c.Redirect(http.StatusFound, "/agents")
-		return
-	}
-
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":     "Sovereign - Screen Monitoring",
-		"Agent":     agent,
-		"ActiveNav": "agents",
-		"Online":    time.Since(agent.LastSeen) < s.offlineThreshold(),
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
 }
 
 func (s *Server) handleStartScreenMonitor(c *gin.Context) {

@@ -323,9 +323,8 @@ func (s *Server) handleExportAuditChain(c *gin.Context) {
 	// single global chain, even when no explicit investigation filter was supplied.
 	filtered := tenantID != 0
 	if actor := strings.TrimSpace(c.Query("user")); actor != "" {
-		// "user" quoted: it is a PostgreSQL reserved word (resolves to the
-		// current_user() function unquoted), and this is the audit_logs.user
-		// column. Portable: SQLite accepts the double-quoted identifier too.
+		// "user" quoted: it is a SQL keyword, and this is the audit_logs.user
+		// column. SQLite accepts the double-quoted identifier.
 		query = query.Where("\"user\" = ?", actor)
 		filtered = true
 	}
@@ -1199,14 +1198,13 @@ func shouldLogAction(path string) bool {
 	// Prefixes must match real route paths (see routes_*.go): user management
 	// lives under /users/..., settings writes under /settings/..., not /api/*.
 	actionsToLog := []string{
-		"/login",
+		"/api/login",
 		"/logout",
 		"/agents/",
 		"/generate/",
 		"/tasks",
 		"/api/credentials/",
 		"/api/tasks/",
-		"/api/settings",
 		"/api/users",
 		"/api/plugins",
 		"/api/config",
@@ -1232,7 +1230,7 @@ func shouldLogAction(path string) bool {
 
 // getActionType extracts the action type from path
 func getActionType(path string) string {
-	if len(path) >= 7 && path[:7] == "/login" {
+	if path == "/api/login" {
 		return "login"
 	}
 	if len(path) >= 8 && path[:8] == "/logout" {

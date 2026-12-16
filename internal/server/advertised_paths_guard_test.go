@@ -28,13 +28,12 @@ func canonicalRoutePath(p string) string {
 // /api/tasks/export, /api/audit/export, /api/tasks/:taskId/output,
 // /api/tasks/rerun-by-signature and /api/stats/failures. The endpoints are registered on the
 // auth group, which has no prefix, so the real paths are /tasks/export and friends — the
-// project's own convention, stated in frontend/src/lib/api-paths.ts: "Dual-use page routes
-// (SPA + JSON via Accept) stay bare — do not invent /api/*".
+// project's own convention, stated in frontend/src/lib/api-paths.ts:
+// "page-data routes stay bare — do not invent /api/*".
 //
 // A wrong path here is worse than a missing one, and the failure is not a 404. The server's
 // NoRoute handler is the beacon ingestion surface, so an operator following this document
-// got "400 invalid beacon payload" — a C2 error for an operator request — or, on the bare
-// spelling without an Accept header, the SPA's index.html. Nothing in the suite could see
+// got "400 invalid beacon payload" — a C2 error for an operator request. Nothing in the suite could see
 // this because every handler test builds a gin context directly and never dispatches the
 // advertised URL through the router, and the sibling guard only checked that the path appears
 // in api/openapi.yaml: a fictional path documented as fiction passes that test.

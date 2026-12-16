@@ -53,37 +53,6 @@ func (s *Server) handlePrivescCheck(c *gin.Context) {
 	})
 }
 
-// handlePrivescPage renders the privilege escalation page
-func (s *Server) handlePrivescPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	var agents []db.Implant
-	if err := s.tenantScope(s.db, c).Where("status = 'online'").Limit(5000).Find(&agents).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query agents")
-		return
-	}
-
-	var tasks []db.Task
-	if err := s.tenantScope(s.db, c).Where("type IN ?", []string{"privesc_check", "privesc_execute"}).
-		Order("created_at desc").Limit(50).Find(&tasks).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query privesc history")
-		return
-	}
-
-	data := gin.H{
-		"Title":          "Sovereign - Privilege Escalation",
-		"ActiveNav":      "privesc",
-		"Stats":          stats,
-		"Agents":         agents,
-		"History":        s.buildPrivescHistory(c, tasks),
-		"tasks_redacted": !middleware.HasPermission(c, db.PermTasksRead),
-	}
-	if middleware.HasPermission(c, db.PermTasksRead) {
-		data["Findings"] = s.buildPrivescFindings(tasks)
-	}
-	s.renderPageOrJSON(c, data)
-}
-
 // privescHistoryEntry is the JSON shape the frontend privesc page expects for history rows.
 type privescHistoryEntry struct {
 	ID            uint      `json:"id"`
@@ -156,15 +125,6 @@ func (s *Server) handlePrivescHistory(c *gin.Context) {
 		payload["findings"] = s.parsePrivescFindings(task.Result)
 	}
 	respond(c, payload)
-}
-
-// buildPrivescFindings collects parsed findings across a set of privesc tasks.
-func (s *Server) buildPrivescFindings(tasks []db.Task) []gin.H {
-	out := make([]gin.H, 0)
-	for _, t := range tasks {
-		out = append(out, s.parsePrivescFindings(t.Result)...)
-	}
-	return out
 }
 
 // parsePrivescFindings best-effort parses structured findings from agent privesc result text.

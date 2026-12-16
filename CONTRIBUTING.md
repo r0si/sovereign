@@ -5,9 +5,8 @@ Thank you for your interest in contributing to Sovereign. This document outlines
 ## Prerequisites
 
 - **Go 1.26+**
-- **Node.js 20.19+**
+- **Node.js 24.15+** (only for building the desktop console bundle)
 - **PowerShell** (Windows) or **Bash** (Linux/macOS)
-- **Docker** (optional, for containerized builds)
 - **Git**
 
 ## Getting Started
@@ -25,7 +24,7 @@ cd sovereign
 go mod download
 ```
 
-3. Install frontend dependencies:
+3. Install frontend dependencies (only needed for the Windows desktop client):
 
 ```bash
 cd frontend && npm install
@@ -136,6 +135,7 @@ frontend/
   src/components/        — React components
   src/components/ui/     — shadcn/ui primitives
   src/lib/               — Utilities, API client, i18n, hooks
+desktop/                 — Windows Wails v2 client (embeds frontend/out)
 ```
 
 ## Pull Request Process

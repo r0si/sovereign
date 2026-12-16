@@ -21,8 +21,8 @@ what the source is checked against.
 | A human console user | **Operator** | **操作员** | User (except user *management*) |
 
 The backend contract is out of scope: the HTTP API, sqlite schema and
-`api/openapi.yaml` keep saying `agents` — including the dual-use `/agents/:id/…`
-endpoints the SPA still calls — and UI code keeps `agents.*` i18n keys. Client-side
+`api/openapi.yaml` keep saying `agents` — including the `/agents/:id/…` page-data
+endpoints the desktop console still calls — and UI code keeps `agents.*` i18n keys. Client-side
 URLs say **beacons** since wave 2 (`/beacons/:id/…`), and only code that mirrors the
 API keeps the agent word (`agentId`, `lib/api-paths.ts`, detail sub-components). The
 vocabulary above governs **operator-facing copy and URLs**.
@@ -233,13 +233,13 @@ identity**, not every heading.
 Redirects live in `frontend/src/router.tsx` (`LEGACY_REDIRECTS`, rendered by
 `LegacyPrefixRedirect`) and rewrite the first path segment only, so the id,
 sub-route, query string and hash are preserved — `/agents?status=offline` lands on
-`/beacons?status=offline`. The old shells stay listed in
-`frontend/vite-plugins/staticExport.ts` (pinned by `static-export-routes.test.ts`) so
-a bookmarked URL boots the SPA before the router rewrites it.
+`/beacons?status=offline`. The desktop client embeds a single entry
+(`index.html`) for these client-side redirects; the Teamserver does not host
+HTML pages.
 
 **Boundary.** The rename stops at the URL, the page directory and the route-entry
 component: anything that mirrors the backend contract keeps the `agent` word
-(`agentId`, `lib/api-paths.ts`, the dual-use `/agents/:id/…` API endpoints, detail
+(`agentId`, `lib/api-paths.ts`, the `/agents/:id/…` API endpoints, detail
 sub-components such as `AgentHeader` / `AgentStatusBar` / `AgentInteractDock`). The
 API is the contract; the URL is the label.
 
@@ -247,7 +247,5 @@ API is the contract; the URL is the label.
 
 1. Edit the value in **both** `en.ts` and `zh.ts` (same key, both languages).
 2. Keep nav label and h1 in sync (rule 1), and keep the catalog above accurate.
-3. `npm run check` (i18n parity + tokens + bundle) → unit tests → rebuild the static
-   export → regenerate the win32 visual baselines locally with
-   `--update-snapshots=all` (plain `--update-snapshots` skips sub-tolerance drift) and
-   the linux ones through `visual-baselines.yml` after pushing.
+3. `npm run check` (i18n parity + tokens + bundle) → unit tests → rebuild the
+   desktop client with `scripts/build-desktop.ps1`.

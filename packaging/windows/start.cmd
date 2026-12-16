@@ -1,9 +1,8 @@
 @echo off
 rem One-click start for the Windows Sovereign bundle.
 rem
-rem The web console is embedded in the binary: no Node.js or Go toolchain is
-rem required. PostgreSQL 18 is required; configure database.dsn in config.yaml
-rem or set FORGEC2_DB_DSN before starting.
+rem The operator API is headless and uses SQLite: no Node.js, Go toolchain, or
+rem external database is required. The Wails desktop client is the console.
 setlocal EnableExtensions
 chcp 65001 >nul
 title Sovereign
@@ -29,15 +28,12 @@ if not exist "config.yaml" (
 
 echo.
 echo   Sovereign is starting.
-echo   Database : PostgreSQL (configure database.dsn or FORGEC2_DB_DSN)
-echo   Console  : https://127.0.0.1:8000/   (self-signed certificate: accept once)
-echo   Login    : the first start prints the generated "admin" password below.
+echo   Database : SQLite (data\db\sovereign.db)
+echo   API      : https://127.0.0.1:8000/   (self-signed certificate)
+echo   Desktop  : connect the Windows Wails client; the server prints the first-boot password.
 echo.
 
-rem Give the listener a moment, then open the console in the default browser.
-if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
-    start "" /b "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 6; Start-Process 'https://127.0.0.1:8000/'"
-)
+rem Start the headless Teamserver (the Windows desktop client is the console).
 
 "sovereign-server.exe" -config config.yaml
 set "exitcode=%ERRORLEVEL%"

@@ -15,7 +15,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
 )
 
 // ── RD hub semantics ───────────────────────────────────────────────────────
@@ -452,62 +451,5 @@ func TestBroadcastScreenshotFiltersNonOperators(t *testing.T) {
 		if err := json.Unmarshal(<-client.ch, &msg); err != nil || msg.Type != "screenshot" {
 			t.Fatalf("%s frame payload: type=%q err=%v", name, msg.Type, err)
 		}
-	}
-}
-
-// ── Page tenant scoping ────────────────────────────────────────────────────
-
-// TestScreenPageCrossTenantRedirects proves the screen monitor page honors
-// tenant scope (previously an unscoped read: any tenant could open another
-// tenant's agent page and JSON payload by id).
-func TestScreenPageCrossTenantRedirects(t *testing.T) {
-	ginSetTestMode(t)
-	s := initV3BeaconServer(t, testutil.SetupTestDB(t), tenantVisibilityMasterHex)
-	if err := s.db.Create(&db.Implant{ID: "t-screen-page", TenantID: 2, Hostname: "OTHER"}).Error; err != nil {
-		t.Fatal(err)
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "screen-page-viewer", 1)
-	c.Params = gin.Params{{Key: "id", Value: "t-screen-page"}}
-	s.handleScreenMonitorPage(c)
-	if w.Code != http.StatusFound {
-		t.Fatalf("cross-tenant screen page status=%d, want 302 redirect", w.Code)
-	}
-	if loc := w.Header().Get("Location"); loc != "/agents" {
-		t.Fatalf("cross-tenant redirect location=%q", loc)
-	}
-
-	// Same-tenant agents still render.
-	if err := s.db.Create(&db.Implant{ID: "t-screen-own", TenantID: 1, Hostname: "MINE"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	c2, w2 := tenantScopedAdminContext(s, t, "screen-page-viewer", 1)
-	c2.Params = gin.Params{{Key: "id", Value: "t-screen-own"}}
-	s.handleScreenMonitorPage(c2)
-	if w2.Code != http.StatusOK {
-		t.Fatalf("same-tenant screen page status=%d body=%s", w2.Code, w2.Body.String())
-	}
-}
-
-// TestTokenPageCrossTenantRedirects proves the token management page (which
-// lists token usernames/domains) is tenant-scoped too.
-func TestTokenPageCrossTenantRedirects(t *testing.T) {
-	ginSetTestMode(t)
-	s := initV3BeaconServer(t, testutil.SetupTestDB(t), tenantVisibilityMasterHex)
-	if err := s.db.Create(&db.Implant{ID: "t-token-page", TenantID: 2, Hostname: "OTHER"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := s.db.Create(&db.TokenEntry{AgentID: "t-token-page", Username: "foreign-user"}).Error; err != nil {
-		t.Fatal(err)
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "token-page-viewer", 1)
-	c.Params = gin.Params{{Key: "id", Value: "t-token-page"}}
-	s.handleTokenPage(c)
-	if w.Code != http.StatusFound {
-		t.Fatalf("cross-tenant token page status=%d, want 302 redirect", w.Code)
-	}
-	if body := w.Body.String(); strings.Contains(body, "foreign-user") {
-		t.Fatalf("cross-tenant token data leaked: %s", body)
 	}
 }

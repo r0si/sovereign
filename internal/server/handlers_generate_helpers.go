@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -203,56 +202,6 @@ func (s *Server) resolveListenerWith(c *gin.Context, listenerID uint) (*resolved
 	}
 
 	return r, nil
-}
-
-// Listener cache (optimization). Keyed by TENANT: one global slice listed every
-// tenant's listeners (host, port, name) in the generate and infrastructure
-// pickers, and a picker entry the operator could never resolve was the visible
-// symptom.
-var (
-	listenerCacheByTenant = map[uint]listenerCacheEntry{}
-	listenerCacheMu       sync.RWMutex
-	listenerCacheTTL      = 30 * time.Second
-)
-
-type listenerCacheEntry struct {
-	at        time.Time
-	listeners []db.Listener
-}
-
-// getListeners returns the enabled listeners the caller may use. A failed tenant
-// lookup lists nothing (fail closed), matching tenantScope.
-func (s *Server) getListeners(c *gin.Context) []db.Listener {
-	tid, ok := s.resolveTenant(c)
-	if !ok {
-		return nil
-	}
-	listenerCacheMu.RLock()
-	if e, hit := listenerCacheByTenant[tid]; hit && time.Since(e.at) < listenerCacheTTL {
-		result := e.listeners
-		listenerCacheMu.RUnlock()
-		return result
-	}
-	listenerCacheMu.RUnlock()
-
-	listenerCacheMu.Lock()
-	defer listenerCacheMu.Unlock()
-
-	if e, hit := listenerCacheByTenant[tid]; hit && time.Since(e.at) < listenerCacheTTL {
-		return e.listeners
-	}
-
-	q := s.db.Select("id", "name", "host", "port", "scheme", "type", "protocol").
-		Where("enabled = ?", true)
-	if tid != 0 {
-		q = q.Where("tenant_id = ?", tid)
-	}
-	var loaded []db.Listener
-	if err := q.Limit(500).Find(&loaded).Error; err != nil {
-		slog.Error("Failed to load listener cache for payload gen", "err", err)
-	}
-	listenerCacheByTenant[tid] = listenerCacheEntry{at: time.Now(), listeners: loaded}
-	return loaded
 }
 
 func (s *Server) implantDataDir() string {

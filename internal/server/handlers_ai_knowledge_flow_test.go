@@ -528,9 +528,8 @@ func TestSearchRanksDistinctiveChunkFirstAtScale(t *testing.T) {
 
 // TestSearchRecallAtFiveIsComplete is the recall gate: every chunk holding
 // the distinctive query term must land in the top 5. Runs on the SQLite
-// harness so CI enforces the ranking contract deterministically; the
-// PostgreSQL BenchmarkAISearchKnowledgeLat measures the same contract at
-// corpus scale locally.
+// harness so CI enforces the ranking contract deterministically; the FTS5
+// BenchmarkAISearchKnowledgeLat measures the same contract at corpus scale.
 func TestSearchRecallAtFiveIsComplete(t *testing.T) {
 	s := knowledgeTestServer(t)
 	principal := aiPrincipal{UserID: 1, Username: "alice", TenantID: 1, Role: db.RoleAdmin}

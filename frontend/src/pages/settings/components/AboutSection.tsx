@@ -4,7 +4,8 @@ import { CardHeaderRow } from "@/components/ui/card-header-row";
 import { Button } from "@/components/ui/button";
 import { API_BASE } from "@/lib/constants";
 import { formatBytes } from "@/lib/utils";
-import { BookOpen, Cpu, Download, RotateCw } from "lucide-react";
+import { Cpu, Download, RotateCw } from "lucide-react";
+import { downloadUrl } from "@/lib/download";
 import { useI18n } from "@/lib/i18n";
 
 export default function AboutSection({
@@ -51,10 +52,7 @@ export default function AboutSection({
           <Button onClick={onCheckUpdate} variant="outline" size="sm" className="gap-1.5 text-xs">
             <RotateCw className="size-4" />{t("settings.about.check_updates")}
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs" render={<a href={`${API_BASE}/docs/`} target="_blank" rel="noopener noreferrer" />}>
-            <BookOpen className="size-4" />{t("settings.about.api_docs")}
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs" render={<a href={`${API_BASE}/docs/openapi.yaml`} target="_blank" rel="noopener noreferrer" />}>
+          <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => { void downloadUrl(`${API_BASE}/api/docs/openapi.yaml`, "openapi.yaml"); }}>
             <Download className="size-4" />{t("settings.about.openapi_yaml")}
           </Button>
         </div>

@@ -35,14 +35,14 @@ func TestPagedListQueriesUseAnIndex(t *testing.T) {
 		// index and must not sort. Which index is chosen is a cost decision -
 		// audit_logs_recent is served by idx_audit_logs_created_at, which is
 		// exactly the ordering this page needs.
-		if !strings.Contains(joined, "Index Scan") && !strings.Contains(joined, "Index Only Scan") {
+		if !strings.Contains(joined, "USING") {
 			t.Errorf("%s: no index access path, so the page reads every row: %s", name, joined)
 		}
-		if strings.Contains(joined, "Sort") {
+		if strings.Contains(joined, "TEMP B-TREE") {
 			// audit_logs_tenant filters "tenant_id = 1 OR tenant_id = 0" (the
 			// legacy-visibility rule); an OR cannot use a composite index for
 			// ordering, so its sort is bounded to the tenant's own trail.
-			if name == "audit_logs_tenant" && !strings.Contains(joined, "Seq Scan on audit_logs") {
+			if name == "audit_logs_tenant" && !strings.Contains(joined, "SCAN audit_logs") {
 				continue
 			}
 			t.Errorf("%s: sorts for one page: %s", name, joined)

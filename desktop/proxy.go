@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,13 +33,45 @@ type Proxy struct {
 	target   *proxyTarget
 	wsMu     sync.Mutex
 	activeWS map[*websocket.Conn]struct{}
+	token    string
 }
+
+const (
+	proxyTokenHeader     = "X-Sovereign-Desktop-Token"
+	proxyTokenQueryParam = "desktop_token"
+)
 
 // NewProxy constructs an unconnected desktop reverse proxy.
 func NewProxy() *Proxy {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		panic("desktop proxy: cannot generate capability token: " + err.Error())
+	}
 	return &Proxy{
 		activeWS: make(map[*websocket.Conn]struct{}),
+		token:    base64.RawURLEncoding.EncodeToString(raw),
 	}
+}
+
+// Token returns the per-process capability required by the loopback listener.
+// It is exposed to the Wails runtime only; the Teamserver never sees it.
+func (p *Proxy) Token() string { return p.token }
+
+func (p *Proxy) tokenValid(r *http.Request) bool {
+	got := r.Header.Get(proxyTokenHeader)
+	if got == "" && (isWebSocketUpgrade(r) || r.URL.Path == "/health") {
+		got = r.URL.Query().Get(proxyTokenQueryParam)
+	}
+	return got != "" && p.token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) == 1
+}
+
+func stripDesktopToken(r *http.Request) {
+	q := r.URL.Query()
+	if q.Get(proxyTokenQueryParam) == "" {
+		return
+	}
+	q.Del(proxyTokenQueryParam)
+	r.URL.RawQuery = q.Encode()
 }
 
 // SetTarget switches the proxy to a new Teamserver URL + TLS configuration and
@@ -142,6 +177,16 @@ func (p *Proxy) ActiveURL() string {
 
 // ServeHTTP handles HTTP, SSE, and WebSocket requests destined for the Teamserver.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !p.tokenValid(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+	// Never forward the desktop capability to the Teamserver.
+	stripDesktopToken(r)
+	r.Header.Del(proxyTokenHeader)
+
 	p.mu.RLock()
 	tgt := p.target
 	p.mu.RUnlock()

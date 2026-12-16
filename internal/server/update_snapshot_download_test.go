@@ -14,7 +14,7 @@ func TestRequireHotUpdateSnapshotFailsClosed(t *testing.T) {
 	if err := (&Server{}).requireHotUpdateSnapshot(); err == nil {
 		t.Fatal("a server without database rollback evidence allowed a hot update")
 	}
-	for _, driver := range []string{"postgres", "sqlite", ""} {
+	for _, driver := range []string{"sqlite", ""} {
 		cfg := &config.Config{}
 		cfg.Database.Driver = driver
 		if err := (&Server{cfg: cfg}).requireHotUpdateSnapshot(); err == nil {

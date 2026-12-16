@@ -302,14 +302,6 @@ func seedTokenEntry(t *testing.T, s *Server, agentID, username string) db.TokenE
 	return seedTokenEntryWithPID(t, s, agentID, username, 0)
 }
 
-// handleGetTokens is currently unscoped: it reads
-// `Where("agent_id = ?", id)` with no tenant predicate, so a caller who knows
-// another tenant's agent id can read its token list. The sibling
-// handleTokenPage was scoped the same way but this AJAX endpoint was not, and
-// the test that asserted otherwise depended on a change to this handler that
-// was never committed — it failed at runtime for as long as it was in the tree.
-// Re-add it when the handler is scoped.
-
 // TestHandleTokenDropGuards proves the delete path refuses an invisible agent,
 // an unparsable id and an unknown token, and that a real delete is audited.
 func TestHandleTokenDropGuards(t *testing.T) {

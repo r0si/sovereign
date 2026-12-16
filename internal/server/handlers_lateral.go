@@ -31,55 +31,6 @@ func isLateralMovementTask(taskType string) bool {
 	return false
 }
 
-// handleLateralPage renders the lateral movement page
-func (s *Server) handleLateralPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	// Get available agents
-	var agents []db.Implant
-	if err := s.tenantScope(s.db, c).Where("status = 'online'").Order("last_seen desc").Limit(5000).Find(&agents).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query agents")
-		return
-	}
-
-	var credentials []db.CredentialEntry
-	if err := s.tenantScope(s.db, c).Order("created_at desc").Limit(50).Find(&credentials).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query credentials")
-		return
-	}
-
-	var onlineAgents int64
-	if err := s.tenantScope(s.db.Model(&db.Implant{}), c).Where("status = 'online'").Count(&onlineAgents).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to count agents")
-		return
-	}
-
-	var totalCreds int64
-	if err := s.tenantScope(s.db.Model(&db.CredentialEntry{}), c).Count(&totalCreds).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to count credentials")
-		return
-	}
-
-	var totalTasks int64
-	if err := s.tenantScope(s.db.Model(&db.Task{}), c).Where("type IN ?", lateralMovementTaskTypes).Count(&totalTasks).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to count tasks")
-		return
-	}
-
-	data := gin.H{
-		"ActiveNav":    "lateral",
-		"Stats":        stats,
-		"Agents":       agents,
-		"Credentials":  credentials,
-		"OnlineAgents": onlineAgents,
-		"TotalCreds":   totalCreds,
-	}
-	if middleware.HasPermission(c, db.PermTasksRead) {
-		data["TotalTasks"] = totalTasks
-	}
-	s.renderPageOrJSON(c, data)
-}
-
 // LateralHistoryRow is the fixed lateral-history projection. Command,
 // credential material and task payloads never appear in this shape.
 type LateralHistoryRow struct {

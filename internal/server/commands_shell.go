@@ -72,36 +72,6 @@ func validateCallbackMethod(method string) error {
 	return nil
 }
 
-func (s *Server) handleShellPage(c *gin.Context) {
-	id := c.Param("id")
-	var agent db.Implant
-	// Tenant-scoped like every other agent route: the unscoped read was a
-	// direct IDOR on other tenants' agents. 404 text preserved.
-	if err := s.tenantScope(s.db, c).First(&agent, "id = ?", id).Error; err != nil {
-		c.String(http.StatusNotFound, "Agent not found")
-		return
-	}
-
-	agent.Status = s.agentStatus(agent).Status
-
-	s.configMu.RLock()
-	expectedInterval := s.cfg.Implant.DefaultInterval
-	s.configMu.RUnlock()
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":            fmt.Sprintf("Sovereign - Shell %s", agent.Hostname),
-		"ActiveNav":        "agents",
-		"Agent":            agent,
-		"IsFullPage":       true,
-		"ExpectedInterval": expectedInterval,
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
-}
-
 func (s *Server) handleSendCommand(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return

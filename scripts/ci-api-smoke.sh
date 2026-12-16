@@ -24,11 +24,10 @@ test "$code" = "401" || { echo "FAIL modules expected 401 got $code"; exit 1; }
 grep -Eqi 'unauthorized|error|success' /tmp/modules.body || true
 echo "PASS modules auth gate (401)"
 
-# login SPA
-code="$("${CURL[@]}" -s -o /tmp/login.html -w '%{http_code}' "$BASE_URL/login")"
-test "$code" = "200" || { echo "FAIL login SPA HTTP $code"; exit 1; }
-test "$(wc -c < /tmp/login.html)" -gt 100 || { echo "FAIL login SPA empty"; exit 1; }
-echo "PASS login SPA"
+# Retired HTML login page must be gone; the API login is the only entry point.
+code="$("${CURL[@]}" -s -H "Accept: application/json" -o /tmp/login.json -w '%{http_code}' "$BASE_URL/login")"
+test "$code" = "404" || { echo "FAIL retired GET /login HTTP $code (want JSON 404)"; exit 1; }
+echo "PASS retired GET /login (JSON 404)"
 
 # Authenticated path with the CI-injected first-boot admin password
 SMOKE_ADMIN_PASSWORD="${SMOKE_ADMIN_PASSWORD:-}"
@@ -36,25 +35,22 @@ if [[ -z "$SMOKE_ADMIN_PASSWORD" ]]; then
   echo "FAIL: SMOKE_ADMIN_PASSWORD must be set (CI generates a strong one, config.example.yaml has no default)"
   exit 1
 fi
-"${CURL[@]}" -f -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$BASE_URL/login" -o /dev/null || true
-CSRF="$(grep -E 'sovereign_csrf' "$COOKIE_JAR" | awk '{print $NF}' | tail -n1 || true)"
 
 login_code="$("${CURL[@]}" -s -o /tmp/login_post.body -w '%{http_code}' \
   -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
-  -X POST "$BASE_URL/login" \
+  -X POST "$BASE_URL/api/login" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -H "Accept: application/json" \
-  ${CSRF:+-H "X-CSRF-Token: $CSRF"} \
-  --data "username=admin&password=$SMOKE_ADMIN_PASSWORD" \
+  --data-urlencode "username=admin" --data-urlencode "password=$SMOKE_ADMIN_PASSWORD" \
   --max-redirs 0 || true)"
 
-# 302 / 200 / 0-style redirect all OK if session cookie present
+# A successful login is 200 with a JSON envelope and a session cookie.
 has_session=0
 if grep -q 'sovereign_session' "$COOKIE_JAR" 2>/dev/null; then
   has_session=1
 fi
 
-if [[ "$login_code" =~ ^(200|301|302|303|307)$ ]] || [[ "$has_session" -eq 1 ]]; then
+if [[ "$login_code" = "200" ]] && grep -q '"success"[[:space:]]*:[[:space:]]*true' /tmp/login_post.body && [[ "$has_session" -eq 1 ]]; then
   echo "PASS login (HTTP $login_code session=$has_session)"
 else
   echo "FAIL login HTTP $login_code session=$has_session (expect admin / \$SMOKE_ADMIN_PASSWORD from auth.default_password on fresh DB)"
@@ -69,7 +65,7 @@ if [[ -n "${CSRF:-}" ]]; then
   AUTH_H+=(-H "X-CSRF-Token: $CSRF")
 fi
 
-for path in /agents /api/modules /api/listeners /api/v1/dashboard /api/v1/task-types /api/generate/profiles; do
+for path in /api/agents /api/modules /api/listeners /api/v1/dashboard /api/v1/task-types /api/generate/profiles; do
   code="$("${CURL[@]}" -s -o /tmp/auth_body -w '%{http_code}' "${AUTH_H[@]}" "$BASE_URL$path")"
   if [[ "$code" == "200" ]]; then
     echo "PASS GET $path"

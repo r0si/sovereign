@@ -3,60 +3,11 @@ package db
 import (
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
 )
-
-// TestRedactDSN pins the redaction used when a DSN is logged. A DSN carries the
-// database password, so a miss here writes a live credential into the log.
-func TestRedactDSN(t *testing.T) {
-	cases := []struct {
-		in       string
-		mustHide []string
-		mustKeep []string
-	}{
-		{
-			in:       "host=db.internal user=forge password=s3cr3t dbname=sovereign",
-			mustHide: []string{"s3cr3t"},
-			mustKeep: []string{"host=db.internal", "user=forge", "dbname=sovereign"},
-		},
-		{
-			in:       "host=localhost pwd=hunter2 dbname=x",
-			mustHide: []string{"hunter2"},
-			mustKeep: []string{"host=localhost", "dbname=x"},
-		},
-		{
-			in:       "PASSWORD=UPPER port=5432",
-			mustHide: []string{"UPPER"},
-			mustKeep: []string{"port=5432"},
-		},
-		{
-			in:       "host=localhost dbname=x",
-			mustKeep: []string{"host=localhost", "dbname=x"},
-		},
-		{
-			in: "password=",
-			// A blank password stays blank; the key is still present.
-			mustKeep: []string{"password="},
-		},
-	}
-	for _, tc := range cases {
-		got := redactDSN(tc.in)
-		for _, secret := range tc.mustHide {
-			if strings.Contains(got, secret) {
-				t.Errorf("redactDSN(%q) leaked %q: %s", tc.in, secret, got)
-			}
-		}
-		for _, keep := range tc.mustKeep {
-			if !strings.Contains(got, keep) {
-				t.Errorf("redactDSN(%q) dropped %q: %s", tc.in, keep, got)
-			}
-		}
-	}
-}
 
 // TestInitDBCreatesSchemaAndSeedsAdmin covers the real bootstrap against a temp
 // file: the migrations run, a schema is created, the default admin exists, and

@@ -7,7 +7,7 @@
 //	# Secrets as RELEASE_SIGNING_KEY, publish the pubkey to operators):
 //	go run ./cmd/sign-release -gen
 //
-//	# sign release checksum files (called by .github/workflows/release.yml):
+//	# sign release checksum files (hot-update signing; the tag workflow is retired):
 //	RELEASE_SIGNING_KEY=<64-hex-seed> go run ./cmd/sign-release <file> [...]
 //
 //	# verify a downloaded checksum file as an operator (no secret needed):

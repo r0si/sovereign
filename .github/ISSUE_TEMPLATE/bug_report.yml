@@ -54,7 +54,7 @@ body:
     attributes:
       label: Affected area
       options:
-        - Web console
+        - Desktop client
         - REST API / OpenAPI
         - Beacon check-in or listener
         - Payload generation or build
@@ -92,7 +92,7 @@ body:
     attributes:
       label: Relevant logs
       description: |
-        `logs/sovereign.log` and the browser console. Redact beacon keys, JWT secrets,
+        `logs/sovereign.log` and the desktop client's developer console. Redact beacon keys, JWT secrets,
         API keys, hostnames and anything else sensitive.
       render: shell
     validations:

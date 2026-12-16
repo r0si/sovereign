@@ -47,9 +47,6 @@ func (s *Server) registerAutomationRoutes(auth *gin.RouterGroup) {
 	autoRead.Use(middleware.RequirePermission(db.PermAutomationRead))
 	{
 		autoRead.GET("/api/webhooks", s.handleListWebhooks)
-		autoRead.GET("/bof_repo", func(c *gin.Context) {
-			s.renderPageOrJSON(c, gin.H{"Title": "BOF Repository", "ActiveNav": "bof_repo"})
-		})
 		autoRead.GET("/api/bof/repos", s.handleBOFRepoIndex)
 	}
 

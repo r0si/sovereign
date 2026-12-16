@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
 )
 
@@ -32,69 +31,6 @@ func seedMissingAPIAdmin(t *testing.T, s *Server) {
 	if err := s.db.Create(&db.User{Username: "admin", Role: db.RoleAdmin, TenantID: 1, IsActive: true}).Error; err != nil {
 		t.Fatalf("seed admin: %v", err)
 	}
-}
-
-func TestAPITimelineDataDecryptsSensitiveCommands(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-	// Sensitive task commands are encrypted at rest; without a loot key the
-	// insert is refused (fail-closed), so the timeline test needs one.
-	forgecrypto.InitLootEncryption(strings.Repeat("25", 32))
-	seedTenantAgent(t, s, "api-agent", 1)
-
-	// A sensitive command is encrypted at rest and must come back readable
-	// through the timeline (this is why the query targets db.Task).
-	secret := `net use \\dc01\c$ /user:corp\alice S3cret!`
-	if err := s.db.Create(&db.Task{AgentID: "api-agent", TenantID: 1, Type: "lateral", Command: secret, Status: "completed"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	var rawAtRest string
-	if err := s.db.Table("tasks").Select("command").Where("type = ?", "lateral").Scan(&rawAtRest).Error; err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(rawAtRest, "FC2ENC:") {
-		t.Fatalf("sensitive command not encrypted at rest: %q", rawAtRest)
-	}
-
-	s.db.Create(&db.AuditLog{User: "admin", Action: "login", Details: "signed in", Success: true})
-	s.db.Create(&db.Task{AgentID: "api-agent", TenantID: 1, Type: "privesc_check", Command: "whoami /priv", Status: "completed", Result: "SeDebugPrivilege enabled"})
-
-	c, w := missingAPICtx(http.MethodGet, "/api/timeline", "", nil)
-	s.handleAPITimelineData(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("timeline = %d %s", w.Code, w.Body.String())
-	}
-	var timeline struct {
-		Events []struct {
-			Type    string `json:"type"`
-			Action  string `json:"action"`
-			AgentID string `json:"agent_id"`
-			Success bool   `json:"success"`
-		} `json:"events"`
-		Total int `json:"total"`
-	}
-	unmarshalData(t, w.Body.Bytes(), &timeline)
-	if timeline.Total != len(timeline.Events) || timeline.Total < 3 {
-		t.Fatalf("timeline total = %d events=%d", timeline.Total, len(timeline.Events))
-	}
-	kinds := map[string]int{}
-	sawSecret := false
-	for _, e := range timeline.Events {
-		kinds[e.Type]++
-		if strings.Contains(e.Action, "S3cret!") {
-			sawSecret = true
-		}
-		if strings.Contains(e.Action, "FC2ENC:") {
-			t.Fatalf("ciphertext leaked into the timeline: %s", e.Action)
-		}
-	}
-	if kinds["audit"] != 1 || kinds["task"] < 2 {
-		t.Fatalf("timeline kinds = %+v", kinds)
-	}
-	if !sawSecret {
-		t.Fatal("decrypted command missing from the timeline")
-	}
-
 }
 
 func TestAgentChainGraphAndCRUD(t *testing.T) {
@@ -174,7 +110,6 @@ func TestAgentChainGraphAndCRUD(t *testing.T) {
 }
 
 func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
-	forgecrypto.InitLootEncryption(tenantVisibilityMasterHex)
 	s := mustTenantServer(t)
 	seedMissingAPIAdmin(t, s)
 	for _, id := range []string{"scope-own-a", "scope-own-b"} {
@@ -203,25 +138,8 @@ func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
 		}
 	}
 
-	c, w := missingAPICtx(http.MethodGet, "/api/timeline", "", nil)
-	s.handleAPITimelineData(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("timeline status=%d body=%s", w.Code, w.Body.String())
-	}
-	for _, want := range []string{"OWN-TIMELINE-MARKER", "OWN-AUDIT-MARKER", "LEGACY-AUDIT-MARKER"} {
-		if !strings.Contains(w.Body.String(), want) {
-			t.Fatalf("visible timeline marker %q missing: %s", want, w.Body.String())
-		}
-	}
-	for _, leak := range []string{"FOREIGN-TIMELINE-MARKER", "FOREIGN-AUDIT-MARKER"} {
-		if strings.Contains(w.Body.String(), leak) {
-			t.Fatalf("foreign timeline marker %q leaked: %s", leak, w.Body.String())
-		}
-	}
-
-	// The page/export builder shares the same tenant contract and additionally
-	// includes task output and agent hostnames.
-	c, _ = missingAPICtx(http.MethodGet, "/timeline", "", nil)
+	// The shared timeline builder includes task output and agent hostnames.
+	c, _ := missingAPICtx(http.MethodGet, "/api/timeline/data", "", nil)
 	events, err := s.buildTimelineEvents(c, "", "", "", "", "")
 	if err != nil {
 		t.Fatalf("build timeline: %v", err)
@@ -247,7 +165,7 @@ func TestMissingAPISurfacesAreTenantScoped(t *testing.T) {
 			t.Fatalf("seed mesh peer: %v", err)
 		}
 	}
-	c, w = missingAPICtx(http.MethodGet, "/api/mesh/topology", "", nil)
+	c, w := missingAPICtx(http.MethodGet, "/api/mesh/topology", "", nil)
 	s.handleAPIMeshTopology(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("mesh topology status=%d body=%s", w.Code, w.Body.String())

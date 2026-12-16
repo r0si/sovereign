@@ -74,7 +74,7 @@ func lootReencryptColumns() []lootReencryptColumn {
 // ident quotes a SQL identifier so reserved words and mixed case are safe.
 // Several loot columns are SQL words -- input, arguments, result, content,
 // payload, extra, draft, key, hash -- and were concatenated raw into
-// SELECT/WHERE/UPDATE, which on PostgreSQL parses as the keyword rather than the
+// SELECT/WHERE/UPDATE, which SQLite parses as the keyword rather than the
 // column (the same class as the audit_logs."user" and "offset" bugs).
 //
 // Use it for fragments you build yourself (column lists, WHERE/UPDATE clauses).
@@ -109,7 +109,7 @@ func (s *Server) runVaultReencryptOnce() (scanned, reencrypted, failed int64) {
 			var rows []row
 			colName := ident(col.column)
 			// The table name goes in raw: Table() already quotes identifiers
-			// through the dialect (`tasks` on SQLite, "tasks" on PostgreSQL).
+			// through the dialect (backticks on SQLite).
 			// Pre-quoting it double-quotes: SQLite treats backtick content
 			// literally, so it looks for a table literally named `"tasks"` and
 			// every column fails with `no such table: "tasks"`.

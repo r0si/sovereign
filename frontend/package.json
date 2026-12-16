@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "start": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint",
     "test": "vitest run",
@@ -18,8 +17,6 @@
     "check:contrast": "node scripts/check-contrast.mjs --strict",
     "check:aria": "node scripts/check-aria.mjs --strict",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "test:e2e:live": "playwright test --config=playwright.live.config.ts",
     "check:css": "node scripts/check-css.mjs",
     "check:layout": "node scripts/check-layout.mjs",
     "check:tokens": "node scripts/check-design-tokens.mjs",
@@ -56,7 +53,6 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:gate-parity": "node --test scripts/check-gate-parity.test.mjs && node scripts/check-gate-parity.mjs",
     "audit:unused-exports": "node scripts/audit-unused-exports.mjs",
-    "audit:layout": "node scripts/audit-layout.mjs",
     "gen:openapi": "openapi-typescript ../api/openapi.yaml -o src/lib/api-schema.d.ts",
     "gen:permissions": "node scripts/gen-permissions.mjs",
     "check": "npx concurrently --max-parallel 8 -n css,tokens,contrast,aria,i18n,paths,dialogs,openapi,perms,navperms,layout,bundle,readme,routeauth,ctxkeys,errsanitize,txqueries,cmdsep,scopes,mitre,paths-runtime,owner,binsize,discards,httpstatus,guarded,goroutines,teststdio,etagimpl,envelope,cfgdrivers,win7shim,persistmethods,auditwrites \"npm:check:css\" \"npm:check:tokens\" \"npm:check:contrast\" \"npm:check:aria\" \"npm:check:i18n\" \"npm:check:paths\" \"npm:check:native-dialogs\" \"npm:check:openapi-types\" \"npm:check:permissions\" \"npm:check:nav-perms\" \"npm:check:layout\" \"npm:check:bundle\" \"npm:check:readme\" \"npm:check:route-auth\" \"npm:check:context-keys\" \"npm:check:error-sanitization\" \"npm:check:tx-queries\" \"npm:check:command-separators\" \"npm:check:tenant-scope\" \"npm:check:mitre-coverage\" \"npm:check:runtime-paths\" \"npm:check:owner-scope\" \"npm:check:binary-size\" \"npm:check:discarded-results\" \"npm:check:http-status\" \"npm:check:guarded-clients\" \"npm:check:goroutine-recovery\" \"npm:check:test-stdio\" \"npm:check:etag-impl\" \"npm:check:envelope-reads\" \"npm:check:config-drivers\" \"npm:check:win7shim\" \"npm:check:persistence-methods\" \"npm:check:audit-writes\" && npm run check:i18n-bootstrap && npm run check:openapi-envelope && npm run check:gate-parity && node --test ../scripts/release-gate.test.mjs && npm run check:ci-diagnostics",
@@ -94,7 +90,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

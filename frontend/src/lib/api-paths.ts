@@ -2,7 +2,7 @@
  * Canonical frontend API paths.
  *
  * Prefer `/api/...` or `/api/v1/...` when the backend exposes a dedicated JSON API.
- * Dual-use page routes (SPA + JSON via Accept) stay bare — do not invent `/api/*`.
+ * Page-data routes return JSON directly and stay bare — do not invent `/api/*`.
  * Agent command/detail routes live under `/agents/:id/*` (not `/api/agents/:id/*`).
  */
 
@@ -23,7 +23,7 @@ export const paths = {
     batchTags: "/agents/batch/tags",
     bulkResults: (query = "page=1&pageSize=10") =>
       `/agents/bulk/results?${query}`,
-    /** Dual-use agent detail + commands */
+    /** Agent detail + commands */
     one: (id: string) => `/agents/${id}`,
     tasks: (id: string) => `/agents/${id}/tasks`,
     task: (id: string, taskId: string | number) =>
@@ -178,15 +178,15 @@ export const paths = {
     disable: (id: string) => `/api/listeners/${id}/disable`,
   },
   credentials: {
-    /** Vault + agents/agents-scoped lists come from the dual-use /credentials
-     *  page route (JSON via Accept, snake aliases like vault_entries). */
+    /** Vault list data comes from the /credentials page-data route
+     *  (JSON, snake aliases like vault_entries). */
     list: (query = "format=json") =>
       query ? `/credentials?${query}` : "/credentials",
-    /** Agent-scoped lookup goes through the dual-use /credentials page route,
+    /** Agent-scoped lookup goes through the /credentials page-data route,
      *  which supports agent_id filtering and returns a `total` count. */
     byAgent: (agentId: string, limit = 1) =>
       `/credentials?agent_id=${encodeURIComponent(agentId)}&limit=${limit}`,
-    /** CRUD mutations stay on dual-use /credentials/* (not under /api) */
+    /** CRUD mutations stay on /credentials/* (not under /api) */
     add: "/credentials/add",
     one: (id: string | number) => `/credentials/${id}`,
     confirm: (id: string | number) => `/credentials/${id}/confirm`,
@@ -224,14 +224,14 @@ export const paths = {
     exportLogins: (query: string) => `/audit/logins/export?${query}`,
   },
   /**
-   * Build logs dual-use at /builds (renderPageOrJSON) — not /api/builds.
+   * Build logs page data at /builds (renderPageOrJSON) — not /api/builds.
    */
   builds: {
     list: (query = "") => (query ? `/builds?${query}` : "/builds"),
     download: (id: string) => `/builds/${id}/download`,
   },
   /**
-   * Settings page dual-use at /settings.
+   * Settings page data at /settings.
    */
   settings: {
     root: "/settings",
@@ -400,7 +400,7 @@ export const paths = {
     one: (name: string) => `/api/modules/${encodeURIComponent(name)}`,
   },
   /**
-   * Report: overview is dual-use /report; section APIs under /api/report/*.
+   * Report: overview page data at /report; section APIs under /api/report/*.
    */
   dashboard: {
     /** REST under /api/v1 group */
@@ -417,7 +417,7 @@ export const paths = {
     activeMissions: "/api/dashboard/active-missions",
   },
   /**
-   * DUAL-USE: GET /loot — SPA vs JSON Accept. Not /api/loot.
+   * GET /loot returns loot page data. Not /api/loot.
    */
   loot: {
     page: "/loot",
@@ -484,7 +484,6 @@ export const paths = {
     rule: (name: string) => `/opsec/rules/${encodeURIComponent(name)}`,
   },
   privesc: {
-    page: "/privesc",
     run: "/api/privesc/run",
     history: (id: string) => `/api/privesc/history/${id}`,
   },
@@ -542,7 +541,7 @@ export const paths = {
     steal: "/cloud/steal",
   },
   auth: {
-    login: "/login",
+    login: "/api/login",
     logout: "/logout",
     health: "/health",
     me: "/api/me",
@@ -550,8 +549,8 @@ export const paths = {
   },
 } as const;
 
-/** Paths intentionally not under /api (dual-use or agent-cmd layout). */
-export const DUAL_USE_PREFIXES = [
+/** Paths intentionally not under /api (page-data or agent-cmd layout). */
+export const PAGE_DATA_PREFIXES = [
   "/loot",
   "/agents/",
   "/builds",

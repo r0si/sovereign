@@ -215,7 +215,6 @@ type backupSidecar struct {
 	TLSEnabled      bool             `json:"tls_enabled"`
 	DBDriver        string           `json:"db_driver"`
 	Format          string           `json:"format,omitempty"`
-	PgDumpVersion   string           `json:"pg_dump_version,omitempty"`
 	StartedAt       string           `json:"started_at,omitempty"`
 	CompletedAt     string           `json:"completed_at,omitempty"`
 	RestoredAt      string           `json:"restored_at,omitempty"`

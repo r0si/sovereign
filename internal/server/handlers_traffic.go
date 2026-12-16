@@ -213,19 +213,6 @@ func (s *Server) recordTrafficRequest(c *gin.Context, start time.Time) {
 	s.trafficBytes.add(start, entry.TenantID, reqBytes, int64(entry.Size))
 }
 
-func (s *Server) handleTrafficPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":     "Sovereign - Traffic Monitor",
-		"ActiveNav": "traffic",
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
-}
-
 func (s *Server) handleTrafficData(c *gin.Context) {
 	logs := s.trafficLog.recent(200)
 	tenantID, resolved := s.resolveTenant(c)

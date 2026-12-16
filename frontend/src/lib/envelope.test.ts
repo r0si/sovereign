@@ -23,7 +23,7 @@ describe("envelope helpers", () => {
     expect(firstArray({ total: 0 }, ["logs", "Logs"])).toEqual([]);
   });
 
-  it("firstField / firstNumber handle dual-case dual-use payloads", () => {
+  it("firstField / firstNumber handle mixed-case page payloads", () => {
     expect(firstField({ Total: 3, total: 1 }, ["total", "Total"])).toBe(1);
     expect(firstField({ Total: 3 }, ["total", "Total"])).toBe(3);
     expect(firstNumber({ SuccessCount: "5" }, ["success_count", "SuccessCount"])).toBe(5);

@@ -68,7 +68,7 @@ REM on HTTP 401 (and 429), which used to surface only as a confusing
 REM "sovereign_csrf cookie not found" several steps later.
 echo [E2E] Logging in as %USER%...
 for /f "delims=" %%A in ('curl.exe -s -o nul -w "%%{http_code}" -c "%COOKIE_JAR%" -d "username=%USER%&password=%PASS%" "%BASE_URL%/api/login"') do set LOGIN_CODE=%%A
-if not "%LOGIN_CODE%"=="302" if not "%LOGIN_CODE%"=="200" (
+if not "%LOGIN_CODE%"=="200" (
     echo [E2E] ERROR: Login failed with HTTP %LOGIN_CODE% - check the credentials
     if exist "%COOKIE_JAR%" del /f /q "%COOKIE_JAR%"
     exit /b 1

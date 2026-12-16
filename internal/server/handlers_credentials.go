@@ -883,10 +883,9 @@ func (s *Server) handleCredentialsPage(c *gin.Context) {
 		// retention sweep) unbounded, so the vault page's memory cost grew
 		// with engagement history rather than with the page size.
 		//
-		// CredentialLifecycle only reads Action and Result, and ROW_NUMBER is
-		// the portable way to pick the newest row per group (SQLite >= 3.25 and
-		// Postgres both support it; a bare column alongside MAX() would be a
-		// SQLite-only extension).
+		// CredentialLifecycle only reads Action and Result, and ROW_NUMBER picks
+		// the newest row per group (SQLite >= 3.25; a bare column alongside MAX()
+		// would be a SQLite-only extension).
 		type latestUsageRow struct {
 			CredentialID uint
 			Action       string

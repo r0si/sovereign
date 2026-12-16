@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { paths, DUAL_USE_PREFIXES } from "./api-paths";
+import { paths, PAGE_DATA_PREFIXES } from "./api-paths";
 
 describe("api paths", () => {
   it("agents list is under /api", () => {
@@ -10,7 +10,7 @@ describe("api paths", () => {
     expect(paths.listeners.list).toMatch(/^\/api\//);
     expect(paths.credentials.byAgent("abc", 1)).toBe("/credentials?agent_id=abc&limit=1");
   });
-  it("agent detail and tasks are dual-use /agents/:id layout", () => {
+  it("agent detail and tasks use the /agents/:id layout", () => {
     expect(paths.agents.one("x")).toBe("/agents/x");
     expect(paths.agents.task("x", 9)).toBe("/agents/x/tasks/9");
     expect(paths.agents.screenshot("x")).toBe("/agents/x/screenshot?format=json");
@@ -31,12 +31,12 @@ describe("api paths", () => {
     expect(paths.agents.cookieProxyStart("x")).toBe("/agents/x/cookie_proxy/start");
       expect(paths.agents.tunStart("x")).toBe("/agents/x/tun/start");
   });
-  it("loot is dual-use under /loot not /api/loot", () => {
+  it("loot page data lives under /loot not /api/loot", () => {
     expect(paths.loot.page).toBe("/loot");
     expect(paths.loot.bulkDelete).toBe("/loot/bulk-delete");
-    expect(DUAL_USE_PREFIXES).toContain("/loot");
+    expect(PAGE_DATA_PREFIXES).toContain("/loot");
   });
-  it("dual-use list pages are not under /api", () => {
+  it("page-data list routes are not under /api", () => {
     expect(paths.notifications.list()).toMatch(/^\/notifications\?/);
     expect(paths.builds.list()).toBe("/builds");
     expect(paths.builds.list("page=1")).toBe("/builds?page=1");
@@ -59,7 +59,7 @@ describe("api paths", () => {
     // /agents/:id/config and /agents/:id/traffic-profile siblings.
     expect(paths.agents.profileRotate("a1")).toBe("/api/agents/a1/profile-rotate");
   });
-  it("credentials list is dual-use /credentials while mutations stay /credentials", () => {
+  it("credentials list data lives at /credentials while mutations stay /credentials", () => {
     expect(paths.credentials.list()).toBe("/credentials?format=json");
     expect(paths.credentials.list("")).toBe("/credentials");
     expect(paths.credentials.add).toBe("/credentials/add");
@@ -84,7 +84,7 @@ describe("api paths", () => {
     expect(paths.mitre.phases).toBe("/mitre/phases");
     expect(paths.mitre.navigator).toBe("/api/mitre/navigator");
   });
-  it("circuit breaker detail/events live on the dual-use prefix", () => {
+  it("circuit breaker detail/events live on the /circuit-breaker prefix", () => {
     expect(paths.circuitBreaker.detail).toBe("/circuit-breaker/detail");
     expect(paths.circuitBreaker.events).toBe("/circuit-breaker/events");
     expect(paths.circuitBreaker.config).toBe("/circuit-breaker/config");

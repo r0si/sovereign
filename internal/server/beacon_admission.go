@@ -12,8 +12,7 @@ import (
 // The beacon rate limiter counts arrivals per window; it does not bound work in progress.
 // A burst therefore turned into a pile of goroutines each holding a database connection,
 // and the console, /ready and the audit writer queued behind them — the same shape the
-// one-connection pool used to cause, only with the pool wide enough to hide it from the
-// server and not from PostgreSQL.
+// one-connection pool used to cause, only hidden behind a wider pool.
 //
 // Shedding with 503 + Retry-After is safe here because the implant treats 429/503 as
 // transient: it requeues the frame's results, keeps its ECDH session (only 400 resets it)

@@ -150,8 +150,7 @@ func IsSQLiteLockError(err error) bool {
 
 // migrationRowExists gives data migrations rerun idempotency: rows imported
 // by an earlier partially-committed attempt are skipped instead of crashing
-// on primary-key conflicts. Uses GORM-escaped identifier to stay portable
-// across MySQL backticks and Postgres double-quotes.
+// on primary-key conflicts. Uses the GORM-escaped identifier for SQLite.
 func migrationRowExists(tx *gorm.DB, table, column, value string) bool {
 	var count int64
 	tx.Table(table).Where(tx.Statement.Quote(column)+" = ?", value).Count(&count)
@@ -187,6 +186,9 @@ func InitDBWithDriver(driver, _ string, fallbackPath string, logLevel slog.Level
 	if err := os.MkdirAll(filepath.Dir(fallbackPath), 0700); err != nil {
 		return nil, err
 	}
+	if err := ApplyPendingRestore(fallbackPath); err != nil {
+		return nil, fmt.Errorf("apply pending database restore: %w", err)
+	}
 	db, err := gorm.Open(sqlite.Open(sqliteDSN(fallbackPath)), gormConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
@@ -201,6 +203,10 @@ func InitDBWithDriver(driver, _ string, fallbackPath string, logLevel slog.Level
 	sqlDB.SetMaxIdleConns(SQLiteMaxIdleConns)
 	sqlDB.SetConnMaxLifetime(SQLiteConnMaxLifetime)
 	sqlDB.SetConnMaxIdleTime(SQLiteConnMaxIdleTime)
+
+	// An existing SQLite file keeps its old auto_vacuum mode until a VACUUM
+	// rewrites the database. The PRAGMA alone only affects new databases.
+	ensureIncrementalAutoVacuum(db)
 
 	// Apply gormigrate schema migrations FIRST. They must run before AutoMigrate
 	// so table renames (e.g. agents -> implants) operate on the pre-existing
@@ -288,6 +294,26 @@ func InitDBWithDriver(driver, _ string, fallbackPath string, logLevel slog.Level
 	return db, nil
 }
 
+func ensureIncrementalAutoVacuum(database *gorm.DB) {
+	var mode int
+	if err := database.Raw("PRAGMA auto_vacuum").Scan(&mode).Error; err != nil {
+		slog.Warn("SQLite auto_vacuum probe failed", "err", err)
+		return
+	}
+	if mode == 2 {
+		return
+	}
+	// VACUUM cannot run inside a transaction and rewrites the whole file; this
+	// only executes once for databases created before incremental mode.
+	if err := database.Exec("PRAGMA auto_vacuum = INCREMENTAL").Error; err != nil {
+		slog.Warn("SQLite auto_vacuum enable failed", "err", err)
+		return
+	}
+	if err := database.Exec("VACUUM").Error; err != nil {
+		slog.Warn("SQLite auto_vacuum conversion VACUUM failed", "err", err)
+	}
+}
+
 // sqliteDSN appends connection-level pragmas so every pooled connection
 // inherits foreign-key enforcement, the busy timeout and the performance
 // settings. A DSN that already names _pragma is left untouched.
@@ -296,7 +322,7 @@ func sqliteDSN(path string) string {
 		return path
 	}
 	pragmas := fmt.Sprintf(
-		"_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=synchronous(NORMAL)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(67108864)&_pragma=cache_size(-2000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(268435456)&_pragma=auto_vacuum(INCREMENTAL)",
+		"_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=synchronous(NORMAL)&_pragma=auto_vacuum(INCREMENTAL)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(67108864)&_pragma=cache_size(-2000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(268435456)",
 		SQLiteBusyTimeoutMS,
 	)
 	if strings.Contains(path, "?") {
@@ -421,18 +447,4 @@ func redactString(s string) string {
 		return ""
 	}
 	return strings.Repeat("*", len(s))
-}
-
-func redactDSN(dsn string) string {
-	parts := strings.Split(dsn, " ")
-	out := make([]string, len(parts))
-	for i, p := range parts {
-		lower := strings.ToLower(p)
-		if strings.HasPrefix(lower, "password=") || strings.HasPrefix(lower, "pwd=") {
-			out[i] = p[:strings.Index(p, "=")+1] + "****"
-		} else {
-			out[i] = p
-		}
-	}
-	return strings.Join(out, " ")
 }

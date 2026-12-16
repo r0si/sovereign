@@ -340,14 +340,9 @@ func TestDropRolePermissionsMigration(t *testing.T) {
 
 	t.Run("drops legacy table", func(t *testing.T) {
 		db := openTestDB(t)
-		// Portable fixture: openTestDB is a PostgreSQL handle here (and skips
-		// when it is unavailable), so this CREATE must use SQL PostgreSQL
-		// accepts. AUTOINCREMENT is SQLite-only and fails on PostgreSQL with a
-		// syntax error, and `datetime` is not a PostgreSQL type -- both passed
-		// only because the local run skips. The exact columns do not matter to
-		// the drop migration (it removes the whole table); id/role/permission/
-		// created_at with integer PK + timestamp is valid on both drivers.
-		if err := db.Exec(`CREATE TABLE role_permissions (id serial PRIMARY KEY, role varchar(32), permission varchar(64), created_at timestamp)`).Error; err != nil {
+		// The exact columns do not matter to the drop migration (it removes the
+		// whole table); this is the historical SQLite table shape.
+		if err := db.Exec(`CREATE TABLE role_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, role varchar(32), permission varchar(64), created_at timestamp)`).Error; err != nil {
 			t.Fatalf("create legacy table: %v", err)
 		}
 		if err := db.Exec(`INSERT INTO role_permissions (role, permission) VALUES ('admin', 'agents.read')`).Error; err != nil {
@@ -386,7 +381,7 @@ func TestBeaconDispatchCoverIndexes(t *testing.T) {
 	}
 	db := openTestDB(t)
 	// Minimal shape matching the indexed columns.
-	if err := db.Exec(`CREATE TABLE tasks (id SERIAL PRIMARY KEY, agent_id varchar(36), status varchar(32), claimed_by varchar(255), operator_claimed_by varchar(255))`).Error; err != nil {
+	if err := db.Exec(`CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id varchar(36), status varchar(32), claimed_by varchar(255), operator_claimed_by varchar(255))`).Error; err != nil {
 		t.Fatalf("create tasks: %v", err)
 	}
 	if err := db.Exec(`CREATE TABLE implants (id varchar(36) PRIMARY KEY, parent_agent_id varchar(36))`).Error; err != nil {
@@ -397,7 +392,7 @@ func TestBeaconDispatchCoverIndexes(t *testing.T) {
 	}
 	for _, idx := range []string{"idx_tasks_agent_status_claimed", "idx_tasks_op_claimed", "idx_implants_parent_agent"} {
 		var n int
-		if err := db.Raw(`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?`, idx).Scan(&n).Error; err != nil {
+		if err := db.Raw(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, idx).Scan(&n).Error; err != nil {
 			t.Fatalf("index check %s: %v", idx, err)
 		}
 		if n != 1 {

@@ -1,6 +1,6 @@
 # Sovereign Frontend
 
-Vite 7 + React Router v7 前端，使用 Tailwind CSS 和 shadcn/ui 构建。
+Vite 8 + React Router v7 前端，使用 Tailwind CSS 和 shadcn/ui 构建。
 
 ## 开发
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-访问 `http://localhost:5173` 查看结果（dev server 将 `/api`、`/login`、`/extc2`、`/ws` 代理到 Go 后端 `127.0.0.1:8000`）。生产模式下直接访问 Go 服务器（嵌入式 `internal/webdist/dist`）。
+访问 `http://localhost:5173` 查看结果。开发服务器仅代理 `/api`、`/extc2`、`/ws` 到无头 Teamserver `127.0.0.1:8000`；桌面端连接管理页是唯一的登录入口，Teamserver 不再托管前端页面。
 
 ## 构建
 
@@ -17,11 +17,11 @@ npm run dev
 npm run build
 ```
 
-输出目录: `out/`
+输出目录: `out/`（供 Windows 桌面端嵌入；`scripts/build-desktop.ps1` 会同步到 `desktop/frontend_dist/`）
 
 ## 技术栈
 
-- Vite 7 + React Router v7 (BrowserRouter)
+- Vite 8 + React Router v7 (BrowserRouter)
 - React 19
 - TypeScript 5
 - Tailwind CSS 4 (PostCSS)
@@ -42,7 +42,8 @@ src/types/         — TypeScript 类型定义
 
 ## 关键特性
 
-- 静态导出（`src/lib/vite/staticExport.ts` 插件按 `STATIC_ROUTES` 产出 `<route>.html` + `<route>/index.html`），由 Go 服务器通过 `spaFS` 提供服务
+- 纯 SPA，仅由 Windows Wails 桌面客户端嵌入（`desktop/frontend_dist/`）；Teamserver 不提供 HTML 页面
+- 连接管理（`/connect`）负责选择 Teamserver、TLS 指纹校验与登录
 - 暗色模式 (`.dark` class on `<html>`)
 - 国际化 (`useI18n()` hook)
 - WebSocket 实时更新
@@ -51,4 +52,4 @@ src/types/         — TypeScript 类型定义
 
 - 使用 CDN 版 Tailwind (`public/js/tailwind.min.js`)
 - `@tailwind base;` / `@tailwind components;` / `@tailwind utilities;`
-- 添加真实 Next 运行时依赖（`next/link`、`next/navigation`、`next/dynamic` 由 `src/lib/next/*` 兼容层 shim，勿还原 Next 本体）
+- 重新引入 Next.js 运行时或 `next/*` shim（项目已完全迁到 Vite）

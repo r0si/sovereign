@@ -40,10 +40,10 @@ func describeBundleMember(name string) bundleMemberDescription {
 			"derived from audit.ndjson and tasks.csv", "shareable")
 	case "tasks.csv":
 		return describe("the tasks of the engagement hosts inside the window",
-			"/api/tasks/export (default columns)", "contains collected output: review before sharing")
+			"/tasks/export (default columns)", "contains collected output: review before sharing")
 	case "audit.ndjson":
 		return describe("the audited actions of the window, with both hashes",
-			"/api/audit/export", "verifiable offline; share in full so a gap is never mistaken for a filter")
+			"/audit/export", "verifiable offline; share in full so a gap is never mistaken for a filter")
 	case "agents.json":
 		return describe("the hosts the engagement covered", "implants table", "shareable")
 	case "credentials.json":

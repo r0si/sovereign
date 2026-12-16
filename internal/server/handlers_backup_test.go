@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/testutil"
 )
 
@@ -248,8 +249,20 @@ func TestWriteRestoredDB_SwapsValidDatabase(t *testing.T) {
 	}
 	f.Close()
 
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("live database must remain untouched until restart: %v", err)
+	}
+	if data, err := os.ReadFile(dbPath); err != nil || string(data) != "ORIGINAL DATABASE CONTENT" {
+		t.Fatalf("live database was replaced during the request: %q (%v)", string(data), err)
+	}
+	candidatePath := db.RestoreCandidatePath(dbPath)
+	stagedFile, err := os.Open(candidatePath)
+	if err != nil {
+		t.Fatalf("open staged restore: %v", err)
+	}
+	defer stagedFile.Close()
 	verify := testutil.SetupTestDB(t)
-	if err := verify.Exec("ATTACH DATABASE ? AS bak", dbPath).Error; err != nil {
+	if err := verify.Exec("ATTACH DATABASE ? AS bak", candidatePath).Error; err != nil {
 		t.Fatalf("attach restored db: %v", err)
 	}
 	var n int
@@ -496,8 +509,12 @@ func TestHandleRestoreFromFile_RestoresEncryptedFbk(t *testing.T) {
 		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
 	}
 
+	candidatePath := db.RestoreCandidatePath(dbPath)
+	if _, err := os.Stat(candidatePath); err != nil {
+		t.Fatalf("staged restore missing: %v", err)
+	}
 	verify := testutil.SetupTestDB(t)
-	if err := verify.Exec("ATTACH DATABASE ? AS bak", dbPath).Error; err != nil {
+	if err := verify.Exec("ATTACH DATABASE ? AS bak", candidatePath).Error; err != nil {
 		t.Fatalf("attach restored db: %v", err)
 	}
 	var n int
@@ -544,6 +561,13 @@ func TestWriteRestoredDB_SavesPreRestoreCopy(t *testing.T) {
 	}
 	if string(kept) != "live-marker-bytes" {
 		t.Fatalf("pre-restore copy does not hold the old live bytes: %q", kept)
+	}
+	if err := db.ApplyPendingRestore(livePath); err != nil {
+		t.Fatalf("apply staged restore: %v", err)
+	}
+	restored, err := os.ReadFile(livePath)
+	if err != nil || bytes.Contains(restored, []byte("live-marker-bytes")) {
+		t.Fatalf("staged restore did not replace the live database: %v", err)
 	}
 }
 

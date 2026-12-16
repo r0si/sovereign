@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"log/slog"
-	"os"
 	"testing"
 	"time"
 
@@ -13,23 +12,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// testPostgresDSN matches the internal/db test harness: TEST_POSTGRES_DSN (set
-// by CI's postgres service) overrides it, else the default local instance is
-// used. A var because it is read once at package init.
-var testPostgresDSN = func() string {
-	if dsn := os.Getenv("TEST_POSTGRES_DSN"); dsn != "" {
-		return dsn
-	}
-	return "host=localhost user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable"
-}()
-
 // newCleanupTestDB returns a migrated database for the cleanup/monitor tests.
-// The cleanup and status-sweep logic is plain gorm ORM (portable across
-// drivers), so it runs on the shared in-memory SQLite harness like the rest of
-// the server suite rather than requiring a live PostgreSQL — the old
-// InitDBWithDriver call resolved an empty driver to "postgres" and made every
-// test that touched this helper fail with a connection error on machines with
-// no PostgreSQL, while asserting nothing driver-specific.
+// The cleanup and status-sweep logic is plain gorm ORM, so it runs on the
+// shared in-memory SQLite harness like the rest of the server suite.
 func newCleanupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	return testutil.SetupTestDB(t)
@@ -107,57 +92,6 @@ func TestCleanupOldDataPurgesTerminalTasks(t *testing.T) {
 		if task.Status != "cancelled" && task.Status != "pending" {
 			t.Fatalf("unexpected survivor: %+v", task)
 		}
-	}
-}
-
-// newMigratedDB runs the REAL schema migration against PostgreSQL and returns
-// the handle, skipping when PostgreSQL is unavailable. Tests that assert a
-// migration created an index must exercise the migration itself: AutoMigrate on
-// the shared test harness does not run the raw CREATE INDEX statements in
-// migrations.go, so an index-only guarantee can only be checked this way.
-func newMigratedDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	gdb, err := db.InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 1, 1, time.Minute)
-	if err != nil {
-		t.Skipf("PostgreSQL unavailable: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := gdb.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	return gdb
-}
-
-// newMigratedDBB is the benchmark twin of newMigratedDB: same migrated
-// handle, but *testing.B has no Skipf. Callers skip themselves when the
-// returned error is non-nil.
-func newMigratedDBB(b *testing.B) (*gorm.DB, error) {
-	b.Helper()
-	gdb, err := db.InitDBWithDriver("postgres", testPostgresDSN, "", slog.LevelWarn, 1, 1, time.Minute)
-	if err != nil {
-		return nil, err
-	}
-	b.Cleanup(func() {
-		if sqlDB, err := gdb.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	return gdb, nil
-}
-
-func TestSystemMetricsCreatedAtIndexApplied(t *testing.T) {
-	gdb := newMigratedDB(t)
-
-	// PostgreSQL exposes indexes through pg_indexes, not SQLite's PRAGMA.
-	var count int64
-	if err := gdb.Raw(
-		"SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'system_metrics' AND indexname = 'idx_system_metrics_created_at'",
-	).Scan(&count).Error; err != nil {
-		t.Fatalf("query pg_indexes: %v", err)
-	}
-	if count == 0 {
-		t.Fatal("expected idx_system_metrics_created_at index to exist after migration")
 	}
 }
 

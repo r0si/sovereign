@@ -7,6 +7,7 @@ import "testing"
 // missed because only the /api/* prefixes were listed.
 func TestShouldLogActionSensitiveWrites(t *testing.T) {
 	mustLog := []string{
+		"/api/login",
 		"/users/add",
 		"/users/2/password",
 		"/users/2/force-logout",
@@ -43,7 +44,6 @@ func TestShouldLogActionSensitiveWrites(t *testing.T) {
 		"/dashboard",
 		"/api/agents",
 		"/favicon.ico",
-		"/lang/set",
 		"/api/saved-views",
 	}
 	for _, p := range mustNot {
@@ -55,6 +55,7 @@ func TestShouldLogActionSensitiveWrites(t *testing.T) {
 
 func TestGetActionTypeSensitiveWrites(t *testing.T) {
 	cases := map[string]string{
+		"/api/login":             "login",
 		"/users/add":             "user_management",
 		"/settings/password":     "settings_change",
 		"/api/listeners":         "listener_manage",

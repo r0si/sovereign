@@ -8,32 +8,6 @@ import (
 	"github.com/r0si/sovereign/internal/db"
 )
 
-// handleTemplatesPage renders the command templates page
-func (s *Server) handleTemplatesPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	// Get all templates
-	var templates []db.CommandTemplate
-	if err := s.db.Order("category, name").Find(&templates).Error; err != nil {
-		slog.Error("Failed to list command templates", "err", err)
-	}
-
-	// Group by category
-	categories := make(map[string][]db.CommandTemplate)
-	for _, t := range templates {
-		categories[t.Category] = append(categories[t.Category], t)
-	}
-
-	data := gin.H{
-		"Title":      "Sovereign - Command Templates",
-		"ActiveNav":  "templates",
-		"Stats":      stats,
-		"Templates":  templates,
-		"Categories": categories,
-	}
-	s.renderPageOrJSON(c, data)
-}
-
 // handleCreateTemplate creates a new command template
 func (s *Server) handleCreateTemplate(c *gin.Context) {
 	var req struct {

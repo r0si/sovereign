@@ -10,7 +10,6 @@ func (s *Server) registerGenerateRoutes(auth *gin.RouterGroup) {
 	genRead := auth.Group("/")
 	genRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		genRead.GET("/generate", s.handleGeneratePage)
 		genRead.GET("/api/generate/profiles", s.handleListProfiles)
 		genRead.GET("/api/generate/modules", s.handleAgentModules)
 		genRead.GET("/generate/builds/:id", s.handleBuildStatus)
@@ -48,8 +47,6 @@ func (s *Server) registerListenerRoutes(auth *gin.RouterGroup) {
 	listenersRead := auth.Group("/")
 	listenersRead.Use(middleware.RequirePermission(db.PermListenersRead))
 	{
-		listenersRead.GET("/listeners", s.handleListenersPage)
-		listenersRead.GET("/listeners/:id", s.handleListenerDetail)
 		listenersRead.GET("/api/listeners", s.handleListListeners)
 		// What this server can actually bind, from the registry that also validates the
 		// create call. The console used to hardcode this list.
@@ -70,7 +67,6 @@ func (s *Server) registerListenerRoutes(auth *gin.RouterGroup) {
 		listenersDelete.DELETE("/api/listeners/:id", s.handleDeleteListener)
 	}
 
-	auth.GET("/infrastructure", s.handleInfrastructurePage)
 	auth.POST("/infrastructure/generate/nginx", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateNginx)
 	auth.POST("/infrastructure/generate/apache", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateApache)
 	auth.POST("/infrastructure/generate/haproxy", middleware.RequirePermission(db.PermSettingsWrite), s.handleGenerateHAProxy)

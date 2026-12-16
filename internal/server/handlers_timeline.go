@@ -22,26 +22,6 @@ type TimelineEvent struct {
 	Success   bool      `json:"success"`
 }
 
-// handleTimelinePage renders the action timeline page
-func (s *Server) handleTimelinePage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	// Get filter parameters
-	filterType := c.Query("type")
-	filterUser := c.Query("user")
-	filterAgent := c.Query("agent")
-
-	data := gin.H{
-		"Title":       "Sovereign - Action Timeline",
-		"ActiveNav":   "timeline",
-		"Stats":       stats,
-		"FilterType":  filterType,
-		"FilterUser":  filterUser,
-		"FilterAgent": filterAgent,
-	}
-	s.renderPageOrJSON(c, data)
-}
-
 // handleTimelineData returns timeline events as JSON
 func (s *Server) handleTimelineData(c *gin.Context) {
 	events, err := s.buildTimelineEvents(c, c.Query("type"), c.Query("user"), c.Query("agent"), c.Query("from"), c.Query("to"))

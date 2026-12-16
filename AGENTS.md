@@ -19,7 +19,7 @@ Instructions for AI coding agents working in this repository.
 4. **Go coverage**: ≥ **58%** (`.github/workflows/ci.yml`).
 5. **Frontend coverage**: ≥ **44.5%** (`frontend/scripts/check-coverage.mjs`).
 6. **Windows desktop client**: `windows-desktop` CI job green (`desktop/` `go vet`, `go test`, and `sovereign-desktop.exe` build).
-7. **Docs / Pages**: live 200s (`https://r0si.github.io/sovereign/`, `/sitemap.xml`, GitHub wiki).
+7. **Docs**: `TestDocsIndexListsEveryPage` green and every documented path resolves to a registered route (GitHub Pages landing retired).
 8. **Knowledge search**: `TestSearchRerankerLiftsPhraseRecall` green in CI (200-chunk SQLite corpus).
 
 Coverage floors and bundle budgets are **ratchets**: raise them in the same commit that improves them; never lower a floor to make a regression pass.
@@ -71,7 +71,7 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 - **Audit chain**: Legacy hash is unkeyed; Ed25519 signing via `crypto.audit_signing_key` (`FORGEC2_AUDIT_SIGNING_KEY`) authenticates new rows and `/audit/chain/anchor`. Any deletion must write an `audit_purge` marker first. `/ready` reports chain warnings but stays ready.
 - **CSRF**: `POST /api/login` sets `sovereign_csrf` to `DeriveCSRFToken(session, csrf_key)`. `CSRFProtect` validates both cookie and `X-CSRF-Token` header on mutations and rotates the cookie on GET/HEAD. E2E flows must login → authenticated GET → mutate with `X-CSRF-Token`.
 - **Plane separation**:
-  - `server.console_enabled: false` runs beacon-only (no `/login`, SPA, `/ws`, or operator API — all 404).
+  - `server.console_enabled: false` runs beacon-only (no `/api/login`, `/ws`, or operator API — all 404).
   - `server.console_listen` splits the operator plane onto a second Gin engine + listener in the same process (bind failure is fatal).
 - **CI test notes**:
   - `go vet ./internal/... ./pkg/... ./cmd/...` excludes `internal/payload/agent` (intentional `unsafe.Pointer` usage; Windows `-race` also trips `checkptr` there, so race tests run on Linux CI).
@@ -92,6 +92,6 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 
 ## Deploying & Releasing
 
-- Local deploy script: `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1` (Windows) or `bash scripts/deploy.sh` (Linux/macOS) — handles build, webdist sync, checks, detached restart, health probes, and `.prev` rollback.
+- Local deploy script: `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1` (Windows) or `bash scripts/deploy.sh` (Linux/macOS) — handles the headless Go build, detached restart, health/API probes, and `.prev` rollback. The Teamserver serves API/WS only; the Windows desktop client embeds `frontend/out`.
 - Manual detached start on Windows must redirect stdout/stderr (`-RedirectStandardOutput logs\stdout.log -RedirectStandardError logs\stderr.log`) so the process does not hold caller console handles.
 - GitHub Release and Docker/container image builds are retired; pushing `v*` tags must not publish binaries or containers.

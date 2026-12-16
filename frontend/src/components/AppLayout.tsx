@@ -10,18 +10,17 @@ import WsOutboxToast from "@/components/WsOutboxToast";
 
 // The shell chrome is lazy: Sidebar and TopBar are needed only inside the
 // authenticated layout, but a static import put them in the entry graph that
-// /login also downloads. Measured: removing them took the public first-paint
-// path 701 -> 656 kB. Fixed-size placeholders reserve their space so the page
+// the pre-auth screen also downloads. Fixed-size placeholders reserve their
+// space so the page
 // content does not shift while the chunks arrive; the chunks load in parallel
 // with the routed page.
 const Sidebar = lazy(() => import("@/components/Sidebar"));
 const TopBar = lazy(() => import("@/components/TopBar"));
 
 // On-demand shell UI is lazy: these five used to be static imports in the entry,
-// so every page (including /login, which never mounts the layout) downloaded
-// them before first paint. Measured: removing them from the entry closure took
-// the critical path 714 -> 692 kB. They are fetched immediately after the
-// layout mounts, in parallel, and render through their null Suspense fallback.
+// so every page downloaded them before first paint. They are fetched
+// immediately after the layout mounts, in parallel, and render through their
+// null Suspense fallback.
 const UpdateBanner = lazy(() => import("@/components/UpdateBanner"));
 const UpdateDialog = lazy(() =>
   import("@/components/UpdateDialog").then((m) => ({ default: m.UpdateDialog })),
@@ -100,7 +99,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Per-page document.title derived from the route's nav label.
   useEffect(() => {
-    if (!pathname || pathname === "/login") return;
+    if (!pathname) return;
     const titleKey = getPageTitleKey(pathname);
     if (!titleKey) return;
     document.title = `${t(titleKey)} — Sovereign`;

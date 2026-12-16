@@ -105,8 +105,7 @@ func (s *Server) cleanupOldData() {
 
 	// Periodic database maintenance: SQLite runs PRAGMA optimize and
 	// incremental_vacuum (auto_vacuum=INCREMENTAL queues freed pages, so
-	// without incremental_vacuum the .db grows monotonically); PostgreSQL runs
-	// ANALYZE to refresh planner statistics (autovacuum handles bloat).
+	// without incremental_vacuum the .db grows monotonically).
 	if sqlDB, err := s.db.DB(); err == nil {
 		if err := sqlDB.Ping(); err == nil {
 			s.wg.Add(1)

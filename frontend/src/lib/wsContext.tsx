@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { DEFAULT_WS_HOST, DEFAULT_WS_PORT } from "./constants";
-import { getDesktopProxyBaseURL, isDesktop, notifyDesktop } from "./desktopBridge";
+import { getConnectionState, getDesktopProxyBaseURL, getDesktopProxyToken, isDesktop, notifyDesktop } from "./desktopBridge";
 import { probeSessionExpiry } from "./api";
 import { logger } from "./logger";
 
@@ -78,7 +78,9 @@ export function getHealthURL(): string {
 export function getWSURL(path = "/ws"): string {
   const desktopProxy = getDesktopProxyBaseURL();
   if (desktopProxy) {
-    return desktopProxy.replace(/^http:/, "ws:").replace(/^https:/, "wss:") + path;
+    const token = getDesktopProxyToken();
+    const base = desktopProxy.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+    return token ? `${base}${path}?desktop_token=${encodeURIComponent(token)}` : base + path;
   }
   const envURL = import.meta.env.VITE_FORGEC2_WS_URL;
   if (envURL) return envURL + path;
@@ -199,10 +201,8 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           const timer = setTimeout(() => ctrl.abort(), 3000);
           try {
             const res = await fetch(getHealthURL(), { signal: ctrl.signal, credentials: "include" });
-            // The real endpoint answers JSON. A static preview serves the SPA
-            // shell for /health too (200 text/html from the fallback), which
-            // must NOT count as "backend up" — that would flip every preview
-            // screenshot to the offline banner.
+            // The Teamserver answers JSON. A proxy error page or stale HTML
+            // response must NOT count as "backend up".
             return res.ok && (res.headers.get("content-type") ?? "").includes("application/json");
           } finally {
             clearTimeout(timer);
@@ -247,7 +247,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         // endpoint is absent): probe now instead of only after the ~10min
         // backoff is exhausted. A dead backend just fails the fetch
         // (reconnect path continues); a dead session 401s straight to
-        // /login through the debounced handler.
+        // /connect through the debounced handler.
         if (event.code === 1006) {
           probeSessionExpiry();
           // If /health answers but the socket still fails, the endpoint
@@ -284,7 +284,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
           reconnectRef.current = setTimeout(connect, BACKGROUND_RETRY_DELAY_MS);
           // The socket can only stay down this long when the backend is gone
           // or the session is dead — probe once so an expired session routes
-          // the user to /login through the debounced 401 handler.
+          // the user to /connect through the debounced 401 handler.
           probeSessionExpiry();
         }
       };
@@ -337,9 +337,22 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     };
     document.addEventListener("visibilitychange", onVisibility);
 
+    // In desktop mode the loopback proxy address is asynchronous (it comes
+    // from GetConnectionState). Loading it before the first socket attempt
+    // avoids falling back to wails.localhost and a permanent reconnect loop.
+    const waitForDesktopProxy = async () => {
+      if (!isDesktop() || getDesktopProxyBaseURL()) return;
+      try {
+        await getConnectionState();
+      } catch {
+        // No proxy state: connect() will still be attempted against the page origin.
+      }
+    };
+
     // Preflight the public health payload: a read-only demo sets demo_mode and
     // intentionally disables /ws, so do not start a loop that cannot succeed.
     const preflight = async () => {
+      await waitForDesktopProxy();
       try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 3000);

@@ -7,7 +7,6 @@ const sourceOnly = {
     "check:css": "node check-css.mjs",
     "check:aria": "node check-aria.mjs",
     "check:bundle": "node check-bundle.mjs",
-    "check:webdist": "node check-webdist.mjs",
     "check:coverage": "node check-coverage.mjs",
     "check:audit": "node check-audit.mjs",
     check: 'concurrently "npm:check:css" "npm:check:aria"',

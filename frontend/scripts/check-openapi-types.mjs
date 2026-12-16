@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // check-openapi-types.mjs — verify src/lib/api-schema.d.ts is freshly generated
 // from ../api/openapi.yaml (i.e. `npm run gen:openapi` has been run after any
-// spec change). Mirrors check-webdist: regeneration here is fast enough to run
-// in-process instead of comparing hashes.
+// spec change). Regeneration here is fast enough to run in-process instead of
+// comparing hashes.
 //
 // Usage: node scripts/check-openapi-types.mjs   (from frontend/)
 // Exit codes: 0 = fresh, 1 = stale (run `npm run gen:openapi`)

@@ -53,9 +53,9 @@ func TestWithBusyRetryRecoversAfterLock(t *testing.T) {
 	err := s.withBusyRetry("test", func() error {
 		calls++
 		if calls < 3 {
-			// PostgreSQL analog of SQLITE_BUSY: a serialization/deadlock
-			// conflict from concurrent beacon writers. Transient — must retry.
-			return errors.New("ERROR: deadlock detected (SQLSTATE 40P01)")
+			// SQLite lock contention from concurrent beacon writers.
+			// Transient — must retry.
+			return errors.New("database is locked (5) (SQLITE_BUSY)")
 		}
 		return nil
 	})
@@ -76,7 +76,7 @@ func TestWithBusyRetryExhausts(t *testing.T) {
 	calls := 0
 	err := s.withBusyRetry("test", func() error {
 		calls++
-		return errors.New("could not serialize access due to concurrent update")
+		return errors.New("database is locked")
 	})
 	if err == nil {
 		t.Fatal("expected the contention error back")
@@ -104,18 +104,15 @@ func TestWithBusyRetryNoRetryOnOtherErrors(t *testing.T) {
 }
 
 // TestIsTransientDBError pins exactly which errors the beacon write path
-// retries: PostgreSQL contention (serialization/deadlock) and transient
-// connection failures are retried, constraint and SQL errors are not, so a
+// retries: SQLite lock contention and transient connection failures are
+// retried, constraint and SQL errors are not, so a
 // genuine bug is never masked by the retry loop.
 func TestIsTransientDBError(t *testing.T) {
 	retryable := []string{
-		"ERROR: deadlock detected (SQLSTATE 40P01)",
-		"could not serialize access due to concurrent update",
-		"dial tcp 127.0.0.1:5432: connect: connection refused",
-		"FATAL: sorry, too many clients already (SQLSTATE 53300)",
-		"pq: connection reset by peer",
-		"database system is shutting down",
-		"SQLSTATE 40001 serialization_failure",
+		"database is locked (5) (SQLITE_BUSY)",
+		"database table is locked",
+		"connection refused",
+		"connection reset by peer",
 	}
 	for _, msg := range retryable {
 		if !isTransientDBError(errors.New(msg)) {
@@ -123,9 +120,9 @@ func TestIsTransientDBError(t *testing.T) {
 		}
 	}
 	notRetryable := []string{
-		"ERROR: duplicate key value violates unique constraint",
-		"ERROR: syntax error at or near \"SELEC\"",
-		"ERROR: null value in column \"id\" violates not-null constraint",
+		"UNIQUE constraint failed: tasks.id",
+		"near \"SELEC\": syntax error",
+		"NOT NULL constraint failed: users.id",
 		"no such table: implants",
 	}
 	for _, msg := range notRetryable {

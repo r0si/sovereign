@@ -4,12 +4,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
@@ -45,7 +43,6 @@ func reloadGroups() []reloadGroup {
 	_ = live
 	return []reloadGroup{
 		{Token: "server.port", Mode: reloadStatic},
-		{Token: "cluster", Mode: reloadStatic},
 		{Token: "server.beacon_key", Mode: reloadHot, Apply: (*Server).syncRegSecrets},
 		{Token: "crypto.key", Mode: reloadStatic},
 		{Token: "server.jwt_secret", Mode: reloadHot, Apply: (*Server).syncJWTSecret},
@@ -70,8 +67,6 @@ func reloadGroups() []reloadGroup {
 		{Token: "crypto.max_decrypted_payload_size", Mode: reloadHot},
 		{Token: "database.driver", Mode: reloadStatic},
 		{Token: "database.path", Mode: reloadStatic},
-		{Token: "database.dsn", Mode: reloadStatic},
-		{Token: "database.pool", Mode: reloadHot, Apply: (*Server).syncDBPool},
 		{Token: "logging.level", Mode: reloadHot, Apply: (*Server).syncLogLevel},
 		{Token: "server.tls", Mode: reloadStatic},
 		{Token: "server.mtls", Mode: reloadStatic},
@@ -255,54 +250,6 @@ func (s *Server) syncPasswordPolicy() error {
 	s.configMu.RUnlock()
 	if bcryptCost > 0 {
 		middleware.SetBcryptCost(bcryptCost)
-	}
-	return nil
-}
-
-// syncDBPool applies the configured pool to the live handle.
-//
-// This used to force PostgreSQL to a single connection ("single writer"), which
-// serialised the entire process: a beacon check-in held the only connection while
-// the console, /ready and the audit writer waited behind it. PostgreSQL is not a
-// single-writer database, and the paths that genuinely need ordering take it
-// explicitly - the audit chain runs through one async worker with auditChainMu as
-// its synchronous fallback, and beacon/task claims take `FOR UPDATE` row locks. The
-// clamp was therefore a throughput ceiling, not a correctness guard.
-//
-// SQLite is also a shipped driver (the default single-file deployment) and is a
-// single writer, so it stays at one connection. The guard keys off the live
-// driver rather than the config string: a test server can run with an empty
-// driver name and still be SQLite underneath.
-func (s *Server) syncDBPool() error {
-	if s.db == nil {
-		return nil
-	}
-	sqlDB, err := s.db.DB()
-	if err != nil {
-		return err
-	}
-	s.configMu.RLock()
-	maxOpen, maxIdle, maxLifetime := s.cfg.Server.DBMaxOpenConns, s.cfg.Server.DBMaxIdleConns, s.cfg.Server.DBConnMaxLifetime
-	s.configMu.RUnlock()
-
-	if strings.Contains(strings.ToLower(fmt.Sprintf("%T", sqlDB.Driver())), "sqlite") {
-		sqlDB.SetMaxOpenConns(1)
-		sqlDB.SetMaxIdleConns(1)
-		return nil
-	}
-	if maxOpen > config.DBMaxOpenConnsCeiling {
-		slog.Warn("Clamping the connection pool to the supported ceiling",
-			"requested", maxOpen, "ceiling", config.DBMaxOpenConnsCeiling)
-		maxOpen = config.DBMaxOpenConnsCeiling
-	}
-	if maxOpen > 0 {
-		sqlDB.SetMaxOpenConns(maxOpen)
-	}
-	if maxIdle > 0 {
-		sqlDB.SetMaxIdleConns(maxIdle)
-	}
-	if maxLifetime > 0 {
-		sqlDB.SetConnMaxLifetime(maxLifetime)
 	}
 	return nil
 }

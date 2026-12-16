@@ -12,8 +12,8 @@
 #
 #   * builds a throwaway server (fresh state dir, plain-HTTP lab config,
 #     generated beacon key and admin password; nothing is written outside
-#     -WorkDir except the throwaway PostgreSQL database named by -PgDsn,
-#     which the server schema-migrates on boot)
+#     -WorkDir only)
+#   * operates against a throwaway SQLite data directory (no external database)
 #   * creates an HTTP listener through POST /api/listeners
 #   * asks POST /generate/{linux,exe} for a real agent, polls the build job and
 #     downloads the artifact (the server mints the v3 registration secret)
@@ -29,17 +29,17 @@
 #     option -> config blob -> binary -> check-in.
 #   * in CI (GITHUB_ACTIONS=true) or with -TlsMatrix it also runs the two extra
 #     legs - "random" (rotate per connection) and "firefox" (pinned) - each on
-#     its own throwaway database (created/dropped through the sovereign-pg
-#     container) and its own ports, so the three profile assertions cannot see
-#     each other's agents. This keeps the matrix inside the script because
-#     extending the workflow file needs the protected `workflow` scope.
+#     its own throwaway data directory and ports, so the three profile
+#     assertions cannot see each other's agents. This keeps the matrix inside
+#     the script because extending the workflow file needs the protected
+#     `workflow` scope.
 #   * with -Modules (comma-separated include list, e.g. "core") it also
 #     exercises the honest exclusion layer end to end: a task owned by an
 #     excluded module must fail with the named "not compiled into this build"
 #     error, and the help listing must mark the exclusions
 #
-# Requires: go, curl, PowerShell 5.1+ (Windows) or pwsh (Linux), and a running
-# PostgreSQL reachable by -PgDsn (CI starts a postgres container for it).
+# Requires: go, curl, PowerShell 5.1+ (Windows) or pwsh (Linux). The throwaway
+# server uses a fresh SQLite file under -WorkDir.
 # The Windows variant is the primary implant; the Linux variant runs in CI.
 [CmdletBinding()]
 param(
@@ -62,12 +62,6 @@ param(
     [ValidateSet('auto', 'windows', 'linux')][string]$TargetOs = 'auto',
     [int]$BuildTimeoutSec = 900,
     [int]$TaskTimeoutSec = 120,
-    # PostgreSQL only since v2.8 (config.example.yaml's dsn). CI starts a
-    # container on 127.0.0.1:5432; locally the same DSN is reused unless
-    # -PgDsn is given. The database must already exist (the migration runs at
-    # server start), so the CI container creates it and the throwaway server
-    # schema-migrates it on boot.
-    [string]$PgDsn = 'host=127.0.0.1 user=sovereign password=sovereign dbname=sovereign port=5432 sslmode=disable',
     # Run the two JA3/JA4 variants (randomize per connection; pin Firefox) after
     # the default stable-Chrome leg. CI enables this automatically because the
     # workflow file is protected by the `workflow` scope; local runs opt in.
@@ -208,16 +202,14 @@ try {
     # No end-of-line anchor: the example carries a trailing comment on the
     # data_dir line, and the trailing text must survive the rewrite.
     $cfg = $cfg -replace '(?m)^([ \t]*)data_dir: data\b', "`${1}data_dir: $WorkDir/data"
-    # PostgreSQL is the only supported backend since v2.8; the old
-    # `path: data/db/sovereign.db` line is a commented legacy key, so the DSN
-    # anchor is the dsn line itself. Keep the throwaway DSN in -PgDsn so the
-    # database can be dropped without touching the repo.
-    $cfg = $cfg -replace '(?m)^(\s*)dsn: .*', "`${1}dsn: `"$PgDsn`""
+    # SQLite is the only supported backend; the throwaway database lives under
+    # the isolated -WorkDir data directory.
+    $cfg = $cfg -replace '(?m)^(\s*)path: data/db/sovereign\.db', "`${1}path: $WorkDir/data/db/sovereign.db"
     $cfg = $cfg -replace '(?m)^(\s*)beacon_key: ""', "`${1}beacon_key: `"$BeaconKey`""
     $cfg = $cfg -replace '(?m)^(\s*)default_password: .*', "`${1}default_password: `"$Password`""
     if ($cfg -notmatch "port: $Port" -or $cfg -notmatch 'tls_enabled: false' -or
         $cfg -notmatch 'require_tls_for_auth: false' -or $cfg -notmatch [regex]::Escape("data_dir: $WorkDir/data") -or
-        $cfg -notmatch [regex]::Escape("dsn: `"$PgDsn`"") -or
+        $cfg -notmatch [regex]::Escape("path: $WorkDir/data/db/sovereign.db") -or
         $cfg -notmatch [regex]::Escape($Password) -or $cfg -notmatch [regex]::Escape($BeaconKey)) {
         throw 'config rewrite did not apply cleanly - is config.example.yaml unchanged?'
     }
@@ -252,12 +244,12 @@ try {
     Write-Host '  /health ok'
 
     Step '4/9 log in and read the CSRF cookie'
-    # A successful /api/login answers 302 towards the SPA; curl keeps the
-    # Set-Cookie header either way (and does not follow redirects by default).
+    # The headless server's /api/login answers a 200 JSON envelope; curl keeps
+    # the Set-Cookie headers in the jar.
     $script:jar = "$WorkDir/cookies.txt"
     $code = & $Curl -s -c $script:jar -o "$WorkDir/login-body.txt" -w '%{http_code}' `
         -H 'Accept: application/json' -d "username=$User&password=$Password" "$base/api/login"
-    if ($code -ne '302' -and $code -ne '200') {
+    if ($code -ne '200') {
         throw "login failed with HTTP ${code}: $(Get-Content "$WorkDir/login-body.txt" -Raw)"
     }
     # An authenticated GET rotates the CSRF cookie to the session-derived value
@@ -314,16 +306,14 @@ try {
         throw "agent build did not complete: status=$status error=$err"
     }
     $agentPath = "$WorkDir/$agentName"
-    # The SPA middleware (server_http.go) answers any non-API GET that does not
-    # ask for JSON with index.html, so this GET must carry the Accept header the
-    # status polls already send - without it the "download" silently saves the
-    # SPA shell.
+    # The headless server returns the binary for the artifact download; send
+    # Accept: application/json as for the status polls.
     & $Curl -s -b $script:jar -H 'Accept: application/json' -o $agentPath "$base/generate/builds/$buildId/download"
     if ($LASTEXITCODE -ne 0) { throw 'agent download failed' }
     if (-not (Test-Path $agentPath)) { throw 'agent download produced no file' }
     $agentSize = (Get-Item $agentPath).Length
     if ($agentSize -lt 1024) { throw "agent artifact is only $agentSize bytes: $(Get-Content $agentPath -Raw)" }
-    # An HTTP error body or a stray index.html would still be >1KB: require the
+    # An HTTP error body or an HTML error page would still be >1KB: require the
     # executable magic before running it.
     $magic = [System.IO.File]::ReadAllBytes($agentPath)[0..3]
     $magicOk = if ($TargetOs -eq 'windows') {
@@ -549,36 +539,19 @@ Write-Host 'Go agent E2E ALL GREEN'
 # remain in the list). Local runs opt in with -TlsMatrix; CI turns it on via
 # GITHUB_ACTIONS.
 if (($TlsMatrix -or $env:GITHUB_ACTIONS -eq 'true') -and -not $NoTlsMatrix) {
-    $dockerReady = $false
-    if (Get-Command docker -ErrorAction SilentlyContinue) {
-        $running = @(docker ps --filter 'name=sovereign-pg' --format '{{.Names}}' 2>$null)
-        $dockerReady = $running -contains 'sovereign-pg'
-    }
-    if (-not $dockerReady) {
-        Write-Host '  TLS matrix: cannot reach the sovereign-pg container (not CI); assuming the databases already exist'
-    }
     $variants = @(
-        @{ Name = 'random'; Profile = 'random'; Db = 'sovereign_tls_random'; Port = 8120; BeaconPort = 8121 },
-        @{ Name = 'firefox'; Profile = 'firefox'; Db = 'sovereign_tls_pinned'; Port = 8130; BeaconPort = 8131 }
+        @{ Name = 'random'; Profile = 'random'; Port = 8120; BeaconPort = 8121 },
+        @{ Name = 'firefox'; Profile = 'firefox'; Port = 8130; BeaconPort = 8131 }
     )
     foreach ($variant in $variants) {
         Write-Host ''
         Write-Host "=== TLS fingerprint leg: $($variant.Profile) ==="
-        if ($dockerReady) {
-            # Best effort: a leftover database from a rerun is fine, the server
-            # migrates it and the assertion looks up this run's agent id.
-            docker exec sovereign-pg psql -U sovereign -d sovereign -c "CREATE DATABASE $($variant.Db)" 2>$null | Out-Null
-        }
-        $childDsn = $PgDsn -replace 'dbname=[^ ]+', "dbname=$($variant.Db)"
         & $PSCommandPath -RepoRoot $RepoRoot -WorkDir "$WorkDir-tls-$($variant.Name)" `
             -Port $variant.Port -BeaconPort $variant.BeaconPort `
-            -TLSFingerprint $variant.Profile -PgDsn $childDsn -NoTlsMatrix -KeepWork
+            -TLSFingerprint $variant.Profile -NoTlsMatrix -KeepWork
         if ($LASTEXITCODE -ne 0) {
             Write-Host "Go agent E2E FAILED: TLS fingerprint leg '$($variant.Profile)'"
             exit 1
-        }
-        if ($dockerReady) {
-            docker exec sovereign-pg psql -U sovereign -d sovereign -c "DROP DATABASE IF EXISTS $($variant.Db)" 2>$null | Out-Null
         }
     }
 }

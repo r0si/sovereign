@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -46,34 +45,6 @@ func TestResolveListenerForRequestIsTenantScoped(t *testing.T) {
 	}
 	if resolved.C2URL != "http://10.1.1.1:8000" {
 		t.Fatalf("C2URL = %q", resolved.C2URL)
-	}
-}
-
-// TestListenersPickerIsTenantScoped: the generate and infrastructure pickers read
-// one GLOBAL cached slice, so they listed every tenant's listeners.
-func TestListenersPickerIsTenantScoped(t *testing.T) {
-	s := mustTenantServer(t)
-	// The cache is package-level; clear it so the test sees its own rows.
-	listenerCacheMu.Lock()
-	listenerCacheByTenant = map[uint]listenerCacheEntry{}
-	listenerCacheMu.Unlock()
-
-	for _, seed := range []struct {
-		tenantID uint
-		name     string
-	}{{1, "pick-mine"}, {2, "pick-theirs"}} {
-		if err := s.db.Create(&db.Listener{
-			TenantID: seed.tenantID, Name: seed.name, Scheme: "http", Type: "http",
-			Protocol: "http", Host: "127.0.0.1", Port: 7100, Enabled: true, Status: "running",
-		}).Error; err != nil {
-			t.Fatalf("seed %s: %v", seed.name, err)
-		}
-	}
-
-	c, _ := tenantScopedAdminContext(s, t, "pick-op", 1)
-	got := s.getListeners(c)
-	if len(got) != 1 || got[0].Name != "pick-mine" {
-		t.Fatalf("picker = %+v, want only the caller's tenant", got)
 	}
 }
 
@@ -127,20 +98,5 @@ func TestListenerHostEditMovesTheBoundZone(t *testing.T) {
 	}
 	if stored.DNSDomain != "new.example.test" {
 		t.Fatalf("DNSDomain = %q, want the new host", stored.DNSDomain)
-	}
-}
-
-// TestListenersPageStillRenders keeps the picker change honest for the page path.
-func TestListenersPageStillRenders(t *testing.T) {
-	s := mustTenantServer(t)
-	listenerCacheMu.Lock()
-	listenerCacheByTenant = map[uint]listenerCacheEntry{}
-	listenerCacheMu.Unlock()
-
-	c, w := tenantScopedAdminContext(s, t, "page-op", 1)
-	c.Request = httptest.NewRequest(http.MethodGet, "/infrastructure", nil)
-	s.handleInfrastructurePage(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
 	}
 }

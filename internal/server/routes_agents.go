@@ -7,13 +7,9 @@ import (
 )
 
 func (s *Server) registerAgentRoutes(auth *gin.RouterGroup) {
-	auth.GET("/", s.handleDashboard)
-	auth.GET("/dashboard", s.handleDashboard)
-
 	agentsRead := auth.Group("/")
 	agentsRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		agentsRead.GET("/agents", s.handleAgents)
 		// The engagement deadlines made enforceable last round, made visible.
 		// Full /api path: the group prefix here is "/", and the coverage guard only compares /api paths.
 		agentsRead.GET("/api/engagements/expiry", s.handleEngagementExpiry)
@@ -28,14 +24,11 @@ func (s *Server) registerAgentRoutes(auth *gin.RouterGroup) {
 		// Who currently holds the exclusive remote-control lease for this
 		// beacon. Read-only, so a viewer can see the badge without write perms.
 		agentsRead.GET("/agents/:id/control", s.handleAgentControl)
-		agentsRead.GET("/agents/:id/shell", s.handleShellPage)
-		agentsRead.GET("/agents/:id/screen", s.handleScreenMonitorPage)
 		agentsRead.GET("/agents/:id/tasks", s.handleGetAgentTasks)
 		agentsRead.GET("/api/agents", s.handleListAgents)
 		agentsRead.GET("/api/agents/unlinked", s.handleListUnlinkedAgents)
 		agentsRead.GET("/api/agents/:id/screenshots", s.handleListAgentScreenshots)
 		agentsRead.GET("/api/agents/:id/timeline", s.handleAgentTimeline)
-		agentsRead.GET("/agents/:id/token", s.handleTokenPage)
 		agentsRead.GET("/agents/:id/token/list", s.handleGetTokens)
 		agentsRead.GET("/api/agents/:id/processes", s.handleGetProcesses)
 		agentsRead.GET("/api/agents/:id/process-tree", s.handleGetProcessTree)

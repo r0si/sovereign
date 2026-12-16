@@ -23,8 +23,8 @@ func ApplyEnvOverrides(cfg *Config) {
 	if cfg == nil {
 		return
 	}
-	// Container deployments keep the persistent volume at /data while the default
-	// data_dir is relative to the working directory.
+	// Packaged deployments can point the persistent directory elsewhere while the
+	// default data_dir is relative to the working directory.
 	applyDataDirEnv(cfg)
 
 	// Env override for JWT secret (takes precedence over config file).
@@ -143,15 +143,6 @@ func ApplyEnvOverrides(cfg *Config) {
 	// Env overrides for critical settings
 	if envDBPath := os.Getenv("FORGEC2_DB_PATH"); envDBPath != "" {
 		cfg.Database.Path = envDBPath
-	}
-	if envDBDriver := os.Getenv("FORGEC2_DB_DRIVER"); envDBDriver != "" {
-		cfg.Database.Driver = envDBDriver
-	}
-	if envDBDSN := os.Getenv("FORGEC2_DB_DSN"); envDBDSN != "" {
-		cfg.Database.DSN = envDBDSN
-	}
-	if envAdminDSN := os.Getenv("FORGEC2_DB_ADMIN_DSN"); envAdminDSN != "" {
-		cfg.Database.AdminDSN = envAdminDSN
 	}
 	if envHost := os.Getenv("FORGEC2_HOST"); envHost != "" {
 		cfg.Server.Host = envHost

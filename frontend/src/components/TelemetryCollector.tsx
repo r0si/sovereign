@@ -9,10 +9,8 @@ const VITAL_NAMES = new Set(["TTFB", "FCP", "LCP", "CLS", "FID", "INP"]);
  * core listeners) and uncaught window errors / promise rejections. Nothing
  * leaves the browser.
  *
- * Mounted in AppLayout (authed) AND LoginPage (pre-auth) so login crashes
- * are observable too. Ref-counted: the two never coexist for long, but route
- * transitions and StrictMode double-mount overlap — listeners stay registered
- * exactly while ≥1 instance is mounted, regardless of mount/unmount order.
+ * Mounted in AppLayout. Ref-counted so StrictMode double-mount overlap keeps
+ * listeners registered exactly while at least one instance is mounted.
  */
 let collectorRefs = 0;
 let collectorHandlers: { onError: (e: ErrorEvent) => void; onRejection: (e: PromiseRejectionEvent) => void } | null = null;

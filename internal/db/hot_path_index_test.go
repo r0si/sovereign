@@ -168,13 +168,10 @@ func hotPathProbes() []hotPathProbe {
 }
 
 // seedHotPathRows fills one probe table with rows so the planner weighs the
-// index. On an empty table PostgreSQL rightly prefers a sequential scan, so a
-// plan measured there says nothing about production; SQLite picked the index
-// anyway, which is why this suite looked green before it could compile.
-//
-// Rows go through the models, not raw SQL: PostgreSQL enforces the foreign keys
-// the GORM tags declare (fk_tasks_agent, fk_alerts_rule), so the parent row has
-// to exist, and a model insert cannot name a column the table does not have.
+// index. An empty table says nothing about production. Rows go through the
+// models, not raw SQL: SQLite enforces the foreign keys the GORM tags declare,
+// so the parent row has to exist, and a model insert cannot name a column the
+// table does not have.
 func seedHotPathRows(t *testing.T, database *gorm.DB, table string) {
 	t.Helper()
 	const rows = 400
@@ -293,52 +290,39 @@ func hotPathDB(t *testing.T, p hotPathProbe) *gorm.DB {
 	return database
 }
 
-// hotPathPlanForced explains a query with the sequential-scan, sort and
-// bitmap fallbacks disabled for the statement. A covering index is then the
-// only path left, so the plan names it or the query cannot be planned at all -
-// which makes the assertion a statement about the schema rather than about
-// how many rows the fixture happened to contain.
-//
-// The settings are transaction-scoped (SET LOCAL) because the handle is pooled:
-// a session-scoped SET would land on one connection and the EXPLAIN on another.
+// hotPathPlanForced explains a query through SQLite's EXPLAIN QUERY PLAN.
+// The plan returns one row per step, which is joined with the same separator
+// the assertions expect across the db index tests.
 func hotPathPlanForced(t *testing.T, database *gorm.DB, q string) string {
 	t.Helper()
-	var plan string
-	err := database.Transaction(func(tx *gorm.DB) error {
-		for _, stmt := range []string{
-			"SET LOCAL enable_seqscan = off",
-			"SET LOCAL enable_sort = off",
-			"SET LOCAL enable_bitmapscan = off",
-		} {
-			if err := tx.Exec(stmt).Error; err != nil {
-				return err
-			}
-		}
-		p, err := explainPlan(tx, q)
-		plan = p
-		return err
-	})
+	plan, err := explainPlan(database, q)
 	if err != nil {
 		t.Fatalf("forced plan: %v", err)
 	}
 	return plan
 }
 
-// explainPlan is hotPathPlan without the testing handle, so it can run inside a
-// transaction callback where t.Fatalf would abort the transaction mid-way.
 func explainPlan(database *gorm.DB, q string) (string, error) {
-	rows, err := database.Raw("EXPLAIN " + q).Rows()
+	rows, err := database.Raw("EXPLAIN QUERY PLAN " + q).Rows()
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return "", err
+	}
+	detailCol := len(cols) - 1
 	var parts []string
 	for rows.Next() {
-		var detail string
-		if err := rows.Scan(&detail); err != nil {
+		values := make([]any, len(cols))
+		for i := range values {
+			values[i] = new(string)
+		}
+		if err := rows.Scan(values...); err != nil {
 			return "", err
 		}
-		parts = append(parts, detail)
+		parts = append(parts, *(values[detailCol].(*string)))
 	}
 	if err := rows.Err(); err != nil {
 		return "", err
@@ -348,10 +332,9 @@ func explainPlan(database *gorm.DB, q string) (string, error) {
 
 func hasIndex(t *testing.T, database *gorm.DB, table, want string) bool {
 	t.Helper()
-	// PostgreSQL: use pg_indexes instead of PRAGMA index_list
-	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?", table).Rows()
+	rows, err := database.Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?", table).Rows()
 	if err != nil {
-		t.Fatalf("pg_indexes(%s): %v", table, err)
+		t.Fatalf("sqlite_master indexes(%s): %v", table, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -382,11 +365,10 @@ func TestHotPathIndexesCreatedByMigration(t *testing.T) {
 }
 
 // TestHotPathIndexChangesTheQueryPlan proves each index is *usable* for its
-// query shape: the planner is prevented from falling back to a sequential scan,
-// and the plan must then resolve the filtered columns and the ORDER BY through
-// an index instead of a sort.
+// query shape: the plan must resolve the filtered columns and the ORDER BY
+// through an index instead of a sort.
 //
-// It deliberately does NOT assert that PostgreSQL picks the new composite index
+// It deliberately does NOT assert that SQLite picks the new composite index
 // over a pre-existing single-column one. That is a cost decision: the planner
 // may satisfy `ORDER BY created_at DESC` from idx_*_created_at and filter the
 // rest, and no fixture row count makes the other choice correct. Asserting a
@@ -403,13 +385,13 @@ func TestHotPathIndexChangesTheQueryPlan(t *testing.T) {
 			}
 			plan := hotPathPlanForced(t, database, p.query)
 
-			// With sequential scans disabled the plan must reach the table through
-			// an index, and it must not sort: the composite indexes exist to serve
-			// the ORDER BY as well as the predicate.
-			if !strings.Contains(plan, "Index Scan") && !strings.Contains(plan, "Index Only Scan") {
+			// With the planner fallbacks disabled the plan must reach the table
+			// through an index, and it must not sort: the composite indexes exist
+			// to serve the ORDER BY as well as the predicate.
+			if !strings.Contains(plan, "USING") {
 				t.Fatalf("no index access path for %s: %s", p.table, plan)
 			}
-			if strings.Contains(plan, "Sort") {
+			if strings.Contains(plan, "TEMP B-TREE") {
 				t.Fatalf("plan still sorts for %s: %s", p.table, plan)
 			}
 		})

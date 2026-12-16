@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { bannerSurface } from "@/components/ui/banner";
 import { cn } from "@/lib/utils";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
+import { expireAndDisconnect, signOutAndDisconnect } from "@/lib/session";
 
 const CHECK_INTERVAL_MS = 60_000;
 const WARN_BEFORE_MS = 5 * 60 * 1000;
@@ -15,8 +16,8 @@ const WARN_BEFORE_MS = 5 * 60 * 1000;
 async function fetchSessionExpiry(): Promise<number | null> {
   try {
     // api.get routes 401 through the shared handleUnauthorized (debounced
-    // redirect to /login), so an expired session logs the user out instead of
-    // silently dropping the warning.
+    // redirect to /connect), so an expired session logs the user out instead
+    // of silently dropping the warning.
     const body = await api.get<{ session_exp?: number }>(paths.auth.me);
     const exp = body?.session_exp;
     return typeof exp === "number" && exp > 0 ? exp : null;
@@ -48,8 +49,8 @@ export default function SessionTimeoutWarning() {
       if (left <= 0) {
         setVisible(false);
         toastShownRef.current = false;
-        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-          window.location.href = "/login";
+        if (typeof window !== "undefined" && window.location.pathname !== "/connect") {
+          expireAndDisconnect();
         }
         return;
       }
@@ -89,7 +90,7 @@ export default function SessionTimeoutWarning() {
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       if (status === 401) {
-        window.location.href = "/login";
+        expireAndDisconnect();
       } else {
         toastSoon((toast) => toast.error(t("session.extend_failed")));
       }
@@ -97,7 +98,7 @@ export default function SessionTimeoutWarning() {
   }, [check, t]);
 
   const handleLogout = useCallback(() => {
-    window.location.href = "/login";
+    void signOutAndDisconnect();
   }, []);
 
   if (!visible || remaining === null) return null;

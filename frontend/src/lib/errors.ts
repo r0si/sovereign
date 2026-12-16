@@ -56,7 +56,7 @@ export function normalizeError(err: unknown): NormalizedError {
 
   if (isApiErrorLike(err)) {
     if (err.status === 401) {
-      // Session expiry is surfaced by handleUnauthorized (redirect to /login);
+      // Session expiry is surfaced by handleUnauthorized (redirect to /connect);
       // the message is informational only.
       return { kind: "session", status: 401, retryable: false, i18nKey: "common.session_expired", message: err.message };
     }

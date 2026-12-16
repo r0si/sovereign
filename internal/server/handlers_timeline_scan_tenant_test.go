@@ -1,7 +1,6 @@
 package server
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 
@@ -66,20 +65,9 @@ func TestTimelineTenantScoped(t *testing.T) {
 }
 
 func TestTimelineTaskQueryFailureIs500(t *testing.T) {
-	s := mustTenantServer(t)
-	if err := s.db.Migrator().DropTable("tasks"); err != nil {
-		t.Fatalf("drop tasks: %v", err)
-	}
-	for name, invoke := range map[string]func(*gin.Context){
-		"page data": s.handleTimelineData,
-		"api data":  s.handleAPITimelineData,
-	} {
-		c, w := tenantScopedAdminContext(s, t, "tl-failure-viewer", 1)
-		invoke(c)
-		if w.Code != http.StatusInternalServerError {
-			t.Fatalf("%s task query failure status=%d body=%s", name, w.Code, w.Body.String())
-		}
-	}
+	assertQueryFailureIs500(t, "timeline api data", "/api/timeline/data", func(s *Server, c *gin.Context) {
+		s.handleTimelineData(c)
+	})
 }
 
 // TestTimelineExportAudited proves the CSV export writes an audit row.

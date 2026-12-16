@@ -362,47 +362,13 @@ func IsSecureConnection(c *gin.Context) bool {
 	return strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
 }
 
-// wantsJSONAuth prefers a JSON 401 over HTML redirect for API clients and API paths.
-// Browser navigations (text/html Accept, page paths) still redirect to /login.
-func wantsJSONAuth(c *gin.Context) bool {
-	if isWebSocketUpgrade(c) {
-		return true
-	}
-	accept := c.GetHeader("Accept")
-	if strings.Contains(accept, "application/json") {
-		return true
-	}
-	if strings.Contains(c.GetHeader("Content-Type"), "application/json") {
-		return true
-	}
-	if c.GetHeader("X-Requested-With") == "XMLHttpRequest" {
-		return true
-	}
-	if c.GetHeader("X-CSRF-Token") != "" {
-		return true
-	}
-	path := c.Request.URL.Path
-	if strings.HasPrefix(path, "/api") ||
-		strings.HasPrefix(path, "/ws") ||
-		strings.HasPrefix(path, "/extc2") ||
-		strings.HasPrefix(path, "/admin/") ||
-		strings.HasPrefix(path, "/debug/") {
-		return true
-	}
-	return false
-}
-
 func authFail(c *gin.Context, logMsg string, args ...any) {
 	if len(args) > 0 {
 		slog.Warn(logMsg, args...)
 	} else {
 		slog.Debug(logMsg)
 	}
-	if wantsJSONAuth(c) {
-		respondError(c, http.StatusUnauthorized, "unauthorized")
-	} else {
-		c.Redirect(http.StatusFound, "/login")
-	}
+	respondError(c, http.StatusUnauthorized, "unauthorized")
 	c.Abort()
 }
 
@@ -520,11 +486,7 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 		if !user.ForceLogoutAt.IsZero() && claims.IssuedAt != nil {
 			if user.ForceLogoutAt.After(claims.IssuedAt.Time) {
 				clearSessionCookie(c)
-				if wantsJSONAuth(c) {
-					respondError(c, http.StatusUnauthorized, "session_expired")
-				} else {
-					c.Redirect(http.StatusFound, "/login?error=session_expired")
-				}
+				respondError(c, http.StatusUnauthorized, "session_expired")
 				c.Abort()
 				return
 			}
@@ -541,11 +503,7 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 		}
 		if revoked {
 			clearSessionCookie(c)
-			if wantsJSONAuth(c) {
-				respondError(c, http.StatusUnauthorized, "session_revoked")
-			} else {
-				c.Redirect(http.StatusFound, "/login?error=session_revoked")
-			}
+			respondError(c, http.StatusUnauthorized, "session_revoked")
 			c.Abort()
 			return
 		}

@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -378,34 +377,4 @@ func (s *Server) handleDeleteProfile(c *gin.Context) {
 		return
 	}
 	respond(c, gin.H{})
-}
-
-func (s *Server) handleGeneratePage(c *gin.Context) {
-	listeners := s.getListeners(c)
-	presetsJSON, ok := marshalJSONSafe(payload.ListProfilePresets(s.implantDataDir()))
-	if !ok {
-		respondError(c, http.StatusInternalServerError, "failed to marshal presets")
-		return
-	}
-
-	stats := s.getNavStats(c)
-	s.configMu.RLock()
-	defInt, defJitter, defUA, defSkipTLS := s.cfg.Implant.DefaultInterval, s.cfg.Implant.DefaultJitter, s.cfg.Implant.DefaultUA, s.cfg.Implant.DefaultSkipTLS
-	s.configMu.RUnlock()
-	data := gin.H{
-		"Title":          "Sovereign - Generate Agent",
-		"ActiveNav":      "generate",
-		"DefaultInt":     defInt,
-		"DefaultJitter":  defJitter,
-		"DefaultUA":      defUA,
-		"DefaultSkipTLS": defSkipTLS,
-		"Listeners":      listeners,
-		// #nosec G203 -- html/template auto-escapes; template.JS is the explicit escape hatch for embedded JSON.
-		"ProfilePresetsJSON": template.JS(strings.ReplaceAll(string(presetsJSON), "</script>", "<\\/script>")), // #nosec G203
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
 }

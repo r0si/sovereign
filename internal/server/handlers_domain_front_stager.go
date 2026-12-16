@@ -254,13 +254,6 @@ func (s *Server) restoreDomainFrontConfig() {
 	}
 }
 
-func (s *Server) handleAPIDomainFronting(c *gin.Context) {
-	respond(c, gin.H{
-		"items":         s.frontDomains(),
-		"auto_failover": s.domainFrontAuto,
-	})
-}
-
 func (s *Server) handleAPIRPortFwdStatus(c *gin.Context) {
 	s.rportfwdMu.Lock()
 	defer s.rportfwdMu.Unlock()

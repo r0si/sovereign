@@ -3,8 +3,8 @@
 #
 # One command that takes the working tree to a running, verified server:
 #
-#   preflight -> build (frontend bundle + Go binary) -> stop the old instance
-#   -> start the new one -> health/ready/login smoke -> rollback
+#   preflight -> build (Go binary) -> stop the old instance
+#   -> start the new one -> health/ready/API smoke -> rollback
 #
 # The previous binary is kept as sovereign-server.prev. A new instance that
 # does not come up healthy is rolled back to that binary and started again,
@@ -12,7 +12,7 @@
 #
 # Usage:
 #   bash scripts/deploy.sh
-#   bash scripts/deploy.sh --skip-checks --port 8000
+#   bash scripts/deploy.sh --port 8000
 #   bash scripts/deploy.sh --no-start
 set -euo pipefail
 
@@ -22,8 +22,6 @@ cd "$ROOT_DIR"
 
 CONFIG="config.yaml"
 PORT=0
-SKIP_CHECKS=0
-SKIP_FRONTEND=0
 NO_START=0
 NO_ROLLBACK=0
 HEALTH_TIMEOUT=60
@@ -32,8 +30,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --config)       CONFIG="$2"; shift 2 ;;
     --port)         PORT="$2"; shift 2 ;;
-    --skip-checks)  SKIP_CHECKS=1; shift ;;
-    --skip-frontend) SKIP_FRONTEND=1; shift ;;
     --no-start)     NO_START=1; shift ;;
     --no-rollback)  NO_ROLLBACK=1; shift ;;
     --timeout)      HEALTH_TIMEOUT="$2"; shift 2 ;;
@@ -49,7 +45,7 @@ fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
 
 # ---------------------------------------------------------------- 0. preflight
 step "Preflight"
-for cmd in go node npm; do
+for cmd in go; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: $cmd is required but not installed" >&2; exit 1; }
 done
 [ -f "$CONFIG" ] || { echo "ERROR: config '$CONFIG' not found - run 'bash scripts/setup-dev.sh'" >&2; exit 1; }
@@ -82,23 +78,24 @@ TLS_ENABLED="$(server_setting tls_enabled)"
 if [ "$TLS_ENABLED" = "false" ]; then
   PROBE_SCHEME=http
   CURL_ARGS=(-fsS --max-time 3)
+  PROBE_CURL=(-sS --max-time 3)
 else
   PROBE_SCHEME=https
   # The default server certificate is self-signed. Certificate verification is
   # relaxed only for this loopback deployment probe, never for the server.
   CURL_ARGS=(-k -fsS --max-time 3)
+  PROBE_CURL=(-k -sS --max-time 3)
 fi
 PROBE_BASE="$PROBE_SCHEME://127.0.0.1:$PORT"
 ok "probe scheme $PROBE_SCHEME"
 
-# Same-origin access needs no allowlist, so a wildcard bind means any host
-# that can route here can reach the login page.
+# A wildcard bind exposes the operator API to every host that can route here.
 if [ "$BIND_HOST" = "0.0.0.0" ] || [ "$BIND_HOST" = "::" ] || [ -z "$BIND_HOST" ]; then
-  warn "the console binds $BIND_HOST - any host that can route to this machine can reach the login page; set server.host: 127.0.0.1 to keep it local"
+  warn "the operator API binds $BIND_HOST - any host that can route here can attempt /api/login; set server.host: 127.0.0.1 to keep it local"
 fi
 
 # Preserve the last good binary BEFORE the build overwrites it. Otherwise a
-# failed readiness/login probe would roll back to the same failing candidate.
+# failed readiness/API probe would roll back to the same failing candidate.
 BINARY="$ROOT_DIR/sovereign-server"
 PREVIOUS="$ROOT_DIR/sovereign-server.prev"
 if [ "$NO_START" -eq 0 ] && [ -f "$BINARY" ]; then
@@ -107,9 +104,6 @@ fi
 
 # -------------------------------------------------------------------- 1. build
 step "Build headless teamserver"
-if [ "$SKIP_FRONTEND" -eq 0 ] && [ "$SKIP_CHECKS" -eq 0 ]; then
-  ( cd frontend && npm run check )
-fi
 go build -o sovereign-server ./cmd/server
 ok "build finished"
 
@@ -173,16 +167,18 @@ wait_for_deployment() {
       continue
     fi
 
-    if ! body="$(curl "${CURL_ARGS[@]}" "$PROBE_BASE/login" 2>/dev/null)"; then
-      PROBE_ERROR="/login did not answer"
+    if ! code="$(curl "${PROBE_CURL[@]}" -o /tmp/sovereign-deploy-me.json -w '%{http_code}' \
+      -H 'Accept: application/json' "$PROBE_BASE/api/me" 2>/dev/null)"; then
+      PROBE_ERROR="/api/me did not answer"
       sleep 1
       continue
     fi
-    if [ "${#body}" -le 100 ] || ! grep -qi '<html' <<<"$body"; then
-      PROBE_ERROR="/login did not serve the console bundle"
+    if [ "$code" != "401" ]; then
+      PROBE_ERROR="/api/me did not request authentication (HTTP $code)"
       sleep 1
       continue
     fi
+    rm -f /tmp/sovereign-deploy-me.json
     return 0
   done
   return 1
@@ -209,7 +205,7 @@ if ! start_instance "$BINARY"; then
   step "Rollback"
   cp -f "$PREVIOUS" "$BINARY"
   if start_instance "$BINARY" && wait_for_deployment "$START_PID"; then
-    ok "rolled back to the previous build (PID $START_PID) - the console is ready again"
+    ok "rolled back to the previous build (PID $START_PID) - the operator API is ready again"
     exit 1
   fi
   fail "the rollback did not become ready either - check logs/sovereign.log"
@@ -229,14 +225,14 @@ rollback() {
   kill -9 "$NEW_PID" 2>/dev/null || true
   cp -f "$PREVIOUS" "$BINARY"
   if start_instance "$BINARY" && wait_for_deployment "$START_PID"; then
-    ok "rolled back to the previous build (PID $START_PID) - health, readiness and login are ok"
+    ok "rolled back to the previous build (PID $START_PID) - health, readiness and API are ok"
   else
     fail "the rollback did not become ready either ($PROBE_ERROR) - check logs/sovereign.log"
   fi
 }
 
 if ! wait_for_deployment "$NEW_PID"; then
-  fail "the new instance did not pass health + ready + login within ${HEALTH_TIMEOUT}s: $PROBE_ERROR"
+  fail "the new instance did not pass health + ready + API within ${HEALTH_TIMEOUT}s: $PROBE_ERROR"
   [ -f logs/sovereign.log ] && tail -n 30 logs/sovereign.log
   if [ "$NO_ROLLBACK" -eq 1 ]; then exit 1; fi
   if [ ! -f "$PREVIOUS" ]; then
@@ -248,11 +244,11 @@ if ! wait_for_deployment "$NEW_PID"; then
 fi
 ok "health ok"
 ok "ready ok"
-ok "console bundle served"
+ok "operator API auth gate reachable"
 
 echo
 printf '\033[32m==> Deployed (PID %s)\033[0m\n' "$NEW_PID"
-echo "    console : $PROBE_BASE/  (bound to $BIND_HOST)"
+echo "    API     : $PROBE_BASE/api/  (bound to $BIND_HOST)"
 echo "    health  : $PROBE_BASE/health"
 echo "    ready   : $PROBE_BASE/ready"
 echo "    logs    : logs/sovereign.log, logs/stdout.log, logs/stderr.log"

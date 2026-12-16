@@ -10,7 +10,7 @@
 #       -User admin -Password '<pw>' -Port 8000 -BeaconPort 8443
 #
 # Requires: curl.exe (Windows 10+), and a running Sovereign server. No
-# PostgreSQL client needed: everything goes through the operator REST API.
+# database client needed: everything goes through the operator REST API.
 [CmdletBinding()]
 param(
     [string]$BaseUrl = 'http://127.0.0.1:8000',
@@ -311,8 +311,6 @@ try {
 
     Step '4/7 download the artifact'
     $agentPath = Join-Path $WorkDir $agentName
-    # The SPA middleware answers any non-API GET without Accept: application/json
-    # with index.html, so this header is what makes the response the binary.
     $code = & $Curl -s -b $jar -H 'Accept: application/json' -o $agentPath -w '%{http_code}' `
         "$BaseUrl/generate/builds/$buildId/download"
     if ($code -ne '200') { Fail "download returned HTTP $code" }
@@ -321,7 +319,7 @@ try {
     if ($size -lt 1024) { Fail "artifact is only $size bytes" }
     $magic = [System.IO.File]::ReadAllBytes($agentPath)[0..1]
     if ($magic[0] -ne 0x4D -or $magic[1] -ne 0x5A) {
-        Fail "artifact is not a PE ($size bytes, magic $([System.BitConverter]::ToString($magic))) - SPA shell instead of the binary?"
+        Fail "artifact is not a PE ($size bytes, magic $([System.BitConverter]::ToString($magic))) - HTML page instead of the binary?"
     }
     Ok "$agentName ($size bytes, MZ)"
 

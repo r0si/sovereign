@@ -2,112 +2,12 @@ package server
 
 import (
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
-
-func (s *Server) handleDashboard(c *gin.Context) {
-	offlineCutoff := time.Now().Add(-s.offlineThreshold())
-	todayStart := time.Now().AddDate(0, 0, -1)
-
-	type dashCounts struct {
-		TotalAgents    int64
-		OnlineAgents   int64
-		TodayTasks     int64
-		PendingTasks   int64
-		FailedTasks    int64
-		TotalTasks     int64
-		TotalCreds     int64
-		TotalTokens    int64
-		TotalAudits    int64
-		TotalSocks     int64
-		TotalListeners int64
-	}
-
-	var counts dashCounts
-	tid := s.currentTenantID(c)
-	// Multi-tenant scoping: subqueries filter by tenant when the operator is
-	// tenant-scoped; a tid of 0 (legacy/unscoped) matches every row via the
-	// second placeholder, preserving pre-multi-tenant counts.
-	// Checked: a broken statement here used to leave every counter at 0 and look
-	// like an empty fleet instead of a query error.
-	if err := s.db.Raw(`
-		SELECT
-			(SELECT COUNT(*) FROM implants WHERE (tenant_id = ? OR ? = 0) AND deleted_at IS NULL) AS total_agents,
-			(SELECT COUNT(*) FROM implants WHERE last_seen > ? AND (tenant_id = ? OR ? = 0) AND deleted_at IS NULL) AS online_agents,
-			(SELECT COUNT(*) FROM tasks WHERE created_at >= ? AND (tenant_id = ? OR ? = 0)) AS today_tasks,
-			(SELECT COUNT(*) FROM tasks WHERE status = 'pending' AND (tenant_id = ? OR ? = 0)) AS pending_tasks,
-			(SELECT COUNT(*) FROM tasks WHERE status = 'failed' AND (tenant_id = ? OR ? = 0)) AS failed_tasks,
-			(SELECT COUNT(*) FROM tasks WHERE (tenant_id = ? OR ? = 0)) AS total_tasks,
-			(SELECT COUNT(*) FROM credential_entries WHERE (tenant_id = ? OR ? = 0)) AS total_creds,
-			(SELECT COUNT(*) FROM token_entries WHERE (? = 0 OR agent_id IN (SELECT id FROM implants WHERE tenant_id = ?))) AS total_tokens,
-			(SELECT COUNT(*) FROM audit_logs WHERE (tenant_id = ? OR ? = 0)) AS total_audits,
-			(SELECT COUNT(*) FROM socks_sessions WHERE (? = 0 OR agent_id IN (SELECT id FROM implants WHERE tenant_id = ?))) AS total_socks,
-			(SELECT COUNT(*) FROM listeners WHERE (tenant_id = ? OR ? = 0)) AS total_listeners
-	`, tid, tid, offlineCutoff, tid, tid, todayStart, tid, tid, tid, tid, tid, tid, tid, tid,
-		tid, tid, tid, tid, tid, tid, tid, tid, tid, tid).Scan(&counts).Error; err != nil {
-		slog.Error("Dashboard: failed to count fleet totals", "err", err)
-	}
-
-	// Online agent list (recently active) - optimized with SELECT
-	var recentAgents []db.Implant
-	if err := s.tenantScope(s.db.Select("id", "hostname", "ip", "os", "arch", "last_seen"), c).
-		Where("last_seen > ?", offlineCutoff).
-		Order("last_seen desc").Limit(10).Find(&recentAgents).Error; err != nil {
-		slog.Error("Dashboard: failed to query recent agents", "err", err)
-	}
-
-	// Recent tasks are full records only for tasks.read holders. Redacted
-	// callers still receive the fixed status/time summary and fleet totals.
-	canViewTasks := middleware.HasPermission(c, db.PermTasksRead)
-	var recentTasks []db.Task
-	recentTasksQuery := s.tenantScope(s.db, c).
-		Where("type NOT IN ?", []string{"screen_stream_start", "screen_stream_stop", "ls"})
-	if canViewTasks {
-		recentTasksQuery = recentTasksQuery.Preload("Agent")
-	} else {
-		recentTasksQuery = recentTasksQuery.Select("id, status, created_at, updated_at")
-	}
-	if err := recentTasksQuery.Order("created_at desc").Limit(DashboardRecentTasks).Find(&recentTasks).Error; err != nil {
-		slog.Error("Dashboard: failed to query recent tasks", "err", err)
-	}
-
-	stats := s.getNavStats(c)
-	data := gin.H{
-		"Title":          "Sovereign - Dashboard",
-		"ActiveNav":      "dashboard",
-		"TotalAgents":    counts.TotalAgents,
-		"OnlineAgents":   counts.OnlineAgents,
-		"TotalTasks":     counts.TotalTasks,
-		"RecentTasks":    tasksForOperator(c, recentTasks),
-		"TotalCreds":     counts.TotalCreds,
-		"TotalTokens":    counts.TotalTokens,
-		"TotalAudits":    counts.TotalAudits,
-		"TotalSocks":     counts.TotalSocks,
-		"TotalListeners": counts.TotalListeners,
-		"RecentAgents":   recentAgents,
-	}
-	if canViewTasks {
-		data["TodayTasks"] = counts.TodayTasks
-		data["PendingTasks"] = counts.PendingTasks
-		data["FailedTasks"] = counts.FailedTasks
-	}
-	if !canViewTasks {
-		data["TasksRedacted"] = true
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-	if !canViewTasks {
-		delete(data, "pending_count")
-	}
-
-	s.renderPageOrJSON(c, data)
-}
 
 // --- Shared nav stats helper with caching (optimization #2) ---
 const navStatsCacheTTL = 30 * time.Second
@@ -205,34 +105,6 @@ func (s *Server) getNavStats(c *gin.Context) gin.H {
 	return newCache
 }
 
-func detectLanguage(c *gin.Context) string {
-	if lang, err := c.Cookie("sovereign_lang"); err == nil && lang != "" {
-		if IsLanguageSupported(lang) {
-			return lang
-		}
-	}
-
-	acceptLang := c.GetHeader("Accept-Language")
-	if acceptLang != "" {
-		parts := strings.Split(acceptLang, ",")
-		for _, part := range parts {
-			part = strings.TrimSpace(part)
-			if idx := strings.Index(part, ";"); idx > 0 {
-				part = part[:idx]
-			}
-			part = strings.TrimSpace(part)
-			if len(part) >= 2 {
-				langCode := part[:2]
-				if IsLanguageSupported(langCode) {
-					return langCode
-				}
-			}
-		}
-	}
-
-	return DefaultLanguage
-}
-
 // addUserToData injects user display info into gin.H from context
 func (s *Server) addUserToData(c *gin.Context, data gin.H) {
 	if user, ok := c.Get("user"); ok {
@@ -247,15 +119,12 @@ func (s *Server) addUserToData(c *gin.Context, data gin.H) {
 	}
 	data["server_version"] = ServerVersion
 
-	currentLang := detectLanguage(c)
-	data["current_lang"] = currentLang
-	langInfo, _ := GetLanguageInfo(currentLang)
-	data["current_lang_info"] = langInfo
-	data["is_rtl"] = langInfo.RTL
-
+	// The desktop console localizes itself in the frontend bundle; page responses
+	// carry no server-side language dictionary or language metadata.
+	//
 	// locales_json used to carry the whole server-side dictionary (~190 KB) on
-	// every page response for the old server-rendered templates. The console is
-	// a React SPA with its own i18n fragments and never read this key, so it is
+	// every page response for the old server-rendered templates. The desktop
+	// console is a React app with its own i18n fragments and never read this key, so it is
 	// gone: see the response_bytes metric in BenchmarkTaskList.
 	// online_users is a count in page payloads; the live list travels over the
 	// WebSocket. A handler that merged getNavStats already provided the number —

@@ -44,10 +44,10 @@ func TestDurationStatsQueryUsesAnIndex(t *testing.T) {
 		joined := hotPathPlanForced(t, database, query)
 		t.Logf("%s: %s", name, joined)
 
-		if strings.Contains(joined, "Seq Scan on tasks") {
+		if strings.Contains(joined, "SCAN tasks") && !strings.Contains(joined, "USING") {
 			t.Errorf("%s scans the whole table; add or extend an index: %s", name, joined)
 		}
-		if strings.Contains(joined, "Sort") {
+		if strings.Contains(joined, "TEMP B-TREE") {
 			t.Errorf("%s sorts in a TEMP B-TREE; the index must serve ORDER BY created_at DESC: %s", name, joined)
 		}
 	}

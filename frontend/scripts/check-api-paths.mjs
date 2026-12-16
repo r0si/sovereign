@@ -1,7 +1,7 @@
 /**
  * Fail if frontend source introduces list/fetch paths that bypass api-paths conventions.
  * - Forbidden bare list paths (must use /api/... helpers)
- * - Strict: static string paths must match ALLOW_PREFIX (or be dual-use / known)
+ * - Strict: static string paths must match ALLOW_PREFIX (or be page-data / known)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +26,7 @@ function normalizeForScan(text) {
 
 /**
  * Bare list paths that MUST use /api/... (backend JSON list routes).
- * Do not include dual-use page routes like /notifications, /groups, /loot.
+ * Do not include page-data routes like /notifications, /groups, /loot.
  */
 const FORBIDDEN_LIST = [
   /^\/agents(\?|$)/, // list JSON is /api/agents
@@ -43,7 +43,6 @@ const ALLOW_PREFIX = [
   "/groups",
   "/users",
   "/builds",
-  "/login",
   "/logout",
   "/health",
   "/ready",
@@ -74,7 +73,7 @@ const ALLOW_PREFIX = [
   "/automation",
   "/profiles",
   "/generate/",
-  // Lab / ops pages (dual-use or dedicated, not bare list under /agents)
+  // Lab / ops pages (page-data or dedicated, not bare list under /agents)
   "/infra/",
   "/infrastructure/",
   "/tasks",

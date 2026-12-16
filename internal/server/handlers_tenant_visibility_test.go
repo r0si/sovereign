@@ -84,24 +84,6 @@ func TestTenantScopeLegacyUnscopedUnchanged(t *testing.T) {
 	}
 }
 
-// TestShellPageCrossTenant404 proves the shell page honors tenant scope
-// (previously an unscoped read: direct IDOR on other tenants' agents).
-func TestShellPageCrossTenant404(t *testing.T) {
-	ginSetTestMode(t)
-	s := initV3BeaconServer(t, testutil.SetupTestDB(t), tenantVisibilityMasterHex)
-	if err := s.db.Create(&db.Implant{ID: "t-shell", TenantID: 2, Hostname: "OTHER"}).Error; err != nil {
-		t.Fatalf("seed agent: %v", err)
-	}
-	c, w := tenantScopedAdminContext(s, t, "shell-viewer", 1)
-	c.Params = gin.Params{{Key: "id", Value: "t-shell"}}
-
-	s.handleShellPage(c)
-
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("cross-tenant shell page status=%d, want 404", w.Code)
-	}
-}
-
 // TestResolveVisibleAgentIDScopesHostname proves hostname resolution (the
 // AI-assist path) stays inside the caller's tenant.
 func TestResolveVisibleAgentIDScopesHostname(t *testing.T) {
@@ -324,64 +306,6 @@ func TestLegacyAPIRoutesAreTenantScoped(t *testing.T) {
 			t.Fatalf("other tenant agent was deleted: count=%d err=%v", count, err)
 		}
 	})
-}
-
-// TestDashboardCountsTenantScoped verifies the dashboard totals and nav badge
-// stats are filtered by the caller's tenant instead of counting the whole fleet.
-func TestDashboardCountsTenantScoped(t *testing.T) {
-	ginSetTestMode(t)
-	cfg := &config.Config{}
-	cfg.Server.OfflineThreshold = 60
-	s := &Server{db: testutil.SetupTestDB(t), cfg: cfg, wsClients: make(map[*websocket.Conn]*wsClientConn)}
-
-	seed := []db.Implant{
-		{ID: "a1", TenantID: 1, Hostname: "DC01", IP: "10.0.0.1", LastSeen: time.Now()},
-		{ID: "a2", TenantID: 2, Hostname: "WEB01", IP: "10.0.0.2", LastSeen: time.Now()},
-	}
-	for _, a := range seed {
-		if err := s.db.Create(&a).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	tasks := []db.Task{
-		{AgentID: "a1", TenantID: 1, Type: "shell", Command: "whoami", Status: "pending", CreatedAt: time.Now()},
-		{AgentID: "a2", TenantID: 2, Type: "shell", Command: "whoami", Status: "pending", CreatedAt: time.Now()},
-	}
-	for _, tk := range tasks {
-		if err := s.db.Create(&tk).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "admin", 1)
-	s.handleDashboard(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status %d body=%s", w.Code, w.Body.String())
-	}
-	var m map[string]any
-	unmarshalData(t, w.Body.Bytes(), &m)
-	checks := map[string]float64{
-		"total_agents":  1,
-		"online_agents": 1,
-		"total_tasks":   1,
-		"pending_tasks": 1,
-		"today_tasks":   1,
-	}
-	for key, want := range checks {
-		got, ok := m[key].(float64)
-		if !ok || got != want {
-			t.Fatalf("dashboard %s = %v (ok=%v), want %v (tenant-scoped)", key, m[key], ok, want)
-		}
-	}
-
-	// Nav badge stats must be tenant-scoped too.
-	stats := s.getNavStats(c)
-	if got, ok := stats["online_count"].(int64); !ok || got != 1 {
-		t.Fatalf("nav online_count = %v, want 1 (tenant-scoped)", stats["online_count"])
-	}
-	if got, ok := stats["pending_count"].(int64); !ok || got != 1 {
-		t.Fatalf("nav pending_count = %v, want 1 (tenant-scoped)", stats["pending_count"])
-	}
 }
 
 // TestAPIDashboardStatsUsesOwnershipAwareScopes guards the JSON dashboard

@@ -11,36 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-func (s *Server) handleToolkitPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	var agents []db.Implant
-	if err := s.tenantScope(s.db, c).Order("last_seen desc").Limit(50).Find(&agents).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query agents")
-		return
-	}
-	for i := range agents {
-		agents[i].Status = s.agentStatus(agents[i]).Status
-	}
-
-	var recentTasks []db.Task
-	if err := s.tenantScope(s.db, c).Where("status IN ('completed','failed')").
-		Order("created_at desc").Limit(20).Find(&recentTasks).Error; err != nil {
-		respondError(c, http.StatusInternalServerError, "failed to query recent tasks")
-		return
-	}
-
-	data := gin.H{
-		"Title":          "Sovereign - Post-Exploitation Toolkit",
-		"ActiveNav":      "toolkit",
-		"Stats":          stats,
-		"Agents":         agents,
-		"RecentTasks":    tasksForOperator(c, recentTasks),
-		"tasks_redacted": !middleware.HasPermission(c, db.PermTasksRead),
-	}
-	s.renderPageOrJSON(c, data)
-}
-
 func (s *Server) handleToolkitQuickAction(c *gin.Context) {
 	agentID := c.Param("id")
 	var req struct {

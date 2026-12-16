@@ -606,7 +606,7 @@ func (s *Server) performHotUpdate(latest string) error {
 	}
 	slog.Info("Hot update: checksum verified", "asset", binaryAsset.Name)
 
-	// PostgreSQL migrations cannot be rolled back by swapping the binary. Until
+	// Database migrations cannot be rolled back by swapping the binary. Until
 	// the restarter can restore a verified product snapshot, refuse the update
 	// instead of reporting a binary-only rollback as a full recovery.
 	if err := s.requireHotUpdateSnapshot(); err != nil { //nolint:staticcheck // SA4023: every current path fails closed by design; the branch stays so a future verified-restore return keeps releasing the staged binary
@@ -755,7 +755,7 @@ func acquireUpdateLock(dir string) (func(), error) {
 
 // requireHotUpdateSnapshot fails closed whenever the restarter cannot restore
 // the database after a failed migration. The restarter has no verified inline
-// snapshot format for either SQLite or PostgreSQL, so every path returns an
+// snapshot format, so every path returns an
 // error today: console hot updates require a manual deployment with an
 // operator-verified backup until restore automation exists. The error is
 // returned rather than panicked so the caller can release the staged binary

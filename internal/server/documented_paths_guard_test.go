@@ -29,8 +29,8 @@ import (
 //
 // The sweep covers tokens an operator or a script author would actually type as an API
 // request: a path named after an HTTP verb, and a backticked literal that starts with
-// /api/. Everything else a document writes with a leading slash is a SPA page route
-// (/agents/42/shell is a URL you open in a browser), a static prefix (/assets/), a host
+// /api/. Everything else a document writes with a leading slash is a desktop client page route
+// (/agents/42/shell is a desktop client route), a static prefix (/assets/), a host
 // path (/etc/hosts) or prose shorthand (/api/v1/...), and this guard cannot judge those.
 //
 // Known gaps are stated as allowlist entries with a reason; anything else that does not
@@ -205,16 +205,10 @@ func normaliseExample(path string) string {
 	return strings.Join(segments, "/")
 }
 
-// TestDualUseAdvertisedPathsStateTheAcceptRequirement proves the machine-readable document
-// teaches the one constraint a client cannot infer.
-//
-// /audit/export, /tasks/export and /tasks/:taskId/output are also console page routes, and
-// the embedded-frontend middleware runs BEFORE routing (SetStaticFS is called before
-// SetupRoutes in cmd/server/main.go), so a GET without `Accept: application/json` is answered
-// with the console's index.html and status 200. Verified against the running deployment:
-// 200 text/html, 2364 bytes. A script that omits the header believes it downloaded an export
-// and then cannot parse it, which is worse than an error.
-func TestDualUseAdvertisedPathsStateTheAcceptRequirement(t *testing.T) {
+// TestAdvertisedPathsDoNotClaimFrontendFallback keeps the machine-readable
+// document honest about the headless Teamserver: the Windows desktop client
+// embeds the SPA, and the server has no static frontend or HTML console routes.
+func TestAdvertisedPathsDoNotClaimFrontendFallback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := mustTenantServer(t)
 	w := httptest.NewRecorder()
@@ -237,25 +231,15 @@ func TestDualUseAdvertisedPathsStateTheAcceptRequirement(t *testing.T) {
 		t.Fatalf("decode: %v (%s)", err, w.Body.String())
 	}
 
-	dualUse := []exportCapabilities{resp.Data.TaskExport, resp.Data.Audit, resp.Data.Output}
-	for _, entry := range dualUse {
+	for _, entry := range []exportCapabilities{resp.Data.TaskExport, resp.Data.Audit, resp.Data.Output} {
 		if entry.Path == "" {
 			t.Fatal("an export entry carries no path")
 		}
-		if !strings.HasPrefix(entry.Path, "/api/") && !mentionsAccept(entry) {
-			t.Errorf("%s is a dual-use path but the document never states the Accept requirement", entry.Path)
+	}
+	body := w.Body.String()
+	for _, stale := range []string{"index.html", "embedded frontend", "console route"} {
+		if strings.Contains(strings.ToLower(body), stale) {
+			t.Fatalf("capabilities document still claims a frontend fallback (%q): %s", stale, body)
 		}
 	}
-	if !strings.Contains(w.Body.String(), "Accept: application/json") {
-		t.Fatal("the capabilities document never mentions the Accept header, so a client cannot discover the requirement")
-	}
-}
-
-func mentionsAccept(entry exportCapabilities) bool {
-	for _, note := range entry.Notes {
-		if strings.Contains(note, "Accept") {
-			return true
-		}
-	}
-	return false
 }

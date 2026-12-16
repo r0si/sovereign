@@ -10,15 +10,10 @@ func (s *Server) registerExtendedRoutes(auth *gin.RouterGroup) {
 	extRead := auth.Group("/")
 	extRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		// Exposes server configuration internals — settings.read.
-		extRead.GET("/api/settings", middleware.RequirePermission(db.PermSettingsRead), s.handleAPISettings)
 		extRead.GET("/mesh/topology", s.handleAPIMeshTopology)
 		extRead.GET("/api/topology/network", s.handleAPINetworkTopology)
-		extRead.GET("/translations/stats", s.handleAPITranslationsStats)
-		extRead.GET("/timeline/events", s.handleAPITimelineData)
 		extRead.GET("/chain/graph", s.handleAPIChainGraph)
 		extRead.GET("/chain", s.handleAPIChainList)
-		extRead.GET("/domain-fronting", s.handleAPIDomainFronting)
 		// The front list only returns in-memory config; requiring agents.write
 		// here answered 403 for every read-only role (the demo observer) even
 		// though the page grants agents.read. It is a GET because it has no

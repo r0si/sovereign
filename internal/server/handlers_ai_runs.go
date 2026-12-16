@@ -377,8 +377,7 @@ func (s *Server) handleAIRunsCreate(c *gin.Context) {
 	var run db.AIChatRun
 	txErr := s.db.Transaction(func(tx *gorm.DB) error {
 		// The SQLite DSN uses _txlock=immediate, so Transaction() already
-		// begins with a reserved write lock; PostgreSQL uses its normal
-		// transaction isolation and row-level locks.
+		// begins with a reserved write lock.
 		var userActive, tenantActive int64
 		if err := tx.Model(&db.AIChatRun{}).Where("owner_id = ? AND status IN ?", principal.UserID, aiActiveRunStatuses).Count(&userActive).Error; err != nil {
 			return err
@@ -414,11 +413,7 @@ func (s *Server) handleAIRunsCreate(c *gin.Context) {
 				return
 			}
 		}
-		// Retry once on transient write contention (PostgreSQL deadlock /
-		// serialization failure, or a connection blip) — the analog of the old
-		// SQLITE_BUSY. Matching only "database is locked"/"busy" (the SQLite
-		// strings) would leave a PostgreSQL deployment falling through to the
-		// generic error path on exactly the conflict this branch recovers from.
+		// Retry once on transient SQLite lock contention or a connection blip.
 		if isTransientDBError(txErr) {
 			time.Sleep(50 * time.Millisecond)
 			// The blind fallback below runs without the transaction's early

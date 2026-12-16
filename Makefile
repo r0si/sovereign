@@ -1,6 +1,6 @@
-.PHONY: build build-js build-embed build-all test vet lint run dev bundle clean
+.PHONY: build desktop build-all test vet lint run dev bundle clean
 .PHONY: build-cross build-linux build-linux-arm64 build-windows build-darwin
-.PHONY: tidy deps i18n-check i18n-missing
+.PHONY: tidy deps
 .PHONY: db-reset help
 
 BINARY   ?= sovereign-server
@@ -37,20 +37,15 @@ test:
 lint: vet
 	@echo "Install golangci-lint for full linting: https://golangci-lint.run/usage/install/"
 
-# ---------- Embedded Frontend ----------
+# ---------- Windows Desktop Client ----------
 
-build-js:
-	cd frontend && npm run build
+desktop:
+	powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 
-# Copy frontend output to embed directory
-internal/webdist/dist: build-js
-	rm -rf internal/webdist/dist
-	cp -r frontend/out internal/webdist/dist
+# Full C/S build pipeline: frontend embedded in the Wails client + Go server
+build-all: desktop build
 
-# Full embed pipeline: built frontend --> embed --> Go binary
-build-embed: internal/webdist/dist build
-
-# ---------- Cross-compilation (requires build-js first) ----------
+# ---------- Cross-compilation (Teamserver only; the desktop client embeds frontend/out) ----------
 
 build-linux:
 	GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -trimpath -buildvcs=false -o $(BINARY)-linux-amd64 ./cmd/server
@@ -66,17 +61,7 @@ build-darwin:
 
 build-cross: build-linux build-windows build-darwin
 
-build-all: build-embed
-
-bundle: build-embed
-
-# ---------- i18n ----------
-
-i18n-check:
-	go run ./cmd/i18n-tool check
-
-i18n-missing:
-	go run ./cmd/i18n-tool missing
+bundle: build-all
 
 # ---------- Run ----------
 
@@ -99,7 +84,6 @@ db-reset:
 
 clean:
 	go clean
-	rm -rf internal/webdist/dist
 	rm -f $(BINARY) $(BINARY).exe
 	rm -f $(BINARY)-linux-amd64 $(BINARY)-linux-arm64 $(BINARY)-windows-amd64.exe $(BINARY)-darwin-amd64
 	# Stray root artifacts: editor/editor-backup binaries and generated agent
@@ -111,10 +95,9 @@ clean:
 help:
 	@echo "Sovereign Makefile"
 	@echo ""
-	@echo "  make build          Build server for the host OS (requires existing internal/webdist/dist)"
-	@echo "  make build-js       Build frontend JS"
-	@echo "  make build-embed    Build frontend + embed + Go binary (full pipeline)"
-	@echo "  make build-all      Alias for build-embed"
+	@echo "  make build          Build the headless server for the host OS"
+	@echo "  make desktop        Build the Windows Wails desktop client"
+	@echo "  make build-all      Build the desktop client and the headless server"
 	@echo "  make test           Run all Go tests"
 	@echo "  make vet            Run go vet"
 	@echo "  make tidy           Run go mod tidy"

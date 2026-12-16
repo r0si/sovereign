@@ -27,11 +27,9 @@ const listOnly = process.argv.includes("--list");
 
 // Mutating routes that legitimately carry no permission middleware.
 const ALLOWLIST = new Map([
-  ["POST /login", "pre-auth login endpoint; operatorPlaneGuard limits the source network"],
   ["POST /api/login", "pre-auth login endpoint; operatorPlaneGuard limits the source network"],
   ["POST /api/auth/extend", "self-service session renewal for the caller's own session"],
   ["POST /logout", "self-service logout; AuthRequired protects it"],
-  ["POST /lang/set", "public language preference; value must be in the supported-language list"],
   // Implant-facing endpoints. They authenticate the BEACON (registration secret / per-agent
   // key / ExtC2 token inside the request), not an operator session, so a permission
   // middleware would make them unusable. Each one rate-limits and body-limits before the

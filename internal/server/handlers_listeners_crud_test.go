@@ -181,43 +181,6 @@ func TestNormalizeListenerProtocol_SSHandH2C(t *testing.T) {
 	}
 }
 
-func TestHandleListenerDetail(t *testing.T) {
-	s := newListenerCRUDTestServer(t)
-
-	listener := db.Listener{
-		Name:   "detail-test",
-		Scheme: "https",
-		Host:   "c2.example.com",
-		Port:   443,
-		Status: "running",
-	}
-	if err := s.db.Create(&listener).Error; err != nil {
-		t.Fatalf("seed listener: %v", err)
-	}
-
-	t.Run("existing listener returns detail", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request, _ = http.NewRequest(http.MethodGet, "/api/listeners/detail", nil)
-		c.Params = gin.Params{{Key: "id", Value: itoa(int(listener.ID))}}
-		s.handleListenerDetail(c)
-		if w.Code != http.StatusOK {
-			t.Errorf("expected 200, got %d; body=%s", w.Code, w.Body.String())
-		}
-	})
-
-	t.Run("nonexistent listener returns 404", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request, _ = http.NewRequest(http.MethodGet, "/api/listeners/detail", nil)
-		c.Params = gin.Params{{Key: "id", Value: "99999"}}
-		s.handleListenerDetail(c)
-		if w.Code != http.StatusNotFound {
-			t.Errorf("expected 404, got %d; body=%s", w.Code, w.Body.String())
-		}
-	})
-}
-
 func TestHandleAPIGetListener(t *testing.T) {
 	s := newListenerCRUDTestServer(t)
 

@@ -540,17 +540,13 @@ func (s *Server) releaseDispatchConvergence(result dispatchConvergence) {
 	}
 }
 
-// isUniqueViolation reports whether err is a unique-constraint violation on
-// either supported driver (sqlite: "UNIQUE constraint failed", postgres:
-// "duplicate key value violates unique constraint" / SQLSTATE 23505).
+// isUniqueViolation reports whether err is a SQLite unique-constraint violation.
 func isUniqueViolation(err error) bool {
 	if err == nil {
 		return false
 	}
 	msg := err.Error()
-	return strings.Contains(msg, "UNIQUE constraint failed") ||
-		strings.Contains(msg, "duplicate key value") ||
-		strings.Contains(msg, "23505")
+	return strings.Contains(msg, "UNIQUE constraint failed")
 }
 
 // taskRequestError marks a createTask failure that was caused by the request

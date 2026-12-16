@@ -13,32 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-func (s *Server) handleBOFPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-
-	scope, ok := s.bofScope(c)
-	if !ok {
-		respond(c, gin.H{"bofs": []gin.H{}})
-		return
-	}
-	var bofs []db.BOFFile
-	if err := scope.Order("created_at desc").Limit(500).Find(&bofs).Error; err != nil {
-		handleQueryError(c, err, "Failed to list BOFs")
-		return
-	}
-
-	data := gin.H{
-		"Title":     "Sovereign - BOF Manager",
-		"ActiveNav": "bof",
-		"BOFFiles":  bofs,
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
-}
-
 func (s *Server) handleBOFUpload(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return

@@ -92,12 +92,10 @@ func TestHotQueriesHaveNoUnindexedSortOrScan(t *testing.T) {
 		t.Run(q.name, func(t *testing.T) {
 			joined := hotPathPlanForced(t, database, q.sql)
 
-			if strings.Contains(joined, "Sort") && !q.allowTempSort {
+			if strings.Contains(joined, "TEMP B-TREE") && !q.allowTempSort {
 				t.Errorf("sorts in memory for one page\nplan: %s", joined)
 			}
-			// PostgreSQL spells a full read "Seq Scan on <table>"; an
-			// index-backed read names the index ("Index Scan using <idx>").
-			if strings.Contains(joined, "Seq Scan on ") && !q.allowTempSort && !q.allowRowidScan {
+			if strings.Contains(joined, "SCAN ") && !strings.Contains(joined, "USING") && !q.allowTempSort && !q.allowRowidScan {
 				t.Errorf("full table scan\nplan: %s", joined)
 			}
 		})

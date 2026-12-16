@@ -28,7 +28,7 @@ func TestHotAgentTaskQueriesUseAnIndex(t *testing.T) {
 	for name, query := range queries {
 		joined := hotPathPlanForced(t, database, query)
 		t.Logf("%s: %s", name, joined)
-		if strings.Contains(joined, "Sort") {
+		if strings.Contains(joined, "TEMP B-TREE") {
 			t.Errorf("%s: sorts in a TEMP B-TREE, so the page reads every row of the agent first: %s", name, joined)
 		}
 	}

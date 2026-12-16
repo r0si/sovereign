@@ -14,7 +14,7 @@ func TestOpenIsolatesSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	var exists bool
-	if err := second.Raw("SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'dbtest_probe')").Scan(&exists).Error; err != nil {
+	if err := second.Raw("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dbtest_probe')").Scan(&exists).Error; err != nil {
 		t.Fatal(err)
 	}
 	if exists {

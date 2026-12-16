@@ -63,6 +63,7 @@ type ConnectionState struct {
 	ServerURL    string `json:"serverUrl"`
 	TLSMode      string `json:"tlsMode"`
 	ProxyBaseURL string `json:"proxyBaseUrl"`
+	ProxyToken   string `json:"proxyToken,omitempty"`
 }
 
 // ConnectStatus is returned by ConnectProfile so the frontend can immediately call /api/login.
@@ -327,6 +328,7 @@ func (a *App) ConnectProfile(id string, passwordOverride string) (ConnectStatus,
 		ServerURL:    prof.URL,
 		TLSMode:      string(prof.TLSMode),
 		ProxyBaseURL: a.proxyBaseURL,
+		ProxyToken:   a.proxy.Token(),
 	}
 	a.mu.Lock()
 	a.active = state
@@ -343,10 +345,7 @@ func (a *App) ConnectProfile(id string, passwordOverride string) (ConnectStatus,
 func (a *App) Disconnect() error {
 	a.proxy.ClearTarget()
 	a.mu.Lock()
-	a.active = ConnectionState{
-		Connected:    false,
-		ProxyBaseURL: a.proxyBaseURL,
-	}
+	a.active = ConnectionState{}
 	a.mu.Unlock()
 	return nil
 }

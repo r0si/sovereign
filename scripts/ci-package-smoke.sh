@@ -17,7 +17,7 @@ CONFIG="$SMOKE_ROOT/config.yaml"
 LOG="$SMOKE_ROOT/server.log"
 READY_BODY="$SMOKE_ROOT/ready.json"
 COOKIE_JAR="$SMOKE_ROOT/cookies.txt"
-LOGIN_BODY="$SMOKE_ROOT/login.html"
+LOGIN_BODY="$SMOKE_ROOT/retired-login.body"
 API_BODY="$SMOKE_ROOT/api.json"
 BASE_URL="https://127.0.0.1:8011"
 READY_TIMEOUT="${READY_TIMEOUT_SECONDS:-60}"
@@ -102,18 +102,14 @@ done
 health="$(curl -skfS --max-time 5 "$BASE_URL/health")" || fail "/health failed after readiness"
 grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' <<<"$health" || fail "/health did not report ok"
 
-curl -skfS --max-time 5 -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o "$LOGIN_BODY" "$BASE_URL/login" \
-  || fail "could not load login page"
-[ "$(wc -c < "$LOGIN_BODY")" -gt 100 ] || fail "login page is empty"
-grep -qi '<html' "$LOGIN_BODY" || fail "login page is not the console bundle"
+code="$(curl -skS --max-time 5 -H 'Accept: application/json' -o "$LOGIN_BODY" -w '%{http_code}' "$BASE_URL/login" || true)"
+[ "$code" = "404" ] || fail "retired GET /login answered HTTP $code (want JSON 404)"
 login_code="$(curl -skS --max-time 10 -o "$SMOKE_ROOT/login-response.txt" -w '%{http_code}' \
-  -c "$COOKIE_JAR" -b "$COOKIE_JAR" -X POST "$BASE_URL/login" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "username=admin" --data-urlencode "password=$SMOKE_ADMIN_PASSWORD")"
-case "$login_code" in
-  200|302) ;;
-  *) cat "$SMOKE_ROOT/login-response.txt" >&2 || true; fail "login returned HTTP $login_code" ;;
-esac
+  -c "$COOKIE_JAR" -b "$COOKIE_JAR" -X POST "$BASE_URL/api/login" \
+  -H "Content-Type: application/x-www-form-urlencoded" -H "Accept: application/json" \
+  --data-urlencode "username=admin" --data-urlencode "password=$SMOKE_ADMIN_PASSWORD" || true)"
+[ "$login_code" = "200" ] || { cat "$SMOKE_ROOT/login-response.txt" >&2 || true; fail "login returned HTTP $login_code"; }
+grep -Eq '"success"[[:space:]]*:[[:space:]]*true' "$SMOKE_ROOT/login-response.txt" || fail "login did not return a success envelope"
 grep -q 'sovereign_session' "$COOKIE_JAR" || fail "login did not issue a session cookie"
 
 api_code="$(curl -skS --max-time 10 -o "$API_BODY" -w '%{http_code}' \

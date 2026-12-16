@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { PayloadCard } from "./PayloadCard";
 import { PackageOpen } from "lucide-react";
+import { downloadBase64 } from "@/lib/download";
 
 export default function DeliveryPanel() {
   const { t } = useI18n();
@@ -28,16 +29,7 @@ export default function DeliveryPanel() {
         url,
         command,
       });
-      const bin = Uint8Array.from(atob(res.data), (c) => c.charCodeAt(0));
-      const blob = new Blob([bin]);
-      // Revoke after the download kicks off, otherwise every click leaks a
-      // blob URL (and its backing bytes) for the lifetime of the document.
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = res.filename || "delivery.bin";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+      downloadBase64(res.data, res.filename || "delivery.bin");
       toast.success(t("generate.delivery_done"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("generate.delivery_failed"));

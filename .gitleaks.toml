@@ -38,13 +38,6 @@ paths = [
   "config.example.yaml",
   ".env.example",
   '''\.md$''',
-  # Generated UI bundles: rebuilt on every UI change, so each deploy adds new
-  # hashed chunks to history. The sources are scanned; the artifacts are not.
-  '''^internal/webdist/dist/''',
-  # Legacy server-rendered templates and the Next.js app-router tree, both
-  # removed from main when the Vite SPA replaced them (historical only).
-  '''^internal/server/templates/''',
-  '''^frontend/src/app/''',
   # Vendored minified vis-network bundle (identifiers trip generic-api-key).
   '''^frontend/public/js/vis-network\.min\.js$''',
 ]

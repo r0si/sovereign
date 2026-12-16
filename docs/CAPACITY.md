@@ -275,12 +275,9 @@ plugin hooks, all of which share that core. Budget for headroom: the disk is
 the usual bottleneck long before the CPU is.
 
 
-Scaling out is by sharding fleets across teamservers (listeners are already
-per-listener addressable) backed by PostgreSQL (the production driver since
-v2.8; SQLite survives only in in-memory unit tests, where `database.pool` stays
-1). Real-world PostgreSQL deployments benefit from connection pooling and
-concurrent writes, though WAL fsync and network RTT still dominate over the
-in-memory SQLite benchmark numbers above.
+Scaling out is by sharding fleets across separate teamservers (listeners are
+per-listener addressable); each teamserver owns a pure-Go SQLite file with its
+single-writer connection pool fixed at 1/1 in the database layer.
 
 ## 4. Profiling a running server (opt-in, loopback only)
 
@@ -308,7 +305,7 @@ Properties, all enforced by tests in `internal/server/server_pprof_test.go`:
   The endpoints have no authentication, so this is a fail-closed rule, not a
   warning.
 - **Only the profiler is reachable.** The listener serves a dedicated mux with
-  `/debug/pprof/*` and nothing else: the operator API, the SPA and the beacon
+  `/debug/pprof/*` and nothing else: the operator API and the beacon
   routes are not exposed on that socket (`/api/v1/...`, `/health`, `/` answer 404).
 - **Static setting.** `server.pprof_addr` is classified as a static reload
   token in the config status matrix, so a live edit reports "restart required"
@@ -387,24 +384,25 @@ win there is a behaviour change to the registration path, not a config flag.
 
 ## 8. The size of the binary
 
-The published binary is **59.5 MiB** (linux/amd64, built with `-s -w`). The
-unstripped build of the same code is 80.7 MiB; the difference is the symbol
-table and the DWARF data, nothing else. The release pipeline strips, so a
-download is 59.5 MiB and the one-click archives shrink by the same. (The 84 MiB
-figure that circulates is the **unstripped Windows** build left in a working
-directory, not the published artifact.)
+The last measured stripped server binary was **59.5 MiB** (linux/amd64, built
+with `-s -w`), and the unstripped build of the same code was 80.7 MiB; the
+difference is the symbol table and the DWARF data, nothing else. Those numbers
+predate the headless-only cleanup, so treat them as a baseline and re-measure
+after dependency changes.
 
 Where the size actually is, measured with `node scripts/binary-size.mjs --build`
-(which attributes symbol sizes to the modules that own them):
+(which attributes symbol sizes to the modules that own them). The table is the
+historical profile from that run; two entries it charged no longer exist after
+the headless cleanup:
 
 | Part | server (linux/amd64) | implant (linux/amd64) |
 |---|---|---|
 | Go runtime + standard library | 41.3 MB | 35.1 MB |
-| This repository (code + the embedded console) | 4.8 MB | — |
+| This repository (code + previously embedded console; historical) | 4.8 MB | — |
 | `github.com/ugorji/go` (gin's JSON codec) | 3.1 MB | — |
 | `golang.org/x/text` | 1.6 MB | — |
 | `github.com/dop251/goja` (JS scripting) | 1.4 MB | — |
-| `github.com/jackc/pgx` (Postgres driver) | 1.3 MB | — |
+| `github.com/jackc/pgx` (PostgreSQL driver, since removed) | 1.3 MB | — |
 | `github.com/tetratelabs/wazero` (WASM plugins) | 1.1 MB | — |
 | **Pion (WebRTC / TURN / DTLS / STUN)** | **0.1 MB** | **~1.1 MB** |
 
@@ -423,7 +421,5 @@ node scripts/binary-size.mjs --build          # build + profile (linux/amd64)
 node scripts/binary-size.mjs path/to/binary    # profile a binary you already have
 ```
 
-The release job also carries a **70 MiB budget** for the published binary: a
-heavy dependency arriving unnoticed fails the release instead of silently
-shipping 20 MB more to every download. The frontend has the same kind of
-budget (`check:bundle`).
+The frontend bundle keeps the same kind of budget (`check:bundle`), enforced by
+`npm run check`; profile the server binary again to detect dependency growth.

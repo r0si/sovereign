@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// renderPageOrJSON returns page data as JSON for the console.
+// renderPageOrJSON returns page data as JSON for the desktop console.
 func (s *Server) renderPageOrJSON(c *gin.Context, data gin.H) {
 	s.addUserToData(c, data)
 	normalizeKeysToSnakeCase(data)

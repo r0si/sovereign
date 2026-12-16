@@ -388,43 +388,6 @@ func TestAgentTimelineTitlesAreDecrypted(t *testing.T) {
 	}
 }
 
-// TestAPITimelineActionsAreDecrypted is the /api/timeline counterpart: the
-// event's Action string embeds Command verbatim.
-func TestAPITimelineActionsAreDecrypted(t *testing.T) {
-	crypto.InitLootEncryption(tenantVisibilityMasterHex)
-	s := mustTenantServer(t)
-	seedTenantAgent(t, s, "g1-apitl", 1)
-
-	// mimikatz is at-rest sensitive; kerberoast deliberately stays searchable
-	// in the DB, so it would not exercise the hook.
-	const cmd = "mimikatz sekizi::logonpasswords CORP\\jsmith"
-	task := &db.Task{TenantID: 1, AgentID: "g1-apitl", Type: "mimikatz", Command: cmd, Result: "done", Status: "completed"}
-	if err := s.db.Create(task).Error; err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	var raw struct{ Command string }
-	if err := s.db.Table("tasks").Select("command").Where("id = ?", task.ID).Scan(&raw).Error; err != nil {
-		t.Fatalf("raw scan: %v", err)
-	}
-	if !strings.HasPrefix(raw.Command, ciphertextMarker) {
-		t.Fatalf("precondition: kerberoast command must be ciphertext, got %q", raw.Command)
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "g1-admin", 1)
-	s.handleAPITimelineData(c)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s, want 200", w.Code, w.Body.String())
-	}
-	body := w.Body.String()
-	if strings.Contains(body, ciphertextMarker) {
-		t.Fatalf("/api/timeline leaked a ciphertext command: %s", firstN(body, 200))
-	}
-	if !strings.Contains(body, "mimikatz sekizi::logonpasswords") {
-		t.Fatalf("/api/timeline lost the decrypted command: %s", firstN(body, 200))
-	}
-}
-
 // handoverTaskLine pulls the single tasks.jsonl row out of the bundle.
 func handoverTaskLine(t *testing.T, bundle []byte) string {
 	t.Helper()

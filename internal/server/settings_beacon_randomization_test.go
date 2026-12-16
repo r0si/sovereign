@@ -119,7 +119,7 @@ func TestSaveAgentConfigClampsMaxRandomInterval(t *testing.T) {
 }
 
 // TestSettingsPageExposesBeaconRandomization closes the round-trip: the JSON
-// the Settings SPA reads must carry the two fleet-default keys (via the
+// the desktop Settings page reads must carry the two fleet-default keys (via the
 // PascalCase->snake_case aliasing in renderPageOrJSON), or the UI could show
 // and never persist them.
 func TestSettingsPageExposesBeaconRandomization(t *testing.T) {

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { getWSURL, getHealthURL } from "./wsContext";
+import { clearDesktopProxyBaseURL } from "./desktopBridge";
 
 describe("getWSURL", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    clearDesktopProxyBaseURL();
   });
 
   it("uses VITE_FORGEC2_WS_URL override as-is", () => {

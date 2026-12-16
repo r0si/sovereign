@@ -90,5 +90,6 @@ describe("desktopBridge", () => {
 
     await disconnectServer();
     expect(Disconnect).toHaveBeenCalledTimes(1);
+    expect(getDesktopProxyBaseURL()).toBe("");
   });
 });

@@ -35,11 +35,10 @@ func TestCreatorScopeQueriesUseAnIndex(t *testing.T) {
 
 	for table, query := range queries {
 		joined := hotPathPlanForced(t, database, query)
-		if strings.Contains(joined, "SCAN "+table) {
+		if strings.Contains(joined, "SCAN "+table) && !strings.Contains(joined, "USING") {
 			t.Errorf("%s: the tenant-scoped list scans the whole table: %s", table, joined)
 		}
-		// PostgreSQL spells the index access "Index Scan using <name>". The
-		// plan may still sort: with `created_by IN (SELECT ...)` it uses the
+		// The plan may still sort: with `created_by IN (SELECT ...)` it uses the
 		// composite index for the equality and then sorts the creator's own
 		// rows, which is bounded and recorded here rather than asserted away.
 		if !strings.Contains(joined, compositeIndex[table]) {

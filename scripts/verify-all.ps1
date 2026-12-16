@@ -23,6 +23,9 @@ try {
     function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
     function Ok($msg) { Write-Host "  OK $msg" -ForegroundColor Green }
     function Warn($msg) { Write-Host "  WARN $msg" -ForegroundColor Yellow }
+    function Get-StatusCode($err) {
+        try { return [int]$err.Exception.Response.StatusCode } catch { return $null }
+    }
 
     # 0. Preflight
     Step "0/7 Preflight — Go/Node versions"
@@ -120,35 +123,14 @@ try {
         if ($LASTEXITCODE -ne 0) { Warn "govulncheck found issues" }
     } else { Warn "govulncheck skipped (-SkipVulnCheck)" }
 
-    # 3. Build + embed
-    Step "3/7 Build frontend — vite build"
-    Push-Location frontend; try {
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        $bOut = & npm run build 2>&1 | Out-String; $ErrorActionPreference = $prevEAP
-        Write-Host $bOut
-        if ($LASTEXITCODE -ne 0) { throw "vite build failed" }
-    } finally { Pop-Location }
-
-    Step " Copy frontend/out -> internal/webdist/dist"
-    if (Test-Path "internal/webdist/dist") { Remove-Item -Recurse -Force "internal/webdist/dist" }
-    New-Item -ItemType Directory -Path "internal/webdist/dist" | Out-Null
-    Copy-Item -Recurse -Path "frontend/out/*" -Destination "internal/webdist/dist/"
-
-    Step " check:webdist + check:bundle"
-    Push-Location frontend; try {
-        & node ../scripts/check-webdist.mjs 2>&1 | ForEach-Object { Write-Host $_ }; if ($LASTEXITCODE -ne 0) { throw "check:webdist failed" }
-        & node scripts/check-bundle.mjs 2>&1 | ForEach-Object { Write-Host $_ }; if ($LASTEXITCODE -ne 0) { throw "check:bundle failed" }
-    } finally { Pop-Location }
-    Ok "webdist + bundle"
+    # 3. Build
+    Step "3/7 Build desktop client — frontend bundle + Wails binary"
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $root "scripts/build-desktop.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "desktop build failed" } else { Ok "desktop build" }
 
     Step " go build -o sovereign-server.exe ./cmd/server"
     & go build -o sovereign-server.exe ./cmd/server 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "go build failed" } else { Ok "go build" }
-
-    if (-not $SkipE2E) {
-        Step " Playwright e2e"
-        Push-Location frontend; try { & npx playwright test 2>&1 | ForEach-Object { Write-Host $_ }; if ($LASTEXITCODE -ne 0) { throw "e2e failed" } } finally { Pop-Location }
-    } else { Warn "e2e skipped (-SkipE2E)" }
 
     # 4. Deploy + smoke
     if ($NoDeploy) {
@@ -167,15 +149,19 @@ try {
         }
         if ($null -eq $health -or $health.status -ne "ok") { Write-Warning "health check failed (PID $($p.Id))"; exit 1 }
         Ok "health ok (PID $($p.Id), $($health.version))"
-        # unauth smoke: /ready + /login + /api 401
+        # unauth smoke: /ready + /api/me 401
         try {
             $r = Invoke-WebRequest -Uri "http://127.0.0.1:$healthPort/ready" -UseBasicParsing -TimeoutSec 5; if ($r.StatusCode -ne 200) { throw "ready failed" }
-            $r2 = Invoke-WebRequest -Uri "http://127.0.0.1:$healthPort/login" -UseBasicParsing -TimeoutSec 5; if ($r2.StatusCode -ne 200) { throw "login failed" }
-            try { Invoke-WebRequest -Uri "http://127.0.0.1:$healthPort/api/modules" -UseBasicParsing -TimeoutSec 5 | Out-Null; throw "api auth bypass" } catch { if ($_.Exception.Response.StatusCode -ne 401) { } }
-            Ok "smoke unauth (/ready/login/401)"
+            try {
+                Invoke-WebRequest -Uri "http://127.0.0.1:$healthPort/api/me" -UseBasicParsing -TimeoutSec 5 -Headers @{ Accept = "application/json" } -ErrorAction Stop | Out-Null
+                throw "api auth bypass"
+            } catch {
+                if ((Get-StatusCode $_) -ne 401) { throw }
+            }
+            Ok "smoke unauth (/ready + /api/me 401)"
         } catch { Warn "smoke unauth: $_" }
     }
 
     $elapsed = [math]::Round(((Get-Date) - $overall).TotalSeconds, 1)
-    Write-Host "`nVerify+Build+Deploy OK ($elapsed s) — go vet OK / tsc OK / tests passed / bundle OK (PID check above)" -ForegroundColor Green
+    Write-Host "`nVerify+Build+Deploy OK ($elapsed s) — go vet OK / tsc OK / tests passed / desktop + server built (PID check above)" -ForegroundColor Green
 } finally { Pop-Location }

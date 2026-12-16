@@ -338,35 +338,3 @@ func TestAddrServesRow(t *testing.T) {
 		}
 	}
 }
-
-// TestListenersPageIsTenantScoped: the HTML page handler (which also answers
-// JSON) listed every tenant's listeners and put global counts in the page data,
-// while the API list endpoint next to it was already scoped.
-func TestListenersPageIsTenantScoped(t *testing.T) {
-	s := mustTenantServer(t)
-	for _, seed := range []struct {
-		tenantID uint
-		name     string
-	}{{1, "mine-page"}, {2, "theirs-page"}} {
-		if err := s.db.Create(&db.Listener{
-			TenantID: seed.tenantID, Name: seed.name, Scheme: "http", Type: "http",
-			Protocol: "http", Host: "127.0.0.1", Port: 6200,
-		}).Error; err != nil {
-			t.Fatalf("seed listener %s: %v", seed.name, err)
-		}
-	}
-
-	c, w := tenantScopedAdminContext(s, t, "lp-op", 1)
-	c.Request = httptest.NewRequest(http.MethodGet, "/listeners", nil)
-	s.handleListenersPage(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
-	}
-	body := w.Body.String()
-	if strings.Contains(body, "theirs-page") {
-		t.Fatalf("another tenant's listener leaked into the page: %s", body)
-	}
-	if !strings.Contains(body, "mine-page") {
-		t.Fatalf("the caller's own listener is missing: %s", body)
-	}
-}

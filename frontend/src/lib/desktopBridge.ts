@@ -43,6 +43,7 @@ export interface ConnectionState {
   serverUrl: string;
   tlsMode: string;
   proxyBaseUrl: string;
+  proxyToken?: string;
 }
 
 export interface ConnectStatus {
@@ -79,6 +80,7 @@ type DesktopWindow = Window & {
 };
 
 let cachedProxyBaseURL = "";
+let cachedProxyToken = "";
 
 function getApp(): WailsAppBindings | null {
   if (typeof window === "undefined") return null;
@@ -98,6 +100,11 @@ export function getDesktopProxyBaseURL(): string {
 
 export function clearDesktopProxyBaseURL(): void {
   cachedProxyBaseURL = "";
+  cachedProxyToken = "";
+}
+
+export function getDesktopProxyToken(): string {
+  return cachedProxyToken;
 }
 
 export async function listProfiles(): Promise<ProfileView[]> {
@@ -140,13 +147,19 @@ export async function connectProfile(id: string, passwordOverride = ""): Promise
   if (res?.state?.proxyBaseUrl) {
     cachedProxyBaseURL = res.state.proxyBaseUrl;
   }
+  if (res?.state?.proxyToken) {
+    cachedProxyToken = res.state.proxyToken;
+  }
   return res;
 }
 
 export async function disconnectServer(): Promise<void> {
   const app = getApp();
-  if (!app?.Disconnect) return;
-  await app.Disconnect();
+  try {
+    if (app?.Disconnect) await app.Disconnect();
+  } finally {
+    clearDesktopProxyBaseURL();
+  }
 }
 
 export async function getConnectionState(): Promise<ConnectionState | null> {
@@ -155,6 +168,9 @@ export async function getConnectionState(): Promise<ConnectionState | null> {
   const state = await app.GetConnectionState();
   if (state?.proxyBaseUrl) {
     cachedProxyBaseURL = state.proxyBaseUrl;
+  }
+  if (state?.proxyToken) {
+    cachedProxyToken = state.proxyToken;
   }
   return state;
 }

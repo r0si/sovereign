@@ -53,8 +53,6 @@ func TestDocumentedAPIRoutesAreInTheSpec(t *testing.T) {
 		"/api/v1/register":   "beacon-facing, versioned alias",
 		"/api/v1/download":   "beacon-facing, versioned alias",
 		"/api/v1/upload":     "beacon-facing, versioned alias",
-		"/api/login":         "documented as /login in the spec",
-		"/api/logout":        "documented as /logout in the spec",
 		"/api/ws":            "WebSocket upgrade; the spec covers the REST surface",
 		"/api/ws/operator":   "WebSocket upgrade; the spec covers the REST surface",
 		"/api/phishing/l/:t": "token-bearing public landing page, not part of the authenticated API",

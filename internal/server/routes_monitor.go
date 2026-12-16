@@ -12,7 +12,6 @@ func (s *Server) registerMonitorRoutes(auth *gin.RouterGroup) {
 	{
 		monRead.GET("/builds", s.handleBuildLogs)
 		monRead.GET("/builds/:id/download", s.handleDownloadBuild)
-		monRead.GET("/traffic", s.handleTrafficPage)
 		monRead.GET("/api/traffic", s.handleTrafficData)
 		monRead.GET("/agents/:id/traffic-profile", s.handleTrafficProfileGet)
 		monRead.GET("/api/monitor/metrics", s.handleGetSystemMetrics)
@@ -84,7 +83,6 @@ func (s *Server) registerBOFRoutes(auth *gin.RouterGroup) {
 	bofRead := auth.Group("/")
 	bofRead.Use(middleware.RequirePermission(db.PermAgentsRead))
 	{
-		bofRead.GET("/bof", s.handleBOFPage)
 		bofRead.GET("/api/bof/list", s.handleBOFList)
 		bofRead.GET("/api/bof/:id/download", s.handleBOFDownload)
 		bofRead.GET("/api/bof/results", s.handleBOFRecentResults)

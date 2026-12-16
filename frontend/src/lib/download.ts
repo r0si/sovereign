@@ -29,6 +29,13 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** Fetch an authenticated URL and hand the bytes to the native save dialog. */
+export async function downloadUrl(url: string, filename: string): Promise<void> {
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
+  downloadBlob(await res.blob(), filename);
+}
+
 export function downloadText(content: string, filename: string, mime = "text/plain") {
   downloadBlob(new Blob([content], { type: mime }), filename);
 }

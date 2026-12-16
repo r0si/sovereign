@@ -64,11 +64,6 @@ func (s *Server) registerSettingsRoutes(auth *gin.RouterGroup) {
 
 	auth.GET("/api/me", s.handleGetCurrentUser)
 	auth.POST("/api/auth/extend", s.handleExtendSession)
-
-	auth.GET("/translations", s.handleTranslationsPage)
-	auth.GET("/api/translations", s.handleGetTranslations)
-	auth.GET("/api/translations/stats", s.handleTranslationStats)
-	auth.GET("/api/translations/check", s.handleTranslationCheck)
 }
 
 // registerExtendedRoutes registers packer/mesh/chat/phishing-adjacent and other product API routes.

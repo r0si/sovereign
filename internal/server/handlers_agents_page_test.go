@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -156,24 +155,5 @@ func TestHandleGetAgentConfig(t *testing.T) {
 	s.handleGetAgentConfig(c)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("unknown agent config = %d", w.Code)
-	}
-}
-
-func TestHandleAgentsPageRenders(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-	seedTenantAgent(t, s, "page-agent", 1)
-
-	c, w := missingAPICtx(http.MethodGet, "/agents", "", nil)
-	s.handleAgents(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("agents page = %d %s", w.Code, w.Body.String())
-	}
-	body := strings.TrimSpace(w.Body.String())
-	if body == "" {
-		t.Fatal("agents page returned an empty body")
-	}
-	if !strings.Contains(body, "{") && !strings.Contains(strings.ToLower(body), "<html") {
-		t.Fatalf("agents page is neither JSON nor HTML: %.80s", body)
 	}
 }

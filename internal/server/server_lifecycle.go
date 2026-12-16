@@ -27,7 +27,6 @@ func (s *Server) shutdown() {
 	slog.Info("Shutting down server...")
 
 	// Stop accepting new connections
-	s.stopCluster()
 	s.stopPprof()
 	s.extraListenersMu.Lock()
 	for key, srv := range s.extraListeners {
@@ -216,6 +215,15 @@ func (s *Server) shutdown() {
 			sqlDB.Close()
 		}
 	}
+
+	// A restore candidate is staged while the live SQLite file is still open
+	// (Windows refuses to replace it). Once the pool is closed, install it so a
+	// restart picks up the restored database. Startup also falls back to this.
+	if s.cfg != nil && s.cfg.Database.Path != "" {
+		if err := db.ApplyPendingRestore(s.cfg.Database.Path); err != nil {
+			slog.Error("Failed to apply staged database restore", "err", err)
+		}
+	}
 }
 
 func (s *Server) Run() error {
@@ -237,11 +245,6 @@ func (s *Server) Run() error {
 		}
 		slog.Info("TLS certificate ready", "cert", certPath)
 	}
-
-	// Multi-node election + cross-node WebSocket relay (no-op unless
-	// cluster.enabled). Started before the background loops below so a
-	// follower already knows it is not the leader when they run.
-	s.startCluster()
 
 	// async audit writer: request paths enqueue, single worker persists
 	s.initAuditSigning()

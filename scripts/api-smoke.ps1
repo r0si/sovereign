@@ -68,14 +68,16 @@ try {
 }
 
 try {
-    $loginPage = Invoke-WebRequest -Uri "$BaseUrl/login" -UseBasicParsing -TimeoutSec 10
-    if ($loginPage.StatusCode -eq 200 -and $loginPage.Content.Length -gt 100) {
-        Ok "login SPA" "HTTP 200, $($loginPage.Content.Length) bytes"
-    } else {
-        Fail "login SPA" "HTTP $($loginPage.StatusCode)"
+    try {
+        $loginPage = Invoke-WebRequest -Uri "$BaseUrl/login" -UseBasicParsing -TimeoutSec 10 -Headers @{ Accept = "application/json" }
+        Fail "retired login page" "GET /login still answered HTTP $($loginPage.StatusCode)"
+    } catch {
+        $code = Get-StatusCode $_
+        if ($code -eq 404) { Ok "retired login page" "GET /login JSON HTTP 404" }
+        else { Fail "retired login page" "expected 404, got $code" }
     }
 } catch {
-    Fail "login SPA" $_.Exception.Message
+    Fail "retired login page" $_.Exception.Message
 }
 
 try {
@@ -89,7 +91,7 @@ try {
 }
 
 try {
-    $null = Invoke-WebRequest -Uri "$BaseUrl/agents" -UseBasicParsing -TimeoutSec 5 -Headers @{ Accept = "application/json" }
+    $null = Invoke-WebRequest -Uri "$BaseUrl/api/agents" -UseBasicParsing -TimeoutSec 5 -Headers @{ Accept = "application/json" }
     Fail "agents accept-json" "expected 401, got HTTP 200"
 } catch {
     $code = Get-StatusCode $_
@@ -107,14 +109,11 @@ if ($TryDefaultAdmin -and -not $User) {
 if (-not $SkipLogin -and $User -ne "" -and $Password -ne "") {
     $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     try {
-        $null = Invoke-WebRequest -Uri "$BaseUrl/login" -WebSession $session -UseBasicParsing -TimeoutSec 10
-        $csrf = Get-Csrf $session
         $headers = @{ Accept = "application/json" }
-        if ($csrf) { $headers["X-CSRF-Token"] = $csrf }
 
         # Form login (server uses PostForm)
         try {
-            $login = Invoke-WebRequest -Uri "$BaseUrl/login" -Method POST `
+            $login = Invoke-WebRequest -Uri "$BaseUrl/api/login" -Method POST `
                 -Body @{ username = $User; password = $Password } `
                 -WebSession $session -Headers $headers -UseBasicParsing -TimeoutSec 15 `
                 -MaximumRedirection 0 -ErrorAction SilentlyContinue
@@ -141,7 +140,7 @@ if (-not $SkipLogin -and $User -ne "" -and $Password -ne "") {
         $authHeaders = @{ Accept = "application/json" }
         if ($csrf) { $authHeaders["X-CSRF-Token"] = $csrf }
 
-        $agents = Invoke-WebRequest -Uri "$BaseUrl/agents" -WebSession $session -Headers $authHeaders -UseBasicParsing -TimeoutSec 10
+        $agents = Invoke-WebRequest -Uri "$BaseUrl/api/agents" -WebSession $session -Headers $authHeaders -UseBasicParsing -TimeoutSec 10
         if ($agents.StatusCode -eq 200 -and ($agents.Headers["Content-Type"] -match "json")) {
             Ok "agents list" "HTTP 200 JSON"
         } elseif ($agents.StatusCode -eq 200) {

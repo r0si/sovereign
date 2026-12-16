@@ -34,11 +34,3 @@ func TestACMEStateRoundTrip(t *testing.T) {
 		t.Fatal("malformed state must not be trusted")
 	}
 }
-
-// TestRenewDueCertificatesSkipsFollowers proves leader-only renewal: a
-// follower must never race the leader for the same ACME order.
-func TestRenewDueCertificatesSkipsFollowers(t *testing.T) {
-	s := &Server{cluster: &clusterState{enabled: true, nodeID: "follower"}}
-	// No panic and no work: the call returns before touching the filesystem.
-	s.renewDueCertificates("test")
-}

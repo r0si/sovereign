@@ -36,7 +36,7 @@ func TestHandleLogin_LockoutAfterFailures(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		s.handleLogin(c)
 	}
@@ -44,7 +44,7 @@ func TestHandleLogin_LockoutAfterFailures(t *testing.T) {
 	// Next attempt should be locked out (returns 401 with lockout message)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	s.handleLogin(c)
 
@@ -366,7 +366,7 @@ func TestHandleLogin_UsernameCaseInsensitive(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	s.handleLogin(c)
 
@@ -401,15 +401,15 @@ func TestHandleLogin_ClearTextPasswordAttempt(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.POST("/login", s.handleLogin)
+	router.POST("/api/login", s.handleLogin)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusFound {
-		t.Errorf("expected 302 for valid password, got %d; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200 JSON for valid password, got %d; body=%s", w.Code, w.Body.String())
 	}
 }
 
@@ -424,12 +424,11 @@ func TestHandleLogout_NoSession(t *testing.T) {
 	router.POST("/logout", s.handleLogout)
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusFound {
-		t.Errorf("expected 302 redirect, got %d", w.Code)
+	if w.Code != http.StatusOK {
+		t.Errorf("expected 200 JSON, got %d", w.Code)
 	}
-	loc := w.Header().Get("Location")
-	if loc != "/login" {
-		t.Errorf("expected redirect to /login, got %q", loc)
+	if loc := w.Header().Get("Location"); loc != "" {
+		t.Errorf("logout must not redirect, got Location %q", loc)
 	}
 }
 
@@ -513,7 +512,7 @@ func TestHandleLogin_EmptyPassword(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	s.handleLogin(c)

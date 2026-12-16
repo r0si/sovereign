@@ -33,8 +33,6 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 	t.Setenv("FORGEC2_BACKUP_RETAIN", "9")
 	t.Setenv("FORGEC2_BACKUP_SCHEDULE", "0 3 * * *")
 	t.Setenv("FORGEC2_DB_PATH", "changed.db")
-	t.Setenv("FORGEC2_DB_DRIVER", "postgres")
-	t.Setenv("FORGEC2_DB_DSN", "postgres://x")
 	t.Setenv("FORGEC2_HOST", "127.0.0.2")
 	t.Setenv("FORGEC2_PORT", "9443")
 	t.Setenv("FORGEC2_SLACK_BOT_TOKEN", "xoxb-from-env")
@@ -68,8 +66,6 @@ func TestApplyEnvOverridesCoversEveryVariable(t *testing.T) {
 		{"backup_retain", cfg.Backup.Retain, 9},
 		{"backup_schedule", cfg.Backup.Schedule, "0 3 * * *"},
 		{"db_path", cfg.Database.Path, "changed.db"},
-		{"db_driver", cfg.Database.Driver, "postgres"},
-		{"db_dsn", cfg.Database.DSN, "postgres://x"},
 		{"host", cfg.Server.Host, "127.0.0.2"},
 		{"port", cfg.Server.Port, 9443},
 		{"slack_token", cfg.Integrations.Slack.BotToken, "xoxb-from-env"},

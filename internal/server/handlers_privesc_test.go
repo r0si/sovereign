@@ -208,21 +208,6 @@ func TestPrivescHistoryEndpoint(t *testing.T) {
 	}
 }
 
-// TestBuildPrivescFindingsAggregates proves findings from several tasks are
-// concatenated in order.
-func TestBuildPrivescFindingsAggregates(t *testing.T) {
-	s := mustTenantServer(t)
-	tasks := []db.Task{
-		{ID: 1, Result: "[!] first vuln"},
-		{ID: 2, Result: "clean output"},
-		{ID: 3, Result: "[!] third vuln"},
-	}
-	got := s.buildPrivescFindings(tasks)
-	if len(got) != 2 {
-		t.Fatalf("findings = %d, want 2 (the clean task contributes none)", len(got))
-	}
-}
-
 // TestParsePrivescFindings pins the finding extractor: CVE section headers
 // attribute later findings, severity is derived from the markers, and
 // non-finding lines are ignored.

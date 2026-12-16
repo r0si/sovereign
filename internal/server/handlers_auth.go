@@ -34,25 +34,6 @@ func dummyHash() string {
 	return dummyPasswordHash
 }
 
-func (s *Server) handleLoginPage(c *gin.Context) {
-	if tokenStr, err := c.Cookie("sovereign_session"); err == nil && tokenStr != "" {
-		if _, err := middleware.ParseToken(tokenStr); err == nil {
-			c.Redirect(http.StatusFound, "/")
-			return
-		}
-		middleware.SetCookieWithSameSite(c, "sovereign_session", "", -1, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
-	}
-
-	s.renderLoginPage(c, gin.H{
-		"Title": "Sovereign - Login",
-		"Error": "",
-	})
-}
-
-func (s *Server) renderLoginPage(c *gin.Context, data gin.H) {
-	s.renderPageOrJSON(c, data)
-}
-
 func (s *Server) renderLoginError(c *gin.Context, errMsg string) {
 	respondError(c, http.StatusUnauthorized, errMsg)
 }
@@ -289,7 +270,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 		"max_age", maxAge,
 		"secure", middleware.CookieSecure)
 
-	c.Redirect(http.StatusFound, "/")
+	respond(c, gin.H{"username": username, "role": user.Role})
 }
 
 func (s *Server) handleLogout(c *gin.Context) {
@@ -334,7 +315,8 @@ func (s *Server) handleLogout(c *gin.Context) {
 		s.revokeSession(tokenStr)
 	}
 	middleware.SetCookieWithSameSite(c, "sovereign_session", "", -1, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
-	c.Redirect(http.StatusFound, "/login")
+	middleware.SetCookieWithSameSite(c, "sovereign_csrf", "", -1, "/", middleware.CookieSecure, false, http.SameSiteLaxMode)
+	respond(c, gin.H{"message": "logged out"})
 }
 
 func (s *Server) handleGetCurrentUser(c *gin.Context) {

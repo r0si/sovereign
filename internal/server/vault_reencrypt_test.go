@@ -154,7 +154,7 @@ func TestVaultReencryptHandlesStringPrimaryKeys(t *testing.T) {
 //   - Columns are concatenated into SELECT/WHERE/UPDATE fragments by hand, so
 //     they must be quoted: many loot columns are SQL words (input, arguments,
 //     result, content, payload, extra, draft, key, hash) and unquoted
-//     PostgreSQL parses them as the keyword.
+//     SQLite parses them as the keyword.
 //   - Table() and Update(column, ...) quote through the dialect themselves, so
 //     they must get the raw name. Pre-quoting double-quotes it, and SQLite takes
 //     backtick content literally: it looked for a table literally named

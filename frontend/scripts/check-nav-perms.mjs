@@ -12,7 +12,7 @@
 // agents.read, so only custom-role deployments were affected.
 //
 // Scope is deliberately narrow: only NAV items whose path has an EXACT `/api/<segment>` GET route **or** an
-// exact bare dual-use GET route at the same path (/loot, /tokens, /users, ...) are checked. A prefix
+// exact bare page-data GET route at the same path (/loot, /tokens, /users, ...) are checked. A prefix
 // match would compare a page against unrelated sibling endpoints and report noise; the rest are
 // counted, not guessed.
 import { readdirSync, readFileSync } from "node:fs";
@@ -167,7 +167,7 @@ for (const item of items) {
     continue;
   }
   if (!direct && !grouped) {
-    // No /api/<segment> route. Many pages are dual-use GETs at their bare
+    // No /api/<segment> route. Many pages are page-data GETs at their bare
     // path (/loot, /tokens, /users, ...): compare against that exact route
     // instead of skipping, since its permission is the one the page checks.
     const bareRoute = routes.get(item.href);
@@ -216,6 +216,6 @@ if (problems.length > 0) {
 
 console.log(
   `check-nav-perms: OK (${exact} of ${items.length} nav item(s) checked against their backend routes ` +
-    `(${bare} via bare dual-use GET); ` +
+    `(${bare} via bare page-data GET); ` +
     `${ambiguous} skipped as ambiguous, ${items.length - exact - ambiguous} have no backend route)`,
 );

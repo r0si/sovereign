@@ -810,16 +810,9 @@ func (s *Server) handleDBVacuum(c *gin.Context) {
 	// gate -- so it answered 501 on the only production driver and did the wrong
 	// thing on SQLite, matching neither its name nor its label.
 	//
-	// It now does what the label promises, driver-aware:
-	//   PostgreSQL: VACUUM ANALYZE (one statement) reclaims dead-tuple space
-	//               concurrently (non-blocking, not VACUUM FULL) and refreshes
-	//               planner stats in the same pass.
-	//   SQLite (test harness / legacy): VACUUM then ANALYZE (SQLite has no
-	//               combined "VACUUM ANALYZE"). Both are valid outside a
-	//               transaction on the autocommit *sql.DB handle.
-	// Size is reported for both. ANALYZE-only would leave the button lying about
-	// reclaiming space; a plain VACUUM is safe and is exactly the on-demand
-	// counterpart to background autovacuum.
+	// It does what the label promises: VACUUM then ANALYZE on SQLite. Both are
+	// valid outside a transaction on the autocommit *sql.DB handle. ANALYZE-only
+	// would leave the button lying about reclaiming space.
 	rawDB, err := s.db.DB()
 	if err != nil {
 		respondError(c, http.StatusInternalServerError, "Failed to get database connection")
@@ -898,35 +891,6 @@ func (s *Server) handleDownloadConfig(c *gin.Context) {
 	}
 	c.Header("Content-Disposition", "attachment; filename=config.yaml")
 	c.Data(http.StatusOK, "application/x-yaml", []byte(redacted))
-}
-
-// authConfigured reports whether a bootstrap admin password hash exists. The
-// field is rewritten by a hot config reload under the write lock, so this
-// reads it under the read lock.
-func (s *Server) authConfigured() bool {
-	s.configMu.RLock()
-	defer s.configMu.RUnlock()
-	return s.cfg != nil && s.cfg.Auth.PasswordHash != ""
-}
-
-func (s *Server) handleAuditLogPage(c *gin.Context) {
-	stats := s.getNavStats(c)
-	var users []db.User
-	if err := s.db.Model(&db.User{}).Select("username, role").Where("is_active = ?", true).Limit(100).Find(&users).Error; err != nil {
-		slog.Error("Settings: failed to query users for audit page", "err", err)
-	}
-
-	data := gin.H{
-		"Title":     "Sovereign - Security Audit",
-		"ActiveNav": "audit",
-		"Online":    s.authConfigured(),
-		"UserList":  users,
-	}
-	for k, v := range stats {
-		data[k] = v
-	}
-
-	s.renderPageOrJSON(c, data)
 }
 
 func (s *Server) handleGetAuditLogs(c *gin.Context) {

@@ -43,7 +43,7 @@ func TestHandleLogin_MissingCredentials(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", nil)
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", nil)
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	s.handleLogin(c)
@@ -74,7 +74,7 @@ func TestHandleLogin_UserNotFound(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	s.handleLogin(c)
@@ -119,19 +119,28 @@ func TestHandleLogin_Success(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.POST("/login", s.handleLogin)
+	router.POST("/api/login", s.handleLogin)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusFound {
-		t.Fatalf("expected 302 redirect, got %d; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 JSON, got %d; body=%s", w.Code, w.Body.String())
 	}
-	loc := w.Header().Get("Location")
-	if loc != "/" {
-		t.Fatalf("expected redirect to /, got %q", loc)
+	if loc := w.Header().Get("Location"); loc != "" {
+		t.Fatalf("login must not redirect, got Location %q", loc)
+	}
+	var envelope struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Username string `json:"username"`
+			Role     string `json:"role"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil || !envelope.Success || envelope.Data.Username != "admin_user" {
+		t.Fatalf("login response is not the JSON envelope: %s", w.Body.String())
 	}
 
 	var updated db.User
@@ -163,15 +172,15 @@ func TestHandleLogin_SetsSessionBoundCsrfCookie(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.POST("/login", s.handleLogin)
+	router.POST("/api/login", s.handleLogin)
 
 	w := httptest.NewRecorder()
-	req, _ := http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusFound {
-		t.Fatalf("expected 302 redirect, got %d; body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 JSON, got %d; body=%s", w.Code, w.Body.String())
 	}
 	var session, csrf string
 	for _, ck := range w.Result().Cookies() {
@@ -213,7 +222,7 @@ func TestHandleLogin_InactiveUser(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	s.handleLogin(c)
@@ -238,7 +247,7 @@ func TestHandleLogin_InactiveUser(t *testing.T) {
 func TestHandleLoginRejectsCrossSiteOrigin(t *testing.T) {
 	s := newLoginTestServer(t)
 	router := gin.New()
-	router.POST("/login", s.handleLogin)
+	router.POST("/api/login", s.handleLogin)
 	for _, tc := range []struct {
 		name   string
 		origin string
@@ -249,7 +258,7 @@ func TestHandleLoginRejectsCrossSiteOrigin(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPost, "http://example.com/login", strings.NewReader("username=x&password=y"))
+			req := httptest.NewRequest(http.MethodPost, "http://example.com/api/login", strings.NewReader("username=x&password=y"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("Origin", tc.origin)
 			router.ServeHTTP(w, req)

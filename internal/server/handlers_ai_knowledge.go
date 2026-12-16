@@ -678,17 +678,13 @@ func (s *Server) searchAIKnowledge(principal aiPrincipal, req aiKnowledgeSearchR
 	}
 	hashed = deduped
 	query := s.db.Where("tenant_id = ? AND collection_id IN ?", principal.TenantID, allowed)
-	// The FTS5 side index only exists on SQLite, which this build no longer
-	// supports. On PostgreSQL the tokens column and its LIKE predicates answer
-	// the query; pg_trgm's GIN index over search_tokens (created advisory in
-	// InitDB) makes those LIKEs index scans instead of sequential scans. The
-	// MATCH statement was skipped for the same reason FTS5 was: there is no
-	// ai_knowledge_fts table under PostgreSQL, and running it just logged a
-	// failed statement per search.
+	// SQLite FTS5 is the only supported deployment. When the side index is
+	// unavailable (for example a legacy database), the search_tokens LIKE
+	// predicates below answer the query without a MATCH failure.
 	useIndex := s.aiKnowledgeFTSEnabled()
 	if useIndex {
-		// No fixed LIMIT here: like the PostgreSQL per-term fan-out, candidates are
-		// ALL chunks the MATCH hits, and Go ranks them after. The previous
+		// No fixed LIMIT here: candidates are ALL chunks the MATCH hits, and Go
+		// ranks them after. The previous
 		// LIMIT 100 could silently drop the distinctive chunk behind 100+
 		// ubiquitous matches (proven by TestSearchRanksDistinctiveChunkFirstAtScale).
 		var indexedIDs []uint
@@ -885,10 +881,8 @@ func (s *Server) buildAIRunContext(principal aiPrincipal, sessionID uint, query 
 }
 
 // aiKnowledgeFTSEnabled reports whether the SQLite FTS5 side index exists.
-// SQLite was removed in v2.8, so the only supported driver has no such table:
-// search uses the search_tokens LIKE predicate, and index maintenance is
-// skipped instead of failing the surrounding transaction (a knowledge-source
-// upload used to answer 500 on PostgreSQL for exactly this reason).
+// The FTS5 side index exists only on SQLite. When it is absent, search uses
+// the search_tokens LIKE predicate and index maintenance is skipped.
 func (s *Server) aiKnowledgeFTSEnabled() bool { return isSQLiteDB(s.db) }
 
 func (s *Server) initializeAIKnowledgeIndex() {

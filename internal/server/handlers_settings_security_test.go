@@ -130,28 +130,6 @@ func TestTestSettingsWebhookBlocksSSRF(t *testing.T) {
 	}
 }
 
-func TestAuthConfiguredAndAuditPage(t *testing.T) {
-	s := mustTenantServer(t)
-	seedMissingAPIAdmin(t, s)
-
-	if s.authConfigured() {
-		t.Fatal("authConfigured true without a password hash")
-	}
-	s.cfg.Auth.PasswordHash = "$2a$10$fakehash"
-	if !s.authConfigured() {
-		t.Fatal("authConfigured false with a password hash")
-	}
-
-	c, w := missingAPICtx(http.MethodGet, "/audit", "", nil)
-	s.handleAuditLogPage(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("audit page = %d %s", w.Code, w.Body.String())
-	}
-	if !strings.Contains(w.Body.String(), "admin") {
-		t.Fatalf("audit page did not list the active admin: %.120s", w.Body.String())
-	}
-}
-
 func TestHandleDownloadConfigRedactsEverySecret(t *testing.T) {
 	s := mustTenantServer(t)
 	seedMissingAPIAdmin(t, s)

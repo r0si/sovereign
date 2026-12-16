@@ -91,7 +91,7 @@ func TestPprofListenerServesOnlyDebugEndpoints(t *testing.T) {
 		t.Fatalf("pprof index did not look like the profiler index: %s", body[:min(len(body), 200)])
 	}
 
-	// The operator API and the SPA live on the main listener; this socket must
+	// The operator API lives on the main listener; this socket must
 	// not answer for them even though it belongs to the same process.
 	for _, path := range []string{"/api/v1/agents", "/health", "/"} {
 		apiResp, err := client.Get("http://" + addr + path)

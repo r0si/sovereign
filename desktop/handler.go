@@ -7,13 +7,19 @@ import (
 	"strings"
 )
 
+const wailsRuntimeScripts = `<script src="/wails/runtime.js"></script>` +
+	`<script src="/wails/ipc.js"></script>`
+
 // newAssetHandler handles requests that did not match a static file in the
 // embedded frontend bundle: API/WebSocket/SSE requests are forwarded to the
-// Teamserver proxy, while browser navigations fall back to index.html for SPA
+// Teamserver proxy, while navigation requests fall back to index.html for client-side
 // client-side routing (e.g. /connect?expired=1 or F5 reload on /agents/123).
-func newAssetHandler(assets fs.FS, proxy http.Handler) http.Handler {
+func newAssetHandler(assets fs.FS, proxy http.Handler, proxyToken string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isProxiedRequest(r) {
+			if proxyToken != "" {
+				r.Header.Set(proxyTokenHeader, proxyToken)
+			}
 			proxy.ServeHTTP(w, r)
 			return
 		}
@@ -22,6 +28,15 @@ func newAssetHandler(assets fs.FS, proxy http.Handler) http.Handler {
 			if err == nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				// Wails only injects its runtime for paths ending in "/" or
+				// "/index.html". A deep client route such as /connect is served
+				// here, so add the runtime scripts explicitly or window.go
+				// never exists after a page refresh. For Wails-matched paths,
+				// leave injection to Wails to avoid duplicate script tags.
+				if !wailsInjectsRuntime(r.URL.Path) {
+					data = injectWailsRuntime(data)
+				}
 				w.WriteHeader(http.StatusOK)
 				if r.Method != http.MethodHead {
 					_, _ = w.Write(data)
@@ -31,6 +46,22 @@ func newAssetHandler(assets fs.FS, proxy http.Handler) http.Handler {
 		}
 		http.NotFound(w, r)
 	})
+}
+
+func injectWailsRuntime(html []byte) []byte {
+	s := string(html)
+	if strings.Contains(s, "/wails/runtime.js") {
+		return html
+	}
+	if i := strings.Index(strings.ToLower(s), "</head>"); i >= 0 {
+		return []byte(s[:i] + wailsRuntimeScripts + s[i:])
+	}
+	return []byte(wailsRuntimeScripts + s)
+}
+
+// wailsInjectsRuntime mirrors wails' AssetServer.isRuntimeInjectionMatch.
+func wailsInjectsRuntime(p string) bool {
+	return p == "" || strings.HasSuffix(p, "/") || strings.HasSuffix(p, "/index.html")
 }
 
 func isProxiedRequest(r *http.Request) bool {
@@ -54,8 +85,8 @@ func isProxiedRequest(r *http.Request) bool {
 		strings.HasPrefix(p, "/screenshots/") {
 		return true
 	}
-	// Dual-use paths serve SPA HTML on browser navigation (Accept: text/html)
-	// and proxy to the Teamserver for programmatic/download requests.
+	// Console pages whose paths also serve API data stay in the embedded app;
+	// programmatic/download requests are proxied to the Teamserver.
 	if strings.HasPrefix(p, "/agents/") ||
 		strings.HasPrefix(p, "/tasks/") ||
 		strings.HasPrefix(p, "/audit/") ||

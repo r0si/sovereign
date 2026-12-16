@@ -7,10 +7,11 @@
 #                  clients. Moving total inside data would break them.
 #   extc2.go       the external-C2 protocol reply struct (extC2SendResponse),
 #                  whose Success field is part of that wire format.
-#   render_api.go  renderPageOrJSON emits HTML/JSON page documents, not API
-#                  payloads; wrapping them would change the page JSON contract.
-#   server_http.go /health, whose status/version/uptime keys container and
-#                  deploy probes read at the top level.
+#   render_api.go  renderPageOrJSON emits JSON page documents for the desktop
+#                  console, not API payloads; wrapping them would change the
+#                  page JSON contract.
+#   server_http.go /health, whose status/version/uptime keys deploy probes
+#                  read at the top level.
 #   audit.go       the format=json audit export is ONE document
 #                  (count/truncated/filtered/rows) for tools that do not
 #                  stream; the NDJSON variant is not JSON at all.

@@ -6,8 +6,8 @@ Source of truth: `frontend/src/lib/api-paths.ts`.
 
 1. **JSON lists** use `/api/...` (e.g. `paths.agents.list()`, `paths.listeners.list`).
 2. **Agent detail / commands** use `/agents/:id/...` (backend layout; not all under `/api/agents`).
-3. **Dual-use** routes serve SPA HTML to browsers and JSON when `Accept: application/json`:
-   - `GET /loot` — loot page / screenshot collection data
+3. **Page-data** routes return JSON to the desktop client (the Teamserver serves no HTML console):
+   - `GET /loot` — loot data
    - Some `/agents/:id` pages
 4. Do **not** invent `/api/loot` unless the Go router adds it.
 5. CI: `npm run check:paths` fails on:
@@ -22,7 +22,7 @@ Source of truth: `frontend/src/lib/api-paths.ts`.
 | Agent one | `paths.agents.one(id)` |
 | Agent tasks | `paths.agents.tasks(id)` |
 | Listeners | `paths.listeners.list` |
-| Credentials list | `paths.credentials.list()` → `/credentials` (dual-use, JSON via `Accept`) |
+| Credentials list | `paths.credentials.list()` → `/credentials` (page-data route) |
 | Credentials by agent | `paths.credentials.byAgent(id)` |
 | Credentials mutations | `paths.credentials.add` / `one` / `confirm` / `batchTags` → `/credentials/*` |
 | Listeners CRUD | `paths.listeners.list` / `one` / `enable` / `disable` |
@@ -30,13 +30,13 @@ Source of truth: `frontend/src/lib/api-paths.ts`.
 | Payload builds | `paths.generate.binary(fmt)` / `donut` / `oneLiner` / `delivery` |
 | Chain graph | `paths.chain.graph` → `/chain/graph` |
 | Config hot reload | `paths.config.reload` |
-| Users (dual) | `paths.users.list` → `/users` (not `/api/users`) |
-| Builds (dual) | `paths.builds.list()` → `/builds` (not `/api/builds`) |
-| Settings (dual) | `paths.settings.root` → `/settings` |
+| Users | `paths.users.list` → `/users` (not `/api/users`) |
+| Builds | `paths.builds.list()` → `/builds` (not `/api/builds`) |
+| Settings | `paths.settings.root` → `/settings` |
 | Audit logs | `paths.audit.logs(q)` → `/audit/logs?...` |
 | Notifications | `paths.notifications.list()` → `/notifications` (no `/api`) |
 | Groups | `paths.groups.list` → `/groups` (no `/api`) |
-| Loot (dual) | `paths.loot.page` |
+| Loot | `paths.loot.page` |
 | Loot bulk delete | `paths.loot.bulkDelete` |
 | Agent batch | `paths.agents.batch` / `bulkTask` / `batchDelete` |
 | Agent cmd builder | `paths.agents.cmd(id, "shell")` → `/agents/:id/shell` |
@@ -63,17 +63,15 @@ Source of truth: `frontend/src/lib/api-paths.ts`.
 | Generate profiles | `paths.generate.profiles` |
 
 Envelope helpers (`lib/envelope.ts`): use `normalizeListEnvelope` / `firstField` / `firstNumber`
-for dual-use PascalCase/snake_case payloads (`users`/`Users`, `logs`/`Logs`, etc.). Page
+for mixed PascalCase/snake_case payloads (`users`/`Users`, `logs`/`Logs`, etc.). Page
 payloads from `renderPageOrJSON` are normalised to snake_case only (one key per field — the
 old response shipped every key twice, which doubled every collection), so their snake_case
 name is the contract; the PascalCase fallbacks in those helpers only serve older/raw
 endpoints.
 
-## Live Playwright (optional)
+## Desktop integration
 
-```bash
-# Against running sovereign-server on :8000
-FORGEC2_E2E_BASE=http://127.0.0.1:8000 FORGEC2_E2E_PASS='Admin123!' npm run test:e2e -- e2e/live.spec.ts
-```
-
-When `FORGEC2_E2E_BASE` is unset, `live.spec.ts` is skipped (static `smoke.spec.ts` still runs).
+The console is embedded only in the Windows Wails client. Login goes through
+`POST /api/login` (see `frontend/src/pages/connect/ConnectPage.tsx`); the
+desktop bridge caches the loopback proxy URL and per-process capability token.
+There is no browser-hosted frontend or Playwright suite in this tree.

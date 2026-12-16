@@ -262,12 +262,6 @@ func diffConfig(old, new *config.Config) (hotReloadable []string, staticOnly []s
 	if old.Server.PprofAddr != new.Server.PprofAddr {
 		staticOnly = append(staticOnly, "server.pprof_addr")
 	}
-	// Cluster topology (which nodes exist, whether HA is on) is fixed at
-	// process start: joining or leaving the cluster mid-flight would change
-	// who is allowed to write without an operator-controlled boundary.
-	if old.Cluster.Enabled != new.Cluster.Enabled || old.Cluster.NodeID != new.Cluster.NodeID {
-		staticOnly = append(staticOnly, "cluster")
-	}
 	if old.Server.BeaconKey != new.Server.BeaconKey {
 		hotReloadable = append(hotReloadable, "server.beacon_key")
 	}
@@ -320,14 +314,6 @@ func diffConfig(old, new *config.Config) (hotReloadable []string, staticOnly []s
 	}
 	if old.Database.Driver != new.Database.Driver {
 		staticOnly = append(staticOnly, "database.driver")
-	}
-	if old.Database.DSN != new.Database.DSN {
-		staticOnly = append(staticOnly, "database.dsn")
-	}
-	if old.Server.DBMaxOpenConns != new.Server.DBMaxOpenConns ||
-		old.Server.DBMaxIdleConns != new.Server.DBMaxIdleConns ||
-		old.Server.DBConnMaxLifetime != new.Server.DBConnMaxLifetime {
-		hotReloadable = append(hotReloadable, "database.pool")
 	}
 	if old.Database.Path != new.Database.Path {
 		staticOnly = append(staticOnly, "database.path")

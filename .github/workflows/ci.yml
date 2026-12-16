@@ -592,8 +592,7 @@ jobs:
       - run: npm run lint
       # The static checks run concurrently via the bundled `check:pre` script
       # (package.json) instead of that many sequential CI steps; `check:bundle`
-      # and the post-build webdist freshness check stay separate to preserve
-      # granularity. The five Go structural gates (route-auth, context-keys,
+      # stays separate to preserve granularity. The five Go structural gates (route-auth, context-keys,
       # error-sanitization, tx-queries, command-separators) live in this list:
       # they were once defined but missing from it, and therefore enforced
       # nothing. A new gate belongs in BOTH lists (here and in `check`), or it
@@ -615,90 +614,6 @@ jobs:
       - run: npm run build
       # Bundle gate reads frontend/out, so it must run after the build.
       - run: npm run check:bundle
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Playwright smoke (static UI)
-        run: npm run test:e2e
-
-  live-e2e:
-    name: Live UI e2e (real Go server)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-          cache-dependency-path: go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      # The server embeds internal/webdist/dist, which the frontend job proves
-      # byte-identical to frontend/out — so the real binary serves the real UI.
-      - name: Build server
-        run: go build -o "$RUNNER_TEMP/sovereign-server" ./cmd/server
-      - name: Prepare e2e config (plain HTTP + seeded admin)
-        run: |
-          E2E_PASS="S1mokeC2-$(openssl rand -hex 8)-9z!Z"
-          echo "$E2E_PASS" > "$RUNNER_TEMP/e2e-pass.txt"
-          sed -e 's/^  tls_enabled:.*/  tls_enabled: false/' \
-              -e 's/^  require_tls_for_auth:.*/  require_tls_for_auth: false/' \
-              -e "s/^  default_password:.*/  default_password: $E2E_PASS/" \
-              config.example.yaml > config.e2e.yaml
-      - name: Start server
-        run: |
-          "$RUNNER_TEMP/sovereign-server" -config config.e2e.yaml > "$RUNNER_TEMP/server.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/server.pid"
-          for i in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:8000/health | grep -q ok; then break; fi
-            sleep 1
-          done
-          curl -sf http://127.0.0.1:8000/health || { cat "$RUNNER_TEMP/server.log"; exit 1; }
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-live-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-      - name: Install Playwright Chromium
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-      - name: Start frontend dev proxy (points at headless server :8000)
-        working-directory: frontend
-        run: |
-          npm run dev -- --host 127.0.0.1 --port 3000 > "$RUNNER_TEMP/vite.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/vite.pid"
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:3000/ >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -sf http://127.0.0.1:3000/ >/dev/null || { cat "$RUNNER_TEMP/vite.log"; exit 1; }
-      - name: Playwright live (login + agents)
-        working-directory: frontend
-        env:
-          FORGEC2_E2E_BASE: http://127.0.0.1:3000
-          FORGEC2_E2E_USER: admin
-        run: |
-          export FORGEC2_E2E_PASS="$(cat "$RUNNER_TEMP/e2e-pass.txt")"
-          npx playwright test --config=playwright.live.config.ts
-      - name: Server log (on failure)
-        if: failure()
-        run: |
-          cat "$RUNNER_TEMP/server.log" || true
-          cat "$RUNNER_TEMP/vite.log" || true
-      - name: Stop server
-        if: always()
-        run: |
-          kill "$(cat "$RUNNER_TEMP/server.pid")" || true
-          kill "$(cat "$RUNNER_TEMP/vite.pid")" || true
-
   c-implant-e2e:
     name: C implant E2E (Windows)
     runs-on: windows-2025
@@ -772,7 +687,7 @@ jobs:
 
   verify:
     name: Aggregate verify
-    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, smoke, agent-e2e, lint, security, secrets, frontend, live-e2e]
+    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, smoke, agent-e2e, lint, security, secrets, frontend]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

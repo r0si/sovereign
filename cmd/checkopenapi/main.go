@@ -44,7 +44,7 @@ var skippedRoutePrefixes = []string{"/debug/pprof"}
 
 // Core routes that must always appear in OpenAPI (hard CI gate).
 var coreRoutes = []string{
-	"post /login",
+	"post /api/login",
 	"get /health",
 	"get /ready",
 	"get /api/v1/agents",
@@ -65,7 +65,6 @@ var coreRoutes = []string{
 	"get /loot",
 	"get /api/tags",
 	"post /api/tags",
-	"get /agents",
 	"post /agents/{id}/mimikatz",
 	"post /agents/{id}/modules/deploy",
 	"get /bloodhound/list",

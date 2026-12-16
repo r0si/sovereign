@@ -10,7 +10,7 @@
 // running server resolves the row on the next registration, no restart needed.
 //
 //	go run ./cmd/mint-reg-secret -db data/db/sovereign.db -config config.yaml
-//	go run ./cmd/mint-reg-secret -dsn "host=..." -beacon-key <hex>
+//	go run ./cmd/mint-reg-secret -db data/db/sovereign.db -beacon-key <hex>
 //
 // -tenant <id> records the minting tenant so the first agent that registers
 // with the secret lands in that team instead of the bootstrap default tenant

@@ -15,7 +15,7 @@ export function parseReleaseVersion(tag) {
   const value = tag.slice(1);
   const match = semverPattern.exec(value);
   if (!match) {
-    throw new Error("release tag must be Docker-compatible SemVer (vMAJOR.MINOR.PATCH[-PRERELEASE], without build metadata)");
+    throw new Error("release tag must be SemVer (vMAJOR.MINOR.PATCH[-PRERELEASE], without build metadata)");
   }
   return {
     tag,

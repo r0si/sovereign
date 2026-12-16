@@ -115,13 +115,13 @@ func TestLoginSessionCapAndNewIP(t *testing.T) {
 	form.Set("password", "test-pass-123")
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	c.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(form.Encode()))
 	c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	c.Request.RemoteAddr = "3.3.3.3:1234"
 	s.handleLogin(c)
 
-	if w.Code != http.StatusFound && w.Code != http.StatusOK {
-		t.Fatalf("login status=%d body=%s, want redirect/200", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("login status=%d body=%s, want 200 JSON", w.Code, w.Body.String())
 	}
 	if n := activeSessionCount(t, s, user.ID); n != 2 {
 		t.Fatalf("active sessions=%d, want 2 (oldest evicted, fresh survives)", n)
@@ -154,7 +154,7 @@ func TestLoginSessionCapAndNewIP(t *testing.T) {
 	badForm.Set("password", "wrong-password")
 	failed := httptest.NewRecorder()
 	failedCtx, _ := gin.CreateTestContext(failed)
-	failedCtx.Request, _ = http.NewRequest(http.MethodPost, "/login", strings.NewReader(badForm.Encode()))
+	failedCtx.Request, _ = http.NewRequest(http.MethodPost, "/api/login", strings.NewReader(badForm.Encode()))
 	failedCtx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	failedCtx.Request.RemoteAddr = "4.4.4.4:4321"
 	s.handleLogin(failedCtx)

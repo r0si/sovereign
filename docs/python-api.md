@@ -8,7 +8,7 @@ All API requests require a session cookie obtained via login.
 import requests
 
 session = requests.Session()
-session.post("http://localhost:8000/login", data={
+session.post("http://localhost:8000/api/login", data={
     "username": "admin",
     "password": "admin"
 })
@@ -18,7 +18,7 @@ session.post("http://localhost:8000/login", data={
 
 ### Agents
 - `GET /api/agents` — List all agents (paginated)
-- `GET /agents/:id` — Get agent details (dual-use: send `Accept: application/json`)
+- `GET /agents/:id` — Get agent details (JSON)
 - `POST /agents/:id/command` — Execute shell command on agent
 - `POST /agents/:id/kill` — Kill agent
 - `DELETE /agents/:id` — Delete agent
@@ -54,7 +54,7 @@ session.post("http://localhost:8000/login", data={
 - `GET /api/generate/profiles` — List malleable profiles
 
 ### Dashboard
-- `GET /` — Dashboard page
+- `GET /` — Dashboard data
 - `GET /api/dashboard/activity-heatmap` — Activity heatmap
 - `GET /api/dashboard/os-distribution` — OS distribution
 - `GET /api/dashboard/task-status` — Task status breakdown

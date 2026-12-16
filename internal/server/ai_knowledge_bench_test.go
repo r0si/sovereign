@@ -2,6 +2,8 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,7 +13,7 @@ import (
 )
 
 // BenchmarkAISearchKnowledgeLat measures searchAIKnowledge over a corpus
-// large enough that the trigram index must do the work (10k chunks). It also
+// large enough that the FTS5 side index must do the work (10k chunks). It also
 // asserts the ranking contract: the chunk holding the rare query term is
 // returned first.
 //
@@ -19,15 +21,19 @@ import (
 //
 //	go test ./internal/server/ -run XXX -bench BenchmarkAISearchKnowledgeLat -benchtime 5x -v
 //
-// Measured 2026-11-07 (PostgreSQL 18, local): ~241ms/op (665KB/op) for a
+// Measured 2026-11-07 (SQLite 3, local): ~241ms/op (665KB/op) for a
 // two-term query against 10k chunks — ~50x faster than the previous
 // fetch-all-matches then rank design (12.3s/op), with the distinctive chunk
 // still ranked first by the IDF scorer. Numbers move with hardware; the
 // contract assertions are the binding part.
 func BenchmarkAISearchKnowledgeLat(b *testing.B) {
-	gdb, err := newMigratedDBB(b)
+	dbPath := filepath.Join(b.TempDir(), "knowledge-bench.db")
+	gdb, err := db.InitDBWithDriver("sqlite", "", dbPath, slog.LevelError, 1, 1, 0)
 	if err != nil {
-		b.Skipf("PostgreSQL unavailable: %v", err)
+		b.Fatalf("InitDBWithDriver: %v", err)
+	}
+	if sqlDB, dbErr := gdb.DB(); dbErr == nil {
+		b.Cleanup(func() { _ = sqlDB.Close() })
 	}
 	cfg := config.DefaultConfig()
 	// Chunk Content is encrypted at rest by the model hook; the benchmark
@@ -60,17 +66,19 @@ func BenchmarkAISearchKnowledgeLat(b *testing.B) {
 	if err := gdb.CreateInBatches(&chunks, 500).Error; err != nil {
 		b.Fatalf("seed %d chunks: %v", corpus, err)
 	}
+	// Build the FTS5 side index the search handler uses on SQLite.
+	s.initializeAIKnowledgeIndex()
 
-	const indexName = "idx_ai_knowledge_chunks_search_trgm"
+	const indexName = "ai_knowledge_fts"
 	var idxCount int64
 	if err := gdb.Raw(
-		"SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'ai_knowledge_chunks' AND indexname = ?",
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
 		indexName,
 	).Scan(&idxCount).Error; err != nil {
 		b.Fatalf("check index: %v", err)
 	}
 	if idxCount != 1 {
-		b.Fatalf("trigram index missing (count=%d)", idxCount)
+		b.Fatalf("FTS5 side index missing (count=%d)", idxCount)
 	}
 
 	principal := aiPrincipal{UserID: 1, Username: "ai-bench", TenantID: 1, Role: db.RoleAdmin}

@@ -141,8 +141,8 @@ func TestAuthRequired(t *testing.T) {
 
 		AuthRequired(testDB)(c)
 
-		if w.Code != http.StatusFound {
-			t.Errorf("expected redirect, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 JSON, got %d", w.Code)
 		}
 	})
 
@@ -154,8 +154,8 @@ func TestAuthRequired(t *testing.T) {
 
 		AuthRequired(testDB)(c)
 
-		if w.Code != http.StatusFound {
-			t.Errorf("expected redirect, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 JSON, got %d", w.Code)
 		}
 	})
 
@@ -220,8 +220,8 @@ func TestAuthRequired(t *testing.T) {
 
 		AuthRequired(testDB)(c)
 
-		if w.Code != http.StatusFound {
-			t.Errorf("expected redirect for inactive user, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 JSON for inactive user, got %d", w.Code)
 		}
 	})
 
@@ -237,8 +237,8 @@ func TestAuthRequired(t *testing.T) {
 
 		AuthRequired(testDB)(c)
 
-		if w.Code != http.StatusFound {
-			t.Errorf("expected redirect for non-existent user, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 JSON for non-existent user, got %d", w.Code)
 		}
 	})
 
@@ -255,8 +255,8 @@ func TestAuthRequired(t *testing.T) {
 
 		AuthRequired(testDB)(c)
 
-		if w.Code != http.StatusFound {
-			t.Errorf("expected redirect for force logout, got %d", w.Code)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401 JSON for force logout, got %d", w.Code)
 		}
 	})
 

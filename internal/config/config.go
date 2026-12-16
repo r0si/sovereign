@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/r0si/sovereign/internal/buildinfo"
 	"gopkg.in/yaml.v3"
@@ -47,8 +46,8 @@ type Config struct {
 		Retain int `yaml:"retain"`
 		// Schedule is hourly/daily/weekly/monthly (default daily).
 		Schedule string `yaml:"schedule"`
-		// Disabled stops scheduled/manual backup creation. PostgreSQL restore
-		// checkpoint readiness and hot-update admission cannot be disabled.
+		// Disabled stops scheduled/manual backup creation. Hot-update admission
+		// cannot be disabled.
 		Disabled bool `yaml:"disabled"`
 		// RestoreCheckpoint is the atomic restore-verification evidence file.
 		RestoreCheckpoint string `yaml:"restore_checkpoint"`
@@ -113,18 +112,15 @@ type Config struct {
 		BeaconCloakRedirect  string   `yaml:"beacon_cloak_redirect"`   // when set, malformed/auth-failing beacon requests get one identical 302 to this URL (no decrypt oracle)
 		RequireTLSForAuth    bool     `yaml:"require_tls_for_auth"`    // require TLS before issuing session cookies (strongly recommended in production)
 		EnableMetrics        bool     `yaml:"enable_metrics"`          // expose /metrics (default false; requires auth when enabled)
-		ConsoleEnabled       bool     `yaml:"console_enabled"`         // serve the operator plane (console SPA, /login, operator API); false = beacon-only front end with no login page
+		ConsoleEnabled       bool     `yaml:"console_enabled"`         // serve the operator plane (desktop console API, POST /api/login); false = beacon-only with no operator API
 		// ConsoleListen binds the operator plane to its own address ("127.0.0.1:8001",
 		// ":8443"). Empty keeps it on server.host:port. With an address, the beacon
 		// plane keeps the main listener and the console gets a second engine, so the
 		// port a redirector points at has no login route at all.
-		ConsoleListen     string        `yaml:"console_listen"`
-		SocksListenHost   string        `yaml:"socks_listen_host"`    // bind host for SOCKS/rportfwd (default 127.0.0.1)
-		DBMaxOpenConns    int           `yaml:"db_max_open_conns"`    // max open connections for the SQLite/PostgreSQL pool (SQLite clamps to 1)
-		DBMaxIdleConns    int           `yaml:"db_max_idle_conns"`    // max idle connections for the SQLite/PostgreSQL pool (SQLite clamps to 1)
-		DBConnMaxLifetime time.Duration `yaml:"db_conn_max_lifetime"` // max connection lifetime for the database pool (default 30m)
-		DNSObscure        bool          `yaml:"dns_obscure"`          // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
-		AutoRecon         []string      `yaml:"auto_recon"`           // task types queued on first check-in (empty = disabled)
+		ConsoleListen   string   `yaml:"console_listen"`
+		SocksListenHost string   `yaml:"socks_listen_host"` // bind host for SOCKS/rportfwd (default 127.0.0.1)
+		DNSObscure      bool     `yaml:"dns_obscure"`       // XOR-obscure DNS C2 fragments (must match implant DNSObscure)
+		AutoRecon       []string `yaml:"auto_recon"`        // task types queued on first check-in (empty = disabled)
 		// PprofAddr exposes Go's /debug/pprof endpoints ("" = disabled, the
 		// default). Loopback only: the server refuses to start with a
 		// non-loopback address, because those endpoints expose process
@@ -143,25 +139,9 @@ type Config struct {
 		DenyDomains  []string `yaml:"deny_domains"`
 	} `yaml:"roe"`
 
-	// Cluster enables multi-node operation against one PostgreSQL database.
-	// Exactly one node holds leadership (a PostgreSQL session advisory lock)
-	// and performs background work that must not run twice; followers serve
-	// the operator UI read-only and relay WebSocket frames to each other.
-	// Disabled by default: the process is then the sole node, with no extra
-	// connection and no cluster table usage.
-	Cluster struct {
-		Enabled bool `yaml:"enabled"`
-		// NodeID labels this process in logs and relay rows. Empty derives a
-		// stable id from the hostname so two nodes on one host are still
-		// distinguishable (and re-elect cleanly after a restart).
-		NodeID string `yaml:"node_id"`
-	} `yaml:"cluster"`
-
 	Database struct {
-		Path     string `yaml:"path"`      // SQLite database file (used when driver is sqlite)
-		Driver   string `yaml:"driver"`    // "sqlite" (default) or "postgres"
-		DSN      string `yaml:"dsn"`       // application PostgreSQL connection string
-		AdminDSN string `yaml:"admin_dsn"` // optional CREATEDB/scratch maintenance connection string
+		Path   string `yaml:"path"`   // SQLite database file
+		Driver string `yaml:"driver"` // only "sqlite" is supported
 	} `yaml:"database"`
 
 	Implant struct {
@@ -327,7 +307,7 @@ type Config struct {
 			// MaxInFlight bounds how many beacon requests are inside the handler at
 			// once. The rate limiter bounds arrivals per window; this bounds the work in
 			// progress, which is what turns a burst into a pile of goroutines waiting on
-			// PostgreSQL. 0 disables the cap. Over-budget requests wait up to
+			// the single SQLite writer. 0 disables the cap. Over-budget requests wait up to
 			// InFlightWaitMS and then answer 503 with Retry-After - the implant treats
 			// 429/503 as transient, requeues its results and honours the header.
 			MaxInFlight    int `yaml:"max_in_flight"`
@@ -454,13 +434,6 @@ func DefaultConfig() *Config {
 	// Cobalt Strike and Sliver get from separate ports, expressed as a switch here).
 	cfg.Server.ConsoleEnabled = true
 	cfg.Server.SocksListenHost = "127.0.0.1"
-	cfg.Server.DBMaxOpenConns = 1
-	cfg.Server.DBMaxIdleConns = 1
-	// SQLite is a single-writer database: the pool stays at 1/1 so concurrent
-	// beacon check-ins are serialized by the driver instead of racing into
-	// SQLITE_BUSY. A PostgreSQL deployment can raise server.db_max_open_conns
-	// up to DBMaxOpenConnsCeiling.
-	cfg.Server.DBConnMaxLifetime = 30 * time.Minute
 	// lportfwd tunnels agent-local connections out through the teamserver.
 	// On by default (mirrors rportfwd/socks availability); operators can set
 	// server.lportfwd_enabled: false to refuse the task at creation time.
@@ -495,7 +468,6 @@ func DefaultConfig() *Config {
 
 	cfg.Database.Path = filepath.Join(cfg.Server.DataDir, "db", "sovereign.db")
 	cfg.Database.Driver = "sqlite"
-	cfg.Database.DSN = ""
 	cfg.Server.CertFile = filepath.Join(cfg.Server.DataDir, "server.crt")
 	cfg.Server.KeyFile = filepath.Join(cfg.Server.DataDir, "server.key")
 
@@ -517,7 +489,6 @@ func DefaultConfig() *Config {
 	cfg.PasswordPolicy.RequireSymbol = false
 	cfg.PasswordPolicy.MaxAge = 0
 
-	cfg.Cluster.Enabled = false
 	cfg.Malleable.Enabled = false
 	cfg.Malleable.StatusCode = 200
 	cfg.Malleable.ContentType = "application/json"
@@ -563,9 +534,9 @@ func DefaultConfig() *Config {
 	cfg.RateLimit.Beacon.Limit = 100
 	cfg.RateLimit.Beacon.Window = 60
 	// 32 concurrent beacon handlers is already far more than a healthy fleet produces
-	// (one check-in is a row read plus a row write); the cap exists for the spike that
-	// would otherwise open hundreds of connections against PostgreSQL. A short wait lets
-	// a burst drain before anything is shed.
+	// (one check-in is a row read plus a row write); the cap exists for a spike
+	// that would otherwise pile up hundreds of goroutines on the single SQLite
+	// writer. A short wait lets a burst drain before anything is shed.
 	cfg.RateLimit.Beacon.MaxInFlight = 32
 	cfg.RateLimit.Beacon.InFlightWaitMS = 2000
 
@@ -630,12 +601,6 @@ const (
 	DefaultAdminUser     = "admin"
 	DefaultAdminPassword = "admin"
 )
-
-// DBMaxOpenConnsCeiling bounds server.db_max_open_conns. A pool is a queue in
-// front of PostgreSQL, not a way to make it faster: past a few dozen connections
-// the database spends its time on context switches, and a beacon flood with a
-// large pool takes the whole listener down instead of queueing inside one process.
-const DBMaxOpenConnsCeiling = 64
 
 // BeaconMaxInFlightCeiling caps rate_limit.beacon.max_in_flight. Past the database's own
 // connection capacity the cap stops protecting anything and only adds queueing delay in
@@ -908,18 +873,6 @@ func (c *Config) Validate() error {
 	if c.Database.Driver == "" || c.Database.Driver == "sqlite" {
 		if strings.TrimSpace(c.Database.Path) == "" {
 			errs = append(errs, errors.New("database.path is required for sqlite"))
-		}
-		if c.Server.DBMaxOpenConns < 0 {
-			errs = append(errs, errors.New("server.db_max_open_conns must be >= 0 (SQLite clamps to 1)"))
-		}
-		if c.Server.DBMaxOpenConns > 1 {
-			errs = append(errs, errors.New("server.db_max_open_conns must be 1 for sqlite (single writer; larger pools cause SQLITE_BUSY under load)"))
-		}
-		if c.Server.DBMaxIdleConns < 0 {
-			errs = append(errs, errors.New("server.db_max_idle_conns must be >= 0 (SQLite clamps to 1)"))
-		}
-		if c.Server.DBMaxIdleConns > 1 {
-			errs = append(errs, errors.New("server.db_max_idle_conns must be 1 for sqlite (single writer)"))
 		}
 	} else {
 		errs = append(errs, fmt.Errorf("database.driver %q is unsupported (use sqlite)", c.Database.Driver))
@@ -1295,7 +1248,6 @@ func (c *Config) CopyFrom(src *Config) {
 	c.PasswordPolicy = src.PasswordPolicy
 	c.Crypto = src.Crypto
 	c.Malleable = src.Malleable
-	c.Cluster = src.Cluster
 	c.AI = src.AI
 	c.Logging = src.Logging
 	c.SIEM = src.SIEM

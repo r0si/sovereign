@@ -23,7 +23,7 @@ func TestSweepCoverIndexesExist(t *testing.T) {
 		}
 	}
 
-	rows, err := database.Raw("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'tasks'").Rows()
+	rows, err := database.Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").Rows()
 	if err != nil {
 		t.Fatalf("index list: %v", err)
 	}
@@ -69,24 +69,12 @@ func TestSweepPredicatesUseIndex(t *testing.T) {
 		"approvals": "SELECT id FROM tasks WHERE status = 'pending_approval' AND approval_expires_at IS NOT NULL AND approval_expires_at < '2000-01-01'",
 	}
 	for name, q := range queries {
-		var details []string
-		rows, err := database.Raw("EXPLAIN " + q).Rows()
+		plan, err := explainPlan(database, q)
 		if err != nil {
 			t.Fatalf("%s: explain: %v", name, err)
 		}
-		for rows.Next() {
-			var detail string
-			if err := rows.Scan(&detail); err != nil {
-				rows.Close()
-				t.Fatalf("%s: scan plan: %v", name, err)
-			}
-			details = append(details, detail)
-		}
-		rows.Close()
-		plan := strings.Join(details, "; ")
-		// PostgreSQL EXPLAIN output is different; just check it's not a Seq Scan
-		if strings.Contains(plan, "Seq Scan") {
-			t.Errorf("%s: full table scan (Seq Scan): %s", name, plan)
+		if strings.Contains(plan, "SCAN tasks") && !strings.Contains(plan, "USING") {
+			t.Errorf("%s: full table scan: %s", name, plan)
 		}
 	}
 }

@@ -59,7 +59,7 @@ func main() {
 		MinHeight: 680,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
-			Handler: newAssetHandler(assets, proxy),
+			Handler: newAssetHandler(assets, proxy, proxy.Token()),
 		},
 		BackgroundColour: &options.RGBA{R: 15, G: 18, B: 24, A: 1},
 		OnStartup:        app.startup,

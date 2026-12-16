@@ -20,9 +20,8 @@ import (
 // GET /tasks/:taskId/output  (also /agents/:id/tasks/:taskId/output)
 //
 // Not /api/tasks/...: the route is registered on the auth group, which carries no prefix.
-// Both spellings are dual-use paths, so a client must send Accept: application/json — the
-// embedded-frontend middleware runs before routing and answers a bare GET with the console
-// index.html and status 200.
+// The Teamserver serves no static frontend, so every GET on this registered route reaches
+// this handler directly.
 func (s *Server) handleDownloadTaskOutput(c *gin.Context) {
 	taskID, err := strconv.ParseUint(c.Param("taskId"), 10, 64)
 	if err != nil {

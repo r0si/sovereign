@@ -22,8 +22,8 @@ import (
 // See docs/CAPACITY.md for the workflow these endpoints exist to serve.
 
 // pprofMux returns the handler set served on the profiling listener. It is a
-// fresh mux with only the /debug/pprof endpoints: operator routes, the SPA
-// catch-all and every authenticated API are unreachable through it, so
+// fresh mux with only the /debug/pprof endpoints: operator routes and every
+// authenticated API are unreachable through it, so
 // enabling profiling cannot widen the operator plane's attack surface.
 func pprofMux() *http.ServeMux {
 	mux := http.NewServeMux()

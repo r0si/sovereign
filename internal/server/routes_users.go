@@ -9,12 +9,9 @@ func (s *Server) registerUserRoutes(auth *gin.RouterGroup) {
 	admin := auth.Group("/")
 	admin.Use(middleware.RequireAdmin())
 	{
-		admin.GET("/docs", s.handleDocsPage)
 		admin.GET("/api/saved-views", s.handleListSavedViews)
 		admin.POST("/api/saved-views", s.handleCreateSavedView)
 		admin.DELETE("/api/saved-views/:id", s.handleDeleteSavedView)
-		admin.GET("/api/docs", s.handleAPIDocsRedirect)
-		admin.GET("/api/docs/", s.handleAPIDocs)
 		admin.GET("/api/docs/openapi.yaml", s.handleAPIDocsYAML)
 		admin.GET("/tokens", s.handleGlobalTokensPage)
 		admin.GET("/socks/sessions", s.handleGetSocksSessions)

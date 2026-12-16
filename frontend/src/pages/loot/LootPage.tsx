@@ -7,10 +7,9 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { toast } from "sonner";
-import { downloadBlob, downloadText, downloadJSON } from "@/lib/download";
+import { downloadBlob, downloadText, downloadJSON, downloadUrl } from "@/lib/download";
 import { useI18n } from "@/lib/i18n";
 import { formatTime } from "@/lib/utils";
-import { safeHref } from "@/lib/safeUrl";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageToolbar } from "@/components/ui/page-toolbar";
@@ -462,9 +461,7 @@ export default function LootPage() {
         <Dialog open={true} onOpenChange={() => setLbIndex(-1)}>
           <DialogContent size="full" className="bg-transparent border-0 p-0" showCloseButton={false}>
             <div className="absolute top-4 right-4 flex gap-2 z-10">
-              <a href={safeHref(lbUrl)} download className="inline-flex items-center gap-1">
-                <Button variant="secondary" className="gap-1"><Download aria-hidden="true" className="size-4" />{t("common.download")}</Button>
-              </a>
+              <Button variant="secondary" className="gap-1" onClick={() => { void downloadUrl(lbUrl, lbCurrent.filename); }}><Download aria-hidden="true" className="size-4" />{t("common.download")}</Button>
               <Button variant="secondary" onClick={() => setLbIndex(-1)} className="size-10 p-0" aria-label={t("loot.close_screenshot")}>
                 <X aria-hidden="true" className="size-4" />
               </Button>
@@ -503,7 +500,6 @@ export default function LootPage() {
     </PageContainer>
   );
 }
-
 
 
 
