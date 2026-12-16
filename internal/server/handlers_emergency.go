@@ -22,9 +22,11 @@ func (s *Server) handleEmergencyStop(c *gin.Context) {
 		return
 	}
 	password := c.PostForm("password")
-	if password == "" {
-		respondError(c, http.StatusBadRequest, "Password confirmation required")
-		return
+	if !s.noAccountAuth {
+		if password == "" {
+			respondError(c, http.StatusBadRequest, "Password confirmation required")
+			return
+		}
 	}
 
 	// Resolve the caller first: First(&user, any) with a nil primary key
@@ -42,7 +44,7 @@ func (s *Server) handleEmergencyStop(c *gin.Context) {
 		return
 	}
 
-	if !middleware.CheckPassword(user.PasswordHash, password) {
+	if !s.noAccountAuth && !middleware.CheckPassword(user.PasswordHash, password) {
 		respondError(c, http.StatusUnauthorized, "Invalid password")
 		return
 	}
@@ -165,7 +167,7 @@ func (s *Server) setKillSwitch(armed bool, token, operator string) error {
 func (s *Server) handleKillSwitch(c *gin.Context) {
 	var req struct {
 		Action   string `json:"action" binding:"required"` // "arm" | "disarm"
-		Password string `json:"password" binding:"required"`
+		Password string `json:"password"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, "Invalid request")
@@ -186,7 +188,7 @@ func (s *Server) handleKillSwitch(c *gin.Context) {
 		respondError(c, http.StatusInternalServerError, "User not found")
 		return
 	}
-	if !middleware.CheckPassword(user.PasswordHash, req.Password) {
+	if !s.noAccountAuth && !middleware.CheckPassword(user.PasswordHash, req.Password) {
 		respondError(c, http.StatusUnauthorized, "Invalid password")
 		return
 	}

@@ -1,3 +1,3 @@
 export type {
-  SettingsData, AgentForm, ServerForm, MalleableForm, PasswordForm, PurgeDays,
+  SettingsData, AgentForm, ServerForm, MalleableForm, PurgeDays,
 } from "@/types/settings";

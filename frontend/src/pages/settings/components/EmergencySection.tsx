@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { CardHeaderRow } from "@/components/ui/card-header-row";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { AlertTriangle, Power, RefreshCw, ShieldCheck } from "lucide-react";
@@ -25,7 +24,6 @@ export default function EmergencySection() {
   const { t } = useI18n();
   const [status, setStatus] = useState<KillSwitchStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [password, setPassword] = useState("");
   const { toastError } = useErrorToast();
 
   const refresh = useCallback(async () => {
@@ -44,22 +42,20 @@ export default function EmergencySection() {
   useEffect(() => { refresh(); }, [refresh]);
 
   const { mutate: sendAction, isPending: saving } = useMutation({
-    // Handler binds ShouldBindJSON — urlencoded api.post would 400.
-    fn: (action: "arm" | "disarm") => api.postJson(paths.settings.killSwitch, { action, password }),
+    // Single-exe console has no account and no password.
+    fn: (action: "arm" | "disarm") => api.postJson(paths.settings.killSwitch, { action }),
     onSuccess: (_result, action) => {
       toast.success(action === "arm"
         ? t("settings.emergency.armed_toast")
         : t("settings.emergency.disarmed_toast"));
-      setPassword("");
       void refresh();
     },
     onError: (e, action) => toastError(e, "settings.emergency.failed", { action }),
   });
 
   const send = useCallback((action: "arm" | "disarm") => {
-    if (!password) { toast.error(t("settings.emergency.password_required")); return; }
     void sendAction(action);
-  }, [password, sendAction, t]);
+  }, [sendAction]);
 
   const armed = !!status?.armed;
   const statusUnknown = status === null;
@@ -107,13 +103,6 @@ export default function EmergencySection() {
         </div>
 
         <div className="p-4 bg-muted rounded-lg border border-border space-y-3">
-          <Input
-            type="password"
-            placeholder={t("settings.emergency.password_placeholder")}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="h-9"
-          />
           <div className="flex flex-col sm:flex-row gap-2">
             <Button
               onClick={() => send("arm")}

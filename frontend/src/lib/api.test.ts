@@ -105,31 +105,19 @@ describe("handleUnauthorized", () => {
       pathname: "/connect",
       search: "",
       href: "http://localhost/connect",
-    });
-    const assign = vi.fn();
-    Object.defineProperty(window.location, "href", {
-      configurable: true,
-      get: () => "http://localhost/connect",
-      set: assign,
+      replace: vi.fn(),
     });
     handleUnauthorized({ status: 401 });
     vi.advanceTimersByTime(100);
-    expect(assign).not.toHaveBeenCalled();
+    expect((window.location as unknown as { replace: ReturnType<typeof vi.fn> }).replace).not.toHaveBeenCalled();
   });
 
-  it("debounces concurrent 401s into one navigation to connect", () => {
-    const hrefs: string[] = [];
+  it("debounces concurrent 401s into one navigation to root", () => {
+    const replaced: string[] = [];
     const loc = {
       pathname: "/agents/abc/shell",
       search: "?tab=1",
-      _href: "http://localhost/agents/abc/shell?tab=1",
-      get href() {
-        return this._href;
-      },
-      set href(v: string) {
-        hrefs.push(v);
-        this._href = v;
-      },
+      replace: (v: string) => { replaced.push(v); },
     };
     vi.stubGlobal("location", loc);
     // handleUnauthorized uses window.location
@@ -139,10 +127,8 @@ describe("handleUnauthorized", () => {
     handleUnauthorized({ status: 401 });
     vi.advanceTimersByTime(100);
 
-    expect(hrefs.length).toBe(1);
-    expect(hrefs[0]).toContain("/connect?");
-    expect(hrefs[0]).toContain("expired=1");
-    expect(hrefs[0]).not.toContain("next=");
+    expect(replaced.length).toBe(1);
+    expect(replaced[0]).toBe("/");
   });
 });
 

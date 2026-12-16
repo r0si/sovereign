@@ -95,8 +95,6 @@ export default function SettingsPage() {
     setServerForm,
     malleableForm,
     setMalleableForm,
-    passwordForm,
-    setPasswordForm,
     theme,
     setTheme,
     language,
@@ -155,21 +153,6 @@ export default function SettingsPage() {
   const handleSaveAgent = (e: React.FormEvent) => { void saveAgent(e); };
   const handleSaveServer = (e: React.FormEvent) => { void saveServer(e); };
   const handleSaveMalleable = (e: React.FormEvent) => { void saveMalleable(e); };
-
-  const { mutate: changePassword, isPending: savingPassword } = useMutation({
-    fn: () => api.post(paths.settings.password, { current_password: passwordForm.current, new_password: passwordForm.next, confirm_password: passwordForm.confirm }),
-    onSuccess: () => {
-      toast.success(t("settings.toast.password_changed"));
-      setPasswordForm({ current: "", next: "", confirm: "" });
-    },
-    onError: (e) => toastError(e, "settings.toast.password_change_failed"),
-  });
-
-  const handleChangePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passwordForm.next !== passwordForm.confirm) { toast.error(t("settings.toast.password_mismatch")); return; }
-    void changePassword();
-  };
 
   const { mutate: regenerateJWT, isPending: savingJwt } = useMutation({
     fn: () => api.post(paths.settings.jwtRegenerate),
@@ -278,7 +261,7 @@ export default function SettingsPage() {
   // any save is in flight (pre-migration behavior), now derived from the
   // per-action mutations instead of a hand-rolled setSaving.
   const saving =
-    savingAgent || savingServer || savingMalleable || savingPassword || savingJwt ||
+    savingAgent || savingServer || savingMalleable || savingJwt ||
     savingVacuum || savingBackup || savingPurge;
 
   if (loading) return <PageContainer title={t("settings.title")} subtitle={t("settings.subtitle")}><PageSpinner /></PageContainer>;
@@ -427,10 +410,7 @@ export default function SettingsPage() {
             <div className="flex flex-col gap-(--page-gap)">
         <TabsContent value="appearance" className="mt-0"><AppearanceSection theme={theme} onApplyTheme={handleApplyTheme} language={language} onSetLanguage={handleSetLanguage} /></TabsContent>
               <TabsContent value="security" className="mt-0">
-                <SecuritySection
-                  data={data} passwordForm={passwordForm} setPasswordForm={setPasswordForm}
-                  saving={saving} onChangePassword={handleChangePassword} onRegenerateJWT={handleRegenerateJWT}
-                />
+                <SecuritySection data={data} saving={saving} onRegenerateJWT={handleRegenerateJWT} />
                 <div className="mt-4"><ApiKeysSection /></div>
               </TabsContent>
               <TabsContent value="server" className="mt-0">

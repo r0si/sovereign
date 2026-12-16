@@ -1,13 +1,39 @@
 package server
 
 import (
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/server/middleware"
 )
+
+// loopbackPeer reports whether a request's direct peer is loopback. Only the
+// loopback operator listener can skip the session cookie.
+func loopbackPeer(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(remoteAddr))
+	if err != nil {
+		host = strings.TrimSpace(remoteAddr)
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// localOperatorClaims resolves the single local operator row used by the
+// no-account console. Creates the row when a restored database has no admin.
+func (s *Server) localOperatorClaims() (*middleware.Claims, bool) {
+	var user db.User
+	if err := s.db.Where("is_active = ? AND role = ?", true, db.RoleAdmin).Order("id asc").First(&user).Error; err != nil {
+		user = db.User{Username: "operator", Role: db.RoleAdmin, IsActive: true}
+		if createErr := s.db.Create(&user).Error; createErr != nil {
+			return nil, false
+		}
+	}
+	return &middleware.Claims{UserID: user.ID, Username: user.Username, Role: user.Role}, true
+}
 
 // wsAuthInterval is how often a live operator/notification WebSocket re-checks
 // that its session is still valid (force-logout, disable, revoke). Without
@@ -21,28 +47,44 @@ const wsAuthInterval = 30 * time.Second
 func (s *Server) authenticateOperatorWS(c *gin.Context) (*middleware.Claims, string, bool) {
 	tokenStr, err := c.Cookie("sovereign_session")
 	if err != nil || tokenStr == "" {
+		// No-account desktop console: the teamserver runs in the desktop
+		// process and the operator plane is loopback-only, so the loopback
+		// peer is the local operator. A headless deployment keeps requiring
+		// the session cookie, even from loopback.
+		if s.noAccountAuth && loopbackPeer(c.Request.RemoteAddr) {
+			claims, ok := s.localOperatorClaims()
+			if !ok {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "operator unavailable"})
+				return nil, "", false
+			}
+			return claims, "", true
+		}
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "no session token"})
 		return nil, "", false
 	}
-	claims, err := middleware.ParseToken(tokenStr)
-	if err != nil {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "invalid token"})
-		return nil, "", false
+	if tokenStr != "" {
+		claims, err := middleware.ParseToken(tokenStr)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "invalid token"})
+			return nil, "", false
+		}
+		revoked, err := s.isSessionRevoked(tokenStr)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "error": "auth_unavailable"})
+			return nil, "", false
+		}
+		if revoked {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "session_revoked"})
+			return nil, "", false
+		}
+		if !s.wsSessionUserOK(claims) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "session_expired"})
+			return nil, "", false
+		}
+		return claims, tokenStr, true
 	}
-	revoked, err := s.isSessionRevoked(tokenStr)
-	if err != nil {
-		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "error": "auth_unavailable"})
-		return nil, "", false
-	}
-	if revoked {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "session_revoked"})
-		return nil, "", false
-	}
-	if !s.wsSessionUserOK(claims) {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "session_expired"})
-		return nil, "", false
-	}
-	return claims, tokenStr, true
+	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "error": "no session token"})
+	return nil, "", false
 }
 
 // wsSessionUserOK re-loads the token's user and applies the AuthRequired
@@ -70,7 +112,10 @@ func (s *Server) wsSessionUserOK(claims *middleware.Claims) bool {
 // closes the connection when the account is disabled, force-logged-out, the
 // session row is revoked, or previously granted task/presence access is removed.
 func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, done <-chan struct{}, hadTaskAccess, hadPresenceAccess, hadAgentAccess bool, closeFn func()) {
-	if claims == nil || tokenStr == "" || closeFn == nil {
+	if claims == nil || closeFn == nil {
+		return
+	}
+	if tokenStr == "" && !s.noAccountAuth {
 		return
 	}
 	s.wg.Add(1)
@@ -85,6 +130,14 @@ func (s *Server) startWSAuthRecheck(tokenStr string, claims *middleware.Claims, 
 			case <-done:
 				return
 			case <-ticker.C:
+				if tokenStr == "" {
+					// Local no-account socket: re-check the operator row only.
+					if !s.wsSessionUserOK(claims) {
+						closeFn()
+						return
+					}
+					continue
+				}
 				if !s.wsSessionStillValid(tokenStr, claims, hadTaskAccess, hadPresenceAccess, hadAgentAccess) {
 					closeFn()
 					return

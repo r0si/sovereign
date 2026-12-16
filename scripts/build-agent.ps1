@@ -15,16 +15,13 @@ try {
         @{ GOOS="darwin"; GOARCH="amd64"; dir="internal/payload/agent"; out="sovereign-agent-darwin" }
     )
 
-    # Verify Windows stager too
-    $stagerTarget = @{ GOOS="windows"; GOARCH="amd64"; dir="internal/payload/agent_stager"; out="sovereign-stager.exe" }
-
     $failures = 0
     $successes = 0
 
     Write-Host "=== Agent Cross-Compilation Matrix ===" -ForegroundColor Cyan
     Write-Host ""
 
-    foreach ($t in $targets + @($stagerTarget)) {
+    foreach ($t in $targets) {
         $env:GOOS = $t.GOOS
         $env:GOARCH = $t.GOARCH
         $env:CGO_ENABLED = "0"

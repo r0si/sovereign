@@ -16,8 +16,12 @@ import (
 // gates apply before any credential processing. There is no browser UI served here;
 // the Windows desktop client is the only console.
 func (s *Server) registerOperatorPublicRoutes(engine *gin.Engine) {
-	loginRateLimiter := middleware.NewRateLimiter(s.ctx, LoginRequestRate, LoginRateWindow)
-	engine.POST("/api/login", s.operatorPlaneGuard(), loginRateLimiter.Limit(), middleware.RequestBodyLimit(MaxJSONBodySize), s.handleLogin)
+	// The single-exe desktop has no account and no password: the login route
+	// is not registered at all in that mode.
+	if !s.noAccountAuth {
+		loginRateLimiter := middleware.NewRateLimiter(s.ctx, LoginRequestRate, LoginRateWindow)
+		engine.POST("/api/login", s.operatorPlaneGuard(), loginRateLimiter.Limit(), middleware.RequestBodyLimit(MaxJSONBodySize), s.handleLogin)
+	}
 	operatorWSRateLimiter := middleware.NewRateLimiter(s.ctx, 10, time.Minute)
 	engine.GET("/ws", operatorWSRateLimiter.Limit(), s.handleWebSocket)
 	engine.GET("/ws/operator", operatorWSRateLimiter.Limit(), s.operatorPlaneGuard(), s.handleOperatorWS)

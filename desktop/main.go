@@ -31,6 +31,24 @@ func main() {
 
 	proxy := NewProxy()
 
+	// Single-exe architecture: the teamserver runs in this process and the
+	// operator console is loopback-only with no account or password.
+	consoleURL, stopTeamserver, err := startEmbeddedTeamserver(cfgDir)
+	if err != nil {
+		slog.Error("failed to start embedded teamserver", "err", err)
+		os.Exit(1)
+	}
+	defer stopTeamserver()
+	tlsCfg, err := BuildTLSConfig(TLSModeInsecure, "")
+	if err != nil {
+		slog.Error("failed to build loopback TLS config", "err", err)
+		os.Exit(1)
+	}
+	if err := proxy.SetTarget(consoleURL, tlsCfg); err != nil {
+		slog.Error("failed to point desktop proxy at embedded teamserver", "err", err)
+		os.Exit(1)
+	}
+
 	// Dedicated loopback listener so WebSocket Upgrade (/ws) works natively
 	// alongside Wails AssetServer (WebView2's virtual host intercepts HTTP
 	// resources but does not upgrade WebSocket connections).
@@ -74,6 +92,8 @@ func main() {
 	})
 	if err != nil {
 		slog.Error("wails desktop exited with error", "err", err)
+		stopTeamserver()
 		os.Exit(1)
 	}
+	stopTeamserver()
 }

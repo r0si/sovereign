@@ -101,7 +101,10 @@ func NewApp(proxy *Proxy, proxyBaseURL string, store *ProfileStore, prefsPath st
 			NotifyOnNewBeacon: true,
 		},
 		active: ConnectionState{
+			Connected:    true,
+			ProfileName:  "Local Teamserver",
 			ProxyBaseURL: proxyBaseURL,
+			ProxyToken:   proxy.Token(),
 		},
 	}
 	app.loadPrefs()

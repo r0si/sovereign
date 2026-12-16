@@ -34,7 +34,7 @@ func (s *Server) registerMiscRoutes(auth *gin.RouterGroup) {
 	screenshotRate := middleware.NewRateLimiter(s.ctx, 120, time.Minute)
 	s.operatorEngine().GET("/screenshots/:agent_id/:filename",
 		s.operatorPlaneGuard(),
-		middleware.AuthRequired(s.db),
+		s.operatorAuth(),
 		middleware.RequirePermission(db.PermAgentsRead),
 		screenshotRate.Limit(),
 		s.handleServeScreenshot)

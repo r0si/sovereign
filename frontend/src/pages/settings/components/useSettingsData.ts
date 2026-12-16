@@ -4,7 +4,7 @@ import { paths } from "@/lib/api-paths";
 import { errorText } from "@/lib/errors";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
-import type { AgentForm, MalleableForm, PasswordForm, ServerForm, SettingsData } from "./types";
+import type { AgentForm, MalleableForm, ServerForm, SettingsData } from "./types";
 
 const defaultAgentForm = (): AgentForm => ({
   interval: 5,
@@ -47,7 +47,6 @@ export function useSettingsData() {
   const [agentForm, setAgentForm] = useState<AgentForm>(defaultAgentForm);
   const [serverForm, setServerForm] = useState<ServerForm>(defaultServerForm);
   const [malleableForm, setMalleableForm] = useState<MalleableForm>(defaultMalleableForm);
-  const [passwordForm, setPasswordForm] = useState<PasswordForm>({ current: "", next: "", confirm: "" });
   const [theme, setTheme] = useState("light");
   const [language, setLanguage] = useState("zh");
 
@@ -121,8 +120,6 @@ export function useSettingsData() {
     setServerForm,
     malleableForm,
     setMalleableForm,
-    passwordForm,
-    setPasswordForm,
     theme,
     setTheme,
     language,

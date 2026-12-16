@@ -69,6 +69,29 @@ func (s *Server) newPlaneEngine() *gin.Engine {
 	return r
 }
 
+// operatorAuth is the operator-plane auth middleware: the desktop single-exe
+// runs with no account or password (AutoOperator), while a headless server
+// keeps the session cookie + API-key path.
+func (s *Server) operatorAuth() gin.HandlerFunc {
+	if s.noAccountAuth {
+		return middleware.AutoOperator(s.db)
+	}
+	return middleware.AuthRequired(s.db)
+}
+
+// operatorCSRF is empty in no-account mode: there is no session cookie to bind.
+func (s *Server) operatorCSRF() gin.HandlerFunc {
+	if s.noAccountAuth {
+		return func(c *gin.Context) { c.Next() }
+	}
+	return middleware.CSRFProtect()
+}
+
+// EnableNoAccountAuth switches the operator plane to the desktop single-exe
+// model: the local console needs no account and no password. Call before
+// SetupRoutes.
+func (s *Server) EnableNoAccountAuth() { s.noAccountAuth = true }
+
 // consoleEnabled reports whether this instance serves the operator plane.
 //
 // Nil-safe and lock-guarded like malleableEnabled: it is read from route

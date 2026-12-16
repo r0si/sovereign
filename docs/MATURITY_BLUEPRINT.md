@@ -16,7 +16,7 @@ sovereign/
 │   ├── server/                 # teamservre 入口
 │   ├── sign-release/           # Ed25519 热更新签名（OTA trust root）
 │   ├── reset-password/
-│   └── …                       # dbq, healthcheck, checkopenapi
+│   └── …                       # dbq, checkopenapi
 ├── internal/
 │   ├── config/                 # yaml + env 校验、热重载 token
 │   ├── crypto/                 # HKDF / X25519+AES-GCM session / Ed25519 / loot 静态加密
@@ -30,7 +30,6 @@ sovereign/
 │   │   │   ├── sleepmask*.go    #   config 缓冲掩码 + 间接 NtDelayExecution
 │   │   ├── injection_*.go / edr_*.go / cleanup_*.go
 │   │   │   └── agent_lifecycle.go  # persistence / uninstall / self_update
-│   │   ├── agent_stager/       #   stager（分阶段加载）
 │   │   ├── loader/             #   reflective loader 辅助
 │   │   └── update_signing.go   #   server 侧 OTA 私钥托管
 │   ├── plugin/                 # manifest 插件运行时（stdin JSON / 进程 guard / WASM 层 / 包签名）
@@ -191,7 +190,7 @@ sha256 → Ed25519 签名 → JSON envelope `{url,signature}` → agent **仅用
 
 危险任务（~70）强制 approval；`opsec.PreFlight` 规则引擎按风险分级；ROE
 CIDR allow/deny；`LogAuditRecord` 覆盖 self_update、lateral 等；日志字段在
-`logfields` 统一脱敏。目标：**功能可用 + 责任链可追**。
+日志输出统一脱敏。目标：**功能可用 + 责任链可追**。
 
 ### 2.10 C Implant（`proto/c-implant`）
 
@@ -402,7 +401,7 @@ killswitch: 持久化后丢弃 key → 无法解密后续任务 → 冷却退出
 - [x] ~70 危险任务 approval gate 不可绕过（API + UI）（`tasktypes.go` 注册表派发；两处门禁均有测试）
 - [x] `opsec.PreFlight` 在 dispatch 前执行
 - [x] ROE CIDR deny 优先于 allow
-- [x] 日志脱敏（token/secret/凭据不出明文）（`logfields` 统一脱敏）
+- [x] 日志脱敏（token/secret/凭据不出明文）
 - [x] kill-switch / uninstall 清凭据残留
 
 ### 实现卫生

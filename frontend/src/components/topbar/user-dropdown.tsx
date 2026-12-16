@@ -2,12 +2,10 @@
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/lib/store";
-import { signOutAndDisconnect } from "@/lib/session";
-import { toastSoon } from "@/lib/toast";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Settings, Shield, LogOut, ChevronDown } from "lucide-react";
+import { Settings, Shield, ChevronDown } from "lucide-react";
 
 export function UserDropdown() {
   const navigate = useNavigate();
@@ -46,12 +44,6 @@ export function UserDropdown() {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate("/audit")}>
           <Shield className="size-4" />{t("topbar.audit_log")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive"
-          onClick={() => { void signOutAndDisconnect().then((ok) => { if (!ok) toastSoon((toast) => toast.error(t("topbar.toast.logout_failed"))); }); }}>
-          <LogOut className="size-4" />
-          {t("topbar.logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

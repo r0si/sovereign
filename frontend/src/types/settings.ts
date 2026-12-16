@@ -91,12 +91,6 @@ export interface MalleableForm {
   append: string;
 }
 
-export interface PasswordForm {
-  current: string;
-  next: string;
-  confirm: string;
-}
-
 export interface PurgeDays {
   tasks: string;
   audit: string;

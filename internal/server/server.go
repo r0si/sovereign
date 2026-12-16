@@ -208,9 +208,13 @@ type Server struct {
 	configReloader *ConfigReloader
 	backupManager  *BackupManager
 	configPath     string
-	ctx            context.Context
-	ctxCancel      context.CancelFunc
-	wg             sync.WaitGroup
+	// noAccountAuth is the desktop single-exe operator mode: no login, no
+	// session cookie, no CSRF — the operator plane is loopback-only and every
+	// request is attributed to the single operator row.
+	noAccountAuth bool
+	ctx           context.Context
+	ctxCancel     context.CancelFunc
+	wg            sync.WaitGroup
 	// updateWg tracks the hot-update goroutine. It is deliberately separate
 	// from wg: the update ends by shutting the server down, and a worker
 	// that waits for the waitgroup it belongs to can never be released.
@@ -1022,8 +1026,10 @@ func (s *Server) SetupRoutes() { // config-lock: boot, before the listener serve
 func (s *Server) registerOperatorPlane(engine *gin.Engine) {
 	auth := engine.Group("/")
 	auth.Use(s.operatorPlaneGuard())
-	auth.Use(middleware.AuthRequired(s.db))
-	auth.Use(middleware.CSRFProtect())
+	auth.Use(s.operatorAuth())
+	if !s.noAccountAuth {
+		auth.Use(s.operatorCSRF())
+	}
 	// JSON routes share a small default. Multipart uploads and the raw bundle
 	// verifier enforce their own larger limits inside the handler.
 	auth.Use(func(c *gin.Context) {
@@ -1067,8 +1073,8 @@ func (s *Server) registerOperatorPlane(engine *gin.Engine) {
 	// /api/v1/health stays exempt so container/orchestrator probes keep working.
 	restAPI := engine.Group("/api/v1")
 	restAPI.Use(s.operatorPlaneGuardExcept("/api/v1/health"))
-	restAPI.Use(middleware.AuthRequired(s.db))
-	restAPI.Use(middleware.CSRFProtect())
+	restAPI.Use(s.operatorAuth())
+	restAPI.Use(s.operatorCSRF())
 	restAPI.Use(middleware.RequestBodyLimit(MaxJSONBodySize))
 	restAPI.Use(s.apiRateLimiter.LimitByUser())
 	{

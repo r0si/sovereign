@@ -3,7 +3,6 @@ import { useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import ScrollToTop from "@/components/ScrollToTop";
 import GlobalInteractDock from "@/components/GlobalInteractDock";
 import TelemetryCollector from "@/components/TelemetryCollector";
-import SessionTimeoutWarning from "@/components/SessionTimeoutWarning";
 import RateLimitBanner from "@/components/RateLimitBanner";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import WsOutboxToast from "@/components/WsOutboxToast";
@@ -28,8 +27,6 @@ const UpdateDialog = lazy(() =>
 const AgentStatusBanner = lazy(() => import("@/components/AgentStatusBanner"));
 const ShortcutsHelp = lazy(() => import("@/components/ShortcutsHelp"));
 const CommandPalette = lazy(() => import("@/components/CommandPalette"));
-const DesktopServerBar = lazy(() => import("@/components/DesktopServerBar"));
-import { isDesktop } from "@/lib/desktopBridge";
 import { useLocation } from "react-router-dom";
 import { useAppStore, selectSidebarWidth } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -149,11 +146,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         >
           <TopBar onMenuToggle={handleMenuToggle} />
         </Suspense>
-        {isDesktop() && (
-          <Suspense fallback={null}>
-            <DesktopServerBar />
-          </Suspense>
-        )}
         <main
           id="main-content"
           tabIndex={-1}
@@ -203,7 +195,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <TelemetryCollector />
       {/* Session/link banners live inside the authenticated shell: they need
           the full dictionary and have nothing to say on the login page. */}
-      <SessionTimeoutWarning />
       <RateLimitBanner />
       <NetworkStatusBanner />
       <WsOutboxToast />

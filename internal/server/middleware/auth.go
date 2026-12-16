@@ -377,6 +377,51 @@ func clearSessionCookie(c *gin.Context) {
 	SetCookieWithSameSite(c, "sovereign_session", "", -1, "/", CookieSecure, true, http.SameSiteLaxMode)
 }
 
+// AutoOperator is the single-exe desktop operator auth: the embedded teamserver
+// has no account and no password for the local console. Loopback console
+// requests are attributed to the single operator row. Non-loopback requests
+// (a remote client, a misconfigured bind) fall back to the normal session/API-key
+// auth so enabling one binary never exposes an unauthenticated remote operator API.
+func AutoOperator(database *gorm.DB) gin.HandlerFunc {
+	apiKeyAuth := AuthRequired(database)
+	return func(c *gin.Context) {
+		if !loopbackPeer(c.Request.RemoteAddr) {
+			apiKeyAuth(c)
+			return
+		}
+		if c.GetHeader("X-API-Key") != "" {
+			apiKeyAuth(c)
+			return
+		}
+		var user db.User
+		if err := database.Where("is_active = ? AND role = ?", true, db.RoleAdmin).Order("id asc").First(&user).Error; err != nil {
+			// No seeded admin (restored DB, manual purge): create the local
+			// operator with an unusable password hash — login is never offered.
+			user = db.User{Username: "operator", Role: db.RoleAdmin, IsActive: true}
+			if createErr := database.Create(&user).Error; createErr != nil {
+				respondError(c, http.StatusServiceUnavailable, "operator unavailable")
+				c.Abort()
+				return
+			}
+		}
+		c.Set("user_id", user.ID)
+		c.Set("user", user.Username)
+		c.Set("user_role", user.Role)
+		c.Set(TenantIDContextKey, user.TenantID)
+		c.Next()
+	}
+}
+
+// loopbackPeer reports whether the direct peer is loopback.
+func loopbackPeer(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(remoteAddr))
+	if err != nil {
+		host = strings.TrimSpace(remoteAddr)
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // AuthRequired middleware for web UI - validates JWT + DB user active
 func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {

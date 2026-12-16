@@ -30,7 +30,6 @@ const MAIN_PAGES: Record<string, ReturnType<typeof lazyPage>> = Object.fromEntri
   Object.entries(ROUTE_PAGE_IMPORTS).map(([name, load]) => [name, lazyPage(load)]),
 );
 
-const ConnectPage = lazyPage(() => import("@/pages/connect/ConnectPage"));
 const BeaconDetailPage = lazyPage(() => import("@/pages/beacons/detail/BeaconDetailPage"));
 const BeaconConfigPage = lazyPage(() => import("@/pages/beacons/detail/config/ConfigPage"));
 const BeaconFilesPage = lazyPage(() => import("@/pages/beacons/detail/files/FilesPage"));
@@ -167,14 +166,14 @@ function RouteErrorBoundary({ routeKey, children }: { routeKey: string; children
 export const router = createBrowserRouter([
   {
     path: "/",
-    // The Windows desktop client is the only console. The root always starts
-    // at server selection/login; there is no browser login page.
-    element: <Navigate to="/connect" replace />,
+    // Single-exe desktop architecture: no account, no password, no server
+    // picker. The console opens straight into the dashboard.
+    element: <Navigate to="/dashboard" replace />,
     errorElement: <RouterErrorView />,
   },
   {
     path: "/connect",
-    element: withSuspense(<ConnectPage />),
+    element: <Navigate to="/dashboard" replace />,
     errorElement: <RouterErrorView />,
   },
   {

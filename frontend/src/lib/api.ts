@@ -3,7 +3,6 @@ import { subscribeTyped } from "./typed-ws";
 import { logger } from "./logger";
 import { paths } from "./api-paths";
 import { TASK_HARD_TIMEOUT_MS, TASK_HIDDEN_POLL_MS, TASK_POLL_INTERVAL_MS, TASK_SOFT_TIMEOUT_MS } from "./task-poll";
-import { clearDesktopProxyBaseURL, disconnectServer, isDesktop } from "./desktopBridge";
 
 const TIMEOUT_MS = 30000;
 
@@ -97,28 +96,19 @@ export function formatThrownError(e: unknown): string {
 }
 
 export function handleUnauthorized(res: Pick<Response, "status">): void {
-  // Only session expiry (401) forces re-login. 403 = authenticated but denied — stay put.
+  // Single-exe console: there is no login screen and no session to renew. A
+  // 401 from the loopback embedded teamserver means the process is restarting
+  // or the proxy lost its target; a plain reload re-establishes both.
   if (res.status !== 401 || typeof window === "undefined") return;
   const p = window.location.pathname;
   if (p === "/connect" || p === "/connect/") return;
   if (authRedirecting) return;
   authRedirecting = true;
 
-  // Defer so concurrent 401s collapse into one navigation
+  // Defer so concurrent 401s collapse into one reload
   if (authRedirectTimer) clearTimeout(authRedirectTimer);
   authRedirectTimer = setTimeout(() => {
-    if (isDesktop()) {
-      // The desktop proxy carries the authenticated session; sever it before
-      // returning to the connection screen so a stale cookie cannot be reused.
-      void disconnectServer()
-        .catch(() => { /* proxy teardown is best-effort before sign-in */ })
-        .finally(() => {
-          clearDesktopProxyBaseURL();
-          window.location.href = "/connect?expired=1";
-        });
-      return;
-    }
-    window.location.href = "/connect?expired=1";
+    window.location.replace("/");
   }, 80);
 }
 
@@ -130,7 +120,7 @@ export function handleUnauthorized(res: Pick<Response, "status">): void {
 export function probeSessionExpiry(): void {
   if (typeof window === "undefined" || window.location.pathname === "/connect") return;
   fetch(buildUrl(paths.auth.me), { credentials: "include" })
-    .then((res) => handleUnauthorized(res))
+    .then((res) => { if (res.status === 401) window.location.replace("/"); })
     .catch((err) => {
       // Network blip: rely on the reconnect path. Logged (not swallowed) so
       // a persistently failing probe is diagnosable in telemetry.
