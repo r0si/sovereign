@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -133,9 +134,6 @@ func (s *ProfileStore) Get(id string) (ServerProfile, bool) {
 func (s *ProfileStore) Upsert(p ServerProfile, plainPassword string) (ServerProfile, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.URL = strings.TrimRight(strings.TrimSpace(p.URL), "/")
-	if p.Name == "" {
-		return ServerProfile{}, errors.New("profile name is required")
-	}
 	u, err := url.Parse(p.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ServerProfile{}, errors.New("server url must be a valid http:// or https:// address")
@@ -160,6 +158,17 @@ func (s *ProfileStore) Upsert(p ServerProfile, plainPassword string) (ServerProf
 		}
 	} else {
 		p.ID = uuid.NewString()
+	}
+
+	// A profile name is optional: when left blank, keep the existing entry's
+	// name on edit, otherwise derive one from the server URL so saved profiles
+	// remain identifiable.
+	if p.Name == "" {
+		if idx >= 0 && s.profiles[idx].Name != "" {
+			p.Name = s.profiles[idx].Name
+		} else {
+			p.Name = defaultProfileName(u)
+		}
 	}
 
 	if !p.RememberPassword {
@@ -188,6 +197,24 @@ func (s *ProfileStore) Upsert(p ServerProfile, plainPassword string) (ServerProf
 		return ServerProfile{}, err
 	}
 	return p, nil
+}
+
+// defaultProfileName derives a display name for a profile created without one:
+// the server host, with the port when it is non-default, or "Teamserver".
+func defaultProfileName(u *url.URL) string {
+	if u == nil {
+		return "Teamserver"
+	}
+	host := u.Hostname()
+	if host == "" {
+		return "Teamserver"
+	}
+	if port := u.Port(); port != "" {
+		if (u.Scheme == "http" && port != "80") || (u.Scheme == "https" && port != "443") {
+			return net.JoinHostPort(host, port)
+		}
+	}
+	return host
 }
 
 // TouchLastConnected updates LastConnectedAt for a profile and persists it.

@@ -103,3 +103,32 @@ func TestProfileStore_CorruptCiphertextDegradesGracefully(t *testing.T) {
 		t.Fatalf("expected (\"\", true), got (%q, %v)", pw, decErr)
 	}
 }
+
+func TestProfileStore_BlankNameIsOptional(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profiles.json")
+	store, err := NewProfileStore(path, xorProtector{})
+	if err != nil {
+		t.Fatalf("NewProfileStore: %v", err)
+	}
+
+	saved, err := store.Upsert(ServerProfile{
+		URL:     "https://10.0.0.5:8443/",
+		TLSMode: TLSModePin,
+	}, "")
+	if err != nil {
+		t.Fatalf("Upsert blank name: %v", err)
+	}
+	if saved.Name != "10.0.0.5:8443" {
+		t.Fatalf("derived profile name = %q, want %q", saved.Name, "10.0.0.5:8443")
+	}
+
+	// Editing an existing entry with a blank name keeps its current name.
+	saved.Name = ""
+	updated, err := store.Upsert(saved, "")
+	if err != nil {
+		t.Fatalf("Upsert edit blank name: %v", err)
+	}
+	if updated.Name != "10.0.0.5:8443" {
+		t.Fatalf("edit blank name = %q, want preserved %q", updated.Name, "10.0.0.5:8443")
+	}
+}
