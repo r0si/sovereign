@@ -102,6 +102,11 @@ OverviewView::OverviewView(core::AppState* state,
         connect(m_state, &core::AppState::beaconUpserted, this, &OverviewView::syncFromAppState);
         connect(m_state, &core::AppState::beaconRemoved, this, &OverviewView::syncFromAppState);
         connect(m_state, &core::AppState::listenersChanged, this, &OverviewView::syncFromAppState);
+        connect(m_state, &core::AppState::eventsReset, this, [this]() {
+            if (m_eventModel) {
+                m_eventModel->setEvents(m_state->events());
+            }
+        });
         connect(m_state, &core::AppState::eventAppended, this, &OverviewView::onEventAppended);
         connect(m_state, &core::AppState::taskUpdated, this, &OverviewView::onTaskUpdated);
         syncFromAppState();

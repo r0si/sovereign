@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/models.h"
+#include "net/api_client.h"
 
 #include <QDialog>
 #include <QList>
@@ -14,7 +15,6 @@ class QPushButton;
 class QTabWidget;
 
 namespace sovereign::net {
-class ApiClient;
 class ServerLauncher;
 } // namespace sovereign::net
 
@@ -68,6 +68,7 @@ private:
 
     sovereign::net::ApiClient* m_apiClient = nullptr;
     sovereign::net::ServerLauncher* m_launcher = nullptr;
+    sovereign::net::ApiClient::ConnectionSnapshot m_prevApiSnapshot;
     bool m_ownsApiClient = false;
     bool m_ownsLauncher = false;
 

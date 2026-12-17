@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -78,6 +79,10 @@ protected:
 
 private slots:
     void onTaskUpdated(const sovereign::core::Task& task);
+    void onBeaconOutputChunk(const QString& beaconId,
+                             const QString& taskId,
+                             const QString& chunk,
+                             const QString& streamKind);
     void onBeaconUpserted(const sovereign::core::Beacon& beacon);
     void findNext();
     void findPrevious();
@@ -140,6 +145,7 @@ private:
 
     QHash<QString, QString> m_lastTaskOutput;
     QHash<QString, QString> m_lastTaskStatus;
+    QSet<QString> m_streamedTaskIds;
 };
 
 } // namespace sovereign::ui

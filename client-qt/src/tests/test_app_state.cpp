@@ -204,6 +204,56 @@ private slots:
         const auto buttons = dlg.findChildren<QPushButton*>();
         QVERIFY(buttons.size() >= 2);
     }
+
+    void resetForServerSwitchClearsStateAndConnectDialogRestoresOnReject() {
+        sovereign::core::AppState state;
+        QSignalSpy beaconsSpy(&state, &sovereign::core::AppState::beaconsReset);
+        QSignalSpy listenersSpy(&state, &sovereign::core::AppState::listenersChanged);
+        QSignalSpy eventsSpy(&state, &sovereign::core::AppState::eventsReset);
+        QSignalSpy metaSpy(&state, &sovereign::core::AppState::connectionMetaChanged);
+
+        sovereign::core::Beacon b;
+        b.id = QStringLiteral("b-old");
+        state.setBeacons({b});
+        sovereign::core::Listener l;
+        l.id = QStringLiteral("l-old");
+        state.setListeners({l});
+        state.handleWsFrame(QStringLiteral("event"), QJsonObject{{QStringLiteral("message"), QStringLiteral("old")}});
+        state.setConnectionMeta(QStringLiteral("https://old.example:8000"), true, 15);
+
+        beaconsSpy.clear();
+        listenersSpy.clear();
+        eventsSpy.clear();
+        metaSpy.clear();
+
+        state.resetForServerSwitch();
+        QVERIFY(state.beacons().isEmpty());
+        QVERIFY(state.listeners().isEmpty());
+        QVERIFY(state.events().isEmpty());
+        QVERIFY(!state.wsConnected());
+        QCOMPARE(state.wsLatencyMs(), -1);
+        QCOMPARE(beaconsSpy.count(), 1);
+        QCOMPARE(listenersSpy.count(), 1);
+        QCOMPARE(eventsSpy.count(), 1);
+        QCOMPARE(metaSpy.count(), 1);
+
+        // ConnectDialog must restore ApiClient state if rejected after a failed switch attempt.
+        sovereign::net::ApiClient api;
+        api.setBaseUrl(QUrl(QStringLiteral("https://original.local:8443")));
+        api.trustHostFingerprint(QStringLiteral("original.local"), QStringLiteral("AA:BB:CC:DD"));
+
+        sovereign::net::ServerLauncher launcher;
+        sovereign::ui::ConnectDialog dlg(&api, &launcher);
+
+        // Simulate failed attempt mutating ApiClient before user cancels.
+        api.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:1")));
+        api.untrustHost(QStringLiteral("original.local"));
+        dlg.reject();
+
+        QCOMPARE(api.baseUrl(), QUrl(QStringLiteral("https://original.local:8443")));
+        QCOMPARE(api.lookupExpectedFingerprint(QStringLiteral("original.local")),
+                 QStringLiteral("AA:BB:CC:DD"));
+    }
 };
 
 QTEST_MAIN(AppStateTest)

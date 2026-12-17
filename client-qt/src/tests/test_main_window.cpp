@@ -21,6 +21,7 @@
 #include "ui/dialogs/command_palette.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
+#include "ui/views/beacon_inspector_drawer.h"
 
 namespace {
 
@@ -259,6 +260,36 @@ private slots:
 
         QVERIFY(win.statusBar() != nullptr);
         QCOMPARE(win.statusBar()->height(), 28);
+    }
+
+    void resetForServerSwitchClosesTabsClearsInspectorAndResetsDomains() {
+        sovereign::core::AppState state;
+        DummyTransport transport;
+        sovereign::ui::MainWindow win(&state, &transport);
+
+        auto* workspaceDock = win.findChild<QDockWidget*>(QStringLiteral("workspaceDock"));
+        auto* inspectorDock = win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer"));
+        QVERIFY(workspaceDock != nullptr);
+        QVERIFY(inspectorDock != nullptr);
+
+        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("B1 Terminal"),
+                             new QLabel(QStringLiteral("Terminal")));
+        QCOMPARE(win.workspaceTabCount(), 1);
+        QVERIFY(!workspaceDock->isHidden());
+
+        sovereign::core::Beacon b;
+        b.id = QStringLiteral("b1");
+        b.hostname = QStringLiteral("DC01");
+        win.beaconInspector()->setBeacon(b);
+        win.setInspectorVisible(true);
+        QVERIFY(win.beaconInspector()->hasBeacon());
+        QVERIFY(!inspectorDock->isHidden());
+
+        win.resetForServerSwitch();
+        QCOMPARE(win.workspaceTabCount(), 0);
+        QVERIFY(workspaceDock->isHidden());
+        QVERIFY(!win.beaconInspector()->hasBeacon());
+        QVERIFY(inspectorDock->isHidden());
     }
 };
 

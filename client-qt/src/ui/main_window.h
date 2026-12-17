@@ -86,6 +86,7 @@ public:
     BeaconInspectorDrawer* beaconInspector() const;
 
     void setTrayEnabledForTesting(bool enabled);
+    void resetForServerSwitch();
     void quitApplication();
     void setShutdownCallback(std::function<void()> cb);
 

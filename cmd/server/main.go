@@ -147,11 +147,21 @@ func main() {
 	// Signal handling for graceful shutdown
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	shutdownCh := make(chan struct{}, 1)
+
+	if *localLoopbackNoAuth {
+		go watchStdinForShutdown(os.Stdin, shutdownCh)
+	}
 
 	go func() {
-		sig := <-sigCh
-		slog.Info("Received signal, shutting down...", "signal", sig)
-		srv.Shutdown()
+		select {
+		case sig := <-sigCh:
+			slog.Info("Received signal, shutting down...", "signal", sig)
+			srv.Shutdown()
+		case <-shutdownCh:
+			slog.Info("Local mode stdin closed, shutting down...")
+			srv.Shutdown()
+		}
 		// Second signal forces hard exit
 		<-sigCh
 		slog.Warn("Received second signal, forcing exit")

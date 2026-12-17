@@ -587,6 +587,23 @@ void MainWindow::setTrayEnabledForTesting(bool enabled) {
     m_trayEnabledOverride = enabled;
 }
 
+void MainWindow::resetForServerSwitch() {
+    while (m_workspaceTabs && m_workspaceTabs->count() > 0) {
+        onWorkspaceTabCloseRequested(0);
+    }
+    m_workspaceTabWidgets.clear();
+    if (m_workspaceDock) {
+        m_workspaceDock->hide();
+    }
+    if (m_beaconInspector) {
+        m_beaconInspector->clear();
+    }
+    setInspectorVisible(false);
+    m_domainInitialized.fill(false);
+    switchDomain(m_currentDomain);
+    refreshStatusBar();
+}
+
 void MainWindow::quitApplication() {
     m_forceQuit = true;
     saveLayoutSettings();
@@ -686,6 +703,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     saveLayoutSettings();
     invokeShutdownOnce();
     event->accept();
+    QCoreApplication::quit();
 }
 
 void MainWindow::onWorkspaceTabCloseRequested(int index) {

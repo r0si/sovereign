@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -115,4 +117,20 @@ func applyLocalModeConfig(cfg *config.Config, consoleListen string, localLoopbac
 	}
 
 	return nil
+}
+
+// watchStdinForShutdown drains r until EOF or read error and signals shutdownCh
+// so local managed launches on Windows (where QProcess::terminate only posts
+// WM_CLOSE to GUI windows) shut down cleanly when the parent closes stdin.
+func watchStdinForShutdown(r io.Reader, shutdownCh chan<- struct{}) {
+	if r == nil || shutdownCh == nil {
+		return
+	}
+	if _, err := io.Copy(io.Discard, r); err != nil {
+		slog.Debug("Local mode stdin reader ended", "err", err)
+	}
+	select {
+	case shutdownCh <- struct{}{}:
+	default:
+	}
 }

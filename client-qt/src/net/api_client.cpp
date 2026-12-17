@@ -122,6 +122,28 @@ void ApiClient::setBaseUrl(const QUrl& url) {
     m_sessionExpiredEmitted = false;
 }
 
+ApiClient::ConnectionSnapshot ApiClient::snapshotConnection() const {
+    return {
+        m_baseUrl,
+        m_trustedFingerprints,
+        m_hasClientCert,
+        m_clientCert,
+        m_clientCaChain,
+        m_clientKey,
+        m_sessionExpiredEmitted,
+    };
+}
+
+void ApiClient::restoreConnection(const ConnectionSnapshot& snapshot) {
+    m_baseUrl = snapshot.baseUrl;
+    m_trustedFingerprints = snapshot.trustedFingerprints;
+    m_hasClientCert = snapshot.hasClientCert;
+    m_clientCert = snapshot.clientCert;
+    m_clientCaChain = snapshot.clientCaChain;
+    m_clientKey = snapshot.clientKey;
+    m_sessionExpiredEmitted = snapshot.sessionExpiredEmitted;
+}
+
 void ApiClient::trustHostFingerprint(const QString& host, const QString& sha256Hex) {
     const QString normHost = normalizeHost(host);
     if (normHost.isEmpty()) return;
@@ -300,16 +322,17 @@ QNetworkRequest ApiClient::buildRequest(const QUrl& url, bool isMutation) const 
 }
 
 void ApiClient::login(const QString& username, const QString& password, ApiCallback cb) {
-    const QJsonObject payload{
-        {QStringLiteral("username"), username},
-        {QStringLiteral("password"), password},
-    };
-    const QByteArray jsonBytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    QUrlQuery form;
+    form.addQueryItem(QStringLiteral("username"), username);
+    form.addQueryItem(QStringLiteral("password"), password);
+    QByteArray formBytes = form.toString(QUrl::FullyEncoded).toUtf8();
+    // application/x-www-form-urlencoded treats '+' as space on the Go server (url.ParseQuery).
+    formBytes.replace("+", "%2B");
 
     sendRequest(QByteArrayLiteral("POST"),
                 QStringLiteral("/api/login"),
-                jsonBytes,
-                QStringLiteral("application/json"),
+                formBytes,
+                QStringLiteral("application/x-www-form-urlencoded"),
                 true,
                 false,
                 [this, cb = std::move(cb)](const QByteArray& body, int status, const QString& err) mutable {

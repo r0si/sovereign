@@ -191,7 +191,10 @@ void ServerLauncher::stopGracefully(int timeoutMs) {
     }
 
     m_stopping = true;
+    m_process->closeWriteChannel();
+#ifndef Q_OS_WIN
     m_process->terminate();
+#endif
     if (!m_process->waitForFinished(qMax(0, timeoutMs))) {
         m_process->kill();
         m_process->waitForFinished(1000);

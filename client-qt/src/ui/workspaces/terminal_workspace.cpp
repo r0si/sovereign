@@ -112,6 +112,8 @@ TerminalWorkspace::TerminalWorkspace(const core::Beacon& beacon,
     if (m_state) {
         connect(m_state, &core::AppState::taskUpdated,
                 this, &TerminalWorkspace::onTaskUpdated);
+        connect(m_state, &core::AppState::beaconOutputChunk,
+                this, &TerminalWorkspace::onBeaconOutputChunk);
         connect(m_state, &core::AppState::beaconUpserted,
                 this, &TerminalWorkspace::onBeaconUpserted);
     }
@@ -797,6 +799,7 @@ void TerminalWorkspace::onTaskUpdated(const core::Task& task) {
     if (m_lastTaskOutput.size() > kMaxTrackedTasks) {
         m_lastTaskOutput.clear();
         m_lastTaskStatus.clear();
+        m_streamedTaskIds.clear();
     }
 
     const bool hasId = !task.id.isEmpty();
@@ -839,11 +842,28 @@ void TerminalWorkspace::onTaskUpdated(const core::Task& task) {
         if (isError) {
             const QString label = hasId ? task.id : QStringLiteral("-");
             appendOutput(tr("[任务 #%1] 状态: %2").arg(label, task.status), QStringLiteral("error"));
-        } else if (isCompletedTaskStatus(task.status) && task.output.isEmpty()) {
+        } else if (isCompletedTaskStatus(task.status) && task.output.isEmpty() &&
+                   !(hasId && m_streamedTaskIds.contains(task.id))) {
             const QString label = hasId ? task.id : QStringLiteral("-");
             appendOutput(tr("[任务 #%1] 已完成").arg(label), QStringLiteral("success"));
         }
     }
+}
+
+void TerminalWorkspace::onBeaconOutputChunk(const QString& beaconId,
+                                            const QString& taskId,
+                                            const QString& chunk,
+                                            const QString& streamKind) {
+    if (beaconId != m_beacon.id || chunk.isEmpty()) {
+        return;
+    }
+    if (!taskId.isEmpty()) {
+        if (m_streamedTaskIds.size() > kMaxTrackedTasks) {
+            m_streamedTaskIds.clear();
+        }
+        m_streamedTaskIds.insert(taskId);
+    }
+    appendOutput(chunk, streamKind.isEmpty() ? QStringLiteral("stdout") : streamKind);
 }
 
 void TerminalWorkspace::onBeaconUpserted(const core::Beacon& beacon) {

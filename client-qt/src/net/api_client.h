@@ -18,11 +18,23 @@ class ApiClient : public TransportIface {
     Q_OBJECT
 
 public:
+    struct ConnectionSnapshot {
+        QUrl baseUrl;
+        QHash<QString, QString> trustedFingerprints;
+        bool hasClientCert = false;
+        QSslCertificate clientCert;
+        QList<QSslCertificate> clientCaChain;
+        QSslKey clientKey;
+        bool sessionExpiredEmitted = false;
+    };
+
     explicit ApiClient(QObject* parent = nullptr);
     ~ApiClient() override = default;
 
     void setBaseUrl(const QUrl& url) override;
     QUrl baseUrl() const override { return m_baseUrl; }
+    ConnectionSnapshot snapshotConnection() const;
+    void restoreConnection(const ConnectionSnapshot& snapshot);
 
     void login(const QString& username, const QString& password, ApiCallback cb) override;
     void get(const QString& path, ApiCallback cb) override;

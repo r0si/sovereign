@@ -32,6 +32,7 @@ public:
     void setBeacons(const QList<Beacon>& list);
     void setListeners(const QList<Listener>& list);
     void setConnectionMeta(const QString& serverUrl, bool wsConnected, int latencyMs = -1);
+    void resetForServerSwitch();
     void handleWsFrame(const QString& type, const QJsonObject& payload);
 
 signals:
@@ -40,7 +41,12 @@ signals:
     void beaconRemoved(QString id);
     void newBeaconArrived(sovereign::core::Beacon beacon);
     void taskUpdated(sovereign::core::Task task);
+    void beaconOutputChunk(const QString& beaconId,
+                           const QString& taskId,
+                           const QString& chunk,
+                           const QString& streamKind);
     void listenersChanged();
+    void eventsReset();
     void eventAppended(sovereign::core::EventItem event);
     void connectionMetaChanged();
     void screenFrameReceived(const QString& beaconId, const QByteArray& imageBytes, const QString& rect);

@@ -12,6 +12,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QWebSocket>
 #include <QWebSocketServer>
 
@@ -275,6 +276,15 @@ private slots:
 
         QCOMPARE(server.requests.size(), 8);
         QCOMPARE(server.requests[0].path, QByteArray("/api/login"));
+        QCOMPARE(server.requests[0].headers.value("content-type"),
+                 QByteArray("application/x-www-form-urlencoded"));
+        {
+            const QUrlQuery loginForm(QString::fromUtf8(server.requests[0].body));
+            QCOMPARE(loginForm.queryItemValue(QStringLiteral("username"), QUrl::FullyDecoded),
+                     QStringLiteral("operator"));
+            QCOMPARE(loginForm.queryItemValue(QStringLiteral("password"), QUrl::FullyDecoded),
+                     QStringLiteral("secret"));
+        }
         QCOMPARE(server.requests[1].path, QByteArray("/api/me"));
         QCOMPARE(server.requests[2].path, QByteArray("/api/tasks"));
         QCOMPARE(server.requests[2].headers.value("x-csrf-token"), QByteArray("tok2"));
@@ -287,6 +297,28 @@ private slots:
         QCOMPARE(server.requests[6].body, QByteArray("raw-bytes"));
         QCOMPARE(server.requests[7].headers.value("x-csrf-token"), QByteArray("tok3"));
         QCOMPARE(server.requests[7].headers.value("accept"), QByteArray("text/event-stream"));
+
+        // Verify special form characters (+, &, =, space) survive application/x-www-form-urlencoded login.
+        bool specialDone = false;
+        api.login(QStringLiteral("op+admin"), QStringLiteral("p@ss+w0rd&1=2 ok"),
+                  [&](const QByteArray&, int status, const QString& err) {
+                      QVERIFY2(err.isEmpty(), qPrintable(err));
+                      QCOMPARE(status, 200);
+                      specialDone = true;
+                  });
+        QTRY_VERIFY_WITH_TIMEOUT(specialDone, 3000);
+        QCOMPARE(server.requests.size(), 10);
+        QCOMPARE(server.requests[8].path, QByteArray("/api/login"));
+        QCOMPARE(server.requests[8].headers.value("content-type"),
+                 QByteArray("application/x-www-form-urlencoded"));
+        QVERIFY(!server.requests[8].body.contains('+'));
+        {
+            const QUrlQuery specialForm(QString::fromUtf8(server.requests[8].body));
+            QCOMPARE(specialForm.queryItemValue(QStringLiteral("username"), QUrl::FullyDecoded),
+                     QStringLiteral("op+admin"));
+            QCOMPARE(specialForm.queryItemValue(QStringLiteral("password"), QUrl::FullyDecoded),
+                     QStringLiteral("p@ss+w0rd&1=2 ok"));
+        }
     }
 
     void sessionExpiredEmittedOnceOn401() {

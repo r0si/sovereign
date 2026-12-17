@@ -1,9 +1,11 @@
 package main
 
 import (
+	"io"
 	"net"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/r0si/sovereign/internal/config"
 )
@@ -143,4 +145,28 @@ func TestApplyLocalModeConfig(t *testing.T) {
 			t.Fatalf("ConsoleListen = %q, want 0.0.0.0:8001", cfg.Server.ConsoleListen)
 		}
 	})
+}
+
+func TestWatchStdinForShutdownSignalsOnEOF(t *testing.T) {
+	pr, pw := io.Pipe()
+	shutdownCh := make(chan struct{}, 1)
+	go watchStdinForShutdown(pr, shutdownCh)
+
+	if _, err := pw.Write([]byte("ping")); err != nil {
+		t.Fatalf("pipe write failed: %v", err)
+	}
+	select {
+	case <-shutdownCh:
+		t.Fatal("shutdownCh signaled before stdin EOF")
+	case <-time.After(25 * time.Millisecond):
+	}
+
+	if err := pw.Close(); err != nil {
+		t.Fatalf("pipe close failed: %v", err)
+	}
+	select {
+	case <-shutdownCh:
+	case <-time.After(time.Second):
+		t.Fatal("shutdownCh was not signaled on stdin EOF")
+	}
 }

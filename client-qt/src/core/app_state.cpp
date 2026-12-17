@@ -106,6 +106,19 @@ void AppState::setConnectionMeta(const QString& serverUrl, bool wsConnected, int
     emit connectionMetaChanged();
 }
 
+void AppState::resetForServerSwitch() {
+    m_beacons.clear();
+    m_beaconIndexById.clear();
+    m_listeners.clear();
+    m_events.clear();
+    m_wsConnected = false;
+    m_wsLatencyMs = -1;
+    emit beaconsReset();
+    emit listenersChanged();
+    emit eventsReset();
+    emit connectionMetaChanged();
+}
+
 void AppState::handleWsFrame(const QString& type, const QJsonObject& payload) {
     if (type == QLatin1String("beacon_checkin") ||
         type == QLatin1String("agent_online") ||
@@ -125,6 +138,38 @@ void AppState::handleWsFrame(const QString& type, const QJsonObject& payload) {
         type == QLatin1String("task_result") ||
         type == QLatin1String("task_update")) {
         updateTaskFromJson(payload);
+        return;
+    }
+
+    if (type == QLatin1String("task_output")) {
+        const QJsonObject obj = unwrapObject(payload, {"data"});
+        const QString agentId = extractId(obj, {"agent_id", "beacon_id", "beaconId", "id"});
+        const QString taskId = extractId(obj, {"task_id", "id"});
+        QString chunk = obj.value(QStringLiteral("chunk")).toString();
+        if (chunk.isEmpty()) {
+            chunk = obj.value(QStringLiteral("data")).toString();
+        }
+        if (!agentId.isEmpty() && !chunk.isEmpty()) {
+            emit beaconOutputChunk(agentId, taskId, chunk, QStringLiteral("stdout"));
+        }
+        return;
+    }
+
+    if (type == QLatin1String("shell_output")) {
+        const QJsonObject obj = unwrapObject(payload, {"payload"});
+        const QString agentId = extractId(obj, {"agent_id", "beacon_id", "beaconId", "id"});
+        const QString shellId = extractId(obj, {"shell_id", "task_id", "id"});
+        QString data = obj.value(QStringLiteral("data")).toString();
+        if (data.isEmpty()) {
+            data = obj.value(QStringLiteral("chunk")).toString();
+        }
+        const QString encoding = obj.value(QStringLiteral("encoding")).toString().trimmed().toLower();
+        if (encoding == QLatin1String("base64") && !data.isEmpty()) {
+            data = QString::fromUtf8(QByteArray::fromBase64(data.toLatin1()));
+        }
+        if (!agentId.isEmpty() && !data.isEmpty()) {
+            emit beaconOutputChunk(agentId, shellId, data, QStringLiteral("stdout"));
+        }
         return;
     }
 
@@ -240,6 +285,16 @@ void AppState::updateTaskFromJson(const QJsonObject& payload) {
     }
     if (task.beaconId.isEmpty()) {
         task.beaconId = extractId(payload, {"beaconId", "beacon_id", "agent_id"});
+    }
+    const QString explicitTaskType = obj.value(QStringLiteral("task_type")).toString();
+    if (!explicitTaskType.isEmpty()) {
+        task.type = explicitTaskType;
+    }
+    if (task.output.isEmpty()) {
+        const QString errText = obj.value(QStringLiteral("error")).toString();
+        if (!errText.isEmpty()) {
+            task.output = errText;
+        }
     }
     emit taskUpdated(task);
 }

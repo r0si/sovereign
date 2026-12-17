@@ -37,15 +37,15 @@ test:
 lint: vet
 	@echo "Install golangci-lint for full linting: https://golangci-lint.run/usage/install/"
 
-# ---------- Windows Desktop Client ----------
+# ---------- Windows Desktop Client (Qt 6 Widgets -> dist/sovereign-qt/) ----------
 
 desktop:
-	powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
+	powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 
-# Full C/S build pipeline: frontend embedded in the Wails client + Go server
+# Full C/S build pipeline: Qt 6 Widgets desktop client (dist/sovereign-qt/) + headless Go server
 build-all: desktop build
 
-# ---------- Cross-compilation (Teamserver only; the desktop client embeds frontend/out) ----------
+# ---------- Cross-compilation (Teamserver only; Qt client bundle is dist/sovereign-qt/) ----------
 
 build-linux:
 	GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -trimpath -buildvcs=false -o $(BINARY)-linux-amd64 ./cmd/server
@@ -96,8 +96,9 @@ help:
 	@echo "Sovereign Makefile"
 	@echo ""
 	@echo "  make build          Build the headless server for the host OS"
-	@echo "  make desktop        Build the Windows Wails desktop client"
-	@echo "  make build-all      Build the desktop client and the headless server"
+	@echo "  make desktop        Build the Windows Qt 6 desktop client (dist/sovereign-qt/)"
+	@echo "  make build-all      Build the Qt 6 desktop client (dist/sovereign-qt/) and the headless server"
+	@echo "  make bundle         Build the dist/sovereign-qt/ client bundle and headless server"
 	@echo "  make test           Run all Go tests"
 	@echo "  make vet            Run go vet"
 	@echo "  make tidy           Run go mod tidy"

@@ -68,6 +68,7 @@ void hydrateInitialState(sovereign::net::ApiClient& api, sovereign::core::AppSta
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName(QStringLiteral("Sovereign"));
     app.setApplicationName(QStringLiteral("SovereignQt"));
     app.setApplicationVersion(sovereign::appVersion());
@@ -119,6 +120,11 @@ int main(int argc, char* argv[]) {
         sovereign::ui::ConnectDialog dlg(&api, &launcher, &window);
         if (dlg.exec() == QDialog::Accepted) {
             ws.disconnectFromServer();
+            if (!dlg.isLocalManaged() && launcher.isRunning()) {
+                launcher.stopGracefully();
+            }
+            state.resetForServerSwitch();
+            window.resetForServerSwitch();
             state.setConnectionMeta(api.baseUrl().toString(), false, -1);
             ws.connectToServer(api.baseUrl());
             hydrateInitialState(api, state);

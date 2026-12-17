@@ -321,6 +321,78 @@ private slots:
                 input->text() == QStringLiteral("pwd") ||
                 input->text() == QStringLiteral("persist"));
     }
+
+    void streamedTaskOutputAndShellOutputFramesRenderOver4KB() {
+        sovereign::core::AppState state;
+        RecordingTransport transport;
+        const auto beacon = makeBeacon(QStringLiteral("b-stream"));
+
+        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+
+        // Build > 4 KB shell result split across multiple task_output frames, matching server_ws.go.
+        QString chunk1;
+        for (int i = 0; i < 120; ++i) {
+            chunk1 += QStringLiteral("stream-line-%1-0123456789abcdef\n").arg(i);
+        }
+        QString chunk2;
+        for (int i = 120; i < 240; ++i) {
+            chunk2 += QStringLiteral("stream-line-%1-0123456789abcdef\n").arg(i);
+        }
+        QVERIFY(chunk1.size() + chunk2.size() > 4096);
+
+        // Foreign beacon's task_output must be ignored.
+        state.handleWsFrame(QStringLiteral("task_output"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("b-other")},
+            {QStringLiteral("task_id"), 99},
+            {QStringLiteral("chunk"), QStringLiteral("FOREIGN-STREAM-DATA\n")},
+            {QStringLiteral("done"), true},
+            {QStringLiteral("seq"), 0},
+        });
+
+        state.handleWsFrame(QStringLiteral("task_output"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("b-stream")},
+            {QStringLiteral("task_id"), 42},
+            {QStringLiteral("chunk"), chunk1},
+            {QStringLiteral("done"), false},
+            {QStringLiteral("seq"), 0},
+        });
+        state.handleWsFrame(QStringLiteral("task_output"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("b-stream")},
+            {QStringLiteral("task_id"), 42},
+            {QStringLiteral("chunk"), chunk2},
+            {QStringLiteral("done"), true},
+            {QStringLiteral("seq"), 1},
+        });
+        // Trailing task_update carries status=completed, result_complete=false, and no result field.
+        state.handleWsFrame(QStringLiteral("task_update"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("b-stream")},
+            {QStringLiteral("task_id"), 42},
+            {QStringLiteral("task_type"), QStringLiteral("shell")},
+            {QStringLiteral("status"), QStringLiteral("completed")},
+            {QStringLiteral("command"), QStringLiteral("dir /s")},
+            {QStringLiteral("result_complete"), false},
+        });
+
+        // Unsolicited base64-encoded shell_output frame for the same beacon.
+        const QByteArray shellText("interactive-shell-line\n");
+        state.handleWsFrame(QStringLiteral("shell_output"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("b-stream")},
+            {QStringLiteral("shell_id"), QStringLiteral("sh_7")},
+            {QStringLiteral("data"), QString::fromLatin1(shellText.toBase64())},
+            {QStringLiteral("encoding"), QStringLiteral("base64")},
+        });
+
+        term.flushOutputNow();
+
+        auto* edit = term.findChild<QPlainTextEdit*>(QStringLiteral("terminalOutputView"));
+        QVERIFY(edit != nullptr);
+        const QString rendered = edit->toPlainText();
+        QVERIFY(rendered.contains(QStringLiteral("stream-line-0-0123456789abcdef")));
+        QVERIFY(rendered.contains(QStringLiteral("stream-line-239-0123456789abcdef")));
+        QVERIFY(rendered.contains(QStringLiteral("interactive-shell-line")));
+        QVERIFY(!rendered.contains(QStringLiteral("FOREIGN-STREAM-DATA")));
+        QVERIFY(!rendered.contains(QStringLiteral("[任务 #42] 已完成")));
+    }
 };
 
 QTEST_MAIN(TerminalWorkspaceTest)

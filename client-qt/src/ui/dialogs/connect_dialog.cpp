@@ -47,6 +47,7 @@ ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
         m_launcher = new sovereign::net::ServerLauncher(this);
         m_ownsLauncher = true;
     }
+    m_prevApiSnapshot = m_apiClient->snapshotConnection();
 
     setWindowTitle(tr("连接 Sovereign Teamserver"));
     setModal(true);
@@ -69,8 +70,13 @@ ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
 }
 
 ConnectDialog::~ConnectDialog() {
-    if (result() != QDialog::Accepted && m_localLaunchInFlight && m_launcher) {
-        m_launcher->stopGracefully(2000);
+    if (result() != QDialog::Accepted) {
+        if (m_localLaunchInFlight && m_launcher) {
+            m_launcher->stopGracefully(2000);
+        }
+        if (m_apiClient) {
+            m_apiClient->restoreConnection(m_prevApiSnapshot);
+        }
     }
 }
 
@@ -81,6 +87,9 @@ void ConnectDialog::reject() {
     }
     m_remoteLoginInFlight = false;
     ++m_loginAttemptId;
+    if (m_apiClient) {
+        m_apiClient->restoreConnection(m_prevApiSnapshot);
+    }
     QDialog::reject();
 }
 
@@ -398,6 +407,9 @@ void ConnectDialog::onLauncherReady(const QUrl& url) {
                          if (!err.isEmpty() || status != 200) {
                              if (self->m_launcher) {
                                  self->m_launcher->stopGracefully(2000);
+                             }
+                             if (self->m_apiClient) {
+                                 self->m_apiClient->restoreConnection(self->m_prevApiSnapshot);
                              }
                              self->setBusy(false,
                                            tr("本地 Teamserver 就绪检查失败: %1")

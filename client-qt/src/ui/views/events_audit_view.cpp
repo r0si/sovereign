@@ -91,6 +91,11 @@ EventsAuditView::EventsAuditView(core::AppState* state,
 
     if (m_state) {
         connect(m_state, &core::AppState::taskUpdated, this, &EventsAuditView::onTaskUpdated);
+        connect(m_state, &core::AppState::eventsReset, this, [this]() {
+            if (m_eventModel) {
+                m_eventModel->setEvents(m_state->events());
+            }
+        });
         connect(m_state, &core::AppState::eventAppended, this, &EventsAuditView::onEventAppended);
         m_eventModel->setEvents(m_state->events());
     }
