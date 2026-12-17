@@ -23,6 +23,8 @@ func main() {
 	logFormat := flag.String("log-format", "text", "Log format: text or json")
 	logFile := flag.String("log-file", "", "Path to log file (empty = stdout)")
 	showVersion := flag.Bool("version", false, "Print version and exit")
+	localLoopbackNoAuth := flag.Bool("local-loopback-noauth", false, "Run operator console in passwordless mode; requires loopback -console-listen (127.0.0.1/::1/localhost)")
+	consoleListen := flag.String("console-listen", "", "Override server.console_listen address (e.g. 127.0.0.1:0)")
 	flag.Parse()
 
 	if *showVersion {
@@ -60,6 +62,11 @@ func main() {
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		slog.Error("Failed to load config", "err", err)
+		os.Exit(1)
+	}
+
+	if err := applyLocalModeConfig(cfg, *consoleListen, *localLoopbackNoAuth); err != nil {
+		slog.Error("Invalid local mode configuration", "err", err)
 		os.Exit(1)
 	}
 
@@ -118,6 +125,9 @@ func main() {
 
 	// Create and start server
 	srv := server.New(cfg, database)
+	if *localLoopbackNoAuth {
+		srv.EnableNoAccountAuth()
+	}
 
 	// Fresh databases have no listeners, which makes every generate flow
 	// fail with "Invalid listener configuration" — seed a loopback default.
@@ -147,6 +157,10 @@ func main() {
 		slog.Warn("Received second signal, forcing exit")
 		os.Exit(1)
 	}()
+
+	if *localLoopbackNoAuth || strings.TrimSpace(*consoleListen) != "" {
+		fmt.Println("CONSOLE_LISTEN=" + formatConsoleListenURL(cfg.Server.ConsoleListen, cfg.Server.TLSEnabled))
+	}
 
 	if err := srv.Run(); err != nil {
 		if err != http.ErrServerClosed {
