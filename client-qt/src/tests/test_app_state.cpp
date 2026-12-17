@@ -1,0 +1,210 @@
+#include <QtTest/QtTest>
+
+#include <QApplication>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTabWidget>
+#include <QUrl>
+
+#include "core/app_state.h"
+#include "core/models.h"
+#include "net/api_client.h"
+#include "net/server_launcher.h"
+#include "ui/dialogs/connect_dialog.h"
+#include "ui/theme/light_palette.h"
+
+class AppStateTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void wsBeaconCheckinUpsertsAndNotifiesNewBeacon() {
+        sovereign::core::AppState state;
+        QSignalSpy newSpy(&state, &sovereign::core::AppState::newBeaconArrived);
+        QSignalSpy upsertSpy(&state, &sovereign::core::AppState::beaconUpserted);
+        QSignalSpy removeSpy(&state, &sovereign::core::AppState::beaconRemoved);
+        QSignalSpy taskSpy(&state, &sovereign::core::AppState::taskUpdated);
+        QSignalSpy listenerSpy(&state, &sovereign::core::AppState::listenersChanged);
+        QSignalSpy eventSpy(&state, &sovereign::core::AppState::eventAppended);
+
+        const QJsonObject firstCheckin{
+            {QStringLiteral("id"), QStringLiteral("beacon-01")},
+            {QStringLiteral("hostname"), QStringLiteral("DC01")},
+            {QStringLiteral("ip"), QStringLiteral("10.10.0.10")},
+            {QStringLiteral("username"), QStringLiteral("SYSTEM")},
+            {QStringLiteral("os"), QStringLiteral("windows")},
+            {QStringLiteral("status"), QStringLiteral("online")},
+        };
+        state.handleWsFrame(QStringLiteral("beacon_checkin"), firstCheckin);
+
+        QCOMPARE(newSpy.count(), 1);
+        QCOMPARE(upsertSpy.count(), 1);
+        QCOMPARE(state.beacons().size(), 1);
+        const auto fetched = state.beaconById(QStringLiteral("beacon-01"));
+        QVERIFY(fetched.has_value());
+        QCOMPARE(fetched->hostname, QStringLiteral("DC01"));
+
+        // Second check-in for same ID must emit beaconUpserted ONLY, NOT newBeaconArrived.
+        const QJsonObject secondCheckin{
+            {QStringLiteral("agent_id"), QStringLiteral("beacon-01")},
+            {QStringLiteral("last_seen"), QStringLiteral("2026-12-17T03:00:00Z")},
+            {QStringLiteral("status"), QStringLiteral("online")},
+        };
+        state.handleWsFrame(QStringLiteral("agent_online"), secondCheckin);
+
+        QCOMPARE(newSpy.count(), 1);
+        QCOMPARE(upsertSpy.count(), 2);
+        QCOMPARE(state.beacons().size(), 1);
+        const auto updated = state.beaconById(QStringLiteral("beacon-01"));
+        QVERIFY(updated.has_value());
+        QCOMPARE(updated->hostname, QStringLiteral("DC01"));
+        QCOMPARE(updated->lastSeen, QStringLiteral("2026-12-17T03:00:00Z"));
+
+        // Task, listener, event, and agent_removed handling.
+        state.handleWsFrame(QStringLiteral("task_result"), QJsonObject{
+            {QStringLiteral("task_id"), QStringLiteral("t-1")},
+            {QStringLiteral("agent_id"), QStringLiteral("beacon-01")},
+            {QStringLiteral("status"), QStringLiteral("completed")},
+            {QStringLiteral("output"), QStringLiteral("nt authority\\system")},
+        });
+        QCOMPARE(taskSpy.count(), 1);
+
+        state.handleWsFrame(QStringLiteral("listener_updated"), QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("1")},
+            {QStringLiteral("name"), QStringLiteral("https-main")},
+            {QStringLiteral("protocol"), QStringLiteral("https")},
+            {QStringLiteral("host"), QStringLiteral("0.0.0.0")},
+            {QStringLiteral("port"), 443},
+            {QStringLiteral("status"), QStringLiteral("running")},
+        });
+        QCOMPARE(listenerSpy.count(), 1);
+        QCOMPARE(state.listeners().size(), 1);
+
+        for (int i = 0; i < 2005; ++i) {
+            state.handleWsFrame(QStringLiteral("log"), QJsonObject{
+                {QStringLiteral("id"), QString::number(i)},
+                {QStringLiteral("level"), QStringLiteral("info")},
+                {QStringLiteral("message"), QStringLiteral("msg-%1").arg(i)},
+            });
+        }
+        QCOMPARE(eventSpy.count(), 2005);
+        QCOMPARE(state.events().size(), 2000);
+        QCOMPARE(state.events().first().id, QStringLiteral("5"));
+        QCOMPARE(state.events().last().id, QStringLiteral("2004"));
+
+        state.handleWsFrame(QStringLiteral("agent_removed"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("beacon-01")},
+        });
+        QCOMPARE(removeSpy.count(), 1);
+        QCOMPARE(removeSpy.at(0).at(0).toString(), QStringLiteral("beacon-01"));
+        QVERIFY(!state.beaconById(QStringLiteral("beacon-01")).has_value());
+        QCOMPARE(state.beacons().size(), 0);
+    }
+
+    void serverLauncherStopsChildWithoutOrphan() {
+        sovereign::net::ServerLauncher launcher;
+#ifdef Q_OS_WIN
+        launcher.startCustomProcess(
+            QStringLiteral("powershell.exe"),
+            {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"),
+             QStringLiteral("-Command"), QStringLiteral("Start-Sleep -Seconds 30")});
+#else
+        launcher.startCustomProcess(QStringLiteral("sleep"), {QStringLiteral("30")});
+#endif
+        QVERIFY(launcher.isRunning());
+        launcher.stopGracefully(1000);
+        QVERIFY(!launcher.isRunning());
+    }
+
+    void defaultDataDirTargetsAppDataSovereign() {
+        const QString dir = sovereign::net::ServerLauncher::defaultDataDir();
+        QVERIFY(!dir.isEmpty());
+        QVERIFY2(dir.endsWith(QStringLiteral("/Sovereign")) ||
+                     dir.endsWith(QStringLiteral("\\Sovereign")),
+                 qPrintable(dir));
+    }
+
+    void parseConsoleListenLineExtractsUrl() {
+        const QUrl valid = sovereign::net::ServerLauncher::parseConsoleListenLine(
+            QStringLiteral("CONSOLE_LISTEN=http://127.0.0.1:54321\r\n"));
+        QVERIFY(valid.isValid());
+        QCOMPARE(valid, QUrl(QStringLiteral("http://127.0.0.1:54321")));
+
+        const QUrl validHttps = sovereign::net::ServerLauncher::parseConsoleListenLine(
+            QStringLiteral("  CONSOLE_LISTEN=https://127.0.0.1:8443  "));
+        QVERIFY(validHttps.isValid());
+        QCOMPARE(validHttps, QUrl(QStringLiteral("https://127.0.0.1:8443")));
+
+        const QUrl ignored = sovereign::net::ServerLauncher::parseConsoleListenLine(
+            QStringLiteral("time=2026-12-17 level=INFO msg=\"starting\""));
+        QVERIFY(!ignored.isValid());
+
+        const QUrl malformed = sovereign::net::ServerLauncher::parseConsoleListenLine(
+            QStringLiteral("CONSOLE_LISTEN="));
+        QVERIFY(!malformed.isValid());
+    }
+
+    void appStateSettersAndMetaSignals() {
+        sovereign::core::AppState state;
+        QSignalSpy resetSpy(&state, &sovereign::core::AppState::beaconsReset);
+        QSignalSpy listenersSpy(&state, &sovereign::core::AppState::listenersChanged);
+        QSignalSpy metaSpy(&state, &sovereign::core::AppState::connectionMetaChanged);
+
+        sovereign::core::Beacon b;
+        b.id = QStringLiteral("ag-1");
+        b.hostname = QStringLiteral("WEB01");
+        b.status = QStringLiteral("online");
+        state.setBeacons({b});
+        QCOMPARE(resetSpy.count(), 1);
+        QCOMPARE(state.beacons().size(), 1);
+        QVERIFY(state.beaconById(QStringLiteral("ag-1")).has_value());
+
+        sovereign::core::Listener l;
+        l.id = QStringLiteral("l-1");
+        l.name = QStringLiteral("http-local");
+        state.setListeners({l});
+        QCOMPARE(listenersSpy.count(), 1);
+        QCOMPARE(state.listeners().size(), 1);
+
+        state.setConnectionMeta(QStringLiteral("http://127.0.0.1:8000"), true, 12);
+        QCOMPARE(metaSpy.count(), 1);
+        QCOMPARE(state.serverUrl(), QStringLiteral("http://127.0.0.1:8000"));
+        QVERIFY(state.wsConnected());
+        QCOMPARE(state.wsLatencyMs(), 12);
+
+        // No-op update must not emit duplicate connectionMetaChanged.
+        state.setConnectionMeta(QStringLiteral("http://127.0.0.1:8000"), true, 12);
+        QCOMPARE(metaSpy.count(), 1);
+    }
+
+    void serverLauncherEmitsFailedForMissingExecutable() {
+        sovereign::net::ServerLauncher launcher;
+        QSignalSpy failedSpy(&launcher, &sovereign::net::ServerLauncher::failed);
+        launcher.startLocalServer(QStringLiteral("C:/nonexistent/path/sovereign-server-missing.exe"));
+        QCOMPARE(failedSpy.count(), 1);
+        QVERIFY(!launcher.isRunning());
+    }
+
+    void connectDialogInitializesLightTabs() {
+        auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+        QVERIFY(app != nullptr);
+        sovereign::theme::applyLightTheme(*app);
+
+        sovereign::net::ApiClient api;
+        sovereign::net::ServerLauncher launcher;
+        sovereign::ui::ConnectDialog dlg(&api, &launcher);
+
+        auto* tabs = dlg.findChild<QTabWidget*>();
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("本机一键启动"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("连接远程 Teamserver"));
+
+        const auto buttons = dlg.findChildren<QPushButton*>();
+        QVERIFY(buttons.size() >= 2);
+    }
+};
+
+QTEST_MAIN(AppStateTest)
+#include "test_app_state.moc"

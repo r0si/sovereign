@@ -1,0 +1,632 @@
+#include "ui/dialogs/connect_dialog.h"
+
+#include "net/api_client.h"
+#include "net/server_launcher.h"
+#include "ui/theme/svg_icon_provider.h"
+#include "ui/theme/theme_tokens.h"
+
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QPointer>
+#include <QPushButton>
+#include <QSettings>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+namespace sovereign::ui {
+namespace {
+
+constexpr const char kSettingsOrg[] = "Sovereign";
+constexpr const char kSettingsApp[] = "SovereignQt";
+constexpr const char kProfilesKey[] = "ConnectionProfiles/list";
+
+} // namespace
+
+ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
+                               sovereign::net::ServerLauncher* launcher,
+                               QWidget* parent)
+    : QDialog(parent),
+      m_apiClient(apiClient),
+      m_launcher(launcher) {
+    if (!m_apiClient) {
+        m_apiClient = new sovereign::net::ApiClient(this);
+        m_ownsApiClient = true;
+    }
+    if (!m_launcher) {
+        m_launcher = new sovereign::net::ServerLauncher(this);
+        m_ownsLauncher = true;
+    }
+
+    setWindowTitle(tr("连接 Sovereign Teamserver"));
+    setModal(true);
+    setMinimumWidth(540);
+
+    setupUi();
+
+    m_profiles = loadSavedProfiles();
+    refreshProfileCombo();
+
+    connect(m_launcher, &sovereign::net::ServerLauncher::ready,
+            this, &ConnectDialog::onLauncherReady);
+    connect(m_launcher, &sovereign::net::ServerLauncher::failed,
+            this, &ConnectDialog::onLauncherFailed);
+
+    connect(m_apiClient, &sovereign::net::TransportIface::tlsUntrustedCertificate,
+            this, &ConnectDialog::onTlsUntrustedCertificate);
+    connect(m_apiClient, &sovereign::net::TransportIface::tlsCertificateMismatch,
+            this, &ConnectDialog::onTlsCertificateMismatch);
+}
+
+ConnectDialog::~ConnectDialog() {
+    if (result() != QDialog::Accepted && m_localLaunchInFlight && m_launcher) {
+        m_launcher->stopGracefully(2000);
+    }
+}
+
+void ConnectDialog::reject() {
+    if (m_localLaunchInFlight && m_launcher) {
+        m_localLaunchInFlight = false;
+        m_launcher->stopGracefully(2000);
+    }
+    m_remoteLoginInFlight = false;
+    ++m_loginAttemptId;
+    QDialog::reject();
+}
+
+QList<sovereign::core::ConnectionProfile> ConnectDialog::loadSavedProfiles() {
+    QSettings settings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
+    const QByteArray raw = settings.value(QString::fromLatin1(kProfilesKey)).toByteArray();
+    if (raw.isEmpty()) {
+        return {};
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
+    if (!doc.isArray()) {
+        return {};
+    }
+    QList<sovereign::core::ConnectionProfile> result;
+    const QJsonArray arr = doc.array();
+    result.reserve(arr.size());
+    for (const QJsonValue& val : arr) {
+        if (val.isObject()) {
+            const auto profile = sovereign::core::ConnectionProfile::fromJson(val.toObject());
+            if (!profile.url.isEmpty()) {
+                result.append(profile);
+            }
+        }
+    }
+    return result;
+}
+
+void ConnectDialog::saveProfiles(const QList<sovereign::core::ConnectionProfile>& profiles) {
+    QJsonArray arr;
+    for (const auto& p : profiles) {
+        if (!p.isLocal && !p.url.isEmpty()) {
+            arr.append(p.toJson());
+        }
+    }
+    QSettings settings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
+    settings.setValue(QString::fromLatin1(kProfilesKey),
+                      QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+void ConnectDialog::setupUi() {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(18, 16, 18, 16);
+    root->setSpacing(12);
+
+    // Header
+    auto* headerRow = new QHBoxLayout();
+    headerRow->setSpacing(10);
+    auto* iconLabel = new QLabel(this);
+    iconLabel->setPixmap(
+        sovereign::theme::svgIcon(QStringLiteral("lock"), sovereign::theme::Tokens::accent, 24)
+            .pixmap(24, 24));
+    headerRow->addWidget(iconLabel, 0, Qt::AlignTop);
+
+    auto* titleCol = new QVBoxLayout();
+    titleCol->setSpacing(2);
+    auto* titleLabel = new QLabel(tr("连接到 Sovereign Teamserver"), this);
+    QFont titleFont = sovereign::theme::Tokens::uiFont(12.0);
+    titleFont.setWeight(QFont::DemiBold);
+    titleLabel->setFont(titleFont);
+    auto* subtitleLabel = new QLabel(
+        tr("在本机一键启动受管 Teamserver，或通过 TLS / mTLS 连接远程 Teamserver。"), this);
+    subtitleLabel->setProperty("role", QStringLiteral("secondary"));
+    subtitleLabel->setWordWrap(true);
+    titleCol->addWidget(titleLabel);
+    titleCol->addWidget(subtitleLabel);
+    headerRow->addLayout(titleCol, 1);
+    root->addLayout(headerRow);
+
+    m_tabs = new QTabWidget(this);
+    root->addWidget(m_tabs, 1);
+
+    // Tab 1: 本机一键启动
+    auto* localTab = new QWidget(m_tabs);
+    auto* localLayout = new QVBoxLayout(localTab);
+    localLayout->setContentsMargins(14, 14, 14, 14);
+    localLayout->setSpacing(12);
+
+    auto* localForm = new QFormLayout();
+    localForm->setSpacing(10);
+
+    m_dataDirEdit = new QLineEdit(sovereign::net::ServerLauncher::defaultDataDir(), localTab);
+    m_dataDirEdit->setReadOnly(true);
+    m_dataDirEdit->setToolTip(
+        tr("将自动复用此目录下的 config.yaml 与 data/db/sovereign.db"));
+    localForm->addRow(tr("数据目录:"), m_dataDirEdit);
+
+    auto* exeRow = new QHBoxLayout();
+    exeRow->setSpacing(6);
+    m_serverExeEdit = new QLineEdit(sovereign::net::ServerLauncher::defaultServerExePath(), localTab);
+    m_serverExeEdit->setPlaceholderText(tr("自动检测同目录下的 sovereign-server.exe"));
+    m_browseExeBtn = new QPushButton(tr("浏览..."), localTab);
+    exeRow->addWidget(m_serverExeEdit, 1);
+    exeRow->addWidget(m_browseExeBtn);
+    localForm->addRow(tr("服务端程序:"), exeRow);
+
+    localLayout->addLayout(localForm);
+
+    auto* localHint = new QLabel(
+        tr("本机托管模式仅监听回环地址 (127.0.0.1)，使用免密单用户控制台并在退出时自动安全停止子进程。"),
+        localTab);
+    localHint->setProperty("role", QStringLiteral("muted"));
+    localHint->setWordWrap(true);
+    localLayout->addWidget(localHint);
+    localLayout->addStretch(1);
+
+    auto* localBtnRow = new QHBoxLayout();
+    localBtnRow->addStretch(1);
+    m_startLocalBtn = new QPushButton(tr("启动并连接"), localTab);
+    m_startLocalBtn->setProperty("variant", QStringLiteral("primary"));
+    m_startLocalBtn->setDefault(true);
+    localBtnRow->addWidget(m_startLocalBtn);
+    localLayout->addLayout(localBtnRow);
+
+    m_tabs->addTab(localTab, tr("本机一键启动"));
+
+    // Tab 2: 连接远程 Teamserver
+    auto* remoteTab = new QWidget(m_tabs);
+    auto* remoteLayout = new QVBoxLayout(remoteTab);
+    remoteLayout->setContentsMargins(14, 14, 14, 14);
+    remoteLayout->setSpacing(10);
+
+    auto* remoteForm = new QFormLayout();
+    remoteForm->setSpacing(8);
+
+    auto* profileRow = new QHBoxLayout();
+    profileRow->setSpacing(6);
+    m_profileCombo = new QComboBox(remoteTab);
+    m_deleteProfileBtn = new QPushButton(tr("删除"), remoteTab);
+    profileRow->addWidget(m_profileCombo, 1);
+    profileRow->addWidget(m_deleteProfileBtn);
+    remoteForm->addRow(tr("已保存配置:"), profileRow);
+
+    m_profileNameEdit = new QLineEdit(remoteTab);
+    m_profileNameEdit->setPlaceholderText(tr("例如: Prod-Teamserver (可选)"));
+    remoteForm->addRow(tr("配置名称:"), m_profileNameEdit);
+
+    m_urlEdit = new QLineEdit(remoteTab);
+    m_urlEdit->setPlaceholderText(QStringLiteral("https://10.0.0.10:8000"));
+    remoteForm->addRow(tr("服务器 URL:"), m_urlEdit);
+
+    m_usernameEdit = new QLineEdit(remoteTab);
+    m_usernameEdit->setPlaceholderText(tr("操作员用户名"));
+    remoteForm->addRow(tr("用户名:"), m_usernameEdit);
+
+    m_passwordEdit = new QLineEdit(remoteTab);
+    m_passwordEdit->setEchoMode(QLineEdit::Password);
+    m_passwordEdit->setPlaceholderText(tr("操作员密码"));
+    remoteForm->addRow(tr("密码:"), m_passwordEdit);
+
+    remoteLayout->addLayout(remoteForm);
+
+    auto* mtlsBox = new QGroupBox(tr("mTLS 客户端证书 (可选)"), remoteTab);
+    auto* mtlsForm = new QFormLayout(mtlsBox);
+    mtlsForm->setContentsMargins(10, 14, 10, 10);
+    mtlsForm->setSpacing(6);
+
+    auto* certRow = new QHBoxLayout();
+    certRow->setSpacing(6);
+    m_certPathEdit = new QLineEdit(mtlsBox);
+    m_certPathEdit->setPlaceholderText(tr("支持 .p12 / .pfx / .pem"));
+    m_browseCertBtn = new QPushButton(tr("选择证书..."), mtlsBox);
+    certRow->addWidget(m_certPathEdit, 1);
+    certRow->addWidget(m_browseCertBtn);
+    mtlsForm->addRow(tr("证书文件:"), certRow);
+
+    auto* keyRow = new QHBoxLayout();
+    keyRow->setSpacing(6);
+    m_keyPathEdit = new QLineEdit(mtlsBox);
+    m_keyPathEdit->setPlaceholderText(tr("分离的私钥文件 (.key/.pem，可选)"));
+    m_browseKeyBtn = new QPushButton(tr("浏览..."), mtlsBox);
+    keyRow->addWidget(m_keyPathEdit, 1);
+    keyRow->addWidget(m_browseKeyBtn);
+    mtlsForm->addRow(tr("私钥文件:"), keyRow);
+
+    m_certPassEdit = new QLineEdit(mtlsBox);
+    m_certPassEdit->setEchoMode(QLineEdit::Password);
+    m_certPassEdit->setPlaceholderText(tr("证书密码 (如已加密)"));
+    mtlsForm->addRow(tr("证书密码:"), m_certPassEdit);
+
+    remoteLayout->addWidget(mtlsBox);
+
+    auto* remoteBtnRow = new QHBoxLayout();
+    remoteBtnRow->addStretch(1);
+    m_connectRemoteBtn = new QPushButton(tr("连接"), remoteTab);
+    m_connectRemoteBtn->setProperty("variant", QStringLiteral("primary"));
+    remoteBtnRow->addWidget(m_connectRemoteBtn);
+    remoteLayout->addLayout(remoteBtnRow);
+
+    m_tabs->addTab(remoteTab, tr("连接远程 Teamserver"));
+
+    // Status footer
+    m_statusLabel = new QLabel(this);
+    m_statusLabel->setProperty("role", QStringLiteral("secondary"));
+    m_statusLabel->setWordWrap(true);
+    m_statusLabel->setVisible(false);
+    root->addWidget(m_statusLabel);
+
+    connect(m_browseExeBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseServerExe);
+    connect(m_startLocalBtn, &QPushButton::clicked, this, &ConnectDialog::onStartLocalClicked);
+
+    connect(m_profileCombo, &QComboBox::currentIndexChanged,
+            this, &ConnectDialog::onProfileSelected);
+    connect(m_deleteProfileBtn, &QPushButton::clicked,
+            this, &ConnectDialog::onDeleteProfileClicked);
+    connect(m_browseCertBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseClientCert);
+    connect(m_browseKeyBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseClientKey);
+    connect(m_connectRemoteBtn, &QPushButton::clicked,
+            this, &ConnectDialog::onConnectRemoteClicked);
+}
+
+void ConnectDialog::refreshProfileCombo(const QString& selectName) {
+    const QSignalBlocker blocker(m_profileCombo);
+    m_profileCombo->clear();
+    m_profileCombo->addItem(tr("-- 新建远程连接 --"), -1);
+    int selectIdx = 0;
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        const auto& p = m_profiles.at(i);
+        const QString label = p.name.isEmpty() ? p.url : QStringLiteral("%1 (%2)").arg(p.name, p.url);
+        m_profileCombo->addItem(label, i);
+        if (!selectName.isEmpty() && p.name == selectName) {
+            selectIdx = m_profileCombo->count() - 1;
+        }
+    }
+    m_profileCombo->setCurrentIndex(selectIdx);
+    m_deleteProfileBtn->setEnabled(selectIdx > 0);
+}
+
+void ConnectDialog::applyProfileToForm(const sovereign::core::ConnectionProfile& profile) {
+    m_profileNameEdit->setText(profile.name);
+    m_urlEdit->setText(profile.url);
+    m_usernameEdit->setText(profile.username);
+    m_passwordEdit->clear();
+    m_certPathEdit->setText(profile.clientCertPath);
+    m_keyPathEdit->clear();
+    m_certPassEdit->clear();
+    m_pendingTrustedFingerprint = profile.trustedFingerprint;
+}
+
+void ConnectDialog::setBusy(bool busy, const QString& statusText, bool isError) {
+    m_startLocalBtn->setEnabled(!busy);
+    m_browseExeBtn->setEnabled(!busy);
+    m_serverExeEdit->setEnabled(!busy);
+
+    m_connectRemoteBtn->setEnabled(!busy);
+    m_profileCombo->setEnabled(!busy);
+    m_deleteProfileBtn->setEnabled(!busy && m_profileCombo->currentIndex() > 0);
+    m_profileNameEdit->setEnabled(!busy);
+    m_urlEdit->setEnabled(!busy);
+    m_usernameEdit->setEnabled(!busy);
+    m_passwordEdit->setEnabled(!busy);
+    m_certPathEdit->setEnabled(!busy);
+    m_browseCertBtn->setEnabled(!busy);
+    m_keyPathEdit->setEnabled(!busy);
+    m_browseKeyBtn->setEnabled(!busy);
+    m_certPassEdit->setEnabled(!busy);
+
+    if (statusText.isEmpty()) {
+        m_statusLabel->clear();
+        m_statusLabel->setVisible(false);
+    } else {
+        m_statusLabel->setText(statusText);
+        m_statusLabel->setStyleSheet(
+            isError ? QStringLiteral("color: #B91C1C;") : QStringLiteral("color: #4B5563;"));
+        m_statusLabel->setVisible(true);
+    }
+}
+
+void ConnectDialog::onBrowseServerExe() {
+    const QString selected = QFileDialog::getOpenFileName(
+        this,
+        tr("选择 sovereign-server 可执行文件"),
+        m_serverExeEdit->text(),
+        tr("Executable (*.exe);;All Files (*)"));
+    if (!selected.isEmpty()) {
+        m_serverExeEdit->setText(selected);
+    }
+}
+
+void ConnectDialog::onStartLocalClicked() {
+    const QString exePath = m_serverExeEdit->text().trimmed();
+    if (exePath.isEmpty()) {
+        setBusy(false, tr("请先选择或指定 sovereign-server.exe 路径。"), true);
+        return;
+    }
+
+    m_localLaunchInFlight = true;
+    m_remoteLoginInFlight = false;
+    setBusy(true, tr("正在启动本地 Teamserver 并等待回环接口就绪..."));
+    m_launcher->startLocalServer(exePath, m_dataDirEdit->text().trimmed());
+}
+
+void ConnectDialog::onLauncherReady(const QUrl& url) {
+    if (!m_localLaunchInFlight) {
+        return;
+    }
+
+    const QPointer<ConnectDialog> self(this);
+    m_apiClient->clearClientCertificate();
+    m_apiClient->setBaseUrl(url);
+    m_apiClient->get(QStringLiteral("/api/me"),
+                     [self, url](const QByteArray&, int status, const QString& err) {
+                         if (!self || !self->m_localLaunchInFlight) {
+                             return;
+                         }
+                         self->m_localLaunchInFlight = false;
+                         if (!err.isEmpty() || status != 200) {
+                             self->setBusy(false,
+                                           tr("本地 Teamserver 就绪检查失败: %1")
+                                               .arg(err.isEmpty() ? QString::number(status) : err),
+                                           true);
+                             return;
+                         }
+                         self->m_connectedUrl = url;
+                         self->m_isLocalManaged = true;
+                         self->m_connectedProfileName = tr("本机托管");
+                         self->setBusy(false);
+                         self->accept();
+                     });
+}
+
+void ConnectDialog::onLauncherFailed(const QString& reason) {
+    if (!m_localLaunchInFlight) {
+        return;
+    }
+    m_localLaunchInFlight = false;
+    setBusy(false, reason, true);
+}
+
+void ConnectDialog::onProfileSelected(int index) {
+    if (index <= 0) {
+        m_deleteProfileBtn->setEnabled(false);
+        applyProfileToForm({});
+        return;
+    }
+    const int profileIdx = m_profileCombo->itemData(index).toInt();
+    m_deleteProfileBtn->setEnabled(profileIdx >= 0 && profileIdx < m_profiles.size());
+    if (profileIdx >= 0 && profileIdx < m_profiles.size()) {
+        applyProfileToForm(m_profiles.at(profileIdx));
+    }
+}
+
+void ConnectDialog::onDeleteProfileClicked() {
+    const int idx = m_profileCombo->currentIndex();
+    if (idx <= 0) {
+        return;
+    }
+    const int profileIdx = m_profileCombo->itemData(idx).toInt();
+    if (profileIdx < 0 || profileIdx >= m_profiles.size()) {
+        return;
+    }
+    m_profiles.removeAt(profileIdx);
+    saveProfiles(m_profiles);
+    refreshProfileCombo();
+    applyProfileToForm({});
+}
+
+void ConnectDialog::onBrowseClientCert() {
+    const QString selected = QFileDialog::getOpenFileName(
+        this,
+        tr("选择 mTLS 客户端证书"),
+        m_certPathEdit->text(),
+        tr("Certificates (*.p12 *.pfx *.pem *.crt);;All Files (*)"));
+    if (!selected.isEmpty()) {
+        m_certPathEdit->setText(selected);
+    }
+}
+
+void ConnectDialog::onBrowseClientKey() {
+    const QString selected = QFileDialog::getOpenFileName(
+        this,
+        tr("选择客户端私钥"),
+        m_keyPathEdit->text(),
+        tr("Keys (*.key *.pem);;All Files (*)"));
+    if (!selected.isEmpty()) {
+        m_keyPathEdit->setText(selected);
+    }
+}
+
+void ConnectDialog::onConnectRemoteClicked() {
+    const QUrl url = QUrl::fromUserInput(m_urlEdit->text().trimmed());
+    const QString scheme = url.scheme().toLower();
+    if (!url.isValid() || url.host().isEmpty() ||
+        (scheme != QLatin1String("http") && scheme != QLatin1String("https"))) {
+        setBusy(false, tr("请输入有效的 Teamserver URL (http:// 或 https://)。"), true);
+        return;
+    }
+
+    const QString user = m_usernameEdit->text().trimmed();
+    const QString pass = m_passwordEdit->text();
+    if (user.isEmpty() || pass.isEmpty()) {
+        setBusy(false, tr("请输入用户名和密码。"), true);
+        return;
+    }
+
+    const QString certPath = m_certPathEdit->text().trimmed();
+    if (!certPath.isEmpty()) {
+        if (!m_apiClient->setClientCertificate(
+                certPath, m_keyPathEdit->text().trimmed(), m_certPassEdit->text())) {
+            setBusy(false, tr("加载 mTLS 客户端证书或私钥失败，请检查文件与密码。"), true);
+            return;
+        }
+    } else {
+        m_apiClient->clearClientCertificate();
+    }
+
+    if (!m_pendingTrustedFingerprint.trimmed().isEmpty()) {
+        m_apiClient->trustHostFingerprint(url.host(), m_pendingTrustedFingerprint);
+    }
+
+    m_pendingRemoteUrl = url;
+    m_pendingRemoteUser = user;
+    m_pendingRemotePass = pass;
+    m_localLaunchInFlight = false;
+    m_remoteLoginInFlight = true;
+    m_awaitingTofuDecision = false;
+    m_tlsMismatchAborted = false;
+
+    startRemoteLogin();
+}
+
+void ConnectDialog::startRemoteLogin() {
+    const int attemptId = ++m_loginAttemptId;
+    const QPointer<ConnectDialog> self(this);
+    m_apiClient->setBaseUrl(m_pendingRemoteUrl);
+    setBusy(true, tr("正在连接到 %1 ...").arg(m_pendingRemoteUrl.toString()));
+
+    m_apiClient->login(
+        m_pendingRemoteUser,
+        m_pendingRemotePass,
+        [self, attemptId](const QByteArray&, int status, const QString& err) {
+            if (!self || !self->m_remoteLoginInFlight || attemptId != self->m_loginAttemptId) {
+                return;
+            }
+            if (self->m_awaitingTofuDecision || self->m_tlsMismatchAborted) {
+                return;
+            }
+            self->m_remoteLoginInFlight = false;
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                self->setBusy(false,
+                              tr("连接失败: %1").arg(err.isEmpty() ? QString::number(status) : err),
+                              true);
+                return;
+            }
+
+            self->upsertCurrentRemoteProfile();
+            self->m_connectedUrl = self->m_pendingRemoteUrl;
+            self->m_isLocalManaged = false;
+            const QString customName = self->m_profileNameEdit->text().trimmed();
+            self->m_connectedProfileName =
+                customName.isEmpty() ? self->m_pendingRemoteUrl.host() : customName;
+            self->setBusy(false);
+            self->accept();
+        });
+}
+
+void ConnectDialog::onTlsUntrustedCertificate(const QString& host, const QString& actualFp) {
+    if (!m_remoteLoginInFlight || m_awaitingTofuDecision) {
+        return;
+    }
+    if (host.compare(m_pendingRemoteUrl.host(), Qt::CaseInsensitive) != 0) {
+        return;
+    }
+
+    m_awaitingTofuDecision = true;
+    m_pendingTofuHost = host;
+    m_pendingTofuFp = actualFp;
+    QMetaObject::invokeMethod(this, &ConnectDialog::promptTofuAndRetry, Qt::QueuedConnection);
+}
+
+void ConnectDialog::promptTofuAndRetry() {
+    if (!m_remoteLoginInFlight || !m_awaitingTofuDecision) {
+        return;
+    }
+    m_awaitingTofuDecision = false;
+
+    const QString message = tr(
+        "服务器 %1 提供了尚未信任的 TLS 证书。\n\n"
+        "SHA-256 指纹:\n%2\n\n"
+        "是否信任并固定该证书指纹 (TOFU) 以继续连接？")
+                                .arg(m_pendingTofuHost, m_pendingTofuFp);
+
+    const auto reply = QMessageBox::question(
+        this,
+        tr("TLS 证书信任确认 (TOFU)"),
+        message,
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+
+    if (reply == QMessageBox::Yes) {
+        m_apiClient->trustHostFingerprint(m_pendingTofuHost, m_pendingTofuFp);
+        m_pendingTrustedFingerprint = m_pendingTofuFp;
+        startRemoteLogin();
+        return;
+    }
+
+    m_remoteLoginInFlight = false;
+    setBusy(false, tr("已拒绝不受信任的 TLS 证书 (%1)。").arg(m_pendingTofuFp), true);
+}
+
+void ConnectDialog::onTlsCertificateMismatch(const QString& host,
+                                             const QString& expectedFp,
+                                             const QString& actualFp) {
+    if (!m_remoteLoginInFlight) {
+        return;
+    }
+    m_tlsMismatchAborted = true;
+    m_remoteLoginInFlight = false;
+    ++m_loginAttemptId;
+
+    const QString msg = tr(
+        "警告: 服务器 %1 的 TLS 证书指纹与已固定记录不匹配，连接已阻止！\n\n"
+        "预期指纹: %2\n实际指纹: %3")
+                            .arg(host, expectedFp, actualFp);
+    setBusy(false, tr("TLS 证书指纹不匹配，已阻止连接。"), true);
+    QMetaObject::invokeMethod(
+        this,
+        [this, msg]() { QMessageBox::critical(this, tr("TLS 指纹不匹配"), msg); },
+        Qt::QueuedConnection);
+}
+
+void ConnectDialog::upsertCurrentRemoteProfile() {
+    sovereign::core::ConnectionProfile profile;
+    const QString enteredName = m_profileNameEdit->text().trimmed();
+    profile.name = enteredName.isEmpty() ? m_pendingRemoteUrl.host() : enteredName;
+    profile.url = m_pendingRemoteUrl.toString();
+    profile.username = m_pendingRemoteUser;
+    profile.isLocal = false;
+    profile.trustedFingerprint = m_pendingTrustedFingerprint.isEmpty()
+        ? m_apiClient->lookupExpectedFingerprint(m_pendingRemoteUrl.host())
+        : m_pendingTrustedFingerprint;
+    profile.clientCertPath = m_certPathEdit->text().trimmed();
+
+    int existingIdx = -1;
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        if (m_profiles[i].name == profile.name || m_profiles[i].url == profile.url) {
+            existingIdx = i;
+            break;
+        }
+    }
+    if (existingIdx >= 0) {
+        m_profiles[existingIdx] = profile;
+    } else {
+        m_profiles.append(profile);
+    }
+    saveProfiles(m_profiles);
+    refreshProfileCombo(profile.name);
+}
+
+} // namespace sovereign::ui

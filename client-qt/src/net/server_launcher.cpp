@@ -1,0 +1,329 @@
+#include "net/server_launcher.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QHostAddress>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcessEnvironment>
+#include <QSslError>
+#include <QStandardPaths>
+
+namespace sovereign::net {
+namespace {
+
+bool isLoopbackHost(const QString& host) {
+    const QString h = host.trimmed().toLower();
+    if (h == QLatin1String("localhost") || h == QLatin1String("127.0.0.1") ||
+        h == QLatin1String("::1")) {
+        return true;
+    }
+    const QHostAddress addr(h);
+    return !addr.isNull() && addr.isLoopback();
+}
+
+} // namespace
+
+ServerLauncher::ServerLauncher(QObject* parent)
+    : QObject(parent),
+      m_process(new QProcess(this)),
+      m_probeNam(new QNetworkAccessManager(this)) {
+    m_probeTimer.setSingleShot(true);
+    m_readyTimeoutTimer.setSingleShot(true);
+
+    m_process->setProcessChannelMode(QProcess::SeparateChannels);
+
+    connect(m_process, &QProcess::readyReadStandardOutput,
+            this, &ServerLauncher::onReadyReadStandardOutput);
+    connect(m_process, &QProcess::readyReadStandardError,
+            this, &ServerLauncher::onReadyReadStandardError);
+    connect(m_process, &QProcess::finished,
+            this, &ServerLauncher::onProcessFinished);
+    connect(m_process, &QProcess::errorOccurred,
+            this, &ServerLauncher::onProcessError);
+
+    connect(&m_probeTimer, &QTimer::timeout, this, &ServerLauncher::probeHealth);
+    connect(&m_readyTimeoutTimer, &QTimer::timeout, this, &ServerLauncher::onReadyTimeout);
+}
+
+ServerLauncher::~ServerLauncher() {
+    stopGracefully();
+}
+
+QString ServerLauncher::defaultDataDir() {
+#ifdef Q_OS_WIN
+    const QString appData = qEnvironmentVariable("APPDATA").trimmed();
+    if (!appData.isEmpty()) {
+        return QDir::cleanPath(QDir(appData).filePath(QStringLiteral("Sovereign")));
+    }
+#endif
+    const QString genericData =
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    if (!genericData.isEmpty()) {
+        return QDir::cleanPath(QDir(genericData).filePath(QStringLiteral("Sovereign")));
+    }
+    return QDir::cleanPath(QDir::home().filePath(QStringLiteral(".sovereign/Sovereign")));
+}
+
+QString ServerLauncher::defaultServerExePath() {
+#ifdef Q_OS_WIN
+    const QString exeName = QStringLiteral("sovereign-server.exe");
+#else
+    const QString exeName = QStringLiteral("sovereign-server");
+#endif
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir(appDir).filePath(exeName),
+        QDir(QDir::currentPath()).filePath(exeName),
+        QDir(QDir::currentPath()).filePath(QStringLiteral("dist/") + exeName),
+    };
+    for (const QString& candidate : candidates) {
+        const QFileInfo fi(candidate);
+        if (fi.exists() && fi.isFile()) {
+            return QDir::cleanPath(fi.absoluteFilePath());
+        }
+    }
+    return QStandardPaths::findExecutable(exeName);
+}
+
+QUrl ServerLauncher::parseConsoleListenLine(const QString& line) {
+    const QString trimmed = line.trimmed();
+    static const QLatin1String prefix("CONSOLE_LISTEN=");
+    if (!trimmed.startsWith(prefix)) {
+        return {};
+    }
+    const QString rawUrl = trimmed.mid(prefix.size()).trimmed();
+    if (rawUrl.isEmpty()) {
+        return {};
+    }
+    const QUrl url(rawUrl);
+    if (!url.isValid() || url.scheme().isEmpty() || url.host().isEmpty() || url.port() <= 0) {
+        return {};
+    }
+    return url;
+}
+
+void ServerLauncher::startLocalServer(const QString& serverExePath, const QString& dataDir) {
+    if (isRunning()) {
+        stopGracefully(2000);
+    }
+
+    const QString exe = serverExePath.trimmed();
+    if (exe.isEmpty()) {
+        emit failed(tr("请指定本地 Teamserver 可执行文件路径"));
+        return;
+    }
+
+    const QFileInfo exeInfo(exe);
+    const QString resolvedExe =
+        (exeInfo.exists() && exeInfo.isFile()) ? exeInfo.absoluteFilePath()
+                                               : QStandardPaths::findExecutable(exe);
+    if (resolvedExe.isEmpty()) {
+        emit failed(tr("未找到本地 Teamserver 可执行文件: %1").arg(exe));
+        return;
+    }
+
+    const QString effectiveDataDir =
+        dataDir.trimmed().isEmpty() ? defaultDataDir() : QDir::cleanPath(dataDir.trimmed());
+    const QString innerDataDir = QDir(effectiveDataDir).filePath(QStringLiteral("data"));
+    if (!QDir().mkpath(innerDataDir)) {
+        emit failed(tr("无法创建数据目录: %1").arg(innerDataDir));
+        return;
+    }
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("FORGEC2_DATA_DIR"), QDir::toNativeSeparators(innerDataDir));
+    m_process->setProcessEnvironment(env);
+    m_process->setWorkingDirectory(effectiveDataDir);
+
+    m_consoleUrl.clear();
+    m_stdoutBuffer.clear();
+    m_stderrBuffer.clear();
+    m_expectReadiness = true;
+    m_readyEmitted = false;
+    m_stopping = false;
+    m_probeInFlight = false;
+
+    const QString configPath =
+        QDir::toNativeSeparators(QDir(effectiveDataDir).filePath(QStringLiteral("config.yaml")));
+    const QStringList args{
+        QStringLiteral("-local-loopback-noauth"),
+        QStringLiteral("-console-listen"),
+        QStringLiteral("127.0.0.1:0"),
+        QStringLiteral("-config"),
+        configPath,
+    };
+
+    m_readyTimeoutTimer.start(kReadyTimeoutMs);
+    m_process->start(resolvedExe, args);
+}
+
+void ServerLauncher::startCustomProcess(const QString& program, const QStringList& args) {
+    if (isRunning()) {
+        stopGracefully(1000);
+    }
+
+    m_consoleUrl.clear();
+    m_stdoutBuffer.clear();
+    m_stderrBuffer.clear();
+    m_expectReadiness = false;
+    m_readyEmitted = false;
+    m_stopping = false;
+    m_probeInFlight = false;
+
+    m_process->setProcessEnvironment(QProcessEnvironment::systemEnvironment());
+    m_process->start(program, args);
+    m_process->waitForStarted(3000);
+}
+
+void ServerLauncher::stopGracefully(int timeoutMs) {
+    m_probeTimer.stop();
+    m_readyTimeoutTimer.stop();
+    m_expectReadiness = false;
+
+    if (!m_process || m_process->state() == QProcess::NotRunning) {
+        return;
+    }
+
+    m_stopping = true;
+    m_process->terminate();
+    if (!m_process->waitForFinished(qMax(0, timeoutMs))) {
+        m_process->kill();
+        m_process->waitForFinished(1000);
+    }
+}
+
+bool ServerLauncher::isRunning() const {
+    return m_process && m_process->state() != QProcess::NotRunning;
+}
+
+void ServerLauncher::onReadyReadStandardOutput() {
+    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    processStdoutLines(false);
+}
+
+void ServerLauncher::onReadyReadStandardError() {
+    m_stderrBuffer.append(QString::fromUtf8(m_process->readAllStandardError()));
+    if (m_stderrBuffer.size() > 8192) {
+        m_stderrBuffer = m_stderrBuffer.right(4096);
+    }
+}
+
+void ServerLauncher::processStdoutLines(bool flushRemainder) {
+    if (!m_expectReadiness || m_readyEmitted || m_stopping) {
+        return;
+    }
+
+    qsizetype newlineIdx = -1;
+    while ((newlineIdx = m_stdoutBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
+        const QString line = m_stdoutBuffer.left(newlineIdx);
+        m_stdoutBuffer.remove(0, newlineIdx + 1);
+
+        if (m_consoleUrl.isEmpty()) {
+            const QUrl parsed = parseConsoleListenLine(line);
+            if (parsed.isValid()) {
+                m_consoleUrl = parsed;
+                probeHealth();
+            }
+        }
+    }
+
+    if (flushRemainder && !m_stdoutBuffer.isEmpty() && m_consoleUrl.isEmpty()) {
+        const QUrl parsed = parseConsoleListenLine(m_stdoutBuffer);
+        m_stdoutBuffer.clear();
+        if (parsed.isValid()) {
+            m_consoleUrl = parsed;
+            probeHealth();
+        }
+    }
+}
+
+void ServerLauncher::onProcessFinished(int exitCode, QProcess::ExitStatus) {
+    processStdoutLines(true);
+    m_probeTimer.stop();
+    m_readyTimeoutTimer.stop();
+
+    const bool unexpectedExit = m_expectReadiness && !m_readyEmitted && !m_stopping;
+    m_expectReadiness = false;
+
+    if (unexpectedExit) {
+        const QString errSnippet = m_stderrBuffer.trimmed();
+        const QString reason = errSnippet.isEmpty()
+            ? tr("本地 Teamserver 提前退出 (exitCode=%1)").arg(exitCode)
+            : tr("本地 Teamserver 提前退出 (exitCode=%1): %2").arg(exitCode).arg(errSnippet);
+        emit failed(reason);
+    }
+
+    emit stopped(exitCode);
+}
+
+void ServerLauncher::onProcessError(QProcess::ProcessError) {
+    if (m_expectReadiness && !m_readyEmitted && !m_stopping) {
+        abortLaunchWithError(tr("本地 Teamserver 进程错误: %1").arg(m_process->errorString()));
+    }
+}
+
+void ServerLauncher::onReadyTimeout() {
+    if (m_expectReadiness && !m_readyEmitted && !m_stopping) {
+        const QString reason = m_consoleUrl.isEmpty()
+            ? tr("等待本地 Teamserver 输出监听地址超时 (15s)")
+            : tr("等待本地 Teamserver /api/me 就绪超时 (15s)");
+        abortLaunchWithError(reason);
+    }
+}
+
+void ServerLauncher::abortLaunchWithError(const QString& reason) {
+    m_expectReadiness = false;
+    m_probeTimer.stop();
+    m_readyTimeoutTimer.stop();
+    stopGracefully(1000);
+    emit failed(reason);
+}
+
+void ServerLauncher::probeHealth() {
+    if (!m_expectReadiness || m_readyEmitted || m_stopping || m_probeInFlight ||
+        !m_consoleUrl.isValid()) {
+        return;
+    }
+
+    QUrl probeUrl = m_consoleUrl;
+    probeUrl.setPath(QStringLiteral("/api/me"));
+
+    QNetworkRequest req(probeUrl);
+    req.setTransferTimeout(2000);
+
+    m_probeInFlight = true;
+    QNetworkReply* reply = m_probeNam->get(req);
+
+    if (probeUrl.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0 &&
+        isLoopbackHost(probeUrl.host())) {
+        connect(reply, &QNetworkReply::sslErrors, reply,
+                [reply](const QList<QSslError>& errors) { reply->ignoreSslErrors(errors); });
+    }
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        m_probeInFlight = false;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError netErr = reply->error();
+        reply->deleteLater();
+
+        if (!m_expectReadiness || m_readyEmitted || m_stopping) {
+            return;
+        }
+
+        if (netErr == QNetworkReply::NoError && status == 200) {
+            m_readyEmitted = true;
+            m_expectReadiness = false;
+            m_probeTimer.stop();
+            m_readyTimeoutTimer.stop();
+            emit ready(m_consoleUrl);
+            return;
+        }
+
+        m_probeTimer.start(kProbeIntervalMs);
+    });
+}
+
+} // namespace sovereign::net
