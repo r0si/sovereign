@@ -52,6 +52,11 @@ public:
                          const QString& contentType,
                          ApiCallback cb) = 0;
 
+    virtual QNetworkReply* getStream(const QString& path) {
+        Q_UNUSED(path);
+        return nullptr;
+    }
+
     virtual QNetworkReply* postSseStream(const QString& path, const QJsonValue& body) {
         Q_UNUSED(path);
         Q_UNUSED(body);

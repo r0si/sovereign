@@ -814,9 +814,9 @@ void ProcessTreeWorkspace::promptInjectProcess(int pid, const QString& name) {
             QMessageBox::warning(&dlg, tr("读取失败"), f.errorString());
             return;
         }
-        constexpr qint64 kMaxShellcodeRead = 16 * 1024 * 1024;
+        constexpr qint64 kMaxShellcodeRead = 10 * 1024 * 1024;
         if (f.size() > kMaxShellcodeRead) {
-            QMessageBox::warning(&dlg, tr("文件过大"), tr("Shellcode 文件超过 16 MB 上限"));
+            QMessageBox::warning(&dlg, tr("文件过大"), tr("Shellcode 文件超过 10 MB 上限"));
             return;
         }
         scEdit->setPlainText(QString::fromLatin1(f.readAll().toBase64()));

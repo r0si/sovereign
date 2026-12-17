@@ -3,6 +3,7 @@
 #include "core/models.h"
 
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 #include <memory>
@@ -12,6 +13,7 @@ class QFile;
 class QFrame;
 class QLabel;
 class QLineEdit;
+class QNetworkReply;
 class QPoint;
 class QProgressBar;
 class QPushButton;
@@ -88,6 +90,7 @@ private:
         qint64 offset = 0;
         qint64 waitingTaskId = 0;
         bool sentAtLeastOnce = false;
+        bool fetchingFile = false;
         QString remotePath;
         QString localPath;
         QString filename;
@@ -153,6 +156,8 @@ private:
 
     ActiveTransfer m_transfer;
     std::unique_ptr<QFile> m_uploadFile;
+    std::unique_ptr<QFile> m_downloadFile;
+    QPointer<QNetworkReply> m_downloadReply;
     QTimer* m_transferPollTimer = nullptr;
 };
 

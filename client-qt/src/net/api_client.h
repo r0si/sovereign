@@ -34,6 +34,7 @@ public:
                  const QByteArray& data,
                  const QString& contentType,
                  ApiCallback cb) override;
+    QNetworkReply* getStream(const QString& path) override;
     QNetworkReply* postSseStream(const QString& path, const QJsonValue& body) override;
 
     void trustHostFingerprint(const QString& host, const QString& sha256Hex);

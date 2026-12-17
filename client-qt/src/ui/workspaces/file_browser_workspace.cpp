@@ -26,6 +26,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QNetworkReply>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
@@ -154,7 +155,22 @@ FileBrowserWorkspace::FileBrowserWorkspace(const core::Beacon& beacon,
     }
 }
 
-FileBrowserWorkspace::~FileBrowserWorkspace() = default;
+FileBrowserWorkspace::~FileBrowserWorkspace() {
+    if (m_downloadReply) {
+        m_downloadReply->disconnect(this);
+        m_downloadReply->abort();
+        m_downloadReply->deleteLater();
+        m_downloadReply.clear();
+    }
+    if (m_downloadFile) {
+        const QString partialPath = m_downloadFile->fileName();
+        m_downloadFile->close();
+        m_downloadFile.reset();
+        if (!partialPath.isEmpty()) {
+            QFile::remove(partialPath);
+        }
+    }
+}
 
 bool FileBrowserWorkspace::isUnixTarget() const {
     const QString os = m_beacon.os.trimmed().toLower();
@@ -1056,13 +1072,15 @@ void FileBrowserWorkspace::sendNextUploadChunk() {
             }
 
             if (tfStatus == QLatin1String("completed") ||
-                (committed >= expectedOffset && expectedOffset >= guard->m_transfer.totalSize)) {
+                (guard->m_transfer.totalSize > 0 &&
+                 committed >= expectedOffset &&
+                 expectedOffset >= guard->m_transfer.totalSize)) {
                 guard->m_transfer.offset = committed;
                 guard->completeActiveTransfer(tr("上传完成"));
                 return;
             }
 
-            if (committed >= expectedOffset) {
+            if (guard->m_transfer.totalSize > 0 && committed >= expectedOffset) {
                 guard->m_transfer.offset = committed;
                 guard->sendNextUploadChunk();
                 return;
@@ -1190,16 +1208,108 @@ void FileBrowserWorkspace::requestNextPullChunk() {
 }
 
 void FileBrowserWorkspace::fetchCompletedPullFile() {
-    if (!m_transfer.active || m_transfer.direction != TransferDirection::Pull || !m_api) {
+    if (!m_transfer.active || m_transfer.direction != TransferDirection::Pull ||
+        !m_api || m_transfer.fetchingFile) {
         return;
     }
+    m_transfer.fetchingFile = true;
     if (m_transferPollTimer && m_transferPollTimer->isActive()) {
         m_transferPollTimer->stop();
     }
 
+    const QString filePath =
+        QStringLiteral("/agents/%1/transfers/%2/file").arg(m_beacon.id).arg(m_transfer.transferId);
+
+    if (QNetworkReply* reply = m_api->getStream(filePath)) {
+        auto outFile = std::make_unique<QFile>(m_transfer.localPath);
+        if (!outFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            const QString errStr = outFile->errorString();
+            reply->abort();
+            reply->deleteLater();
+            failActiveTransfer(tr("保存本地文件失败: %1").arg(errStr));
+            return;
+        }
+        m_downloadFile = std::move(outFile);
+        m_downloadReply = reply;
+
+        QPointer<FileBrowserWorkspace> guard(this);
+        QPointer<QNetworkReply> replyGuard(reply);
+        auto drainAvailableToFile = [guard, replyGuard]() -> bool {
+            if (!guard || !replyGuard || !guard->m_downloadFile) {
+                return false;
+            }
+            const int httpStatus =
+                replyGuard->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (httpStatus >= 400) {
+                return true;
+            }
+            while (replyGuard->bytesAvailable() > 0) {
+                const QByteArray slice = replyGuard->read(kChunkSize);
+                if (slice.isEmpty()) {
+                    break;
+                }
+                if (guard->m_downloadFile->write(slice) != slice.size()) {
+                    guard->failActiveTransfer(
+                        tr("写入本地文件失败: %1").arg(guard->m_downloadFile->errorString()));
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        connect(reply, &QNetworkReply::readyRead, this, [drainAvailableToFile]() {
+            drainAvailableToFile();
+        });
+
+        connect(reply, &QNetworkReply::finished, this, [guard, replyGuard, drainAvailableToFile]() {
+            if (!replyGuard) {
+                return;
+            }
+            const int httpStatus =
+                replyGuard->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QNetworkReply::NetworkError netErr = replyGuard->error();
+            const QString netErrStr = replyGuard->errorString();
+
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Pull) {
+                replyGuard->deleteLater();
+                return;
+            }
+
+            if (netErr != QNetworkReply::NoError || httpStatus >= 400) {
+                const QByteArray errBody = replyGuard->read(8192);
+                QString reason = formatHttpError(httpStatus, netErrStr);
+                const QJsonObject errObj = unwrapEnvelopeObject(errBody);
+                if (!errObj.value(QStringLiteral("error")).toString().isEmpty()) {
+                    reason = errObj.value(QStringLiteral("error")).toString();
+                }
+                guard->m_downloadReply.clear();
+                replyGuard->deleteLater();
+                guard->failActiveTransfer(tr("下载文件数据失败: %1").arg(reason));
+                return;
+            }
+
+            if (!drainAvailableToFile()) {
+                guard->m_downloadReply.clear();
+                replyGuard->deleteLater();
+                return;
+            }
+
+            if (guard->m_downloadFile) {
+                guard->m_downloadFile->flush();
+                guard->m_downloadFile->close();
+                guard->m_downloadFile.reset();
+            }
+            guard->m_downloadReply.clear();
+            replyGuard->deleteLater();
+            guard->completeActiveTransfer(tr("下载完成"));
+        });
+        return;
+    }
+
     QPointer<FileBrowserWorkspace> guard(this);
     m_api->get(
-        QStringLiteral("/agents/%1/transfers/%2/file").arg(m_beacon.id).arg(m_transfer.transferId),
+        filePath,
         [guard](const QByteArray& body, int status, const QString& err) {
             if (!guard || !guard->m_transfer.active ||
                 guard->m_transfer.direction != TransferDirection::Pull) {
@@ -1271,7 +1381,9 @@ void FileBrowserWorkspace::pollActiveTransferStatus() {
 
             if (guard->m_transfer.direction == TransferDirection::Push) {
                 if (tfStatus == QLatin1String("completed") ||
-                    (committed >= guard->m_transfer.totalSize && guard->m_transfer.sentAtLeastOnce)) {
+                    (guard->m_transfer.totalSize > 0 &&
+                     committed >= guard->m_transfer.totalSize &&
+                     guard->m_transfer.sentAtLeastOnce)) {
                     guard->m_transfer.offset = committed;
                     guard->completeActiveTransfer(tr("上传完成"));
                     return;
@@ -1318,6 +1430,20 @@ void FileBrowserWorkspace::cancelActiveTransfer() {
     if (m_transferPollTimer && m_transferPollTimer->isActive()) {
         m_transferPollTimer->stop();
     }
+    if (m_downloadReply) {
+        m_downloadReply->disconnect(this);
+        m_downloadReply->abort();
+        m_downloadReply->deleteLater();
+        m_downloadReply.clear();
+    }
+    if (m_downloadFile) {
+        const QString partialPath = m_downloadFile->fileName();
+        m_downloadFile->close();
+        m_downloadFile.reset();
+        if (!partialPath.isEmpty()) {
+            QFile::remove(partialPath);
+        }
+    }
     const qint64 tid = m_transfer.transferId;
     m_transfer = ActiveTransfer{};
     m_uploadFile.reset();
@@ -1343,6 +1469,8 @@ void FileBrowserWorkspace::completeActiveTransfer(const QString& statusMessage) 
     const bool wasPush = (m_transfer.direction == TransferDirection::Push);
     m_transfer = ActiveTransfer{};
     m_uploadFile.reset();
+    m_downloadFile.reset();
+    m_downloadReply.clear();
     hideTransferBar();
     if (wasPush) {
         refreshDirectory();
@@ -1352,6 +1480,20 @@ void FileBrowserWorkspace::completeActiveTransfer(const QString& statusMessage) 
 void FileBrowserWorkspace::failActiveTransfer(const QString& errorMessage) {
     if (m_transferPollTimer && m_transferPollTimer->isActive()) {
         m_transferPollTimer->stop();
+    }
+    if (m_downloadReply) {
+        m_downloadReply->disconnect(this);
+        m_downloadReply->abort();
+        m_downloadReply->deleteLater();
+        m_downloadReply.clear();
+    }
+    if (m_downloadFile) {
+        const QString partialPath = m_downloadFile->fileName();
+        m_downloadFile->close();
+        m_downloadFile.reset();
+        if (!partialPath.isEmpty()) {
+            QFile::remove(partialPath);
+        }
     }
     m_transfer = ActiveTransfer{};
     m_uploadFile.reset();

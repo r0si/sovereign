@@ -14,6 +14,8 @@
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QTabWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTreeView>
 #include <QUrl>
@@ -22,6 +24,7 @@
 #include "core/app_state.h"
 #include "core/models.h"
 #include "models/file_tree_model.h"
+#include "net/api_client.h"
 #include "net/transport_iface.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
@@ -66,6 +69,12 @@ public:
             }
             return;
         }
+        if (path.endsWith(QLatin1String("/transfers/42")) && !transferStatusResponse.isEmpty()) {
+            if (cb) {
+                cb(transferStatusResponse, 200, {});
+            }
+            return;
+        }
         if (path.contains(QLatin1String("/process-tree")) && !processTreeResponse.isEmpty()) {
             if (cb) {
                 cb(processTreeResponse, 200, {});
@@ -102,10 +111,12 @@ public:
             return;
         }
         if (path.endsWith(QLatin1String("/transfers/42/resume"))) {
+            const QString statusStr = resumeReturnsCompleted ? QStringLiteral("completed") : QStringLiteral("active");
+            const qint64 committed = resumeReturnsCompleted ? downloadPayload.size() : 0;
             const QJsonObject transfer{
                 {QStringLiteral("id"), 42},
-                {QStringLiteral("committed_offset"), downloadPayload.size()},
-                {QStringLiteral("status"), QStringLiteral("completed")},
+                {QStringLiteral("committed_offset"), committed},
+                {QStringLiteral("status"), statusStr},
             };
             const QJsonObject resp{
                 {QStringLiteral("success"), true},
@@ -131,10 +142,11 @@ public:
             uploadedBytes.append(decoded);
             transferCommittedOffset += decoded.size();
             const bool isFinal = obj.value(QStringLiteral("final")).toBool();
+            const bool markDone = isFinal && !deferChunkCompletion;
             const QJsonObject transfer{
                 {QStringLiteral("id"), 42},
                 {QStringLiteral("committed_offset"), transferCommittedOffset},
-                {QStringLiteral("status"), isFinal ? QStringLiteral("completed") : QStringLiteral("active")},
+                {QStringLiteral("status"), markDone ? QStringLiteral("completed") : QStringLiteral("active")},
             };
             const QJsonObject resp{
                 {QStringLiteral("success"), true},
@@ -170,9 +182,20 @@ public:
         }
     }
 
+    QNetworkReply* getStream(const QString& path) override {
+        if (streamClient) {
+            return streamClient->getStream(path);
+        }
+        return nullptr;
+    }
+
     QList<RecordedRequest> requests;
     QByteArray processTreeResponse;
     QByteArray downloadPayload;
+    QByteArray transferStatusResponse;
+    bool deferChunkCompletion = false;
+    bool resumeReturnsCompleted = true;
+    sovereign::net::ApiClient* streamClient = nullptr;
     int nextGetErrorStatus = 0;
     qint64 transferCommittedOffset = 0;
     QList<qsizetype> uploadedChunkSizes;
@@ -410,6 +433,106 @@ private slots:
                  QStringLiteral("C:\\Temp"));
         QCOMPARE(sovereign::ui::FileBrowserWorkspace::parentRemotePath(QStringLiteral("/var/log"), true),
                  QStringLiteral("/var"));
+    }
+
+    void zeroByteUploadWaitsForCompletedStatus() {
+        sovereign::core::AppState state;
+        MockFileProcessTransport transport;
+        transport.deferChunkCompletion = true;
+
+        const QString emptySrc = m_tempDir->filePath(QStringLiteral("empty.txt"));
+        {
+            QFile f(emptySrc);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+
+        sovereign::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-zero")), &state, &transport);
+        auto* transferBar = fileWs.findChild<QWidget*>(QStringLiteral("fileTransferBar"));
+        QVERIFY(transferBar != nullptr);
+
+        fileWs.uploadFileToPath(emptySrc, QStringLiteral("C:\\Temp\\empty.txt"));
+
+        // 0-byte upload must send exactly 1 chunk and remain active (not complete early or loop)
+        // while server status is still "active".
+        QTRY_COMPARE_WITH_TIMEOUT(transport.uploadedChunkSizes.size(), 1, 2000);
+        QCOMPARE(transport.uploadedChunkSizes.at(0), qsizetype(0));
+        QTest::qWait(50);
+        QCOMPARE(transport.uploadedChunkSizes.size(), 1);
+        QVERIFY(!transferBar->isHidden());
+
+        // Now server finishes task 99 and reports transfer status "completed".
+        transport.transferStatusResponse = QByteArrayLiteral(
+            R"({"success":true,"data":{"transfer":{"id":42,"committed_offset":0,"status":"completed"}}})");
+        sovereign::core::Task doneTask;
+        doneTask.id = QStringLiteral("99");
+        doneTask.beaconId = QStringLiteral("b-zero");
+        doneTask.type = QStringLiteral("upload");
+        doneTask.status = QStringLiteral("completed");
+        emit state.taskUpdated(doneTask);
+
+        QTRY_VERIFY_WITH_TIMEOUT(transferBar->isHidden(), 2000);
+    }
+
+    void streamingDownloadUsesGetStreamAndGuardsDuplicates() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+        const QByteArray streamBody = QByteArrayLiteral("streamed-chunk-1|") + QByteArray(128 * 1024, 'Z');
+        int fileGetCount = 0;
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [&]() {
+            while (QTcpSocket* sock = server.nextPendingConnection()) {
+                QObject::connect(sock, &QTcpSocket::readyRead, sock, [sock, &streamBody, &fileGetCount]() {
+                    const QByteArray req = sock->readAll();
+                    if (req.contains("/transfers/42/file")) {
+                        ++fileGetCount;
+                        const QByteArray hdr = QByteArrayLiteral(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                            "Connection: close\r\nContent-Length: ") +
+                            QByteArray::number(streamBody.size()) + QByteArrayLiteral("\r\n\r\n");
+                        sock->write(hdr);
+                        sock->write(streamBody);
+                        sock->flush();
+                        sock->disconnectFromHost();
+                    }
+                });
+            }
+        });
+
+        sovereign::core::AppState state;
+        sovereign::net::ApiClient streamApi;
+        streamApi.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())));
+
+        MockFileProcessTransport transport;
+        transport.streamClient = &streamApi;
+        transport.resumeReturnsCompleted = false;
+        transport.downloadPayload = streamBody;
+
+        sovereign::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-stream")), &state, &transport);
+        const QString destPath = m_tempDir->filePath(QStringLiteral("streamed.bin"));
+        fileWs.downloadFileToPath(QStringLiteral("C:\\Temp\\streamed.bin"), destPath, streamBody.size());
+
+        // Trigger two rapid completion notifications (simulating poll timer + taskUpdated race).
+        transport.transferStatusResponse = QStringLiteral(
+            R"({"success":true,"data":{"transfer":{"id":42,"committed_offset":%1,"total_size":%1,"status":"completed"}}})")
+            .arg(streamBody.size())
+            .toUtf8();
+
+        sovereign::core::Task pullTask;
+        pullTask.id = QStringLiteral("100");
+        pullTask.beaconId = QStringLiteral("b-stream");
+        pullTask.type = QStringLiteral("download");
+        pullTask.status = QStringLiteral("completed");
+        emit state.taskUpdated(pullTask);
+        emit state.taskUpdated(pullTask);
+
+        auto* transferBar = fileWs.findChild<QWidget*>(QStringLiteral("fileTransferBar"));
+        QVERIFY(transferBar != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(transferBar->isHidden() && QFile::exists(destPath), 3000);
+
+        QCOMPARE(fileGetCount, 1);
+        QFile out(destPath);
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        QCOMPARE(out.readAll(), streamBody);
     }
 };
 

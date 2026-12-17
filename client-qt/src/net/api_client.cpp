@@ -360,6 +360,20 @@ void ApiClient::postRaw(const QString& path,
     sendRequest(QByteArrayLiteral("POST"), path, data, contentType, true, true, std::move(cb));
 }
 
+QNetworkReply* ApiClient::getStream(const QString& path) {
+    const QUrl url = resolveUrl(path);
+    QNetworkRequest req = buildRequest(url, false);
+
+    QNetworkReply* reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            notifyUnauthorizedOnce();
+        }
+    });
+    return reply;
+}
+
 QNetworkReply* ApiClient::postSseStream(const QString& path, const QJsonValue& body) {
     const QUrl url = resolveUrl(path);
     QNetworkRequest req = buildRequest(url, true);
