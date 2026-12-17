@@ -35,7 +35,9 @@ class TransportIface;
 
 namespace sovereign::ui {
 
+class BeaconInspectorDrawer;
 class CommandPalette;
+class SessionsView;
 
 enum class WorkDomain {
     Overview = 0,
@@ -73,6 +75,9 @@ public:
     void setInspectorWidget(QWidget* widget);
     void setInspectorVisible(bool visible);
 
+    SessionsView* sessionsView() const;
+    BeaconInspectorDrawer* beaconInspector() const;
+
     void setTrayEnabledForTesting(bool enabled);
     void quitApplication();
     void setShutdownCallback(std::function<void()> cb);
@@ -85,6 +90,7 @@ signals:
     void domainChanged(sovereign::ui::WorkDomain domain);
     void switchServerRequested();
     void beaconSelected(const QString& beaconId);
+    void workspaceOpenRequested(const QString& kind, const sovereign::core::Beacon& beacon);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -108,6 +114,7 @@ private:
     void saveLayoutSettings();
     void restoreLayoutSettings();
     void invokeShutdownOnce();
+    void openBeaconWorkspace(const QString& kind, const core::Beacon& beacon);
     QWidget* createDomainPlaceholder(WorkDomain domain) const;
 
     core::AppState* m_state = nullptr;
@@ -133,6 +140,8 @@ private:
     QHash<QString, QPointer<QWidget>> m_workspaceTabWidgets;
 
     QDockWidget* m_inspectorDock = nullptr;
+    QPointer<SessionsView> m_sessionsView;
+    QPointer<BeaconInspectorDrawer> m_beaconInspector;
 
     QLabel* m_tlsIconLabel = nullptr;
     QLabel* m_serverUrlLabel = nullptr;

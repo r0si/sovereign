@@ -7,6 +7,8 @@
 #include "ui/dialogs/command_palette.h"
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
+#include "ui/views/beacon_inspector_drawer.h"
+#include "ui/views/sessions_view.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -93,7 +95,20 @@ MainWindow::MainWindow(core::AppState* state,
     if (m_state) {
         connect(m_state, &core::AppState::beaconsReset, this, &MainWindow::refreshStatusBar);
         connect(m_state, &core::AppState::beaconUpserted, this, &MainWindow::refreshStatusBar);
+        connect(m_state, &core::AppState::beaconUpserted, this, [this](const core::Beacon& beacon) {
+            if (m_beaconInspector && m_beaconInspector->hasBeacon() &&
+                m_beaconInspector->currentBeacon().id == beacon.id) {
+                m_beaconInspector->setBeacon(beacon);
+            }
+        });
         connect(m_state, &core::AppState::beaconRemoved, this, &MainWindow::refreshStatusBar);
+        connect(m_state, &core::AppState::beaconRemoved, this, [this](const QString& id) {
+            if (m_beaconInspector && m_beaconInspector->hasBeacon() &&
+                m_beaconInspector->currentBeacon().id == id) {
+                m_beaconInspector->clear();
+                setInspectorVisible(false);
+            }
+        });
         connect(m_state, &core::AppState::listenersChanged, this, &MainWindow::refreshStatusBar);
         connect(m_state, &core::AppState::connectionMetaChanged, this, &MainWindow::refreshStatusBar);
         connect(m_state, &core::AppState::newBeaconArrived, this, &MainWindow::onNewBeaconArrived);
@@ -122,6 +137,20 @@ void MainWindow::setupUi() {
     for (const DomainMeta& meta : domainMetas()) {
         m_domainStack->addWidget(createDomainPlaceholder(meta.domain));
     }
+
+    m_sessionsView = new SessionsView(m_state, m_api, this);
+    connect(m_sessionsView, &SessionsView::beaconSelected, this, [this](const core::Beacon& beacon) {
+        if (m_beaconInspector) {
+            m_beaconInspector->setBeacon(beacon);
+            if (m_inspectorDock->widget() == m_beaconInspector) {
+                setInspectorVisible(true);
+            }
+        }
+    });
+    connect(m_sessionsView, &SessionsView::openWorkspaceRequested,
+            this, &MainWindow::openBeaconWorkspace);
+    setDomainWidget(WorkDomain::Sessions, m_sessionsView);
+
     rootLayout->addWidget(m_domainStack, 1);
 
     setCentralWidget(centralHost);
@@ -226,6 +255,33 @@ void MainWindow::setupDocks() {
                                  QDockWidget::DockWidgetMovable |
                                  QDockWidget::DockWidgetFloatable);
     m_inspectorDock->setMinimumWidth(280);
+
+    m_beaconInspector = new BeaconInspectorDrawer(m_api, m_inspectorDock);
+    auto wireInspectorAction = [this](const QString& kind, const QString& id) {
+        if (!m_state) {
+            return;
+        }
+        if (const auto beacon = m_state->beaconById(id)) {
+            openBeaconWorkspace(kind, *beacon);
+        }
+    };
+    connect(m_beaconInspector, &BeaconInspectorDrawer::openTerminalRequested, this, [wireInspectorAction](const QString& id) {
+        wireInspectorAction(QStringLiteral("terminal"), id);
+    });
+    connect(m_beaconInspector, &BeaconInspectorDrawer::openFilesRequested, this, [wireInspectorAction](const QString& id) {
+        wireInspectorAction(QStringLiteral("files"), id);
+    });
+    connect(m_beaconInspector, &BeaconInspectorDrawer::openProcessRequested, this, [wireInspectorAction](const QString& id) {
+        wireInspectorAction(QStringLiteral("process"), id);
+    });
+    connect(m_beaconInspector, &BeaconInspectorDrawer::openScreenRequested, this, [wireInspectorAction](const QString& id) {
+        wireInspectorAction(QStringLiteral("screen"), id);
+    });
+    connect(m_beaconInspector, &BeaconInspectorDrawer::openManageRequested, this, [wireInspectorAction](const QString& id) {
+        wireInspectorAction(QStringLiteral("manage"), id);
+    });
+
+    m_inspectorDock->setWidget(m_beaconInspector);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
     m_inspectorDock->hide();
 }
@@ -419,6 +475,14 @@ void MainWindow::setInspectorVisible(bool visible) {
     }
 }
 
+SessionsView* MainWindow::sessionsView() const {
+    return m_sessionsView;
+}
+
+BeaconInspectorDrawer* MainWindow::beaconInspector() const {
+    return m_beaconInspector;
+}
+
 void MainWindow::setTrayEnabledForTesting(bool enabled) {
     m_trayEnabledOverride = enabled;
 }
@@ -572,6 +636,9 @@ void MainWindow::onPaletteEntryActivated(const QString& id) {
     if (id.startsWith(QStringLiteral("beacon:"))) {
         const QString beaconId = id.mid(QStringLiteral("beacon:").size());
         switchDomain(WorkDomain::Sessions);
+        if (m_sessionsView) {
+            m_sessionsView->selectBeaconById(beaconId);
+        }
         emit beaconSelected(beaconId);
         return;
     }
@@ -702,7 +769,7 @@ void MainWindow::restoreLayoutSettings() {
     if (m_workspaceTabs && m_workspaceTabs->count() == 0) {
         m_workspaceDock->hide();
     }
-    if (m_inspectorDock && !m_inspectorDock->widget()) {
+    if (m_inspectorDock && (!m_inspectorDock->widget() || (m_beaconInspector && !m_beaconInspector->hasBeacon()))) {
         m_inspectorDock->hide();
     }
 
@@ -725,6 +792,36 @@ void MainWindow::invokeShutdownOnce() {
     if (m_launcher) {
         m_launcher->stopGracefully();
     }
+}
+
+void MainWindow::openBeaconWorkspace(const QString& kind, const core::Beacon& beacon) {
+    emit workspaceOpenRequested(kind, beacon);
+
+    const QString key = QStringLiteral("%1:%2").arg(kind, beacon.id);
+    const QString host = beacon.hostname.isEmpty() ? beacon.id : beacon.hostname;
+    QString kindTitle = kind;
+    if (kind == QLatin1String("terminal")) {
+        kindTitle = tr("终端");
+    } else if (kind == QLatin1String("files")) {
+        kindTitle = tr("文件");
+    } else if (kind == QLatin1String("process")) {
+        kindTitle = tr("进程");
+    } else if (kind == QLatin1String("screen")) {
+        kindTitle = tr("屏幕");
+    } else if (kind == QLatin1String("manage")) {
+        kindTitle = tr("管理");
+    }
+
+    if (hasWorkspaceTab(key)) {
+        openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), nullptr);
+        return;
+    }
+
+    auto* placeholder = new QLabel(
+        tr("%1 (%2) · %3 工作区将在后续任务中挂载。").arg(host, beacon.id, kindTitle));
+    placeholder->setAlignment(Qt::AlignCenter);
+    placeholder->setProperty("role", QStringLiteral("muted"));
+    openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), placeholder);
 }
 
 QWidget* MainWindow::createDomainPlaceholder(WorkDomain domain) const {

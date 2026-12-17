@@ -28,6 +28,8 @@ add_library(sovereign_qt_core STATIC
     src/core/models.h
     src/core/version.cpp
     src/core/version.h
+    src/models/beacon_table_model.cpp
+    src/models/beacon_table_model.h
     src/net/api_client.cpp
     src/net/api_client.h
     src/net/server_launcher.cpp
@@ -48,6 +50,10 @@ add_library(sovereign_qt_core STATIC
     src/ui/theme/svg_icon_provider.cpp
     src/ui/theme/svg_icon_provider.h
     src/ui/theme/theme_tokens.h
+    src/ui/views/beacon_inspector_drawer.cpp
+    src/ui/views/beacon_inspector_drawer.h
+    src/ui/views/sessions_view.cpp
+    src/ui/views/sessions_view.h
 )
 
 target_include_directories(sovereign_qt_core PUBLIC
@@ -165,3 +171,15 @@ target_link_libraries(test_main_window PRIVATE
 
 add_test(NAME test_main_window COMMAND test_main_window)
 sovereign_configure_test(test_main_window)
+
+add_executable(test_beacon_table
+    src/tests/test_beacon_table.cpp
+)
+
+target_link_libraries(test_beacon_table PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_beacon_table COMMAND test_beacon_table)
+sovereign_configure_test(test_beacon_table)
