@@ -4,6 +4,7 @@
 #include "ui/theme/theme_tokens.h"
 
 #include <QAction>
+#include <QBrush>
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
@@ -20,6 +21,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPixmap>
 #include <QSet>
 #include <QStyleOptionGraphicsItem>
 #include <QToolButton>
@@ -255,8 +257,9 @@ public:
         update();
     }
 
-    void setBeaconData(const core::Beacon& beacon) {
+    void setBeaconData(const core::Beacon& beacon, bool isPivot = false) {
         m_beacon = beacon;
+        m_isPivot = isPivot;
         m_title = beacon.hostname.isEmpty() ? beacon.id : beacon.hostname;
         const QString user = beacon.username.isEmpty() ? QStringLiteral("-") : beacon.username;
         const QString ip = beacon.internalIp.isEmpty()
@@ -336,7 +339,7 @@ public:
             kindBadge = QStringLiteral("LISTENER");
             badgeBg = theme::Tokens::pillElevatedBg;
             badgeFg = theme::Tokens::pillElevatedFg;
-        } else if (!m_beacon.parentId.isEmpty()) {
+        } else if (m_isPivot) {
             kindBadge = QStringLiteral("PIVOT");
             badgeBg = theme::Tokens::accentSelectedBg;
             badgeFg = theme::Tokens::accent;
@@ -458,6 +461,7 @@ private:
     QColor m_statusColor = theme::Tokens::textMuted;
     core::Beacon m_beacon;
     core::Listener m_listener;
+    bool m_isPivot = false;
     QList<TopologyEdgeItem*> m_edges;
 };
 
@@ -511,26 +515,24 @@ public:
                        QPainter::SmoothPixmapTransform);
         setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
         setResizeAnchor(QGraphicsView::AnchorViewCenter);
-        setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+        setViewportUpdateMode(QGraphicsView::SmartViewportUpdate);
         setFrameShape(QFrame::NoFrame);
+
+        const int step = static_cast<int>(kGridStep);
+        QPixmap tile(step, step);
+        tile.fill(theme::Tokens::bgCanvas);
+        QPainter tilePainter(&tile);
+        tilePainter.setRenderHint(QPainter::Antialiasing, true);
+        tilePainter.setPen(Qt::NoPen);
+        tilePainter.setBrush(theme::Tokens::borderSubtle);
+        tilePainter.drawEllipse(QPointF(step * 0.5, step * 0.5), 1.0, 1.0);
+        tilePainter.end();
+        m_dotBrush = QBrush(tile);
     }
 
 protected:
     void drawBackground(QPainter* painter, const QRectF& rect) override {
-        painter->fillRect(rect, theme::Tokens::bgCanvas);
-
-        const qreal left = std::floor(rect.left() / kGridStep) * kGridStep;
-        const qreal top = std::floor(rect.top() / kGridStep) * kGridStep;
-
-        painter->save();
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(theme::Tokens::borderSubtle);
-        for (qreal x = left; x <= rect.right(); x += kGridStep) {
-            for (qreal y = top; y <= rect.bottom(); y += kGridStep) {
-                painter->drawEllipse(QPointF(x, y), 1.0, 1.0);
-            }
-        }
-        painter->restore();
+        painter->fillRect(rect, m_dotBrush);
     }
 
     void wheelEvent(QWheelEvent* event) override {
@@ -548,6 +550,7 @@ protected:
 
 private:
     TopologyView* m_owner = nullptr;
+    QBrush m_dotBrush;
 };
 
 TopologyView::TopologyView(QWidget* parent)
@@ -719,7 +722,7 @@ void TopologyView::syncGraph(const QList<core::Listener>& listeners, const QList
             m_scene->addItem(node);
             m_nodes.insert(key, node);
         }
-        node->setBeaconData(b);
+        node->setBeaconData(b, graph.isPivotByKey.value(key, false));
     }
 
     // Rebuild edges between current nodes
