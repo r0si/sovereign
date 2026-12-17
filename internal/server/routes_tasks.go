@@ -22,11 +22,6 @@ func (s *Server) registerTaskRoutes(auth *gin.RouterGroup) {
 		tasksRead.GET("/api/stats/failures/signatures", s.handleFailureSignatures)
 		// Which beacon is backed up - a queue question, not a failure question.
 		tasksRead.GET("/api/stats/tasks/queue", s.handleTaskQueueStats)
-		// Playbook runs are read-only here: the transitions live in internal/playbook, and nothing yet dispatches them.
-		tasksRead.GET("/api/playbooks/runs", s.handleListPlaybookRuns)
-		tasksRead.GET("/api/playbooks/runs/:id", s.handleGetPlaybookRun)
-		// The run's audited transitions, where the question is asked instead of on the global audit page.
-		tasksRead.GET("/api/playbooks/runs/:id/history", s.handlePlaybookRunHistory)
 		tasksRead.GET("/tasks/:taskId", s.handleGetTaskStatus)
 		// The same task, streamed: one SSE connection instead of a polling loop, so
 		// automation stops re-inventing "poll until it stops changing".
@@ -40,8 +35,6 @@ func (s *Server) registerTaskRoutes(auth *gin.RouterGroup) {
 	tasksWrite.Use(middleware.RequirePermission(db.PermAgentsWrite))
 	{
 		tasksWrite.POST("/tasks/:taskId/approve", s.handleApproveTask)
-		tasksWrite.POST("/api/playbooks/runs", s.handleCreatePlaybookRun)
-		tasksWrite.POST("/api/playbooks/runs/:id/transitions", s.handleTransitionPlaybookRun)
 		tasksWrite.POST("/tasks/:taskId/reject", s.handleRejectTask)
 		// Re-run only the failures that share one shape: after fixing a link, "the timeouts" is the useful set.
 		tasksWrite.POST("/tasks/rerun-by-signature", s.handleRerunBySignature)

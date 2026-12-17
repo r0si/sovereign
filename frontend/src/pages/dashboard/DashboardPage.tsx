@@ -7,7 +7,6 @@ registerFragment(enListeners);
 registerFragment(enTasks);
 
 import { useEffect } from "react";
-import { DASHBOARD_RANGES } from "@/lib/shortcuts";
 import { useUrlState } from "@/lib/hooks/useUrlState";
 import { useAppStore } from "@/lib/store";
 import { PageContainer } from "@/components/ui/page-container";
@@ -20,6 +19,8 @@ import { useI18n } from "@/lib/i18n";
 import { DASHBOARD_VIEWS, type DashboardView } from "./components/ops-home";
 import OpsHome from "./components/OpsHome";
 import AnalyticsView from "./components/AnalyticsView";
+
+const DASHBOARD_RANGES = ["1h", "24h", "7d", "30d"] as const;
 
 export default function DashboardPage() {
   const [view, setView] = useUrlState<DashboardView>("view", "ops", DASHBOARD_VIEWS);

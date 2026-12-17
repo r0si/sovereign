@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/scripting"
 	"github.com/r0si/sovereign/internal/server/middleware"
 	"gorm.io/gorm"
 )
@@ -243,43 +242,7 @@ func (s *Server) executeAction(rule AutomationRule, action RuleAction, evt Event
 		}
 		s.broadcastToClientsReliable(frame)
 	case ActionRunScript:
-		var params struct {
-			ScriptID string `json:"script_id"`
-			Code     string `json:"code"`
-		}
-		if err := json.Unmarshal(action.Params, &params); err != nil {
-			return fmt.Errorf("script: %w", err)
-		}
-		if params.ScriptID == "" && params.Code == "" {
-			return fmt.Errorf("script: script_id or code is required")
-		}
-		engine := scripting.GetEngine()
-		dataCopy := make(map[string]interface{}, len(evt.Data))
-		for k, v := range evt.Data {
-			dataCopy[k] = v
-		}
-		scriptEvt := evt
-		scriptEvt.Data = dataCopy
-		context := map[string]interface{}{"event": scriptEvt, "agent_id": evt.AgentID}
-		caller := scripting.Caller{Username: "automation", Role: db.RoleUser, TenantID: evt.TenantID}
-		started := time.Now()
-		var res scripting.ExecutionResult
-		switch {
-		case params.ScriptID != "":
-			res = engine.Execute(params.ScriptID, context, caller)
-		case params.Code != "":
-			res = engine.ExecuteCode(params.Code, context, caller)
-		}
-		fields := []any{
-			"script_id", params.ScriptID, "event", string(evt.Type), "agent_id", evt.AgentID,
-			"tenant_id", evt.TenantID, "duration_ms", time.Since(started).Milliseconds(),
-		}
-		if res.Success {
-			slog.Debug("Automation: script ran", fields...)
-			return nil
-		}
-		slog.Warn("Automation: script failed", append(fields, "error", truncateString(res.Error, 300))...)
-		return fmt.Errorf("script: %s", truncateString(res.Error, 300))
+		return fmt.Errorf("script: scripting engine is not enabled")
 	case ActionCreateTask:
 		var params struct {
 			AgentID          string               `json:"agent_id"`

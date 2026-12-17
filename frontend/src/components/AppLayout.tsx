@@ -1,5 +1,5 @@
 
-import { useEffect, useCallback, useRef, lazy, Suspense } from "react";
+import { useEffect, useRef, lazy, Suspense } from "react";
 import ScrollToTop from "@/components/ScrollToTop";
 import GlobalInteractDock from "@/components/GlobalInteractDock";
 import TelemetryCollector from "@/components/TelemetryCollector";
@@ -7,16 +7,13 @@ import RateLimitBanner from "@/components/RateLimitBanner";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import WsOutboxToast from "@/components/WsOutboxToast";
 
-// The shell chrome is lazy: Sidebar and TopBar are needed only inside the
-// authenticated layout, but a static import put them in the entry graph that
-// the pre-auth screen also downloads. Fixed-size placeholders reserve their
-// space so the page
-// content does not shift while the chunks arrive; the chunks load in parallel
-// with the routed page.
+// The shell chrome is lazy: Sidebar is needed only inside the authenticated
+// layout, but a static import put it in the entry graph that the pre-auth
+// screen also downloads. Fixed-size placeholders reserve their space so the
+// page content does not shift while the chunk arrives.
 const Sidebar = lazy(() => import("@/components/Sidebar"));
-const TopBar = lazy(() => import("@/components/TopBar"));
 
-// On-demand shell UI is lazy: these five used to be static imports in the entry,
+// On-demand shell UI is lazy: these used to be static imports in the entry,
 // so every page downloaded them before first paint. They are fetched
 // immediately after the layout mounts, in parallel, and render through their
 // null Suspense fallback.
@@ -25,8 +22,6 @@ const UpdateDialog = lazy(() =>
   import("@/components/UpdateDialog").then((m) => ({ default: m.UpdateDialog })),
 );
 const AgentStatusBanner = lazy(() => import("@/components/AgentStatusBanner"));
-const ShortcutsHelp = lazy(() => import("@/components/ShortcutsHelp"));
-const CommandPalette = lazy(() => import("@/components/CommandPalette"));
 import { useLocation } from "react-router-dom";
 import { useAppStore, selectSidebarWidth } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -34,7 +29,8 @@ import { getPageTitleKey } from "@/lib/navigation";
 
 import { isFlushPath } from "@/lib/layout";
 import { cn } from "@/lib/utils";
-import { useWS } from "@/lib/wsContext";
+import { Button } from "@/components/ui/button";
+import { Menu } from "lucide-react";
 import { PageSpinner } from "@/components/ui/spinner";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -43,8 +39,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isMobile = useAppStore((s) => s.isMobile);
   const setIsMobile = useAppStore((s) => s.setIsMobile);
   const setMobileMenuOpen = useAppStore((s) => s.setMobileMenuOpen);
-  const focusMode = useAppStore((s) => s.focusMode);
-  const { reconnectFailed } = useWS();
 
   const sidebarWidth = useAppStore(selectSidebarWidth);
   const flush = isFlushPath(pathname);
@@ -77,19 +71,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (isMobile) useAppStore.setState({ sidebarCollapsed: true });
   }, [isMobile]);
 
-  // G10 fix: skip e.repeat so holding Ctrl+. does not rapid-toggle focus mode.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === ".") {
-        e.preventDefault();
-        useAppStore.getState().toggleFocusMode();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname, setMobileMenuOpen]);
@@ -104,11 +85,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     document.title = `${t(titleKey)} — Sovereign`;
   }, [pathname, t]);
 
-  const handleMenuToggle = useCallback(() => {
-    if (isMobile) setMobileMenuOpen(true);
-    else useAppStore.getState().toggleSidebar();
-  }, [isMobile, setMobileMenuOpen]);
-
   return (
     <div className="flex h-screen overflow-hidden bg-background supports-[height:100dvh]:h-[100dvh]">
       {/* Skip to content link (WCAG 2.4.1) */}
@@ -118,44 +94,41 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       >
         {t("a11y.skip_to_content")}
       </a>
-
-      {!focusMode && (
-        <Suspense
-          fallback={
-            <div
-              aria-hidden="true"
-              className="hidden shrink-0 md:block"
-              style={{ width: sidebarWidth }}
-            />
-          }
-        >
-          <Sidebar />
-        </Suspense>
-      )}
+      <Suspense
+        fallback={
+          <div
+            aria-hidden="true"
+            className="hidden shrink-0 md:block"
+            style={{ width: sidebarWidth }}
+          />
+        }
+      >
+        <Sidebar />
+      </Suspense>
 
       <div
         className="flex flex-col flex-1 min-w-0 min-h-0 transition-[margin] duration-100 ease-in-out"
-        style={{ marginLeft: focusMode || isMobile ? 0 : sidebarWidth }}
+        style={{ marginLeft: isMobile ? 0 : sidebarWidth }}
       >
-        <Suspense
-          fallback={
-            <div
-              aria-hidden="true"
-              className="shrink-0"
-              style={{ height: "var(--shell-topbar-height)" }}
-            />
-          }
-        >
-          <TopBar onMenuToggle={handleMenuToggle} />
-        </Suspense>
+        {isMobile && (
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 bg-card px-2 lg:hidden">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={t("common.toggle_menu")}
+            >
+              <Menu className="size-4" />
+            </Button>
+            <span className="text-xs font-semibold text-foreground">Sovereign</span>
+          </div>
+        )}
         <main
           id="main-content"
           tabIndex={-1}
           className={cn(
             "relative flex min-h-0 flex-1 flex-col bg-background/80 focus:outline-none",
-            reconnectFailed
-              ? "pt-[calc(var(--shell-topbar-height)+2.5rem)]"
-              : "pt-(--shell-topbar-height)",
             flush ? "overflow-hidden" : "overflow-y-auto scroll-smooth",
           )}
         >
@@ -190,10 +163,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <ScrollToTop />
-      <Suspense fallback={null}>
-        <ShortcutsHelp />
-        <CommandPalette />
-      </Suspense>
       <TelemetryCollector />
       {/* Session/link banners live inside the authenticated shell: they need
           the full dictionary and have nothing to say on the login page. */}

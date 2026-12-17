@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { paths } from "@/lib/api-paths";
 import { downloadBlob } from "@/lib/download";
 import { useI18n } from "@/lib/i18n";
+import { useTheme, type Theme } from "@/lib/theme";
 import { useConfirm } from "@/lib/hooks/useConfirm";
 import { useErrorToast } from "@/lib/hooks/useErrorToast";
 import { useMutation } from "@/lib/hooks/useMutation";
@@ -80,7 +81,8 @@ function sectionFromHash(): string | null {
 }
 
 export default function SettingsPage() {
-  const { t, setLocale } = useI18n();
+  const { t, setLocale, locale } = useI18n();
+  const { theme, setTheme } = useTheme();
   const { can, isGlobalAdmin } = usePermissions();
   const canGlobalManage = isGlobalAdmin && can("settings.write");
   const {
@@ -95,10 +97,6 @@ export default function SettingsPage() {
     setServerForm,
     malleableForm,
     setMalleableForm,
-    theme,
-    setTheme,
-    language,
-    setLanguage,
   } = useSettingsData();
   const [activeSection, setActiveSection] = useState("appearance");
   const [sectionQuery, setSectionQuery] = useState("");
@@ -168,27 +166,8 @@ export default function SettingsPage() {
     void regenerateJWT();
   };
 
-  const handleApplyTheme = (th: string) => {
-    setTheme(th);
-    try {
-      localStorage.setItem("sovereign_theme", th);
-      const root = document.documentElement;
-      if (th === "dark") root.classList.add("dark");
-      else if (th === "light") root.classList.remove("dark");
-      else {
-        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (dark) root.classList.add("dark"); else root.classList.remove("dark");
-      }
-    } catch { /* silent */ }
-  };
-
-  // G8 fix: use the single i18n setLocale to keep localStorage+cookie in sync.
-  // Previously only cookie was written here, causing language to revert on reload.
-  const handleSetLanguage = (code: string) => {
-    setLanguage(code);
-    try { setLocale(code as "en" | "zh"); } catch { /* silent */ }
-    setTimeout(() => { window.location.reload(); }, 0);
-  };
+  const handleApplyTheme = (th: string) => setTheme(th as Theme);
+  const handleSetLanguage = (code: string) => setLocale(code as "en" | "zh");
 
   const { mutate: vacuumDatabase, isPending: savingVacuum } = useMutation({
     fn: () => api.post(paths.settings.dbVacuum),
@@ -408,7 +387,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-col gap-(--page-gap)">
-        <TabsContent value="appearance" className="mt-0"><AppearanceSection theme={theme} onApplyTheme={handleApplyTheme} language={language} onSetLanguage={handleSetLanguage} /></TabsContent>
+        <TabsContent value="appearance" className="mt-0"><AppearanceSection theme={theme} onApplyTheme={handleApplyTheme} language={locale} onSetLanguage={handleSetLanguage} /></TabsContent>
               <TabsContent value="security" className="mt-0">
                 <SecuritySection data={data} saving={saving} onRegenerateJWT={handleRegenerateJWT} />
                 <div className="mt-4"><ApiKeysSection /></div>

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -245,41 +244,6 @@ func TestWebhookCreateRejectsInternalTargets(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("%d internal webhooks were stored", count)
-	}
-}
-
-// TestWebhookCreateAndList proves the happy path stores a valid public webhook
-// and lists it back with its encrypted headers preserved through the hook.
-func TestHandlePluginImportRejectsMissingAndOversizedUploads(t *testing.T) {
-	s := mustTenantServer(t)
-
-	c, w := automationRuleCtx(s, t, "plug-op", 1, http.MethodPost, "", "")
-	s.handlePluginImport(c)
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("missing file: status = %d, want 400", w.Code)
-	}
-
-	// Build a multipart body over the size cap.
-	var buf strings.Builder
-	mw := multipart.NewWriter(&buf)
-	fw, err := mw.CreateFormFile("file", "huge.zip")
-	if err != nil {
-		t.Fatalf("form file: %v", err)
-	}
-	if _, err := fw.Write(make([]byte, MaxUploadSize+1024)); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	mw.Close()
-
-	c2, w2 := automationRuleCtx(s, t, "plug-op", 1, http.MethodPost, buf.String(), "")
-	c2.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(buf.String()))
-	c2.Request.Header.Set("Content-Type", mw.FormDataContentType())
-	s.handlePluginImport(c2)
-	if w2.Code != http.StatusBadRequest {
-		t.Fatalf("oversized upload: status = %d, want 400 (body %s)", w2.Code, w2.Body.String())
-	}
-	if !strings.Contains(w2.Body.String(), "too large") {
-		t.Fatalf("body = %s, want the size-cap message", w2.Body.String())
 	}
 }
 

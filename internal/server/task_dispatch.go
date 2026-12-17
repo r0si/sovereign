@@ -13,7 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -526,7 +525,6 @@ func (s *Server) applyDispatchConvergence(result dispatchConvergence) {
 	}
 	for i := range result.aborts {
 		task := &result.aborts[i]
-		s.fireTaskCreatedHook(task.AgentID, task.ID, task.Type, task.Command)
 		if s.metrics != nil {
 			s.metrics.TasksTotal.Inc()
 		}
@@ -735,9 +733,6 @@ func (s *Server) createTask(agentID, taskType, command, shell, path, data string
 	case protocol.TaskTypeLPortFwdStop:
 		s.clearLPortFwdDecl(agentID)
 	}
-	if s.pluginManager != nil {
-		s.fireTaskCreatedHook(agentID, task.ID, taskType, command)
-	}
 	if s.metrics != nil {
 		s.metrics.TasksTotal.Inc()
 	}
@@ -767,32 +762,6 @@ func (s *Server) createSystemTaskWithData(agentID, taskType, command, shell, dat
 	}
 	return s.createTask(agentID, taskType, command, shell, "", data, 0, 0,
 		withSystemTaskMetadata(status, createdBy))
-}
-
-// fireTaskCreatedHook runs the task_created plugin hook best-effort in the
-// background. Shared by createTask and createSystemTask so direct inserts
-// can't silently skip subscriber automation.
-func (s *Server) fireTaskCreatedHook(agentID string, taskID uint, taskType, command string) {
-	if s.pluginManager == nil {
-		return
-	}
-	// Route through the bounded worker pool, not a raw goroutine: a bulk
-	// dispatch of N agents used to spawn N unbounded goroutines, each running
-	// plugin hooks that can block on SQLITE_BUSY, stalling shutdown in wg.Wait.
-	s.runTaskWorker("task_created", func() {
-		if err := s.pluginManager.ExecuteHook(s.ctx, plugin.Event{
-			Type:      plugin.EventTaskCreated,
-			Timestamp: time.Now(),
-			AgentID:   agentID,
-			Payload: map[string]interface{}{
-				"task_id":   taskID,
-				"task_type": taskType,
-				"command":   command,
-			},
-		}); err != nil {
-			slog.Warn("Hook errors on task_created event", "agent_id", agentID, "task_id", taskID, "err", err)
-		}
-	})
 }
 
 // clampSetSleepCommand bounds a set_sleep "interval,jitter" command to the

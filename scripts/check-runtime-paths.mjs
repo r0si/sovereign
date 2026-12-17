@@ -31,7 +31,7 @@ const ALLOWLIST = new Map([
 
 // Package directories in scope. internal/payload/agent is excluded on purpose: an implant
 // reading /etc/passwd or /proc/<pid>/status must use the HOST's absolute paths.
-const SCOPES = ["internal/server", "internal/payload", "internal/plugin", "internal/config", "internal/db"];
+const SCOPES = ["internal/server", "internal/payload", "internal/config", "internal/db"];
 
 const FILE_OPS = /\bos\.(?:ReadFile|WriteFile|Open|OpenFile|Stat|MkdirAll|Create|ReadDir)\(\s*/;
 const JOIN_OP = /\bfilepath\.Join\(\s*/;

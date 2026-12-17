@@ -2,9 +2,6 @@ package server
 
 import (
 	"testing"
-
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/scripting"
 )
 
 // TestIsPrivateIP pins the outbound-fetch guard used by the scripting HTTP
@@ -56,26 +53,5 @@ func TestIsPrivateIP(t *testing.T) {
 	// stage.
 	if isPrivateIP("example.com") {
 		t.Error("isPrivateIP(example.com) = true, want false (resolved by the caller)")
-	}
-}
-
-// TestScriptHTTPBridgeBlocksPrivateTargets is the end-to-end guard: the bridge
-// refuses private hosts before any request is made.
-func TestScriptHTTPBridgeBlocksPrivateTargets(t *testing.T) {
-	s := mustTenantServer(t)
-	b := &scriptingBridge{s: s}
-	caller := scripting.Caller{Username: "admin1", Role: db.RoleAdmin}
-	for _, target := range []string{
-		"http://127.0.0.1:8000/health",
-		"http://0.0.0.0:8000/health",
-		"http://localhost:8000/",
-		"http://[::1]:8000/",
-		"http://169.254.169.254/latest/meta-data/",
-		"http://10.0.0.1/",
-		"http://192.168.1.1/",
-	} {
-		if _, err := b.HTTPRequest(caller, "GET", target, nil, "", 2); err == nil {
-			t.Fatalf("bridge allowed %s", target)
-		}
 	}
 }

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/hex"
 	"fmt"
 	"hash/fnv"
@@ -12,38 +11,17 @@ import (
 
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/pkg/protocol"
 )
 
 // ── Core beacon pipeline: hooks, enforcement, dedup, processBeacon ─────────
 
-// fireAgentConnectHook notifies plugins about an agent connection asynchronously.
+// fireAgentConnectHook queues auto-recon on new agent connections.
 func (s *Server) fireAgentConnectHook(agent db.Implant, isNew bool, now time.Time) {
+	_ = now
 	if isNew {
 		s.queueAutoRecon(agent)
 	}
-	if s.pluginManager == nil {
-		return
-	}
-	s.runTaskWorker("plugin_connect_hook", func() {
-		ctx, cancel := context.WithTimeout(s.ctx, PluginHookTimeout)
-		defer cancel()
-		if err := s.pluginManager.ExecuteHook(ctx, plugin.Event{
-			Type:      plugin.EventAgentConnect,
-			Timestamp: now,
-			AgentID:   agent.ID,
-			Payload: map[string]interface{}{
-				"hostname": agent.Hostname,
-				"ip":       agent.IP,
-				"os":       agent.OS,
-				"username": agent.Username,
-				"new":      isNew,
-			},
-		}); err != nil {
-			slog.Warn("Hook errors on agent_connect event", "agent_id", agent.ID, "err", err)
-		}
-	})
 }
 
 // enforceKillDate injects a kill task when the agent's kill date has passed and no kill task

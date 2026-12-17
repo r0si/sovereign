@@ -315,21 +315,6 @@ export const paths = {
     alerts: (query = "") =>
       query ? `/api/monitor/alerts?${query}` : "/api/monitor/alerts",
   },
-  plugins: {
-    list: "/api/plugins",
-    create: "/api/plugins",
-    importJson: "/api/plugins/import?format=json",
-    one: (id: string | number) => `/api/plugins/${id}`,
-    export: (id: string | number) => `/api/plugins/${id}/export`,
-    install: (id: string | number) => `/api/plugins/${id}/install`,
-    toggle: (id: string | number) => `/api/plugins/${id}/toggle`,
-    execute: (id: string | number) => `/api/plugins/${id}/execute`,
-    update: (id: string | number) => `/api/plugins/${id}/update`,
-    checkUpdates: "/api/plugins/check-updates",
-    reviews: (id: string | number) => `/api/plugins/${id}/reviews`,
-    dependencies: (id: string | number) => `/api/plugins/${id}/dependencies`,
-    rating: (id: string | number) => `/api/plugins/${id}/rating`,
-  },
   scheduler: {
     oneshotList: "/api/scheduler/oneshot",
     oneshot: (id: string | number) => `/api/scheduler/oneshot/${id}`,

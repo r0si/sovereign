@@ -76,9 +76,8 @@ describe("api paths", () => {
     expect(paths.rportfwd.status).toBe("/rportfwd/status");
     expect(paths.opsec.rules).toBe("/opsec/rules");
   });
-  it("ai/plugins/bof helpers", () => {
+  it("ai/bof helpers", () => {
     expect(paths.ai.sessionMessages("s1")).toBe("/ai/sessions/s1/messages");
-    expect(paths.plugins.install("p")).toBe("/api/plugins/p/install");
     expect(paths.bof.upload).toContain("/api/bof/upload");
     expect(paths.bloodhound.list).toBe("/bloodhound/list");
     expect(paths.mitre.phases).toBe("/mitre/phases");

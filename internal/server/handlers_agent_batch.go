@@ -411,9 +411,6 @@ func (s *Server) handleBatchCommand(c *gin.Context) {
 	// worker pool via fireTaskCreatedHook so a bulk dispatch cannot spawn an
 	// unbounded goroutine fan-out.
 	for i := range tasks {
-		if s.pluginManager != nil {
-			s.fireTaskCreatedHook(tasks[i].AgentID, tasks[i].ID, tasks[i].Type, tasks[i].Command)
-		}
 		s.metrics.TasksTotal.Inc()
 		s.broadcastTaskUpdate(tasks[i].AgentID, tasks[i])
 	}

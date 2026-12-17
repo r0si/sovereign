@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/pkg/protocol"
 	"gorm.io/gorm"
 )
@@ -540,26 +538,6 @@ func (s *Server) afterTaskResultCommit(agent db.Implant, task *db.Task, r taskRe
 		completed := *task
 		s.runTaskWorker("task_callback", func() {
 			s.executeTaskCallback(completed, uuid)
-		})
-	}
-	if s.pluginManager != nil {
-		completed := *task
-		s.runTaskWorker("plugin_hook", func() {
-			ctx, cancel := context.WithTimeout(s.ctx, PluginHookTimeout)
-			defer cancel()
-			if err := s.pluginManager.ExecuteHook(ctx, plugin.Event{
-				Type:      plugin.EventTaskCompleted,
-				Timestamp: now,
-				AgentID:   uuid,
-				Payload: map[string]interface{}{
-					"task_id":   completed.ID,
-					"task_type": completed.Type,
-					"status":    completed.Status,
-					"error":     completed.Error,
-				},
-			}); err != nil {
-				slog.Warn("Hook errors on task_completed event", "agent_id", uuid, "task_id", completed.ID, "err", err)
-			}
 		})
 	}
 	if r.Error == "" && task.Result != "" {

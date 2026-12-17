@@ -118,7 +118,7 @@ echo ""
 
 # Run backend tests (CI package set)
 echo "Running backend tests..."
-go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/plugin/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 || true
+go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 || true
 echo ""
 
 echo "=== Setup Complete ==="

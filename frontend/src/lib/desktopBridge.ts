@@ -1,42 +1,4 @@
-export type TLSMode = "system" | "pin" | "insecure";
-
-export interface CertInfo {
-  fingerprint: string;
-  subject: string;
-  issuer: string;
-  notBefore: string;
-  notAfter: string;
-}
-
-export interface ProfileView {
-  id: string;
-  name: string;
-  url: string;
-  tlsMode: TLSMode;
-  certFingerprint: string;
-  rememberPassword: boolean;
-  hasSavedPassword: boolean;
-  lastConnectedAt: string;
-}
-
-export interface ProfileInput {
-  id?: string;
-  name: string;
-  url: string;
-  tlsMode: TLSMode;
-  certFingerprint: string;
-  rememberPassword: boolean;
-  password: string;
-}
-
-export interface ProbeResult {
-  reachable: boolean;
-  status: number;
-  cert?: CertInfo;
-  error?: string;
-}
-
-export interface ConnectionState {
+interface ConnectionState {
   connected: boolean;
   profileId: string;
   profileName: string;
@@ -46,24 +8,12 @@ export interface ConnectionState {
   proxyToken?: string;
 }
 
-export interface ConnectStatus {
-  state: ConnectionState;
-  savedPassword?: string;
-  passwordDecryptError?: boolean;
-}
-
-export interface DesktopPrefs {
+interface DesktopPrefs {
   minimizeToTray: boolean;
   notifyOnNewBeacon: boolean;
 }
 
 interface WailsAppBindings {
-  ListProfiles?: () => Promise<ProfileView[]>;
-  SaveProfile?: (input: ProfileInput) => Promise<ProfileView>;
-  DeleteProfile?: (id: string) => Promise<void>;
-  ProbeServer?: (rawURL: string) => Promise<ProbeResult>;
-  ConnectProfile?: (id: string, passwordOverride: string) => Promise<ConnectStatus>;
-  Disconnect?: () => Promise<void>;
   GetConnectionState?: () => Promise<ConnectionState>;
   SaveFile?: (defaultName: string, dataBase64: string) => Promise<string>;
   Notify?: (title: string, body: string) => Promise<void>;
@@ -105,61 +55,6 @@ export function clearDesktopProxyBaseURL(): void {
 
 export function getDesktopProxyToken(): string {
   return cachedProxyToken;
-}
-
-export async function listProfiles(): Promise<ProfileView[]> {
-  const app = getApp();
-  if (!app?.ListProfiles) return [];
-  const list = await app.ListProfiles();
-  return Array.isArray(list) ? list : [];
-}
-
-export async function saveProfile(input: ProfileInput): Promise<ProfileView | null> {
-  const app = getApp();
-  if (!app?.SaveProfile) return null;
-  return app.SaveProfile({
-    id: input.id ?? "",
-    name: input.name,
-    url: input.url,
-    tlsMode: input.tlsMode,
-    certFingerprint: input.certFingerprint,
-    rememberPassword: input.rememberPassword,
-    password: input.password,
-  });
-}
-
-export async function deleteProfile(id: string): Promise<void> {
-  const app = getApp();
-  if (!app?.DeleteProfile) return;
-  await app.DeleteProfile(id);
-}
-
-export async function probeServer(rawURL: string): Promise<ProbeResult | null> {
-  const app = getApp();
-  if (!app?.ProbeServer) return null;
-  return app.ProbeServer(rawURL);
-}
-
-export async function connectProfile(id: string, passwordOverride = ""): Promise<ConnectStatus | null> {
-  const app = getApp();
-  if (!app?.ConnectProfile) return null;
-  const res = await app.ConnectProfile(id, passwordOverride);
-  if (res?.state?.proxyBaseUrl) {
-    cachedProxyBaseURL = res.state.proxyBaseUrl;
-  }
-  if (res?.state?.proxyToken) {
-    cachedProxyToken = res.state.proxyToken;
-  }
-  return res;
-}
-
-export async function disconnectServer(): Promise<void> {
-  const app = getApp();
-  try {
-    if (app?.Disconnect) await app.Disconnect();
-  } finally {
-    clearDesktopProxyBaseURL();
-  }
 }
 
 export async function getConnectionState(): Promise<ConnectionState | null> {

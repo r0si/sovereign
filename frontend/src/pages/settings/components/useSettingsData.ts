@@ -47,8 +47,6 @@ export function useSettingsData() {
   const [agentForm, setAgentForm] = useState<AgentForm>(defaultAgentForm);
   const [serverForm, setServerForm] = useState<ServerForm>(defaultServerForm);
   const [malleableForm, setMalleableForm] = useState<MalleableForm>(defaultMalleableForm);
-  const [theme, setTheme] = useState("light");
-  const [language, setLanguage] = useState("zh");
 
   const loadSettings = useCallback(async (signal?: AbortSignal) => {
     setError(null);
@@ -84,13 +82,6 @@ export function useSettingsData() {
         append: d.malleable_append ?? "",
       });
       setLoaded(true);
-      try {
-        const storedTheme = localStorage.getItem("sovereign_theme");
-        if (storedTheme) setTheme(storedTheme);
-        const storedLang = document.cookie.match(/sovereign_lang=([^;]+)/)?.[1]
-          || localStorage.getItem("sovereign_lang");
-        if (storedLang === "en" || storedLang === "zh") setLanguage(storedLang);
-      } catch { /* silent */ }
     } catch (e) {
       if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) return;
       const msg = errorText(tRef.current, e, () => tRef.current("settings.toast.load_failed"));
@@ -120,9 +111,5 @@ export function useSettingsData() {
     setServerForm,
     malleableForm,
     setMalleableForm,
-    theme,
-    setTheme,
-    language,
-    setLanguage,
   };
 }

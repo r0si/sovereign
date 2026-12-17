@@ -24,7 +24,6 @@ import (
 	"github.com/r0si/sovereign/internal/crypto"
 	"github.com/r0si/sovereign/internal/db"
 	"github.com/r0si/sovereign/internal/payload"
-	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/internal/server/middleware"
 	"github.com/r0si/sovereign/internal/server/opsec"
 	"golang.org/x/sync/singleflight"
@@ -194,12 +193,6 @@ type Server struct {
 	networkConfigGeneration uint64
 
 	monitorCollector *MonitorCollector
-
-	// Plugin marketplace
-	marketplace *plugin.Marketplace
-
-	// Plugin execution manager
-	pluginManager *plugin.Manager
 
 	// Circuit breaker for listener health
 	circuitBreaker *CircuitBreaker
@@ -761,12 +754,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 		slog.Warn("security.require_approval is OFF: dangerous tasks (dcsync, lateral, persistence, …) execute without a second operator's approval")
 	}
 
-	// Handover bundles are unsigned unless a key is configured. That is not an error (an unsigned bundle still carries
-	// per-member digests), but it must not be a surprise discovered by unzipping one after an exercise has ended.
-	if message, ok := bundleSigningStartupNotice(); ok {
-		slog.Warn(message)
-	}
-
 	// TLS fingerprint randomization (JARM/JA3)
 	s.initTLSFingerprint()
 
@@ -788,36 +775,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 
 	// NOTE: setupRoutes() is NOT called here. Call SetupRoutes() after
 	// configure the routes; the Teamserver serves JSON API and WebSocket traffic only.
-
-	// Initialize plugin marketplace
-	s.marketplace = plugin.NewMarketplace(database)
-	if s.cfg.Server.UpdateCheckEnabled {
-		// Both the marketplace and the version checker phone home to
-		// api.github.com — strictly opt-in for egress hygiene.
-		s.marketplace.StartUpdateChecker(PluginUpdateCheckInterval)
-	}
-
-	// Initialize plugin execution manager
-	s.pluginManager = plugin.NewManager(database)
-	s.pluginManager.SetMarketplace(s.marketplace)
-	// Package trust: verify manifests against the operator's Ed25519 plugin
-	// signing keys before anything becomes callable. Unsigned packages still
-	// load (with a warning) unless plugins.require_signed is set, so the
-	// bundled plugins keep working out of the box. The function also logs the
-	// failure itself; this line matters for the hot-reload hook, which shares
-	// the same call and must not silently keep the old policy.
-	if err := s.applyPluginTrust(); err != nil {
-		slog.Error("Invalid plugin trust configuration; refusing startup", "err", err)
-		os.Exit(1)
-	}
-
-	pluginDir := filepath.Join(s.cfg.Server.DataDir, "plugins")
-	if err := os.MkdirAll(pluginDir, 0750); err != nil {
-		slog.Warn("Failed to create plugin data directory", "dir", pluginDir, "err", err)
-	}
-	if err := s.pluginManager.LoadFromDisk(pluginDir); err != nil {
-		slog.Warn("Failed to load plugins from data directory", "dir", pluginDir, "err", err)
-	}
 
 	// Register event handlers
 	s.eventManager.On(EventImplantCheckin, func(evt Event) {
@@ -842,9 +799,6 @@ func New(cfg *config.Config, database *gorm.DB) *Server { // config-lock: constr
 
 	s.monitorCollector = NewMonitorCollector(s)
 	s.monitorCollector.Start()
-
-	s.loadScriptsFromDB()
-	s.installScriptingBridge()
 
 	return s
 }
@@ -1042,7 +996,6 @@ func (s *Server) registerOperatorPlane(engine *gin.Engine) {
 		s.registerAgentRoutes(auth)
 		s.registerAgentCommandRoutes(auth)
 		s.registerAutomationRoutes(auth)
-		s.registerPluginRoutes(auth)
 		s.registerTaskRoutes(auth)
 		s.registerCredentialRoutes(auth)
 		s.registerGenerateRoutes(auth)
@@ -1159,60 +1112,4 @@ func (s *Server) registerBeaconPlane(engine *gin.Engine) {
 		extc2.POST("/receive", s.handleExtC2Receive)
 		extc2.POST("/send", s.handleExtC2Send)
 	}
-}
-
-// applyPluginTrust installs the current plugin trust policy. It is the startup path
-// AND the hot-reload hook, so a reload that edits plugins.require_signed actually
-// takes effect instead of leaving the manager on the policy it started with.
-func (s *Server) applyPluginTrust() error {
-	if s.pluginManager == nil {
-		return nil
-	}
-	s.configMu.RLock()
-	trustedKeys := append([]string(nil), s.cfg.Plugins.TrustedKeys...)
-	requireSigned := s.cfg.Plugins.RequireSigned
-	maxConc := s.cfg.Plugins.MaxConcurrent
-	maxCPU := s.cfg.Plugins.MaxCPUSeconds
-	maxWrite := s.cfg.Plugins.MaxWriteMB
-	s.configMu.RUnlock()
-
-	// The quota setters are part of the same policy: without them a reload that edits
-	// plugins.max_concurrent reported "plugins applied" and kept the old ceiling,
-	// because only the trust call was wired into the hook.
-	if maxConc > 0 {
-		s.pluginManager.SetMaxConcurrent(maxConc)
-	}
-	if maxCPU > 0 {
-		s.pluginManager.SetMaxCPUSeconds(maxCPU)
-	}
-	if maxWrite > 0 {
-		s.pluginManager.SetMaxWriteMB(maxWrite)
-	}
-
-	keys, err := plugin.ParseTrustedPluginKeys(trustedKeys)
-	if err != nil {
-		slog.Error("Invalid plugins.trusted_keys; refusing unsigned packages", "err", err)
-		s.pluginManager.SetTrust(nil, true)
-		return err
-	}
-	if len(keys) > 0 || requireSigned {
-		s.pluginManager.SetTrust(keys, requireSigned)
-		slog.Info("Plugin package trust enabled", "trusted_keys", len(keys), "require_signed", requireSigned)
-		return nil
-	}
-	s.pluginManager.SetTrust(nil, false)
-	return nil
-}
-
-// bundleSigningStartupNotice explains, at startup, whether handover bundles will be signed.
-//
-// The decision behind it: an unsigned bundle is a legitimate configuration - the per-member digests still detect damage -
-// but "the handovers we produced this exercise cannot be proven to come from us" is something an operator should learn
-// at boot, not after delivering one. Returning the message instead of logging it directly keeps the decision testable.
-func bundleSigningStartupNotice() (string, bool) {
-	if bundleSigner() != nil {
-		return "", false
-	}
-	return "engagement bundles will be UNSIGNED: set " + bundleSigningKeyEnv +
-		" (hex 32-byte Ed25519 seed) to sign handovers, or accept that a delivered bundle proves integrity but not origin", true
 }

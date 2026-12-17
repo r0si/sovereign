@@ -11,7 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/plugin"
 	"github.com/r0si/sovereign/internal/server/middleware"
 	"gorm.io/gorm"
 )
@@ -212,33 +211,6 @@ func (s *Server) handleLogin(c *gin.Context) {
 		slog.Error("Failed to clear force_logout_at", "user_id", user.ID, "err", err)
 	}
 
-	if s.pluginManager != nil {
-		// Copy values out: gin.Context must not be touched from another
-		// goroutine (data race on request state, masked as 500s by Recovery).
-		hookUserID, hookUsername, hookRole, hookIP := user.ID, user.Username, user.Role, clientIP
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					slog.Error("Recovered panic in login plugin hook", "panic", recovered)
-				}
-			}()
-			if err := s.pluginManager.ExecuteHook(s.ctx, plugin.Event{
-				Type:      plugin.EventUserLogin,
-				Timestamp: time.Now(),
-				UserID:    hookUserID,
-				Payload: map[string]interface{}{
-					"username": hookUsername,
-					"role":     hookRole,
-					"ip":       hookIP,
-				},
-			}); err != nil {
-				slog.Warn("Hook errors on user_login event", "user_id", hookUserID, "err", err)
-			}
-		}()
-	}
-
 	// The login route runs before AuthRequired, so stamp the authenticated
 	// principal explicitly before writing success records. Without this the
 	// audit row carried the correct IP but attributed every login to "system"
@@ -280,33 +252,6 @@ func (s *Server) handleLogout(c *gin.Context) {
 		if u, ok := user.(string); ok {
 			username = u
 		}
-	}
-	if s.pluginManager != nil {
-		uid, _ := c.Get("user_id")
-		userID, _ := uid.(uint)
-		// Copy values out: gin.Context must not be touched from another
-		// goroutine (data race on request state, masked as 500s by Recovery).
-		hookUserID, hookUsername, hookIP := userID, username, c.ClientIP()
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					slog.Error("Recovered panic in logout plugin hook", "panic", recovered)
-				}
-			}()
-			if err := s.pluginManager.ExecuteHook(s.ctx, plugin.Event{
-				Type:      plugin.EventUserLogout,
-				Timestamp: time.Now(),
-				UserID:    hookUserID,
-				Payload: map[string]interface{}{
-					"username": hookUsername,
-					"ip":       hookIP,
-				},
-			}); err != nil {
-				slog.Warn("Hook errors on user_logout event", "username", hookUsername, "err", err)
-			}
-		}()
 	}
 
 	s.LogAuditRecord(c, "logout", "auth", username, "User logged out", true, nil)

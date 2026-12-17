@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test ./internal/auditchain/... ./internal/bundle/... ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/mcp/... ./internal/playbook/... ./internal/obfuscation/... ./internal/payload/... ./internal/plugin/... ./internal/scripting/... ./internal/server/... ./pkg/... ./cmd/... -count=1 -timeout 8m -coverprofile=coverage.out 2>&1 | tee unit.log
+          go test ./internal/auditchain/... ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/payload/... ./internal/server/... ./pkg/... ./cmd/... -count=1 -timeout 8m -coverprofile=coverage.out 2>&1 | tee unit.log
       # The job log needs admin rights to download, and an annotation is the one
       # failure detail a non-admin can read. Collapse the failing-test context
       # into a single annotation instead of one per line (the API caps those).
@@ -178,7 +178,7 @@ jobs:
             packages: ./internal/server/...
             shard: 3
           - suite: core
-            packages: ./internal/auditchain/... ./internal/bundle/... ./internal/db/... ./internal/mcp/... ./internal/playbook/... ./internal/plugin/... ./internal/scripting/... ./internal/payload/agent/...
+            packages: ./internal/auditchain/... ./internal/db/... ./internal/payload/agent/...
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -237,101 +237,6 @@ jobs:
         run: |
           set -o pipefail
           go test ./internal/payload/agent/ -count=1 -timeout 10m
-
-  # The C implant ships as source and is assembled on operator machines, so no
-  # other job would notice a syntax error, a fresh compiler warning, a task type
-  # that is dispatched but unreachable, or a WASM sample that no longer builds.
-  c-implant:
-    name: C implant + WASM example build gate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-          cache-dependency-path: go.sum
-      - run: go mod download
-      - name: Install the cross toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 clang lld
-      # sqlite3.c/sqlite3.h are vendored locally but gitignored (9 MB of
-      # third-party code does not belong in the repository), so the gate
-      # fetches the release the tree is built against, verifies the exact
-      # bytes and reads the version macro back out of the file.
-      - name: Fetch the vendored SQLite amalgamation (3.46.1)
-        run: |
-          cd proto/c-implant
-          curl -sSfL -o "$RUNNER_TEMP/sqlite-amalgamation.zip" \
-            https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip
-          unzip -q "$RUNNER_TEMP/sqlite-amalgamation.zip" -d "$RUNNER_TEMP/sqlite"
-          cp "$RUNNER_TEMP/sqlite/sqlite-amalgamation-3460100/sqlite3.c" \
-             "$RUNNER_TEMP/sqlite/sqlite-amalgamation-3460100/sqlite3.h" .
-          # Same sha256 as the amalgamation this repository is developed
-          # against; bump both together with .gitignore'd sqlite3.c updates.
-          echo "6c35bc5f7f85eac9c49928bacbb02bb694b547aabf69197e058cca245ad80e83  sqlite3.c" | sha256sum -c -
-          grep -qE '#define SQLITE_VERSION +"3\.46\.1"' sqlite3.c
-          grep -qE '#define SQLITE_VERSION_NUMBER +3046001' sqlite3.c
-      - name: Cross-build the implant (warnings are errors)
-        run: |
-          cd proto/c-implant
-          # The vendored SQLite amalgamation is not this repository's code, so it
-          # is compiled once without -Werror: its warnings must not be able to
-          # mask ours.
-          x86_64-w64-mingw32-gcc -O1 -c sqlite3.c -o "$RUNNER_TEMP/sqlite3.o"
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wno-unknown-pragmas \
-            -DC2_HOST='"127.0.0.1"' -DC2_PORT=8000 -DBEACON_PATH='"/collect"' \
-            -DSECRET_ID='"00000000000000000000000000000000"' -DSECRET_B64='"AA=="' \
-            -DINTERVAL=3 -o "$RUNNER_TEMP/cbeacon-gate.exe" \
-            beacon.c crypto_cng.c curve25519.c evade.c dns_transport.c "$RUNNER_TEMP/sqlite3.o" \
-            -lwinhttp -lbcrypt -lpsapi -liphlpapi -lgdiplus -lgdi32 -luser32 -lole32 -ldnsapi -lws2_32
-      - name: Assert the task matrix is in the binary
-        run: |
-          status=0
-          for t in clipboard_get clipboard_set drives find get_sleep_mode usb_enum usb_drop session_recon token_whoami; do
-            if strings "$RUNNER_TEMP/cbeacon-gate.exe" | grep -q "$t"; then
-              echo "ok: $t"
-            else
-              echo "missing from the built implant: $t"
-              status=1
-            fi
-          done
-          exit $status
-      - name: Compile result-spool and ACK self-test
-        run: |
-          cd proto/c-implant
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wno-unknown-pragmas \
-            -I. -o "$RUNNER_TEMP/cbeacon-spool-selftest.exe" \
-            spool_selftest.c crypto_cng.c curve25519.c evade.c "$RUNNER_TEMP/sqlite3.o" \
-            -lwinhttp -lbcrypt -lpsapi -liphlpapi -lgdiplus -lgdi32 -luser32 -lole32 -lws2_32
-      - name: DNS transport variant still compiles
-        run: |
-          cd proto/c-implant
-          x86_64-w64-mingw32-gcc -fsyntax-only -Wall -Wextra -Werror \
-            -DC2_TRANSPORT_DNS -DC2_DNS_DOMAIN='"t.example.com"' dns_transport.c
-      # The embedded X25519 ladder is checked at implant startup against
-      # compiler-baked Go-stdlib vectors; the same self-test runs here so a
-      # broken ladder fails CI instead of refusing to run in the field.
-      - name: X25519 self-test (host build)
-        run: |
-          cd proto/c-implant
-          printf '%s\n' \
-            '#include <stdio.h>' \
-            '#include "curve25519.h"' \
-            'int main(void) { int rc = x25519_selftest(); printf("x25519_selftest=%d\n", rc); return rc == 0 ? 0 : 1; }' \
-            > "$RUNNER_TEMP/x25519_main.c"
-          cc -O2 -Wall -Wextra -Werror -I. "$RUNNER_TEMP/x25519_main.c" curve25519.c \
-            -o "$RUNNER_TEMP/x25519_selftest"
-          "$RUNNER_TEMP/x25519_selftest"
-      - name: WASM example builds and runs (ABI v1)
-        run: |
-          cd examples/wasm/hello-report
-          rm -f plugin.wasm
-          CC=clang sh build.sh
-          cd "$GITHUB_WORKSPACE"
-          go run ./cmd/plugin-check examples/wasm/hello-report -run
 
   fuzz:
     name: Fuzz campaign
@@ -614,40 +519,6 @@ jobs:
       - run: npm run build
       # Bundle gate reads frontend/out, so it must run after the build.
       - run: npm run check:bundle
-  c-implant-e2e:
-    name: C implant E2E (Windows)
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-          cache-dependency-path: go.sum
-      - run: go mod download
-      # The same gitignored amalgamation the Linux gate verifies. Without it
-      # scripts/e2e-c-implant-local.ps1 aborts at "sqlite3.c: No such file or
-      # directory", so the job could never reach the implant.
-      - name: Fetch the vendored SQLite amalgamation (3.46.1)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $zip = Join-Path $env:RUNNER_TEMP 'sqlite-amalgamation.zip'
-          $dir = Join-Path $env:RUNNER_TEMP 'sqlite'
-          Invoke-WebRequest -Uri 'https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip' -OutFile $zip
-          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
-          $src = Join-Path $dir 'sqlite-amalgamation-3460100'
-          Copy-Item -LiteralPath (Join-Path $src 'sqlite3.c') -Destination 'proto/c-implant/sqlite3.c' -Force
-          Copy-Item -LiteralPath (Join-Path $src 'sqlite3.h') -Destination 'proto/c-implant/sqlite3.h' -Force
-          $want = '6c35bc5f7f85eac9c49928bacbb02bb694b547aabf69197e058cca245ad80e83'
-          $got = (Get-FileHash -Algorithm SHA256 -LiteralPath 'proto/c-implant/sqlite3.c').Hash.ToLowerInvariant()
-          if ($got -ne $want) { throw "sqlite3.c sha256 $got != $want" }
-          if (-not (Select-String -LiteralPath 'proto/c-implant/sqlite3.c' -Pattern '#define SQLITE_VERSION +"3\.46\.1"' -Quiet)) {
-            throw 'unexpected SQLite version macro in sqlite3.c'
-          }
-      - name: Run C implant E2E
-        shell: pwsh
-        run: ./scripts/e2e-c-implant-local.ps1
 
   windows-desktop:
     name: Windows desktop client (Wails v2)
@@ -687,7 +558,7 @@ jobs:
 
   verify:
     name: Aggregate verify
-    needs: [go, race, windows-agent-tests, windows-desktop, c-implant, c-implant-e2e, smoke, agent-e2e, lint, security, secrets, frontend]
+    needs: [go, race, windows-agent-tests, windows-desktop, smoke, agent-e2e, lint, security, secrets, frontend]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

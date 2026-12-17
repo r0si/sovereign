@@ -45,13 +45,8 @@
 - **Features**: Active page highlight (`.nav-active`), collapsible sections, agent/listener count badges, keyboard shortcut (Ctrl+B)
 - **Navigation items**: 25+ routes across 5 sections
 
-### TopBar (`TopBar.tsx`)
-- **Features**: Global search, notification bell with badge, theme toggle (light/dark/system), locale switcher, user menu with logout
-- **Notification types**: info (blue), warning (amber), error (red), success (green)
-- **Search**: Global quick-navigate with keyboard shortcut (Ctrl+K)
-
 ### AppLayout (`AppLayout.tsx`)
-- **Structure**: Sidebar (left) + main content area + TopBar (top)
+- **Structure**: Sidebar (left) + main content area (no top bar)
 - **Responsive**: Sidebar auto-collapses on mobile, hamburger menu toggle
 
 ## Feature Components
@@ -78,9 +73,6 @@
 ### UpdateBanner (`UpdateBanner.tsx`)
 - **Features**: Checks `/api/update` for new version, shows dismissible banner with changelog link
 - **States**: Hidden, Visible (new version available)
-
-### ShortcutsHelp (`ShortcutsHelp.tsx`)
-- **Keyboard shortcuts**: Ctrl+K (search), Ctrl+B (sidebar), Escape (close modal), G then D/G A/G T (quick nav)
 
 ## Component Conventions
 

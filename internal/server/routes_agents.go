@@ -18,8 +18,6 @@ func (s *Server) registerAgentRoutes(auth *gin.RouterGroup) {
 		agentsRead.GET("/api/engagements/:id/summary", s.handleEngagementSummary)
 		// The same summary as a document a reader can paste into a report.
 		agentsRead.GET("/api/engagements/:id/summary/export", s.handleEngagementSummaryExport)
-		// One download that hands over the whole exercise: summary, tasks, audit window, agents and plugins.
-		agentsRead.GET("/api/engagements/:id/bundle", s.handleEngagementBundle)
 		agentsRead.GET("/agents/:id", s.handleAgentDetail)
 		// Who currently holds the exclusive remote-control lease for this
 		// beacon. Read-only, so a viewer can see the badge without write perms.
@@ -83,8 +81,6 @@ func (s *Server) registerAgentRoutes(auth *gin.RouterGroup) {
 		agentsWrite.POST("/api/agents/:id/expiry", s.handleSetAgentExpiry)
 		// The same deadline across a whole selection: ending an exercise must not be forty requests.
 		agentsWrite.POST("/api/agents/bulk/expiry", s.handleBulkSetAgentExpiry)
-		// Receiving side of a handover: re-compute the manifest digests of an uploaded bundle.
-		agentsWrite.POST("/api/engagements/:id/bundle/verify", s.handleVerifyEngagementBundle)
 		// Engagements are the time-boxed container above the tenant; creating and closing one changes
 		// the scope of the exercise, so they sit on the write group.
 		agentsWrite.POST("/api/engagements", s.handleCreateEngagement)

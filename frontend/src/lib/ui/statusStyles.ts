@@ -137,26 +137,3 @@ export function resolveHue(color: string): Hue {
   if (color in hueStyles) return color as Hue;
   return hueAliases[color] ?? "primary";
 }
-
-/** Task-type → accent hue, used by task lists and chips. */
-const taskTypeHues: Record<string, Hue> = {
-  shell: "primary",
-  screenshot: "info",
-  ps: "muted",
-  kill: "destructive",
-  hashdump: "warning",
-  creds_dump: "warning",
-  privesc_check: "success",
-  clipboard_get: "info",
-  keylogger_start: "violet",
-  keylogger_dump: "violet",
-  keylogger_stop: "violet",
-  upload: "cyan",
-  download: "cyan",
-  ls: "indigo",
-  sleep: "indigo",
-};
-
-export function hueForTaskType(type: string): Hue {
-  return taskTypeHues[type] ?? "muted";
-}

@@ -1,9 +1,6 @@
 package server
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -89,39 +86,6 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 			Notes: []string{
 				"a failed task still downloads, with the error appended to the output",
 				"nothing to download is a 404 rather than a zero-byte file",
-			},
-		},
-		"plugins_index": exportCapabilities{
-			Path:       "/api/plugins/index",
-			Formats:    []string{"json"},
-			Parameters: []string{},
-			Notes: []string{
-				"each entry carries the package digest from plugin.PackageDigest, so a receiver can recompute it",
-				"POST /api/plugins/index/verify compares an uploaded index against the installation",
-			},
-		},
-		"engagement_bundle": gin.H{
-			"path":        "/api/engagements/:id/bundle",
-			"formats":     []string{"application/zip"},
-			"parameters":  []string{"id", "include"},
-			"members":     bundleMemberNames,
-			"verify_path": "/api/engagements/:id/bundle/verify",
-			// Whether a bundle will be signed is an operational fact an operator should not have to discover by
-			// producing one: without a key every handover is unsigned, and nothing in the console said so.
-			"signed":              bundleSigner() != nil,
-			"signature_algorithm": bundleSignatureAlgorithm(),
-			"public_key":          bundlePublicKeyHex(),
-			"headers": []string{
-				"X-Bundle-SHA256", "X-Bundle-Members", "X-Bundle-Signed",
-				"X-Bundle-Signature-Algorithm", "X-Bundle-Public-Key", "Content-Disposition",
-			},
-			"notes": []string{
-				"MANIFEST.json always travels and is not selectable: without it the archive cannot be verified",
-				"a bundle over the size cap is refused with 413 rather than truncated",
-				"signing needs FORGEC2_BUNDLE_SIGNING_KEY (hex 32-byte Ed25519 seed); unsigned is honest, not silent",
-				// The one a receiver most needs before opening the file: a bundle leaves the console, so this member describes use rather
-				// than carrying secrets.
-				"credentials.json is METADATA only - a bundle leaves the console, so passwords and hashes stay behind, in the system that audits their use",
 			},
 		},
 		// The diagnostics surface: endpoints that answer "what would happen" and execute nothing. They were added over
@@ -259,10 +223,8 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 		// published so a client can compare against them instead of matching on prose it copied from a release note.
 		"signature_kinds": gin.H{
 			"audit":   auditSignatureKind,
-			"bundle":  bundleSignatureKind,
-			"plugin":  pluginSignatureKind,
 			"failure": failureSignatureKind,
-			"note": "bundle, plugin and keyed audit rows are signed; legacy audit rows are an unkeyed hash and the failure shape is " +
+			"note": "keyed audit rows are signed; legacy audit rows are an unkeyed hash and the failure shape is " +
 				"not cryptographic at all, so neither should be described as authenticated",
 		},
 		"limits": gin.H{
@@ -272,24 +234,4 @@ func (s *Server) handleExportCapabilities(c *gin.Context) {
 			"stats_sample_rows":  taskDurationSampleLimit,
 		},
 	})
-}
-
-// bundleSignatureAlgorithm names the algorithm a signed bundle uses, empty when the deployment cannot sign.
-func bundleSignatureAlgorithm() string {
-	if bundleSigner() == nil {
-		return ""
-	}
-	return "ed25519"
-}
-
-// bundlePublicKeyHex reports the key a receiver should compare against, empty when unsigned.
-//
-// Publishing it here is not a trust decision: it lets an operator hand the expected key to whoever receives the bundle,
-// which is exactly what the verify endpoint needs to turn "internally consistent" into "trusted".
-func bundlePublicKeyHex() string {
-	key := bundleSigner()
-	if key == nil {
-		return ""
-	}
-	return hex.EncodeToString(key.Public().(ed25519.PublicKey))
 }

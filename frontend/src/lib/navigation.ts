@@ -16,12 +16,7 @@ interface NavItemDef {
   href: string;
   labelKey: string;
   icon: LucideIcon;
-  badge?: "agents" | "listeners" | "notifications";
-  /** When false, omitted from the sidebar (still in Ctrl+K). */
-  sidebar?: boolean;
-  /** When false, kept addressable for compatibility but omitted from the
-   * command palette and default discovery surfaces. */
-  discoverable?: boolean;
+  badge?: "agents" | "listeners";
   /**
    * Any-of permission requirement, mirroring per-route enforcement in
    * internal/server/routes.go. Items without perms are visible to every
@@ -36,32 +31,26 @@ interface NavSectionDef {
   titleKey: string;
   /** Always visible in the sidebar; cannot be collapsed. */
   pinned?: boolean;
-  /** When false, omitted from the sidebar (still in Ctrl+K and breadcrumbs). */
-  sidebar?: boolean;
   items: NavItemDef[];
 }
 
-/** Ink-wash console navigation: one flat rail, no collapsible sections.
- *
- *  `sidebar: false` items stay routed, searchable in Ctrl+K and labelled in
- *  breadcrumbs, but the rail only carries the operator's daily destinations. */
+/** Ink-wash console navigation: one flat rail, no collapsible sections. */
 export const NAV_ITEMS: NavItemDef[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: Activity, perms: ["agents.read"] },
   { href: "/beacons", labelKey: "nav.beacons", icon: Bug, badge: "agents", perms: ["agents.read"] },
   { href: "/post-exploitation", labelKey: "nav.post_exploitation", icon: Crosshair, perms: ["agents.read"] },
   { href: "/listeners", labelKey: "nav.listeners", icon: Radio, badge: "listeners", perms: ["listeners.read"] },
-  { href: "/events", labelKey: "nav.events", icon: Clock, badge: "notifications", perms: ["agents.read"] },
+  { href: "/events", labelKey: "nav.events", icon: Clock, perms: ["agents.read"] },
   { href: "/loot", labelKey: "nav.loot", icon: Archive, perms: ["agents.read"] },
   { href: "/credentials", labelKey: "nav.credentials", icon: Key, perms: ["credentials.read"] },
   { href: "/ai", labelKey: "nav.ai", icon: Bot, layout: "workspace", perms: ["ai.use"] },
   { href: "/audit", labelKey: "nav.audit", icon: Shield, perms: ["audit.read"] },
-  // Palette-only pages: reachable from Ctrl+K and direct links.
-  { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"], sidebar: false },
-  { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server, sidebar: false },
-  { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"], sidebar: false },
-  { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"], sidebar: false },
-  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route, sidebar: false },
-  { href: "/settings", labelKey: "nav.settings", icon: Settings, sidebar: false },
+  { href: "/payload-generator", labelKey: "nav.generate", icon: Boxes, perms: ["agents.read"] },
+  { href: "/infrastructure", labelKey: "nav.infrastructure", icon: Server },
+  { href: "/bof", labelKey: "nav.bof", icon: FileCode, perms: ["agents.read"] },
+  { href: "/opsec", labelKey: "nav.opsec", icon: Shield, perms: ["opsec.read"] },
+  { href: "/pivoting", labelKey: "nav.pivoting", icon: Route },
+  { href: "/settings", labelKey: "nav.settings", icon: Settings },
 ];
 
 /** One section: the rail renders its items in order, without a heading. */
@@ -69,11 +58,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { titleKey: "operations", items: NAV_ITEMS },
 ];
 
-/** Items the sidebar renders (everything not marked palette-only). */
+/** Items the sidebar renders. */
 export function sidebarNavSections(sections: NavSectionDef[] = NAV_SECTIONS): NavSectionDef[] {
   return sections
-    .filter((s) => s.sidebar !== false)
-    .map((s) => ({ ...s, items: s.items.filter((i) => i.sidebar !== false) }))
+    .map((s) => ({ ...s, items: s.items }))
     .filter((s) => s.items.length > 0);
 }
 
@@ -85,13 +73,6 @@ export function filterNavByPermissions(
   void permissions;
   return items;
 }
-
-/** Single-admin mode: no per-route permission overrides. */
-export const ROUTE_PERMISSION_OVERRIDES: ReadonlyArray<{
-  pattern: RegExp;
-  perms: readonly PermissionKey[];
-  mode?: "any" | "all";
-}> = [];
 
 /** href -> labelKey for every top-level page. */
 export const NAV_BY_HREF: Record<string, string> = Object.fromEntries(

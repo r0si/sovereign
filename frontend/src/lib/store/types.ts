@@ -36,14 +36,6 @@ export interface AppStore {
   toggleSidebar: () => void;
   setMobileMenuOpen: (open: boolean) => void;
   setIsMobile: (mobile: boolean) => void;
-  commandPaletteOpen: boolean;
-  setCommandPaletteOpen: (open: boolean | ((v: boolean) => boolean)) => void;
   density: Density;
   setDensity: (d: Density) => void;
-  focusMode: boolean;
-  toggleFocusMode: () => void;
-  setFocusMode: (b: boolean) => void;
-  /** Unread notification count shared by TopBar dropdown and Sidebar badge. */
-  unreadNotifications: number;
-  setUnreadNotifications: (n: number) => void;
 }

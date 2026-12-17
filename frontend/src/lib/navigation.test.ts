@@ -38,21 +38,15 @@ describe("navigation single source", () => {
     }
   });
 
-  it("surfaces every routed page in the sidebar or the palette", () => {
+  it("surfaces every routed page in the sidebar", () => {
     const sidebarHrefs = sidebarNavSections().flatMap((s) => s.items.map((i) => i.href));
     for (const href of ["/dashboard", "/beacons", "/post-exploitation", "/listeners", "/events", "/loot", "/credentials", "/ai", "/audit"]) {
       expect(sidebarHrefs).toContain(href);
     }
-    // Palette-only pages stay addressable and labelled.
     for (const href of ["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings"]) {
-      expect(sidebarHrefs).not.toContain(href);
+      expect(sidebarHrefs).toContain(href);
       expect(NAV_BY_HREF[href]).toBeTruthy();
     }
-  });
-
-  it("keeps every page discoverable in the command palette", () => {
-    const paletteItems = NAV_ITEMS.filter((item) => item.discoverable !== false).map((item) => item.href);
-    expect(paletteItems).toEqual(NAV_ITEMS.map((item) => item.href));
   });
 
   it("does not advertise merged routes as sidebar destinations", () => {
@@ -111,17 +105,12 @@ describe("navigation single source", () => {
       "/credentials",
       "/ai",
       "/audit",
+      "/payload-generator",
+      "/infrastructure",
+      "/bof",
+      "/opsec",
+      "/pivoting",
+      "/settings",
     ]);
-    // The notification count stays visible on the unified events entry.
-    expect(rail.items.some((i) => i.badge === "notifications")).toBe(true);
-  });
-
-  it("keeps palette-only destinations out of the rail but labelled", () => {
-    const paletteOnly = NAV_ITEMS.filter((i) => i.sidebar === false).map((i) => i.href);
-    expect(paletteOnly).toEqual(
-      expect.arrayContaining(["/payload-generator", "/infrastructure", "/bof", "/opsec", "/pivoting", "/settings"]),
-    );
-    expect(paletteOnly).not.toContain("/audit");
-    expect(NAV_BY_HREF["/settings"]).toBe("nav.settings");
   });
 });

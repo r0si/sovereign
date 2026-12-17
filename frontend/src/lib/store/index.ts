@@ -23,28 +23,22 @@ export const useAppStore = create<AppStore>()(
       partialize: (s) => ({
         sidebarCollapsed: s.sidebarCollapsed,
         density: s.density,
-        focusMode: s.focusMode,
       }),
     },
   ),
 );
 
-// Apply persisted density/focus state to <html> on first client load.
+// Apply persisted density state to <html> on first client load.
 // Persist hydrates synchronously (localStorage), so getState() is final here.
 applyDensityFromStore();
-applyFocusFromStore();
 
 function applyDensityFromStore() {
   if (typeof document === "undefined") return;
   document.documentElement.setAttribute("data-density", useAppStore.getState().density);
 }
-function applyFocusFromStore() {
-  if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-focus", useAppStore.getState().focusMode ? "on" : "off");
-}
 
 // Derived selector: width the sidebar occupies in document layout. The mobile
-// Sheet is an overlay, so it never offsets TopBar/content even while open.
+// Sheet is an overlay, so it never offsets the content column even while open.
 export function selectSidebarWidth(state: AppStore): number {
   if (state.isMobile) return 0;
   return state.sidebarCollapsed ? 64 : 232;

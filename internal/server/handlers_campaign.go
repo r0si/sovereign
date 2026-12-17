@@ -425,9 +425,6 @@ func (s *Server) handleCampaignKillChain(c *gin.Context) {
 		return
 	}
 	for _, t := range tasks {
-		if s.pluginManager != nil {
-			s.fireTaskCreatedHook(t.AgentID, t.ID, t.Type, t.Command)
-		}
 		if s.metrics != nil {
 			s.metrics.TasksTotal.Inc()
 		}

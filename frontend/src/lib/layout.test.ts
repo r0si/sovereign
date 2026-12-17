@@ -20,12 +20,11 @@ describe("isFlushPath", () => {
 });
 
 describe("showBreadcrumbBar", () => {
-  it("hides on dashboard, top-level pages, focus mode, and flush workspaces", () => {
-    expect(showBreadcrumbBar("/dashboard", false)).toBe(false);
-    expect(showBreadcrumbBar("/beacons", true)).toBe(false);
-    expect(showBreadcrumbBar("/beacons", false)).toBe(false);
-    expect(showBreadcrumbBar("/beacons/abc/shell", false)).toBe(false);
-    expect(showBreadcrumbBar("/beacons/abc", false)).toBe(true);
-    expect(showBreadcrumbBar("/listeners/1", false)).toBe(true);
+  it("hides on dashboard, top-level pages, and flush workspaces", () => {
+    expect(showBreadcrumbBar("/dashboard")).toBe(false);
+    expect(showBreadcrumbBar("/beacons")).toBe(false);
+    expect(showBreadcrumbBar("/beacons/abc/shell")).toBe(false);
+    expect(showBreadcrumbBar("/beacons/abc")).toBe(true);
+    expect(showBreadcrumbBar("/listeners/1")).toBe(true);
   });
 });

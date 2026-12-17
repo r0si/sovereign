@@ -16,7 +16,6 @@ import { I18nProvider } from "@/lib/i18n";
 import { useZhFragment } from "@/lib/i18n";
 import { WebSocketProvider } from "@/lib/wsContext";
 import NotFound from "@/pages/NotFound";
-import Forbidden from "@/pages/forbidden/ForbiddenPage";
 import { ROUTE_PAGE_IMPORTS } from "@/lib/route-imports";
 import { useAppStore } from "@/lib/store";
 import type { PermissionKey } from "@/lib/permission-keys";
@@ -169,16 +168,6 @@ export const router = createBrowserRouter([
     // Single-exe desktop architecture: no account, no password, no server
     // picker. The console opens straight into the dashboard.
     element: <Navigate to="/dashboard" replace />,
-    errorElement: <RouterErrorView />,
-  },
-  {
-    path: "/connect",
-    element: <Navigate to="/dashboard" replace />,
-    errorElement: <RouterErrorView />,
-  },
-  {
-    path: "/forbidden",
-    element: withSuspense(<Forbidden />),
     errorElement: <RouterErrorView />,
   },
   {

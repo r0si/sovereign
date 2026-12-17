@@ -166,9 +166,6 @@ func (s *Server) shutdown() {
 	if s.configReloader != nil {
 		s.configReloader.Stop()
 	}
-	if s.marketplace != nil {
-		s.marketplace.StopUpdateChecker()
-	}
 	if s.siem != nil {
 		s.siem.Stop()
 	}

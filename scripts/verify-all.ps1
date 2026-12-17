@@ -1,4 +1,4 @@
-# verify-all.ps1 — One-line comprehensive optimize/verify/build/deploy for Sovereign
+﻿# verify-all.ps1 — One-line comprehensive optimize/verify/build/deploy for Sovereign
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/verify-all.ps1
 #   powershell -File scripts/verify-all.ps1 -SkipGolangci -SkipVulnCheck -SkipE2E   # default
@@ -102,7 +102,7 @@ try {
     # go vet (filtered)
     Step " go vet (filtered payload/agent)"
     $prevEAP2 = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    $vetOut = & go vet ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/plugin/... ./internal/server/... ./pkg/... ./cmd/... 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
+    $vetOut = & go vet ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... ./cmd/... 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
     $vetFiltered = $vetOut -split "`n" | Where-Object { $_ -notmatch "warning:" -and $_.Trim() -ne "" }
     if ($vetFiltered -join "" -match "\S") { $vetFiltered | ForEach-Object { Write-Host $_ }; throw "go vet failed" } else { Ok "go vet" }
 
@@ -114,7 +114,7 @@ try {
 
     # go test
     Step " go test (full, -timeout 5m)"
-    & go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/plugin/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 | ForEach-Object { Write-Host $_ }
+    & go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "go test failed" } else { Ok "go test" }
 
     if (-not $SkipVulnCheck) {

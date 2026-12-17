@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/plugin"
 )
 
 const (
@@ -222,35 +220,6 @@ func (m *MonitorCollector) checkAgentAlerts() {
 				offlineIDs = append(offlineIDs, agent.ID)
 				m.server.broadcastAgentOffline(agent, "offline")
 				statusEvents = append(statusEvents, db.AgentStatusEvent{AgentID: agent.ID, Status: "offline", Timestamp: now})
-				if m.server.pluginManager != nil {
-					select {
-					case m.hookSem <- struct{}{}:
-						go func(a db.Implant) {
-							defer func() {
-								<-m.hookSem
-								if r := recover(); r != nil {
-									slog.Error("Plugin hook panicked (agent offline)", "agent", a.ID, "recover", r)
-								}
-							}()
-							ctx, cancel := context.WithTimeout(context.Background(), offlineHookTimeout)
-							defer cancel()
-							if err := m.server.pluginManager.ExecuteHook(ctx, plugin.Event{
-								Type:      plugin.EventAgentDisconnect,
-								Timestamp: time.Now(),
-								AgentID:   a.ID,
-								Payload: map[string]interface{}{
-									"hostname":            a.Hostname,
-									"ip":                  a.IP,
-									"offline_for_seconds": now.Sub(a.LastSeen).Seconds(),
-								},
-							}); err != nil {
-								slog.Warn("Hook errors on agent_disconnect event", "agent_id", a.ID, "err", err)
-							}
-						}(agent)
-					default:
-						slog.Warn("Monitor: offline hook backlog full, skipping agent", "agent", agent.ID)
-					}
-				}
 			case offlineFor > offlineThreshold && agent.Status == "online":
 				staleIDs = append(staleIDs, agent.ID)
 				statusEvents = append(statusEvents, db.AgentStatusEvent{AgentID: agent.ID, Status: "stale", Timestamp: now})

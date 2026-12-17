@@ -22,8 +22,7 @@ export function decodeShellOutput(data: string, encoding?: unknown): string {
   return decodeShellBytes(bytes);
 }
 
-/** Exposed for tests: byte-level decoding with a codepage fallback. */
-export function decodeShellBytes(bytes: Uint8Array): string {
+function decodeShellBytes(bytes: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {

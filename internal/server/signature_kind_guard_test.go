@@ -20,8 +20,6 @@ func TestSignatureFieldsCarryTheirKind(t *testing.T) {
 	//   - a request body is input, so the caller already knows what they sent;
 	//   - the test files assert on these fields rather than exposing them.
 	allowed := map[string]string{
-		"internal/bundle/bundle.go":                   "the manifest carries the signature object it is about",
-		"internal/plugin/manifest.go":                 "the plugin manifest carries its own signature field",
 		"internal/db/models.go":                       "the audit row carries the signature it is about, not a verdict",
 		"internal/payload/agent/agent_lifecycle.go":   "implant wire struct, not an operator response",
 		"internal/server/tasks_rerun_by_signature.go": "request body: the caller supplies the shape",
@@ -85,7 +83,7 @@ func TestSignatureFieldsCarryTheirKind(t *testing.T) {
 			return nil
 		})
 	}
-	if found < 3 {
+	if found < 2 {
 		t.Fatalf("only %d files carry a signature_kind; the guard is not looking at the sources", found)
 	}
 }

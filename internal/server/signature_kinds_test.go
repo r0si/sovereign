@@ -13,8 +13,6 @@ import (
 func TestSignatureKindsAreDistinctAndPublished(t *testing.T) {
 	kinds := map[string]string{
 		"audit":   auditSignatureKind,
-		"bundle":  bundleSignatureKind,
-		"plugin":  pluginSignatureKind,
 		"failure": failureSignatureKind,
 	}
 	seen := map[string]string{}
@@ -37,10 +35,5 @@ func TestSignatureKindsAreDistinctAndPublished(t *testing.T) {
 	}
 	if !strings.Contains(failureSignatureKind, "not a cryptographic signature") {
 		t.Fatalf("the failure-shape kind does not deny being cryptographic: %q", failureSignatureKind)
-	}
-	for _, keyed := range []string{bundleSignatureKind, pluginSignatureKind} {
-		if !strings.Contains(keyed, "ed25519") {
-			t.Fatalf("a keyed signature is not named as such: %q", keyed)
-		}
 	}
 }

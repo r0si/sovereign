@@ -21,66 +21,66 @@
 
 /* ── Sovereign Design System (v2) ── */
 :root {
-  /* ── Windows Fluent palette: neutral grays and the Windows accent blue ── */
-  --code-accent: oklch(0.82 0 0);
-  --code-text: oklch(0.93 0 0);
-  --code-bg: oklch(0.205 0 0);
+  /* ── Sovereign Desktop Palette (Light: porcelain-slate + crisp cobalt) ── */
+  --code-accent: oklch(0.84 0.01 255);
+  --code-text: oklch(0.93 0.005 255);
+  --code-bg: oklch(0.175 0.014 255);
 
-  --background: oklch(0.957 0 0);
-  --foreground: oklch(0.22 0 0);
+  --background: oklch(0.968 0.004 255);
+  --foreground: oklch(0.205 0.012 255);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0 0);
+  --card-foreground: oklch(0.205 0.012 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0 0);
-  --primary: oklch(0.465 0.135 248);
+  --popover-foreground: oklch(0.205 0.012 255);
+  --primary: oklch(0.47 0.16 252);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.915 0 0);
-  --secondary-foreground: oklch(0.22 0 0);
-  --muted: oklch(0.93 0 0);
-  --muted-foreground: oklch(0.47 0 0);
-  --accent: oklch(0.90 0 0);
-  --accent-foreground: oklch(0.22 0 0);
+  --secondary: oklch(0.932 0.006 255);
+  --secondary-foreground: oklch(0.22 0.012 255);
+  --muted: oklch(0.942 0.005 255);
+  --muted-foreground: oklch(0.46 0.012 255);
+  --accent: oklch(0.918 0.010 255);
+  --accent-foreground: oklch(0.205 0.012 255);
   /* Status color roles (see docs/FRONTEND_CONVENTIONS.md):
      --X        base hue — fills, borders, dots; never text on light surfaces
      --X-solid  full-strength chip/button fill (dark theme darkens warning/
                 destructive so light ink keeps its contrast)
      --X-foreg  ink placed ON a solid --X / --X-solid fill
      --X-ink    text-safe --X for neutral surfaces and --X/8..20 tints */
-  --destructive: oklch(0.555 0.170 27);
-  --destructive-solid: oklch(0.520 0.170 27);
-  --destructive-foreground: oklch(0.980 0.002 80);
-  --destructive-ink: oklch(0.455 0.160 27);
-  --input: oklch(0.80 0 0);
-  --ring: oklch(0.49 0.14 248);
-  --border: oklch(0.87 0 0);
-  --warning: oklch(0.700 0.120 75);
+  --destructive: oklch(0.555 0.175 27);
+  --destructive-solid: oklch(0.515 0.175 27);
+  --destructive-foreground: oklch(0.985 0.002 80);
+  --destructive-ink: oklch(0.45 0.165 27);
+  --input: oklch(0.835 0.010 255);
+  --ring: oklch(0.50 0.16 252);
+  --border: oklch(0.885 0.008 255);
+  --warning: oklch(0.705 0.130 75);
   --warning-solid: var(--warning);
-  --warning-foreground: oklch(0.300 0.060 75);
-  --warning-ink: oklch(0.445 0.100 75);
-  --info: oklch(0.580 0.085 245);
+  --warning-foreground: oklch(0.285 0.060 75);
+  --warning-ink: oklch(0.440 0.105 75);
+  --info: oklch(0.580 0.095 245);
   --info-foreground: oklch(0.140 0.020 245);
-  --info-ink: oklch(0.460 0.090 245);
-  --success: oklch(0.580 0.100 155);
-  --success-foreground: oklch(0.150 0.025 155);
-  --success-ink: oklch(0.440 0.090 155);
-  --radius: 0.25rem;
-  /* WinUI uses 4px corners on cards and 2-3px on controls. */
-  --radius-control-xs: 0.125rem;
-  --radius-control-sm: 0.1875rem;
+  --info-ink: oklch(0.455 0.095 245);
+  --success: oklch(0.580 0.115 155);
+  --success-foreground: oklch(0.145 0.025 155);
+  --success-ink: oklch(0.435 0.100 155);
+  --radius: 0.4375rem;
+  /* Crisp modern desktop corners (7px cards, 4-5px compact controls). */
+  --radius-control-xs: 0.25rem;
+  --radius-control-sm: 0.3125rem;
 
   /* Layered light surfaces. Dark values are mapped in .dark below. */
-  --surface-1: oklch(0.957 0 0);
-  --surface-2: oklch(0.985 0 0);
-  --surface-3: oklch(0.935 0 0);
-  --surface-4: oklch(0.91 0 0);
-  --surface-hover: oklch(0.94 0 0);
-  --table-header: oklch(0.935 0 0);
-  --table-stripe: oklch(0.975 0 0);
+  --surface-1: oklch(0.968 0.004 255);
+  --surface-2: oklch(0.992 0.002 255);
+  --surface-3: oklch(0.945 0.006 255);
+  --surface-4: oklch(0.922 0.008 255);
+  --surface-hover: oklch(0.948 0.008 255);
+  --table-header: oklch(0.946 0.006 255);
+  --table-stripe: oklch(0.982 0.003 255);
 
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.22 0 0);
-  --sidebar-accent: oklch(0.92 0 0);
-  --sidebar-accent-foreground: oklch(0.22 0 0);
+  --sidebar: oklch(0.985 0.003 255);
+  --sidebar-foreground: oklch(0.205 0.012 255);
+  --sidebar-accent: oklch(0.930 0.009 255);
+  --sidebar-accent-foreground: oklch(0.205 0.012 255);
 
   --fs-micro: 0.5625rem;      /* 9px  — badge counters, kbd */
   --fs-micro-sm: 0.625rem;    /* 10px — eyebrow, tiny labels */
@@ -198,69 +198,69 @@
 }
 
 .dark {
-  --code-accent: oklch(0.84 0 0);
+  --code-accent: oklch(0.84 0.015 255);
   /* Code blocks stay dark in the dark theme so markdown and tool output do
      not inherit the light-theme paper palette. */
-  --code-text: oklch(0.92 0 0);
-  --code-bg: oklch(0.105 0 0);
+  --code-text: oklch(0.93 0.006 255);
+  --code-bg: oklch(0.105 0.010 255);
 
-  --background: oklch(0.21 0 0);
-  --foreground: oklch(0.93 0 0);
-  --card: oklch(0.255 0 0);
-  --card-foreground: oklch(0.93 0 0);
-  --popover: oklch(0.28 0 0);
-  --popover-foreground: oklch(0.93 0 0);
-  --primary: oklch(0.80 0.11 245);
-  --primary-foreground: oklch(0.20 0.04 245);
-  --secondary: oklch(0.30 0 0);
-  --secondary-foreground: oklch(0.93 0 0);
-  --muted: oklch(0.30 0 0);
-  --muted-foreground: oklch(0.78 0 0);
-  --accent: oklch(0.33 0 0);
-  --accent-foreground: oklch(0.93 0 0);
-  --destructive: oklch(0.700 0.160 27);
-  --destructive-solid: oklch(0.540 0.170 27);
-  --destructive-foreground: oklch(0.980 0.002 80);
-  --destructive-ink: oklch(0.780 0.140 27);
-  --input: oklch(0.38 0 0);
-  --ring: oklch(0.80 0.11 245);
-  --border: oklch(0.36 0 0);
-  --warning: oklch(0.800 0.120 80);
-  --warning-solid: oklch(0.460 0.100 80);
-  --warning-foreground: oklch(0.960 0.040 85);
-  --warning-ink: oklch(0.820 0.120 80);
-  --info: oklch(0.740 0.080 245);
-  --info-foreground: oklch(0.140 0.020 245);
-  --info-ink: oklch(0.780 0.080 245);
-  --success: oklch(0.740 0.090 155);
-  --success-foreground: oklch(0.140 0.020 155);
-  --success-ink: oklch(0.780 0.090 155);
+  --background: oklch(0.155 0.012 255);
+  --foreground: oklch(0.945 0.006 255);
+  --card: oklch(0.195 0.013 255);
+  --card-foreground: oklch(0.945 0.006 255);
+  --popover: oklch(0.222 0.014 255);
+  --popover-foreground: oklch(0.945 0.006 255);
+  --primary: oklch(0.755 0.135 248);
+  --primary-foreground: oklch(0.155 0.035 248);
+  --secondary: oklch(0.245 0.014 255);
+  --secondary-foreground: oklch(0.935 0.006 255);
+  --muted: oklch(0.240 0.013 255);
+  --muted-foreground: oklch(0.745 0.012 255);
+  --accent: oklch(0.268 0.016 255);
+  --accent-foreground: oklch(0.945 0.006 255);
+  --destructive: oklch(0.700 0.165 27);
+  --destructive-solid: oklch(0.540 0.175 27);
+  --destructive-foreground: oklch(0.985 0.002 80);
+  --destructive-ink: oklch(0.790 0.145 27);
+  --input: oklch(0.320 0.016 255);
+  --ring: oklch(0.755 0.135 248);
+  --border: oklch(0.285 0.014 255);
+  --warning: oklch(0.805 0.125 80);
+  --warning-solid: oklch(0.460 0.105 80);
+  --warning-foreground: oklch(0.965 0.035 85);
+  --warning-ink: oklch(0.830 0.125 80);
+  --info: oklch(0.750 0.095 245);
+  --info-foreground: oklch(0.140 0.025 245);
+  --info-ink: oklch(0.795 0.095 245);
+  --success: oklch(0.750 0.110 155);
+  --success-foreground: oklch(0.140 0.025 155);
+  --success-ink: oklch(0.795 0.105 155);
 
-  --surface-1: oklch(0.21 0 0);
-  --surface-2: oklch(0.255 0 0);
-  --surface-3: oklch(0.28 0 0);
-  --surface-4: oklch(0.32 0 0);
-  --surface-hover: oklch(0.32 0 0);
-  --table-header: oklch(0.29 0 0);
-  --table-stripe: oklch(0.23 0 0);
+  --surface-1: oklch(0.155 0.012 255);
+  --surface-2: oklch(0.195 0.013 255);
+  --surface-3: oklch(0.228 0.014 255);
+  --surface-4: oklch(0.265 0.015 255);
+  --surface-hover: oklch(0.248 0.016 255);
+  --table-header: oklch(0.218 0.014 255);
+  --table-stripe: oklch(0.178 0.012 255);
 
-  --sidebar: oklch(0.18 0 0);
-  --sidebar-foreground: oklch(0.93 0 0);
-  --sidebar-accent: oklch(0.32 0 0);
-  --sidebar-accent-foreground: oklch(0.93 0 0);
+  --sidebar: oklch(0.132 0.011 255);
+  --sidebar-foreground: oklch(0.940 0.006 255);
+  --sidebar-accent: oklch(0.225 0.016 255);
+  --sidebar-accent-foreground: oklch(0.960 0.005 255);
 
-  --elevation-1: 0 1px 2px oklch(0 0 0 / 0.35);
-  --elevation-2: 0 2px 4px oklch(0 0 0 / 0.42);
-  --elevation-3: 0 4px 12px oklch(0 0 0 / 0.48);
-  --elevation-4: 0 8px 24px oklch(0 0 0 / 0.55);
-  --shadow-dock-up: 0 -4px 12px -8px oklch(0 0 0 / 0.55);
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 0.36), 0 0 0 1px oklch(1 0 0 / 0.03);
+  --elevation-2: 0 3px 8px oklch(0 0 0 / 0.42), 0 0 0 1px oklch(1 0 0 / 0.04);
+  --elevation-3: 0 6px 16px oklch(0 0 0 / 0.50);
+  --elevation-4: 0 10px 28px oklch(0 0 0 / 0.58);
+  --shadow-dock-up: 0 -4px 14px -6px oklch(0 0 0 / 0.58);
 
-  --chart-1: oklch(0.740 0.090 155);
-  --chart-2: oklch(0.720 0.080 245);
-  --chart-3: oklch(0.920 0.006 80);
-  --chart-4: oklch(0.800 0.120 80);
-  --chart-5: oklch(0.720 0.140 27);
-  --chart-6: oklch(0.680 0.020 80);
+  --chart-1: oklch(0.750 0.110 155);
+  --chart-2: oklch(0.745 0.105 245);
+  --chart-3: oklch(0.930 0.006 80);
+  --chart-4: oklch(0.805 0.125 80);
+  --chart-5: oklch(0.730 0.145 27);
+  --chart-6: oklch(0.690 0.025 255);
 }
 
 /* ── Density: compact mode tightens the small-type ramp for a denser
@@ -295,16 +295,6 @@
 /* A compact card packs its interior like everything else. */
 [data-density="compact"] [data-slot="card"] { --card-spacing: --spacing(3); }
 
-/* ── Focus mode: drop the sidebar and breadcrumb, keep the top bar.
-   The top bar is `fixed`, so main's `padding-top` must stay — zeroing it
-   slid the page heading under the bar (measured: h1 top 28px vs bar bottom
-   56px, i.e. the title was fully occluded). Focus mode reclaims the 224px
-   sidebar column plus the breadcrumb strip; that is the real win. ── */
-[data-focus="on"] header {
-  border-bottom-color: color-mix(in oklch, var(--border) 45%, transparent);
-  box-shadow: none;
-}
-
 /* ════════════════════════════════════════════════════════════════
    DESKTOP SURFACE LANGUAGE — flat, opaque, no decoration
    ════════════════════════════════════════════════════════════════ */
@@ -338,8 +328,9 @@
     box-shadow: var(--elevation-1);
   }
 
-  /* Active sidebar item — a flat accent bar, like WinUI NavigationView. */
+  /* Active sidebar item — accent bar + soft primary tint wash. */
   .nav-item-active {
+    background-color: color-mix(in oklch, var(--primary) 13%, var(--sidebar-accent));
     box-shadow: inset 3px 0 0 0 var(--primary);
   }
 
@@ -350,25 +341,26 @@
   }
 }
 
-/* Cards are flat: border only. Interactive cards get a border highlight on
-   hover instead of a shadow lift. */
+/* Cards carry crisp hairline borders, subtle depth, and dark-mode top-edge sheen. */
 [data-slot="card"] {
-  box-shadow: none;
+  box-shadow: var(--elevation-1);
   border-color: var(--border);
+}
+.dark [data-slot="card"] {
+  box-shadow: var(--elevation-1), inset 0 1px 0 oklch(1 0 0 / 0.04);
 }
 [data-slot="card"][data-interactive="true"]:hover {
   border-color: color-mix(in oklch, var(--primary) 55%, var(--border));
-  box-shadow: none;
+  box-shadow: var(--elevation-2);
 }
 [data-slot="card"]:focus-within {
   border-color: var(--ring);
 }
 
-/* Tables use an opaque working plane so sticky headers and horizontal
-   scrolling remain legible against the warm page background. */
+/* Tables use an opaque working plane with subtle elevation and smooth hover. */
 [data-slot="table-container"] {
   border: 1px solid var(--border);
-  box-shadow: none;
+  box-shadow: var(--elevation-1);
   overscroll-behavior-x: contain;
 }
 [data-slot="table-header"] {
@@ -376,11 +368,14 @@
   box-shadow: 0 1px 0 var(--border);
 }
 
+[data-slot="table-body"] > [data-slot="table-row"] {
+  transition: background-color 120ms ease;
+}
 [data-slot="table-body"] > [data-slot="table-row"]:nth-child(even) {
   background: var(--table-stripe);
 }
 [data-slot="table-body"] > [data-slot="table-row"]:hover {
-  background: var(--surface-hover);
+  background: color-mix(in oklch, var(--primary) 6%, var(--surface-hover));
 }
 
 /* A wide table pins its action column. Without it the operator's primary
@@ -653,10 +648,28 @@ body {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 26%, transparent);
+    color: var(--foreground);
+  }
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--muted-foreground) 28%, transparent);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--muted-foreground) 48%, transparent);
   }
 }
 

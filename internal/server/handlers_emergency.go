@@ -367,10 +367,7 @@ func (s *Server) dispatchFleetUninstall(agents []db.Implant) (dispatched, skippe
 	// The per-task task_updated broadcast used by the batch endpoint is not
 	// fired here: the arm path never sent one before, and the system-wide
 	// alert already announced the arm to every operator.
-	for i := range tasks {
-		if s.pluginManager != nil {
-			s.fireTaskCreatedHook(tasks[i].AgentID, tasks[i].ID, tasks[i].Type, tasks[i].Command)
-		}
+	for range tasks {
 		if s.metrics != nil {
 			s.metrics.TasksTotal.Inc()
 		}

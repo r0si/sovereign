@@ -1,7 +1,4 @@
-/** GET /api/agents/:id/process-tree returns the last completed process listing. */
-const PROCESS_SNAPSHOT_KIND = "last_ps_snapshot";
-
-export interface ProcessRow {
+interface ProcessRow {
   /** Stable row identity; PIDs can theoretically repeat in malformed output. */
   key: string;
   pid: string;
@@ -30,15 +27,6 @@ interface ParsedProcessSnapshot {
   rows: ProcessRow[];
   roots: ProcessTreeNode[];
   format: ProcessListingFormat;
-}
-
-export interface ProcessSnapshotMeta {
-  text: string;
-  source: string;
-  live: boolean;
-  kind: string;
-  taskId?: number;
-  collectedAt?: string;
 }
 
 interface PsRow {
@@ -495,12 +483,6 @@ export function flattenProcessTree(
   return out;
 }
 
-export function filterProcessRows(rows: ProcessRow[], query: string): ProcessRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter((row) => matchesProcessRow(row, q));
-}
-
 /** Keep matching nodes and every ancestor needed to reach them in the tree. */
 export function filterProcessTree(nodes: ProcessTreeNode[], query: string): ProcessTreeNode[] {
   const q = query.trim().toLowerCase();
@@ -522,16 +504,8 @@ function matchesProcessRow(row: ProcessRow, q: string): boolean {
     .some((value) => !!value && value.toLowerCase().includes(q));
 }
 
-export type ProcessSortKey = "pid" | "ppid" | "name" | "user" | "threads" | "memory";
-export type ProcessSortDir = "asc" | "desc";
-
-export function sortProcessRows(
-  rows: ProcessRow[],
-  key: ProcessSortKey,
-  dir: ProcessSortDir,
-): ProcessRow[] {
-  return [...rows].sort((a, b) => compareRows(a, b, key, dir));
-}
+type ProcessSortKey = "pid" | "ppid" | "name" | "user" | "threads" | "memory";
+type ProcessSortDir = "asc" | "desc";
 
 export function sortProcessTree(
   nodes: ProcessTreeNode[],
@@ -594,20 +568,4 @@ export function isProtectedPid(pid: string, rows: ProcessRow[] = []): boolean {
   const row = rows.find((candidate) => candidate.pid === pid);
   if (row) return processProtection(row) !== null;
   return isNumeric(pid) && Number(pid) <= 4;
-}
-
-export function describeProcessSnapshot(payload: Record<string, unknown> | null | undefined): ProcessSnapshotMeta {
-  const text = typeof payload?.processes === "string" ? payload.processes : "";
-  const kind = String(payload?.kind ?? PROCESS_SNAPSHOT_KIND);
-  const live = payload?.live === true && kind !== PROCESS_SNAPSHOT_KIND;
-  const source = String(payload?.source ?? payload?.alias_of ?? "ps");
-  const taskIdRaw = payload?.task_id;
-  const taskId =
-    typeof taskIdRaw === "number" && Number.isFinite(taskIdRaw)
-      ? taskIdRaw
-      : typeof taskIdRaw === "string" && /^\d+$/.test(taskIdRaw)
-        ? Number(taskIdRaw)
-        : undefined;
-  const collectedAt = typeof payload?.collected_at === "string" ? payload.collected_at : undefined;
-  return { text, source, live, kind, taskId, collectedAt };
 }

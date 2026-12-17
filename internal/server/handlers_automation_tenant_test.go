@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/scripting"
 )
 
 func seedAutomationRule(t *testing.T, s *Server, id string, tenantID uint, eventType string) {
@@ -147,43 +146,6 @@ func TestAutomationRunMacroSameTenantOK(t *testing.T) {
 	s.db.Model(&db.MacroRun{}).Where("macro_id = ?", own.ID).Count(&runs)
 	if runs != 1 {
 		t.Fatalf("own macro did not run: %d runs, want 1", runs)
-	}
-}
-
-// TestScriptBridgeTenantScope (P0-1) proves the goja bridge honors the
-// caller tenant on every data path automation scripts can reach.
-func TestScriptBridgeTenantScope(t *testing.T) {
-	s := mustTenantServer(t)
-	seedTenantAgent(t, s, "hs-own", 1)
-	seedTenantAgent(t, s, "hs-foreign", 2)
-	br := &scriptingBridge{s: s}
-	// Admin role isolates the tenant logic from role-permission seeding.
-	scoped := scripting.Caller{Username: "t", Role: db.RoleAdmin, TenantID: 1}
-
-	agents, err := br.Query(scoped, "agents", map[string]interface{}{})
-	if err != nil {
-		t.Fatalf("query agents: %v", err)
-	}
-	if rows, ok := agents.([]map[string]interface{}); !ok || len(rows) != 1 || rows[0]["id"] != "hs-own" {
-		t.Fatalf("query agents leaked: %+v", agents)
-	}
-	if n, err := br.Query(scoped, "count_agents", map[string]interface{}{}); err != nil || n != int64(1) {
-		t.Fatalf("count_agents=%v err=%v, want 1", n, err)
-	}
-	if _, err := br.GetAgent(scoped, "hs-foreign"); err == nil {
-		t.Fatalf("GetAgent returned foreign agent")
-	}
-	if _, err := br.SendTask(scoped, "hs-foreign", "shell", "whoami"); err == nil {
-		t.Fatalf("SendTask dispatched to foreign agent")
-	}
-	listed, err := br.ListAgents(scoped)
-	if err != nil || len(listed) != 1 || listed[0]["id"] != "hs-own" {
-		t.Fatalf("ListAgents leaked: %+v err=%v", listed, err)
-	}
-	// Legacy callers (tenant 0) keep the global view.
-	legacy := scripting.Caller{Username: "t", Role: db.RoleAdmin}
-	if n, err := br.Query(legacy, "count_agents", map[string]interface{}{}); err != nil || n != int64(2) {
-		t.Fatalf("legacy count_agents=%v err=%v, want 2", n, err)
 	}
 }
 

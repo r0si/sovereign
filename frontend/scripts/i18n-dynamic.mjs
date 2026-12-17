@@ -8,7 +8,6 @@
 // (the frontend uses runtime prefixes via SHARED_DYNAMIC_PREFIXES).
 export const DYNAMIC_PREFIXES = [
   "nav.",       // sidebar nav items: t(navKey) over the nav config
-  "topbar.",    // topbar dropdown labels
   "section.",   // settings / section headers
   "settings.",  // settings form labels
   "auto.type_", // automation alert-rule types: t(`auto.type_${r.type}`)

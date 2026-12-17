@@ -53,7 +53,7 @@ func reloadGroups() []reloadGroup {
 		// Sections added to diffConfig when they were found missing from it: plugins is
 		// the security-relevant one (trust keys, require_signed), backup retention and
 		// schedule are read live, and the WebRTC/Protocol listeners bind at startup.
-		{Token: "plugins", Mode: reloadHot, Apply: (*Server).applyPluginTrust},
+		{Token: "plugins", Mode: reloadHot},
 		{Token: "backup", Mode: reloadHot},
 		{Token: "webrtc", Mode: reloadStatic},
 		{Token: "protocol", Mode: reloadStatic},

@@ -59,10 +59,8 @@ const TOTAL_LIMIT_BYTES = 5.0 * 1024 * 1024;
 // import map (695 kB) and the zh fragment loader/gate added another (696 kB),
 // then the generate/ai/cred zh fragments (697 kB) and the remaining page-owned
 // zh fragments (700 kB), then the demo-mode health preflight (701 kB).
-// 2026-11-10: AppLayout's Sidebar/TopBar became lazy chunks, so the public
-// sign-in closure dropped 701 -> 658 kB. The signed-in path still loads them
-// (in parallel with the page): public 658 + chrome closure 48 = 706 kB, which
-// is what AUTHENTICATED_PATH_LIMIT_BYTES guards.
+// 2026-11-10: AppLayout's Sidebar became a lazy chunk, so the public sign-in
+// closure stays lean; AUTHENTICATED_PATH_LIMIT_BYTES guards the signed-in path.
 const CRITICAL_PATH_LIMIT_BYTES = 675 * 1024;
 const AUTHENTICATED_PATH_LIMIT_BYTES = 720 * 1024;
 // Measured 2026-11-09: Inter 210 kB + JetBrains Mono 55 kB after the Latin/UI
@@ -151,18 +149,18 @@ while (queue.length) {
 const criticalBytes = [...critical.values()].reduce((a, b) => a + b, 0);
 
 // Authenticated first paint = the public entry closure PLUS the shell chrome
-// (Sidebar/TopBar), which AppLayout lazily imports. Splitting the chrome keeps
+// (Sidebar), which AppLayout lazily imports. Splitting the chrome keeps
 // sign-in lean; this second budget keeps the real signed-in first paint honest
 // instead of letting the split hide ~45 kB behind a dynamic import.
 const shellChunks = [];
 const assetsDir = join(staticDir, "assets");
-for (const prefix of ["Sidebar", "TopBar"]) {
+for (const prefix of ["Sidebar"]) {
   for (const entry of readdirSync(assetsDir)) {
     if (entry.startsWith(prefix + "-") && entry.endsWith(".js")) shellChunks.push(entry);
   }
 }
-if (shellChunks.length < 2) {
-  console.error(`FAIL: expected the Sidebar/TopBar (shell chrome) chunks, found ${JSON.stringify(shellChunks)}.`);
+if (shellChunks.length < 1) {
+  console.error(`FAIL: expected the Sidebar (shell chrome) chunk, found ${JSON.stringify(shellChunks)}.`);
   process.exit(1);
 }
 const shellSeen = new Map();
@@ -231,7 +229,7 @@ if (criticalBytes > CRITICAL_PATH_LIMIT_BYTES) {
 }
 if (shellInEntry.length) {
   console.error(`FAIL: shell chrome is back in the public entry: ${shellInEntry.join(", ")}.`);
-  console.error("Keep Sidebar/TopBar behind lazy() in AppLayout; the pre-auth view must not download them.");
+  console.error("Keep Sidebar behind lazy() in AppLayout; the pre-auth view must not download it.");
   failed = true;
 }
 if (authenticatedBytes > AUTHENTICATED_PATH_LIMIT_BYTES) {

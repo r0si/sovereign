@@ -2,20 +2,19 @@
 import { Link } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { useWebSocket } from "@/lib/useWebSocket";
-import { useEffect, useState, memo } from "react";
+import { useEffect, memo } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore, initStatsWSListener } from "@/lib/store";
 import { useVisibleInterval } from "@/lib/hooks/useVisibleInterval";
 import { POLL } from "@/lib/polling";
 import type { DashboardStats } from "@/types/agent";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Shield, LayoutGrid, Search, X } from "lucide-react";
+import { Shield, PanelLeftClose } from "lucide-react";
 import { NAV_ITEMS, filterNavByPermissions } from "@/lib/navigation";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import type { PermissionKey } from "@/lib/permission-keys";
@@ -32,46 +31,43 @@ const SidebarLogo = memo(function SidebarLogo({
   collapseLabel: string;
 }) {
   return (
-    <div className={`border-b border-border/70 flex items-center ${collapsed ? 'justify-center px-0 py-2' : 'px-3 py-2.5'}`}>
+    <div className={`flex h-(--shell-topbar-height) shrink-0 items-center border-b border-border/75 ${collapsed ? 'justify-center px-1' : 'px-2.5'}`}>
       <Button variant="ghost" onClick={onToggle}
-        className={`flex items-center gap-x-2.5 rounded-md transition-colors duration-100 hover:bg-sidebar-accent ${collapsed ? 'justify-center w-full' : ''}`}
+        className={`group flex h-8 items-center gap-x-2 rounded-md transition-colors duration-100 hover:bg-sidebar-accent ${collapsed ? 'w-full justify-center px-0' : 'w-full justify-between px-1.5'}`}
         aria-label={collapsed ? expandLabel : collapseLabel}
         aria-expanded={!collapsed}>
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <Shield className="size-4" />
-        </div>
+        <span className="flex min-w-0 items-center gap-x-2">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground">
+            <Shield className="size-3.5" />
+          </span>
+          {!collapsed && (
+            <span className="truncate text-left leading-tight">
+              <span className="block font-mono text-xs font-semibold tracking-tight text-foreground">Sovereign</span>
+              <span className="block mono-eyebrow text-muted-foreground/80">desktop console</span>
+            </span>
+          )}
+        </span>
         {!collapsed && (
-          <div className="text-left leading-tight">
-            <span className="font-bold text-xs tracking-tight text-foreground font-mono">Forge</span>
-            <span className="font-bold text-xs tracking-tight text-muted-foreground font-mono">C2</span>
-            <div className="mono-eyebrow text-muted-foreground/80">net · ops</div>
-          </div>
+          <PanelLeftClose aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground opacity-70 transition-opacity group-hover:opacity-100" />
         )}
       </Button>
     </div>
   );
 });
 
-const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, searchQuery, permissions, unreadNotifications }: {
+const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, permissions }: {
   collapsed: boolean;
   pathname: string;
   stats: DashboardStats | null;
   t: (key: string, params?: Record<string, string | number>) => string;
-  searchQuery: string;
   permissions: readonly PermissionKey[] | null | undefined;
-  unreadNotifications: number;
 }) {
   function isActive(href: string) {
     if (href === "/dashboard") return pathname === "/dashboard";
     return pathname.startsWith(href);
   }
 
-  const searching = searchQuery.trim().length > 0;
-  const query = searching ? searchQuery.toLowerCase() : "";
-
-  const items = filterNavByPermissions(NAV_ITEMS, permissions).filter((item) =>
-    !searching || t(item.labelKey).toLowerCase().includes(query),
-  );
+  const items = filterNavByPermissions(NAV_ITEMS, permissions);
 
   return (
     <nav className={collapsed ? 'flex flex-col items-center gap-1' : 'space-y-0.5 text-sm'}>
@@ -99,9 +95,6 @@ const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, sea
               {collapsed && item.badge === "listeners" && stats != null && (stats.total_listeners ?? 0) > 0 && (
                 <StatusDot tone="success" size="xs" className="absolute -top-1 -right-2" />
               )}
-              {collapsed && item.badge === "notifications" && unreadNotifications > 0 && (
-                <StatusDot tone="warning" size="xs" className="absolute -top-1 -right-2" />
-              )}
             </span>
             {!collapsed && (
               <>
@@ -114,11 +107,6 @@ const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, sea
                 {item.badge === "listeners" && stats != null && (
                   <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-primary/10 text-primary font-mono">
                     {stats.total_listeners ?? 0}
-                  </Badge>
-                )}
-                {item.badge === "notifications" && unreadNotifications > 0 && (
-                  <Badge variant="secondary" className="px-1.5 py-px text-micro leading-none rounded bg-warning/10 text-warning-ink font-mono">
-                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
                   </Badge>
                 )}
               </>
@@ -136,13 +124,12 @@ const SidebarNav = memo(function SidebarNav({ collapsed, pathname, stats, t, sea
   );
 });
 
-const SidebarFooter = memo(function SidebarFooter({ collapsed, connected, onlineUsers, currentUsername, t, onOpenTools }: {
+const SidebarFooter = memo(function SidebarFooter({ collapsed, connected, onlineUsers, currentUsername, t }: {
   collapsed: boolean;
   connected: boolean;
   onlineUsers: Array<{ username: string }>;
   currentUsername: string;
   t: (key: string, params?: Record<string, string | number>) => string;
-  onOpenTools: () => void;
 }) {
   return (
     <div className={`border-t border-border/60 ${collapsed ? 'px-2 py-2' : 'px-3 py-2.5'} space-y-2`}>
@@ -163,16 +150,6 @@ const SidebarFooter = memo(function SidebarFooter({ collapsed, connected, online
             ))}
         </div>
       )}
-      <Button
-        variant="ghost"
-        size={collapsed ? "icon" : "sm"}
-        onClick={onOpenTools}
-        aria-label={t("sidebar.more_tools")}
-        className={collapsed ? "mx-auto flex" : "w-full justify-start"}
-      >
-        <LayoutGrid className="size-4" />
-        {!collapsed && <span>{t("sidebar.more_tools")}</span>}
-      </Button>
     </div>
   );
 });
@@ -181,7 +158,6 @@ export default function Sidebar() {
   const { pathname } = useLocation();
   const { connected, subscribe } = useWebSocket();
   const { t } = useI18n();
-  const [searchQuery, setSearchQuery] = useState("");
 const stats = useAppStore((s) => s.stats);
   const fetchStats = useAppStore((s) => s.fetchStats);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
@@ -189,12 +165,10 @@ const stats = useAppStore((s) => s.stats);
   const mobileMenuOpen = useAppStore((s) => s.mobileMenuOpen);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const setMobileMenuOpen = useAppStore((s) => s.setMobileMenuOpen);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const onlineUsers = useAppStore((s) => s.onlineUsers);
   const setOnlineUsers = useAppStore((s) => s.setOnlineUsers);
   const currentUsername = useAppStore((s) => s.currentUsername);
   const permissions = useAppStore((s) => s.currentPermissions);
-  const unreadNotifications = useAppStore((s) => s.unreadNotifications);
 
   const collapsed = sidebarCollapsed;
 
@@ -233,31 +207,6 @@ const stats = useAppStore((s) => s.stats);
         expandLabel={t("a11y.expand_sidebar")}
         collapseLabel={t("a11y.collapse_sidebar")}
       />
-      {!collapsed && (
-        <div className="relative px-2 pt-2">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-[0.95rem] size-3.5 text-muted-foreground" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t("common.search") + "..."}
-            aria-label={t("common.search")}
-            className="h-8 bg-secondary/50 pl-8 pr-8 text-xs-sm placeholder:text-muted-foreground"
-          />
-          {searchQuery && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setSearchQuery("")}
-              aria-label={t("common.clear")}
-              className="absolute right-2 top-[0.625rem] size-6 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </Button>
-          )}
-        </div>
-      )}
       <div className={`flex-1 overflow-hidden ${collapsed ? 'p-1' : 'p-2'}`}>
         <ScrollArea className="h-full">
           <SidebarNav
@@ -265,9 +214,7 @@ const stats = useAppStore((s) => s.stats);
             pathname={pathname}
             stats={stats}
             t={t}
-            searchQuery={searchQuery}
             permissions={permissions}
-            unreadNotifications={unreadNotifications}
           />
         </ScrollArea>
       </div>
@@ -277,7 +224,6 @@ const stats = useAppStore((s) => s.stats);
         onlineUsers={onlineUsers}
         currentUsername={currentUsername}
         t={t}
-        onOpenTools={() => setCommandPaletteOpen(true)}
       />
     </>
   );

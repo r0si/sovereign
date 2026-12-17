@@ -25,12 +25,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	profiles, err := NewProfileStore(filepath.Join(cfgDir, "profiles.json"), nil)
-	if err != nil {
-		slog.Error("failed to initialize profile store", "err", err)
-		os.Exit(1)
-	}
-
 	proxy := NewProxy()
 
 	// Single-exe architecture: the teamserver runs in this process and the
@@ -41,12 +35,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer stopTeamserver()
-	tlsCfg, err := BuildTLSConfig(TLSModeInsecure, "")
-	if err != nil {
-		slog.Error("failed to build loopback TLS config", "err", err)
-		os.Exit(1)
-	}
-	if err := proxy.SetTarget(consoleURL, tlsCfg); err != nil {
+	if err := proxy.SetTarget(consoleURL, nil); err != nil {
 		slog.Error("failed to point desktop proxy at embedded teamserver", "err", err)
 		os.Exit(1)
 	}
@@ -67,16 +56,17 @@ func main() {
 		}
 	}()
 
-	app := NewApp(proxy, proxyBaseURL, profiles, filepath.Join(cfgDir, "prefs.json"))
+	app := NewApp(proxy, proxyBaseURL, filepath.Join(cfgDir, "prefs.json"))
 
 	assets := frontendAssets()
 
 	err = wails.Run(&options.App{
-		Title:     "Sovereign",
-		Width:     1440,
-		Height:    900,
-		MinWidth:  1024,
-		MinHeight: 680,
+		Title:            "Sovereign",
+		Width:            1440,
+		Height:           900,
+		MinWidth:         1024,
+		MinHeight:        680,
+		WindowStartState: options.Maximised,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
 			Handler: newAssetHandler(assets, proxy, proxy.Token()),

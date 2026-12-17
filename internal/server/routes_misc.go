@@ -63,55 +63,6 @@ func (s *Server) registerAutomationRoutes(auth *gin.RouterGroup) {
 	}
 }
 
-// registerPluginRoutes registers plugin management and execution routes.
-
-func (s *Server) registerPluginRoutes(auth *gin.RouterGroup) {
-	pluginsRead := auth.Group("/api/plugins")
-	pluginsRead.Use(middleware.RequirePermission(db.PermPluginsRead))
-	pluginsRead.GET("", s.handlePluginList)
-	pluginsRead.GET("/update-summary", s.handlePluginUpdateSummary)
-	// The installed set as a verifiable document (digest per package); registered before :id like the
-	// other static siblings.
-	pluginsRead.GET("/index", s.handlePluginIndex)
-	// Packages on disk that could not be registered: silently absent plugins are the "nothing happened" shape.
-	pluginsRead.GET("/failures", s.handlePluginLoadFailures)
-	pluginsRead.GET("/:id", s.handlePluginGet)
-	pluginsRead.GET("/:id/rating", s.handlePluginRating)
-	pluginsRead.GET("/:id/reviews", s.handlePluginReviews)
-	pluginsRead.GET("/:id/dependencies", s.handlePluginDependencies)
-	pluginsRead.GET("/:id/update-status", s.handlePluginUpdateStatus)
-	pluginsRead.GET("/:id/export", s.handlePluginExport)
-	pluginsRead.GET("/:id/execute", s.handlePluginExecuteInfo)
-
-	pluginsWrite := auth.Group("/api/plugins")
-	pluginsWrite.Use(middleware.RequirePermission(db.PermPluginsWrite))
-	pluginsWrite.POST("", s.handlePluginCreate)
-	// Comparing an upload against the installation installs nothing: it needs no trust decision. It sits
-	// on the write group only because it takes a request body, not because it changes state.
-	pluginsWrite.POST("/index/verify", s.handlePluginIndexVerify)
-	pluginsWrite.POST("/check-updates", s.handlePluginCheckUpdates)
-	pluginsWrite.POST("/import", s.handlePluginImport)
-	pluginsWrite.POST("/:id/reviews", s.handlePluginAddReview)
-	pluginsWrite.POST("/:id/rating", s.handlePluginRate)
-	pluginsWrite.POST("/:id/update", s.handlePluginUpdate)
-	pluginsWrite.POST("/:id/toggle", s.handlePluginToggle)
-	pluginsWrite.POST("/:id/install", s.handlePluginInstall)
-	pluginsWrite.POST("/:id/enable", s.handlePluginEnable)
-	pluginsWrite.POST("/:id/disable", s.handlePluginDisable)
-	pluginsWrite.POST("/:id/report", s.handlePluginReport)
-
-	pluginsExecute := auth.Group("/api/plugins")
-	pluginsExecute.Use(middleware.RequirePermission(db.PermPluginsExecute))
-	pluginsExecute.POST("/:id/execute", s.handlePluginExecute)
-
-	pluginsDelete := auth.Group("/api/plugins")
-	pluginsDelete.Use(middleware.RequirePermission(db.PermPluginsDelete))
-	pluginsDelete.DELETE("/:id", s.handlePluginDelete)
-
-}
-
-// registerTaskRoutes registers task history and logout routes.
-
 // The diagnostics budget, stated once so the limiter and the capabilities document cannot disagree about it.
 //
 // A client that knows the ceiling can back off before it gets a 429, which is the difference between a polite integration
