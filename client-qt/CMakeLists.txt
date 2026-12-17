@@ -30,8 +30,12 @@ add_library(sovereign_qt_core STATIC
     src/core/version.h
     src/models/beacon_table_model.cpp
     src/models/beacon_table_model.h
+    src/models/event_list_model.cpp
+    src/models/event_list_model.h
     src/models/file_tree_model.cpp
     src/models/file_tree_model.h
+    src/models/task_table_model.cpp
+    src/models/task_table_model.h
     src/net/api_client.cpp
     src/net/api_client.h
     src/net/server_launcher.cpp
@@ -43,6 +47,10 @@ add_library(sovereign_qt_core STATIC
     src/ui/dialogs/command_palette.h
     src/ui/dialogs/connect_dialog.cpp
     src/ui/dialogs/connect_dialog.h
+    src/ui/dialogs/listener_dialog.cpp
+    src/ui/dialogs/listener_dialog.h
+    src/ui/dialogs/payload_dialog.cpp
+    src/ui/dialogs/payload_dialog.h
     src/ui/main_window.cpp
     src/ui/main_window.h
     src/ui/theme/light_palette.cpp
@@ -54,6 +62,14 @@ add_library(sovereign_qt_core STATIC
     src/ui/theme/theme_tokens.h
     src/ui/views/beacon_inspector_drawer.cpp
     src/ui/views/beacon_inspector_drawer.h
+    src/ui/views/events_audit_view.cpp
+    src/ui/views/events_audit_view.h
+    src/ui/views/infra_payloads_view.cpp
+    src/ui/views/infra_payloads_view.h
+    src/ui/views/ops_loot_view.cpp
+    src/ui/views/ops_loot_view.h
+    src/ui/views/overview_view.cpp
+    src/ui/views/overview_view.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
     src/ui/views/topology_view.cpp
@@ -247,3 +263,15 @@ target_link_libraries(test_topology_view PRIVATE
 
 add_test(NAME test_topology_view COMMAND test_topology_view)
 sovereign_configure_test(test_topology_view)
+
+add_executable(test_domain_views
+    src/tests/test_domain_views.cpp
+)
+
+target_link_libraries(test_domain_views PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_domain_views COMMAND test_domain_views)
+sovereign_configure_test(test_domain_views)

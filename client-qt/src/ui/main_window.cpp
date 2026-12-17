@@ -8,6 +8,10 @@
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 #include "ui/views/beacon_inspector_drawer.h"
+#include "ui/views/events_audit_view.h"
+#include "ui/views/infra_payloads_view.h"
+#include "ui/views/ops_loot_view.h"
+#include "ui/views/overview_view.h"
 #include "ui/views/sessions_view.h"
 #include "ui/views/topology_view.h"
 #include "ui/workspaces/beacon_manage_workspace.h"
@@ -181,6 +185,25 @@ void MainWindow::setupUi() {
     });
 
     setDomainWidget(WorkDomain::Sessions, m_sessionsView);
+
+    auto* overviewView = new OverviewView(m_state, m_api, this);
+    connect(overviewView, &OverviewView::openTerminalRequested, this, [this](const core::Beacon& beacon) {
+        switchDomain(WorkDomain::Sessions);
+        if (m_sessionsView) {
+            m_sessionsView->selectBeaconById(beacon.id);
+        }
+        openBeaconWorkspace(QStringLiteral("terminal"), beacon);
+    });
+    setDomainWidget(WorkDomain::Overview, overviewView);
+
+    auto* infraView = new InfraPayloadsView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::InfraPayloads, infraView);
+
+    auto* opsView = new OpsLootView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::OpsLoot, opsView);
+
+    auto* eventsAuditView = new EventsAuditView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::EventsAudit, eventsAuditView);
 
     rootLayout->addWidget(m_domainStack, 1);
 

@@ -1,0 +1,172 @@
+#include "ui/dialogs/listener_dialog.h"
+
+#include "ui/theme/theme_tokens.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+namespace sovereign::ui {
+
+ListenerDialog::ListenerDialog(QWidget* parent)
+    : QDialog(parent) {
+    setWindowTitle(tr("新建监听器"));
+    setModal(true);
+    setMinimumWidth(420);
+    setupUi();
+}
+
+void ListenerDialog::setupUi() {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(18, 16, 18, 16);
+    root->setSpacing(12);
+
+    auto* form = new QFormLayout();
+    form->setSpacing(10);
+
+    m_nameEdit = new QLineEdit(this);
+    m_nameEdit->setObjectName(QStringLiteral("listenerNameEdit"));
+    m_nameEdit->setPlaceholderText(tr("例如：https-main"));
+    form->addRow(tr("名称"), m_nameEdit);
+
+    m_protocolCombo = new QComboBox(this);
+    m_protocolCombo->setObjectName(QStringLiteral("listenerProtocolCombo"));
+    m_protocolCombo->addItems({
+        QStringLiteral("http"),
+        QStringLiteral("https"),
+        QStringLiteral("tcp"),
+        QStringLiteral("smb"),
+        QStringLiteral("dns"),
+        QStringLiteral("ws"),
+    });
+    m_protocolCombo->setCurrentText(QStringLiteral("https"));
+    form->addRow(tr("协议"), m_protocolCombo);
+
+    m_hostEdit = new QLineEdit(this);
+    m_hostEdit->setObjectName(QStringLiteral("listenerHostEdit"));
+    m_hostEdit->setText(QStringLiteral("0.0.0.0"));
+    m_hostEdit->setFont(theme::Tokens::monoFont(9.5));
+    form->addRow(tr("绑定地址"), m_hostEdit);
+
+    m_portSpin = new QSpinBox(this);
+    m_portSpin->setObjectName(QStringLiteral("listenerPortSpin"));
+    m_portSpin->setRange(0, 99999);
+    m_portSpin->setValue(443);
+    m_portSpin->setFont(theme::Tokens::monoFont(9.5));
+    form->addRow(tr("端口"), m_portSpin);
+
+    m_profileCombo = new QComboBox(this);
+    m_profileCombo->setObjectName(QStringLiteral("listenerProfileCombo"));
+    m_profileCombo->setEditable(true);
+    m_profileCombo->addItem(QString());
+    form->addRow(tr("Malleable Profile"), m_profileCombo);
+
+    root->addLayout(form);
+
+    m_errorLabel = new QLabel(this);
+    m_errorLabel->setObjectName(QStringLiteral("listenerErrorLabel"));
+    m_errorLabel->setStyleSheet(QStringLiteral(
+        "background-color: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; "
+        "border-radius: 4px; padding: 6px 8px;"));
+    m_errorLabel->setWordWrap(true);
+    m_errorLabel->hide();
+    root->addWidget(m_errorLabel);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("创建"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("取消"));
+    connect(buttons, &QDialogButtonBox::accepted, this, &ListenerDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &ListenerDialog::reject);
+    root->addWidget(buttons);
+
+    connect(m_protocolCombo, &QComboBox::currentTextChanged, this, [this](const QString& proto) {
+        if (proto == QLatin1String("http")) m_portSpin->setValue(80);
+        else if (proto == QLatin1String("https")) m_portSpin->setValue(443);
+        else if (proto == QLatin1String("dns")) m_portSpin->setValue(53);
+        else if (proto == QLatin1String("tcp")) m_portSpin->setValue(4444);
+        else if (proto == QLatin1String("ws")) m_portSpin->setValue(8443);
+    });
+}
+
+void ListenerDialog::setAvailableProfiles(const QStringList& profiles) {
+    const QString current = m_profileCombo->currentText();
+    m_profileCombo->clear();
+    m_profileCombo->addItem(QString());
+    m_profileCombo->addItems(profiles);
+    m_profileCombo->setCurrentText(current);
+}
+
+bool ListenerDialog::validateListenerInput(const QString& name,
+                                           const QString& host,
+                                           int port,
+                                           QString* errorOut) {
+    if (name.trimmed().isEmpty()) {
+        if (errorOut) *errorOut = tr("监听器名称不能为空");
+        return false;
+    }
+    if (host.trimmed().isEmpty()) {
+        if (errorOut) *errorOut = tr("绑定地址不能为空");
+        return false;
+    }
+    if (port < 1 || port > 65535) {
+        if (errorOut) *errorOut = tr("端口必须在 1 到 65535 之间");
+        return false;
+    }
+    if (errorOut) errorOut->clear();
+    return true;
+}
+
+QString ListenerDialog::listenerName() const {
+    return m_nameEdit->text().trimmed();
+}
+
+QString ListenerDialog::protocol() const {
+    return m_protocolCombo->currentText().trimmed().toLower();
+}
+
+QString ListenerDialog::host() const {
+    return m_hostEdit->text().trimmed();
+}
+
+int ListenerDialog::port() const {
+    return m_portSpin->value();
+}
+
+QString ListenerDialog::profile() const {
+    return m_profileCombo->currentText().trimmed();
+}
+
+QJsonObject ListenerDialog::requestPayload() const {
+    const QString proto = protocol();
+    QJsonObject obj{
+        {QStringLiteral("name"), listenerName()},
+        {QStringLiteral("scheme"), proto},
+        {QStringLiteral("protocol"), proto},
+        {QStringLiteral("host"), host()},
+        {QStringLiteral("port"), port()},
+    };
+    const QString prof = profile();
+    if (!prof.isEmpty()) {
+        obj.insert(QStringLiteral("profile"), prof);
+        obj.insert(QStringLiteral("malleable_profile"), prof);
+    }
+    return obj;
+}
+
+void ListenerDialog::accept() {
+    QString err;
+    if (!validateListenerInput(listenerName(), host(), port(), &err)) {
+        m_errorLabel->setText(err);
+        m_errorLabel->show();
+        return;
+    }
+    m_errorLabel->hide();
+    QDialog::accept();
+}
+
+} // namespace sovereign::ui
