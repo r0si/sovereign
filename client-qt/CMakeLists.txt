@@ -21,8 +21,16 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 )
 
 add_library(sovereign_qt_core STATIC
+    resources/resources.qrc
     src/core/version.cpp
     src/core/version.h
+    src/ui/theme/light_palette.cpp
+    src/ui/theme/light_palette.h
+    src/ui/theme/pill_delegate.cpp
+    src/ui/theme/pill_delegate.h
+    src/ui/theme/svg_icon_provider.cpp
+    src/ui/theme/svg_icon_provider.h
+    src/ui/theme/theme_tokens.h
 )
 
 target_include_directories(sovereign_qt_core PUBLIC
@@ -92,3 +100,15 @@ target_link_libraries(test_smoke PRIVATE
 
 add_test(NAME test_smoke COMMAND test_smoke)
 sovereign_configure_test(test_smoke)
+
+add_executable(test_theme
+    src/tests/test_theme.cpp
+)
+
+target_link_libraries(test_theme PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_theme COMMAND test_theme)
+sovereign_configure_test(test_theme)

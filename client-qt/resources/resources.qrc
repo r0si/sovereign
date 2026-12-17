@@ -1,0 +1,18 @@
+<RCC>
+    <qresource prefix="/">
+        <file>styles/light.qss</file>
+        <file>icons/overview.svg</file>
+        <file>icons/sessions.svg</file>
+        <file>icons/infra.svg</file>
+        <file>icons/ops.svg</file>
+        <file>icons/events.svg</file>
+        <file>icons/ai.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/terminal.svg</file>
+        <file>icons/folder.svg</file>
+        <file>icons/screen.svg</file>
+        <file>icons/topology.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/lock.svg</file>
+    </qresource>
+</RCC>
