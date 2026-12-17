@@ -137,6 +137,40 @@ void AppState::handleWsFrame(const QString& type, const QJsonObject& payload) {
         appendEventFromJson(type, payload);
         return;
     }
+
+    if (type == QLatin1String("screen_frame") || type == QLatin1String("screenshot")) {
+        const QJsonObject obj = unwrapObject(payload, {"data"});
+        QString agentId = extractId(obj, {"agent_id", "beacon_id", "beaconId", "id"});
+        if (agentId.isEmpty()) {
+            agentId = extractId(payload, {"agent_id", "beacon_id", "beaconId", "id"});
+        }
+        QString rawData = obj.value(QStringLiteral("data")).toString();
+        if (rawData.isEmpty()) {
+            rawData = obj.value(QStringLiteral("image")).toString();
+        }
+        if (rawData.isEmpty()) {
+            rawData = payload.value(QStringLiteral("data")).toString();
+        }
+        const qsizetype b64Marker = rawData.indexOf(QStringLiteral("base64,"));
+        if (b64Marker >= 0) {
+            rawData = rawData.mid(b64Marker + 7);
+        }
+        const QByteArray bytes = QByteArray::fromBase64(rawData.toLatin1());
+        const QString rect = obj.value(QStringLiteral("rect")).toString();
+        if (!agentId.isEmpty() && !bytes.isEmpty()) {
+            emit screenFrameReceived(agentId, bytes, rect);
+        }
+        return;
+    }
+
+    if (type == QLatin1String("screen_stream_error")) {
+        const QString agentId = extractId(payload, {"agent_id", "beacon_id", "beaconId", "id"});
+        const QString errMsg = payload.value(QStringLiteral("error")).toString();
+        if (!agentId.isEmpty()) {
+            emit screenStreamError(agentId, errMsg);
+        }
+        return;
+    }
 }
 
 void AppState::rebuildBeaconIndex() {

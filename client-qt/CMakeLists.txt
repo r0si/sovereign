@@ -56,10 +56,16 @@ add_library(sovereign_qt_core STATIC
     src/ui/views/beacon_inspector_drawer.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
+    src/ui/workspaces/beacon_manage_workspace.cpp
+    src/ui/workspaces/beacon_manage_workspace.h
     src/ui/workspaces/file_browser_workspace.cpp
     src/ui/workspaces/file_browser_workspace.h
     src/ui/workspaces/process_tree_workspace.cpp
     src/ui/workspaces/process_tree_workspace.h
+    src/ui/workspaces/remote_desktop_workspace.cpp
+    src/ui/workspaces/remote_desktop_workspace.h
+    src/ui/workspaces/screen_canvas_widget.cpp
+    src/ui/workspaces/screen_canvas_widget.h
     src/ui/workspaces/terminal_workspace.cpp
     src/ui/workspaces/terminal_workspace.h
 )
@@ -215,3 +221,15 @@ target_link_libraries(test_file_and_process PRIVATE
 
 add_test(NAME test_file_and_process COMMAND test_file_and_process)
 sovereign_configure_test(test_file_and_process)
+
+add_executable(test_remote_desktop
+    src/tests/test_remote_desktop.cpp
+)
+
+target_link_libraries(test_remote_desktop PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_remote_desktop COMMAND test_remote_desktop)
+sovereign_configure_test(test_remote_desktop)

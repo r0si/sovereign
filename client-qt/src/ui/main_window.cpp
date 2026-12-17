@@ -9,8 +9,10 @@
 #include "ui/theme/theme_tokens.h"
 #include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
+#include "ui/workspaces/beacon_manage_workspace.h"
 #include "ui/workspaces/file_browser_workspace.h"
 #include "ui/workspaces/process_tree_workspace.h"
+#include "ui/workspaces/remote_desktop_workspace.h"
 #include "ui/workspaces/terminal_workspace.h"
 
 #include <QAction>
@@ -835,6 +837,18 @@ void MainWindow::openBeaconWorkspace(const QString& kind, const core::Beacon& be
     if (kind == QLatin1String("process")) {
         auto* proc = new ProcessTreeWorkspace(beacon, m_state, m_api, m_workspaceTabs);
         openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), proc);
+        return;
+    }
+
+    if (kind == QLatin1String("screen")) {
+        auto* screen = new RemoteDesktopWorkspace(beacon, m_state, m_api, m_workspaceTabs);
+        openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), screen);
+        return;
+    }
+
+    if (kind == QLatin1String("manage")) {
+        auto* manage = new BeaconManageWorkspace(beacon, m_state, m_api, m_workspaceTabs);
+        openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), manage);
         return;
     }
 

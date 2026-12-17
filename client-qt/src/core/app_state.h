@@ -43,6 +43,8 @@ signals:
     void listenersChanged();
     void eventAppended(sovereign::core::EventItem event);
     void connectionMetaChanged();
+    void screenFrameReceived(const QString& beaconId, const QByteArray& imageBytes, const QString& rect);
+    void screenStreamError(const QString& beaconId, const QString& errorMessage);
 
 private:
     void rebuildBeaconIndex();
