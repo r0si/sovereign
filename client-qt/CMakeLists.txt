@@ -22,8 +22,15 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 
 add_library(sovereign_qt_core STATIC
     resources/resources.qrc
+    src/core/models.cpp
+    src/core/models.h
     src/core/version.cpp
     src/core/version.h
+    src/net/api_client.cpp
+    src/net/api_client.h
+    src/net/transport_iface.h
+    src/net/ws_client.cpp
+    src/net/ws_client.h
     src/ui/theme/light_palette.cpp
     src/ui/theme/light_palette.h
     src/ui/theme/pill_delegate.cpp
@@ -112,3 +119,15 @@ target_link_libraries(test_theme PRIVATE
 
 add_test(NAME test_theme COMMAND test_theme)
 sovereign_configure_test(test_theme)
+
+add_executable(test_net_protocol
+    src/tests/test_net_protocol.cpp
+)
+
+target_link_libraries(test_net_protocol PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_net_protocol COMMAND test_net_protocol)
+sovereign_configure_test(test_net_protocol)
