@@ -431,12 +431,18 @@ void EventsAuditView::onEventAppended(const core::EventItem& event) {
 void EventsAuditView::onTaskSelectionChanged() {
     const auto rows = m_tasksTable->selectionModel()->selectedRows();
     if (rows.isEmpty()) {
+        m_selectedTaskId.clear();
         m_taskOutputEdit->clear();
         return;
     }
     const QModelIndex srcIdx = m_taskProxy->mapToSource(rows.first());
     const core::Task* t = m_taskModel->taskAt(srcIdx.row());
-    if (!t) return;
+    if (!t) {
+        m_selectedTaskId.clear();
+        m_taskOutputEdit->clear();
+        return;
+    }
+    m_selectedTaskId = t->id;
     m_taskOutputEdit->setPlainText(t->output);
 
     if (t->output.isEmpty() && m_api && !t->id.isEmpty()) {
@@ -446,8 +452,10 @@ void EventsAuditView::onTaskSelectionChanged() {
                    [self, taskId](const QByteArray& body, int status, const QString& err) {
                        if (!self) return;
                        if (status < 200 || status >= 300 || !err.isEmpty()) {
-                           const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                           self->showErrorBanner(tr("获取任务详情失败：%1").arg(detail));
+                           if (self->m_selectedTaskId == taskId) {
+                               const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                               self->showErrorBanner(tr("获取任务详情失败：%1").arg(detail));
+                           }
                            return;
                        }
                        bool ok = false;
@@ -456,7 +464,9 @@ void EventsAuditView::onTaskSelectionChanged() {
                        const core::Task full = core::Task::fromJson(obj);
                        if (!full.id.isEmpty()) {
                            self->m_taskModel->upsertTask(full);
-                           self->m_taskOutputEdit->setPlainText(full.output);
+                           if (self->m_selectedTaskId == taskId) {
+                               self->m_taskOutputEdit->setPlainText(full.output);
+                           }
                        }
                    });
     }

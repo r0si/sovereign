@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -88,6 +89,11 @@ OverviewView::OverviewView(core::AppState* state,
     m_beaconProxy = new models::BeaconFilterProxyModel(this);
     m_beaconProxy->setSourceModel(m_beaconModel);
     m_eventModel = new models::EventListModel(this);
+
+    m_dashboardDebounceTimer = new QTimer(this);
+    m_dashboardDebounceTimer->setSingleShot(true);
+    m_dashboardDebounceTimer->setInterval(1500);
+    connect(m_dashboardDebounceTimer, &QTimer::timeout, this, &OverviewView::refreshDashboard);
 
     setupUi();
 
@@ -261,8 +267,9 @@ void OverviewView::onEventAppended(const core::EventItem& event) {
 
 void OverviewView::onTaskUpdated(const core::Task& task) {
     Q_UNUSED(task);
-    // Keep pending tasks reasonably responsive when task updates arrive
-    refreshDashboard();
+    if (m_dashboardDebounceTimer && !m_dashboardDebounceTimer->isActive()) {
+        m_dashboardDebounceTimer->start();
+    }
 }
 
 void OverviewView::onBeaconDoubleClicked(const QModelIndex& proxyIndex) {

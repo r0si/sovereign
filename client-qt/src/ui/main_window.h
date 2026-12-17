@@ -37,6 +37,10 @@ namespace sovereign::ui {
 
 class BeaconInspectorDrawer;
 class CommandPalette;
+class EventsAuditView;
+class InfraPayloadsView;
+class OpsLootView;
+class OverviewView;
 class SessionsView;
 class TopologyView;
 
@@ -142,9 +146,14 @@ private:
     QHash<QString, QPointer<QWidget>> m_workspaceTabWidgets;
 
     QDockWidget* m_inspectorDock = nullptr;
+    QPointer<OverviewView> m_overviewView;
     QPointer<SessionsView> m_sessionsView;
     QPointer<TopologyView> m_topologyView;
+    QPointer<InfraPayloadsView> m_infraView;
+    QPointer<OpsLootView> m_opsView;
+    QPointer<EventsAuditView> m_eventsAuditView;
     QPointer<BeaconInspectorDrawer> m_beaconInspector;
+    std::array<bool, 6> m_domainInitialized{};
 
     QLabel* m_tlsIconLabel = nullptr;
     QLabel* m_serverUrlLabel = nullptr;

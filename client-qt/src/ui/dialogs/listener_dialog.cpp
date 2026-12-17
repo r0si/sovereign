@@ -40,9 +40,13 @@ void ListenerDialog::setupUi() {
         QStringLiteral("http"),
         QStringLiteral("https"),
         QStringLiteral("tcp"),
-        QStringLiteral("smb"),
+        QStringLiteral("tls"),
         QStringLiteral("dns"),
-        QStringLiteral("ws"),
+        QStringLiteral("h2c"),
+        QStringLiteral("udp"),
+        QStringLiteral("quic"),
+        QStringLiteral("ssh"),
+        QStringLiteral("icmp"),
     });
     m_protocolCombo->setCurrentText(QStringLiteral("https"));
     form->addRow(tr("协议"), m_protocolCombo);
@@ -85,11 +89,15 @@ void ListenerDialog::setupUi() {
     root->addWidget(buttons);
 
     connect(m_protocolCombo, &QComboBox::currentTextChanged, this, [this](const QString& proto) {
-        if (proto == QLatin1String("http")) m_portSpin->setValue(80);
+        if (proto == QLatin1String("http")) m_portSpin->setValue(8000);
         else if (proto == QLatin1String("https")) m_portSpin->setValue(443);
         else if (proto == QLatin1String("dns")) m_portSpin->setValue(53);
         else if (proto == QLatin1String("tcp")) m_portSpin->setValue(4444);
-        else if (proto == QLatin1String("ws")) m_portSpin->setValue(8443);
+        else if (proto == QLatin1String("tls")) m_portSpin->setValue(4443);
+        else if (proto == QLatin1String("h2c")) m_portSpin->setValue(8080);
+        else if (proto == QLatin1String("quic")) m_portSpin->setValue(4433);
+        else if (proto == QLatin1String("ssh")) m_portSpin->setValue(2222);
+        else if (proto == QLatin1String("udp") || proto == QLatin1String("icmp")) m_portSpin->setValue(0);
     });
 }
 

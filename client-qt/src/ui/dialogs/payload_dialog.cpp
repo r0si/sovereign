@@ -13,6 +13,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -229,6 +230,8 @@ void PayloadDialog::generatePayload() {
     }
 
     m_generateBtn->setEnabled(false);
+    m_downloadBtn->setEnabled(false);
+    m_lastBuildId.clear();
     m_buildStatusLabel->setText(tr("状态：正在提交构建任务..."));
 
     QPointer<PayloadDialog> self(this);
@@ -253,13 +256,25 @@ void PayloadDialog::generatePayload() {
                        const QString buildId = extractJsonId(obj, QStringLiteral("build_id"));
                        if (!buildId.isEmpty()) {
                            self->m_lastBuildId = buildId;
-                           self->m_buildStatusLabel->setText(tr("状态：构建中 (ID: %1)...").arg(buildId));
-                           self->m_downloadBtn->setEnabled(true);
+                           const QString bStatus = obj.value(QStringLiteral("status")).toString().toLower();
+                           if (bStatus == QLatin1String("completed") ||
+                               bStatus == QLatin1String("ready") ||
+                               bStatus == QLatin1String("success")) {
+                               self->m_buildStatusLabel->setText(tr("状态：构建完成 (ID: %1)").arg(buildId));
+                               self->m_downloadBtn->setEnabled(true);
+                           } else {
+                               self->m_buildStatusLabel->setText(tr("状态：构建中 (ID: %1)...").arg(buildId));
+                               self->m_downloadBtn->setEnabled(false);
+                               self->m_pollTimer->start();
+                           }
                            emit self->buildSubmitted(buildId);
-                           self->m_pollTimer->start();
-                       } else if (obj.contains(QStringLiteral("script")) || obj.contains(QStringLiteral("command"))) {
-                           const QString script = obj.value(QStringLiteral("script")).toString();
-                           self->m_cradleEdit->setPlainText(script.isEmpty() ? obj.value(QStringLiteral("command")).toString() : script);
+                       } else if (obj.contains(QStringLiteral("code")) ||
+                                  obj.contains(QStringLiteral("script")) ||
+                                  obj.contains(QStringLiteral("command"))) {
+                           QString script = obj.value(QStringLiteral("code")).toString();
+                           if (script.isEmpty()) script = obj.value(QStringLiteral("script")).toString();
+                           if (script.isEmpty()) script = obj.value(QStringLiteral("command")).toString();
+                           self->m_cradleEdit->setPlainText(script);
                            self->m_buildStatusLabel->setText(tr("状态：已生成脚本"));
                        } else {
                            self->m_buildStatusLabel->setText(tr("状态：已提交"));
@@ -287,7 +302,9 @@ void PayloadDialog::pollBuildStatus() {
                    const QJsonObject obj = unwrapJson(body, &ok);
                    if (!ok) return;
                    const QString bStatus = obj.value(QStringLiteral("status")).toString().toLower();
-                   if (bStatus == QLatin1String("success") || bStatus == QLatin1String("completed")) {
+                   if (bStatus == QLatin1String("success") ||
+                       bStatus == QLatin1String("completed") ||
+                       bStatus == QLatin1String("ready")) {
                        self->m_pollTimer->stop();
                        self->m_buildStatusLabel->setText(tr("状态：构建完成 (ID: %1)").arg(buildId));
                        self->m_downloadBtn->setEnabled(true);
@@ -332,13 +349,49 @@ void PayloadDialog::generateOneLiner() {
                        bool ok = false;
                        const QJsonObject obj = unwrapJson(body, &ok);
                        if (!ok) {
-                           self->m_cradleEdit->setPlainText(QString::fromUtf8(body));
+                           self->showErrorBanner(tr("解析下载指令响应失败"));
                            return;
                        }
-                       QString cmd = obj.value(QStringLiteral("one_liner")).toString();
-                       if (cmd.isEmpty()) cmd = obj.value(QStringLiteral("command")).toString();
-                       if (cmd.isEmpty()) cmd = obj.value(QStringLiteral("cradle")).toString();
-                       if (cmd.isEmpty()) cmd = QString::fromUtf8(body);
+                       QString cmd;
+                       const QJsonValue typesVal = obj.value(QStringLiteral("types"));
+                       if (typesVal.isArray()) {
+                           const QJsonArray arr = typesVal.toArray();
+                           for (const QJsonValue& item : arr) {
+                               if (item.isObject()) {
+                                   const QString c = item.toObject().value(QStringLiteral("command")).toString();
+                                   if (!c.isEmpty()) {
+                                       cmd = c;
+                                       break;
+                                   }
+                               } else if (item.isString() && !item.toString().isEmpty()) {
+                                   cmd = item.toString();
+                                   break;
+                               }
+                           }
+                       } else if (typesVal.isObject()) {
+                           const QJsonObject typesObj = typesVal.toObject();
+                           for (const char* preferred : {"powershell", "ps1", "curl", "wget", "bash", "sh"}) {
+                               const QString v = typesObj.value(QString::fromLatin1(preferred)).toString();
+                               if (!v.isEmpty()) {
+                                   cmd = v;
+                                   break;
+                               }
+                           }
+                           if (cmd.isEmpty()) {
+                               for (auto it = typesObj.constBegin(); it != typesObj.constEnd(); ++it) {
+                                   if (it.value().isString() && !it.value().toString().isEmpty()) {
+                                       cmd = it.value().toString();
+                                       break;
+                                   }
+                               }
+                           }
+                       }
+                       if (cmd.isEmpty()) cmd = obj.value(QStringLiteral("download_url")).toString();
+                       if (cmd.isEmpty()) cmd = obj.value(QStringLiteral("code")).toString();
+                       if (cmd.isEmpty()) {
+                           self->showErrorBanner(tr("响应中未包含可用的下载指令"));
+                           return;
+                       }
                        self->m_cradleEdit->setPlainText(cmd);
                    });
 }

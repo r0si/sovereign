@@ -90,6 +90,8 @@ private:
     QTableView* m_auditTable = nullptr;
     QStandardItemModel* m_auditModel = nullptr;
     QLabel* m_auditVerdictLabel = nullptr;
+
+    QString m_selectedTaskId;
 };
 
 } // namespace sovereign::ui

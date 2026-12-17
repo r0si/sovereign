@@ -471,7 +471,7 @@ void OpsLootView::refreshLoot() {
                    };
                    appendTaskLoot(obj.value(QStringLiteral("KeylogTasks")).toArray(), tr("键盘记录"), QStringLiteral("keylog"));
                    appendTaskLoot(obj.value(QStringLiteral("DownloadTasks")).toArray(), tr("文件下载"), QStringLiteral("download"));
-                   appendTaskLoot(obj.value(QStringLiteral("CompletedTransfers")).toArray(), tr("文件传输"), QStringLiteral("transfer"));
+                   appendTaskLoot(obj.value(QStringLiteral("CompletedTransfers")).toArray(), tr("文件传输"), QStringLiteral("download:transfer"));
                });
 }
 

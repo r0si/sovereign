@@ -186,24 +186,24 @@ void MainWindow::setupUi() {
 
     setDomainWidget(WorkDomain::Sessions, m_sessionsView);
 
-    auto* overviewView = new OverviewView(m_state, m_api, this);
-    connect(overviewView, &OverviewView::openTerminalRequested, this, [this](const core::Beacon& beacon) {
+    m_overviewView = new OverviewView(m_state, m_api, this);
+    connect(m_overviewView, &OverviewView::openTerminalRequested, this, [this](const core::Beacon& beacon) {
         switchDomain(WorkDomain::Sessions);
         if (m_sessionsView) {
             m_sessionsView->selectBeaconById(beacon.id);
         }
         openBeaconWorkspace(QStringLiteral("terminal"), beacon);
     });
-    setDomainWidget(WorkDomain::Overview, overviewView);
+    setDomainWidget(WorkDomain::Overview, m_overviewView);
 
-    auto* infraView = new InfraPayloadsView(m_state, m_api, this);
-    setDomainWidget(WorkDomain::InfraPayloads, infraView);
+    m_infraView = new InfraPayloadsView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::InfraPayloads, m_infraView);
 
-    auto* opsView = new OpsLootView(m_state, m_api, this);
-    setDomainWidget(WorkDomain::OpsLoot, opsView);
+    m_opsView = new OpsLootView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::OpsLoot, m_opsView);
 
-    auto* eventsAuditView = new EventsAuditView(m_state, m_api, this);
-    setDomainWidget(WorkDomain::EventsAudit, eventsAuditView);
+    m_eventsAuditView = new EventsAuditView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::EventsAudit, m_eventsAuditView);
 
     rootLayout->addWidget(m_domainStack, 1);
 
@@ -453,6 +453,40 @@ void MainWindow::switchDomain(WorkDomain domain) {
         btn->setChecked(true);
     }
     updateNavRailAppearance();
+
+    if (!m_domainInitialized[static_cast<size_t>(idx)]) {
+        m_domainInitialized[static_cast<size_t>(idx)] = true;
+        switch (domain) {
+        case WorkDomain::Overview:
+            if (m_overviewView) m_overviewView->refreshDashboard();
+            break;
+        case WorkDomain::InfraPayloads:
+            if (m_infraView) {
+                m_infraView->refreshListeners();
+                m_infraView->refreshBuilds();
+                m_infraView->refreshProfiles();
+            }
+            break;
+        case WorkDomain::OpsLoot:
+            if (m_opsView) {
+                m_opsView->refreshCredentials();
+                m_opsView->refreshLoot();
+                m_opsView->refreshBofs();
+                m_opsView->refreshPivoting();
+                m_opsView->refreshOpsecRules();
+            }
+            break;
+        case WorkDomain::EventsAudit:
+            if (m_eventsAuditView) {
+                m_eventsAuditView->refreshTasks();
+                m_eventsAuditView->refreshAuditLogs();
+            }
+            break;
+        case WorkDomain::Sessions:
+        case WorkDomain::AiSettings:
+            break;
+        }
+    }
 
     if (changed) {
         emit domainChanged(domain);

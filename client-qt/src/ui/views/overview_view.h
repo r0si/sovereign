@@ -8,6 +8,7 @@ class QFrame;
 class QLabel;
 class QPushButton;
 class QTableView;
+class QTimer;
 
 namespace sovereign::core {
 class AppState;
@@ -81,6 +82,7 @@ private:
 
     QTableView* m_beaconsTable = nullptr;
     QTableView* m_eventsTable = nullptr;
+    QTimer* m_dashboardDebounceTimer = nullptr;
 };
 
 } // namespace sovereign::ui

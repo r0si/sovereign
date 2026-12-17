@@ -538,21 +538,62 @@ void InfraPayloadsView::onProfileSelectionChanged() {
 void InfraPayloadsView::onValidateProfileClicked() {
     if (!m_api) return;
     const QString content = m_profileEditor->toPlainText();
+    QString profileName;
+    const int idx = m_profilesList->currentRow();
+    if (idx >= 0 && idx < m_profilesData.size()) {
+        profileName = m_profilesData.at(idx).toObject().value(QStringLiteral("name")).toString();
+    }
+    const QJsonObject payload{
+        {QStringLiteral("name"), profileName},
+        {QStringLiteral("format"), QStringLiteral("auto")},
+        {QStringLiteral("content"), content},
+    };
     QPointer<InfraPayloadsView> self(this);
-    m_api->postRaw(QStringLiteral("/api/generate/profile/validate"),
-                   content.toUtf8(),
-                   QStringLiteral("text/plain"),
-                   [self](const QByteArray&, int status, const QString& err) {
-                       if (!self) return;
-                       if (status < 200 || status >= 300 || !err.isEmpty()) {
-                           const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                           self->showErrorBanner(tr("Profile 校验失败：%1").arg(detail));
-                           self->m_profileStatusLabel->setText(tr("校验未通过"));
-                           return;
-                       }
-                       self->clearErrorBanner();
-                       self->m_profileStatusLabel->setText(tr("校验通过"));
-                   });
+    m_api->postJson(QStringLiteral("/api/generate/profile/validate"),
+                    payload,
+                    [self](const QByteArray& body, int status, const QString& err) {
+                        if (!self) return;
+                        if (status < 200 || status >= 300 || !err.isEmpty()) {
+                            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                            self->showErrorBanner(tr("Profile 校验失败：%1").arg(detail));
+                            self->m_profileStatusLabel->setText(tr("校验未通过"));
+                            return;
+                        }
+                        bool ok = false;
+                        const QJsonObject obj = unwrapObject(body, &ok);
+                        if (!ok) {
+                            self->showErrorBanner(tr("解析 Profile 校验结果失败"));
+                            self->m_profileStatusLabel->setText(tr("校验未通过"));
+                            return;
+                        }
+                        const bool valid = obj.value(QStringLiteral("valid")).toBool(true);
+                        if (!valid) {
+                            QStringList diagMsgs;
+                            const QJsonArray diags = obj.value(QStringLiteral("diagnostics")).toArray();
+                            for (const QJsonValue& dv : diags) {
+                                if (dv.isObject()) {
+                                    const QJsonObject d = dv.toObject();
+                                    const QString msg = d.value(QStringLiteral("message")).toString();
+                                    const int line = d.value(QStringLiteral("line")).toInt();
+                                    if (!msg.isEmpty()) {
+                                        diagMsgs.append(line > 0
+                                                            ? QStringLiteral("L%1: %2").arg(line).arg(msg)
+                                                            : msg);
+                                    }
+                                } else if (dv.isString() && !dv.toString().isEmpty()) {
+                                    diagMsgs.append(dv.toString());
+                                }
+                            }
+                            const QString detail = diagMsgs.isEmpty()
+                                ? obj.value(QStringLiteral("error")).toString(tr("存在语法或语义错误"))
+                                : diagMsgs.join(QStringLiteral("; "));
+                            self->showErrorBanner(tr("Profile 校验未通过：%1").arg(detail));
+                            self->m_profileStatusLabel->setText(tr("校验未通过"));
+                            return;
+                        }
+                        self->clearErrorBanner();
+                        self->m_profileStatusLabel->setText(tr("校验通过"));
+                    });
 }
 
 void InfraPayloadsView::onSaveProfileClicked() {
