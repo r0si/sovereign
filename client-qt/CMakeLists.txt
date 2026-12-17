@@ -54,6 +54,8 @@ add_library(sovereign_qt_core STATIC
     src/ui/views/beacon_inspector_drawer.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
+    src/ui/workspaces/terminal_workspace.cpp
+    src/ui/workspaces/terminal_workspace.h
 )
 
 target_include_directories(sovereign_qt_core PUBLIC
@@ -183,3 +185,15 @@ target_link_libraries(test_beacon_table PRIVATE
 
 add_test(NAME test_beacon_table COMMAND test_beacon_table)
 sovereign_configure_test(test_beacon_table)
+
+add_executable(test_terminal_workspace
+    src/tests/test_terminal_workspace.cpp
+)
+
+target_link_libraries(test_terminal_workspace PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_terminal_workspace COMMAND test_terminal_workspace)
+sovereign_configure_test(test_terminal_workspace)

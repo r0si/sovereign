@@ -9,6 +9,7 @@
 #include "ui/theme/theme_tokens.h"
 #include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
+#include "ui/workspaces/terminal_workspace.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -814,6 +815,12 @@ void MainWindow::openBeaconWorkspace(const QString& kind, const core::Beacon& be
 
     if (hasWorkspaceTab(key)) {
         openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), nullptr);
+        return;
+    }
+
+    if (kind == QLatin1String("terminal")) {
+        auto* terminal = new TerminalWorkspace(beacon, m_state, m_api, m_workspaceTabs);
+        openWorkspaceTab(key, QStringLiteral("%1 · %2").arg(host, kindTitle), terminal);
         return;
     }
 
