@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QDockWidget>
 #include <QElapsedTimer>
+#include <QFrame>
 #include <QHeaderView>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -48,13 +49,26 @@ public:
     void get(const QString& path, sovereign::net::ApiCallback cb) override {
         getPaths.append(path);
         if (cb) {
-            cb(nextGetBody, 200, {});
+            cb(nextGetBody, nextGetStatus, nextGetError);
         }
     }
     void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
         posts.append({path, body});
+        if (deferPosts) {
+            pendingPostCallbacks.append(std::move(cb));
+            return;
+        }
         if (cb) {
-            cb(QByteArrayLiteral("{}"), 200, {});
+            cb(QByteArrayLiteral("{}"), nextPostStatus, nextPostError);
+        }
+    }
+    void flushDeferredPosts(int status = 200, const QString& err = {}) {
+        auto cbs = std::move(pendingPostCallbacks);
+        pendingPostCallbacks.clear();
+        for (const auto& cb : cbs) {
+            if (cb) {
+                cb(QByteArrayLiteral("{}"), status, err);
+            }
         }
     }
     void putJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
@@ -63,6 +77,12 @@ public:
 
     QStringList getPaths;
     QByteArray nextGetBody = QByteArrayLiteral("[]");
+    int nextGetStatus = 200;
+    QString nextGetError;
+    bool deferPosts = false;
+    int nextPostStatus = 200;
+    QString nextPostError;
+    QList<sovereign::net::ApiCallback> pendingPostCallbacks;
     QList<RecordedPost> posts;
 
 private:
@@ -414,6 +434,113 @@ private slots:
         QVERIFY(termBtn != nullptr);
         termBtn->click();
         QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b-mw")));
+    }
+
+    void refreshBeaconPreservesInProgressEdits() {
+        RecordingTransport transport;
+        sovereign::ui::BeaconInspectorDrawer drawer(&transport);
+
+        auto b1 = makeBeacon(QStringLiteral("b-edit"), QStringLiteral("EDIT-HOST"),
+                             QStringLiteral("10.0.0.5"), QString(),
+                             QStringLiteral("alice"), QStringLiteral("medium"),
+                             QStringLiteral("online"), QStringLiteral("initial"));
+        b1.sleepSec = 10;
+        b1.jitterPct = 15;
+        drawer.setBeacon(b1);
+
+        auto* sleepSpin = drawer.findChild<QSpinBox*>(QStringLiteral("sleepSecSpin"));
+        auto* jitterSpin = drawer.findChild<QSpinBox*>(QStringLiteral("jitterPctSpin"));
+        auto* noteEdit = drawer.findChild<QLineEdit*>(QStringLiteral("noteEdit"));
+        auto* saveSleepBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveSleepBtn"));
+        QVERIFY(sleepSpin && jitterSpin && noteEdit && saveSleepBtn);
+
+        // Save once so a feedback label is visible, then start editing again.
+        saveSleepBtn->click();
+        sleepSpin->setValue(45);
+        jitterSpin->setValue(33);
+        noteEdit->clear();
+        QTest::keyClicks(noteEdit, QStringLiteral("unsaved draft"));
+
+        auto updated = b1;
+        updated.status = QStringLiteral("sleep");
+        updated.lastSeen = QStringLiteral("2026-12-17T04:00:00Z");
+        updated.sleepSec = 99;
+        updated.jitterPct = 50;
+        updated.note = QStringLiteral("server-overwrite");
+        drawer.refreshBeacon(updated);
+
+        QCOMPARE(drawer.currentBeacon().status, QStringLiteral("sleep"));
+        QCOMPARE(drawer.currentBeacon().lastSeen, QStringLiteral("2026-12-17T04:00:00Z"));
+        QCOMPARE(sleepSpin->value(), 45);
+        QCOMPARE(jitterSpin->value(), 33);
+        QCOMPARE(noteEdit->text(), QStringLiteral("unsaved draft"));
+    }
+
+    void inspectorDrawerGuardsStaleSelectionCallback() {
+        RecordingTransport transport;
+        transport.deferPosts = true;
+        sovereign::ui::BeaconInspectorDrawer drawer(&transport);
+
+        auto b1 = makeBeacon(QStringLiteral("b-1"), QStringLiteral("H1"), QStringLiteral("10.0.0.1"),
+                             QString(), QStringLiteral("u1"), QStringLiteral("low"),
+                             QStringLiteral("online"), QStringLiteral("note-1"));
+        b1.sleepSec = 10;
+        b1.jitterPct = 5;
+        auto b2 = makeBeacon(QStringLiteral("b-2"), QStringLiteral("H2"), QStringLiteral("10.0.0.2"),
+                             QString(), QStringLiteral("u2"), QStringLiteral("high"),
+                             QStringLiteral("sleep"), QStringLiteral("note-2"));
+        b2.sleepSec = 60;
+        b2.jitterPct = 25;
+
+        drawer.setBeacon(b1);
+        auto* sleepSpin = drawer.findChild<QSpinBox*>(QStringLiteral("sleepSecSpin"));
+        auto* noteEdit = drawer.findChild<QLineEdit*>(QStringLiteral("noteEdit"));
+        auto* saveSleepBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveSleepBtn"));
+        auto* saveNoteBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveNoteBtn"));
+        QVERIFY(sleepSpin && noteEdit && saveSleepBtn && saveNoteBtn);
+
+        sleepSpin->setValue(30);
+        noteEdit->setText(QStringLiteral("stale-note"));
+        saveSleepBtn->click();
+        saveNoteBtn->click();
+        QCOMPARE(transport.pendingPostCallbacks.size(), 2);
+
+        // Operator switches to b2 before b1 responses return.
+        drawer.setBeacon(b2);
+        QVERIFY(saveSleepBtn->isEnabled());
+        QVERIFY(saveNoteBtn->isEnabled());
+
+        transport.flushDeferredPosts(500, QStringLiteral("timeout"));
+
+        QCOMPARE(drawer.currentBeacon().id, QStringLiteral("b-2"));
+        QCOMPARE(drawer.currentBeacon().sleepSec, 60);
+        QCOMPARE(drawer.currentBeacon().note, QStringLiteral("note-2"));
+        QCOMPARE(sleepSpin->value(), 60);
+        QCOMPARE(noteEdit->text(), QStringLiteral("note-2"));
+    }
+
+    void sessionsViewSurfacesHttpAndNetworkErrors() {
+        sovereign::core::AppState state;
+        RecordingTransport transport;
+        sovereign::ui::SessionsView view(&state, &transport);
+
+        auto* refreshBtn = view.findChild<QPushButton*>(QStringLiteral("sessionsRefreshBtn"));
+        auto* errorBanner = view.findChild<QFrame*>(QStringLiteral("sessionsErrorBanner"));
+        auto* errorLabel = view.findChild<QLabel*>(QStringLiteral("sessionsErrorLabel"));
+        QVERIFY(refreshBtn && errorBanner && errorLabel);
+        QVERIFY(errorBanner->isHidden());
+
+        transport.nextGetStatus = 502;
+        transport.nextGetError = QStringLiteral("Bad Gateway");
+        refreshBtn->click();
+
+        QVERIFY(!errorBanner->isHidden());
+        QVERIFY(errorLabel->text().contains(QStringLiteral("Bad Gateway")));
+
+        transport.nextGetStatus = 200;
+        transport.nextGetError.clear();
+        refreshBtn->click();
+        QVERIFY(errorBanner->isHidden());
     }
 };
 

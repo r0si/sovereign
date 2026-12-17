@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QButtonGroup;
+class QFrame;
 class QItemSelection;
 class QLabel;
 class QLineEdit;
@@ -68,6 +69,8 @@ private:
     void showTerminateDialog(const QList<core::Beacon>& targets);
     const core::Beacon* beaconForProxyIndex(const QModelIndex& proxyIndex) const;
     void updateSummaryCount();
+    void showErrorBanner(const QString& message);
+    void clearErrorBanner();
 
     core::AppState* m_state = nullptr;
     net::TransportIface* m_api = nullptr;
@@ -82,6 +85,9 @@ private:
     QButtonGroup* m_statusChipGroup = nullptr;
     QPushButton* m_refreshBtn = nullptr;
     QLabel* m_countLabel = nullptr;
+
+    QFrame* m_errorBanner = nullptr;
+    QLabel* m_errorLabel = nullptr;
 
     QStackedWidget* m_stack = nullptr;
     QTableView* m_tableView = nullptr;

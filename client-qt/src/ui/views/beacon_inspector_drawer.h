@@ -26,6 +26,7 @@ public:
     QSize sizeHint() const override { return QSize(320, 600); }
 
     void setBeacon(const core::Beacon& beacon);
+    void refreshBeacon(const core::Beacon& beacon);
     void clear();
     const core::Beacon& currentBeacon() const { return m_beacon; }
     bool hasBeacon() const { return !m_beacon.id.isEmpty(); }
@@ -43,11 +44,13 @@ private slots:
 
 private:
     void setupUi();
-    void refreshFields();
+    void refreshFields(bool resetEditors);
     void setFeedback(const QString& text, bool isError = false);
 
     net::TransportIface* m_api = nullptr;
     core::Beacon m_beacon;
+    bool m_sleepDirty = false;
+    bool m_noteDirty = false;
 
     QLabel* m_titleLabel = nullptr;
     QLabel* m_statusPill = nullptr;

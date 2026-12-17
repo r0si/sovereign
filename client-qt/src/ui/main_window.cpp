@@ -98,7 +98,7 @@ MainWindow::MainWindow(core::AppState* state,
         connect(m_state, &core::AppState::beaconUpserted, this, [this](const core::Beacon& beacon) {
             if (m_beaconInspector && m_beaconInspector->hasBeacon() &&
                 m_beaconInspector->currentBeacon().id == beacon.id) {
-                m_beaconInspector->setBeacon(beacon);
+                m_beaconInspector->refreshBeacon(beacon);
             }
         });
         connect(m_state, &core::AppState::beaconRemoved, this, &MainWindow::refreshStatusBar);

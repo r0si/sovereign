@@ -173,6 +173,27 @@ void SessionsView::setupUi() {
 
     rootLayout->addWidget(toolbarFrame);
 
+    // Inline error banner (hidden unless a request fails)
+    m_errorBanner = new QFrame(this);
+    m_errorBanner->setObjectName(QStringLiteral("sessionsErrorBanner"));
+    m_errorBanner->setStyleSheet(QStringLiteral(
+        "#sessionsErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    auto* errLayout = new QHBoxLayout(m_errorBanner);
+    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setSpacing(8);
+    m_errorLabel = new QLabel(m_errorBanner);
+    m_errorLabel->setObjectName(QStringLiteral("sessionsErrorLabel"));
+    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setWordWrap(true);
+    errLayout->addWidget(m_errorLabel, 1);
+    auto* errCloseBtn = new QToolButton(m_errorBanner);
+    errCloseBtn->setText(tr("关闭"));
+    errCloseBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    connect(errCloseBtn, &QToolButton::clicked, this, &SessionsView::clearErrorBanner);
+    errLayout->addWidget(errCloseBtn);
+    m_errorBanner->hide();
+    rootLayout->addWidget(m_errorBanner);
+
     // Stacked main area (0: Table, 1: Topology)
     m_stack = new QStackedWidget(this);
 
@@ -313,6 +334,7 @@ void SessionsView::refreshBeacons() {
     if (!m_api || !m_state) {
         return;
     }
+    clearErrorBanner();
     m_refreshBtn->setEnabled(false);
     QPointer<SessionsView> guard(this);
     m_api->get(QStringLiteral("/api/agents"), [guard](const QByteArray& body, int status, const QString& err) {
@@ -320,7 +342,12 @@ void SessionsView::refreshBeacons() {
             return;
         }
         guard->m_refreshBtn->setEnabled(true);
-        if (err.isEmpty() && status >= 200 && status < 300 && guard->m_state) {
+        if (!err.isEmpty() || status < 200 || status >= 300) {
+            const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+            guard->showErrorBanner(tr("刷新会话列表失败: %1").arg(reason));
+            return;
+        }
+        if (guard->m_state) {
             guard->m_state->setBeacons(core::parseBeaconsResponse(body));
         }
     });
@@ -446,12 +473,26 @@ void SessionsView::showSleepDialog(const QList<core::Beacon>& targets) {
         return;
     }
 
+    clearErrorBanner();
     const QJsonObject payload{
         {QStringLiteral("interval"), sleepSpin->value()},
         {QStringLiteral("jitter"), jitterSpin->value()},
     };
+    QPointer<SessionsView> guard(this);
     for (const core::Beacon& b : targets) {
-        m_api->postJson(QStringLiteral("/agents/%1/set_sleep").arg(b.id), payload, {});
+        const QString host = b.hostname.isEmpty() ? b.id : b.hostname;
+        m_api->postJson(
+            QStringLiteral("/agents/%1/set_sleep").arg(b.id),
+            payload,
+            [guard, host](const QByteArray&, int status, const QString& err) {
+                if (!guard) {
+                    return;
+                }
+                if (!err.isEmpty() || status < 200 || status >= 300) {
+                    const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+                    guard->showErrorBanner(tr("修改 %1 Sleep 失败: %2").arg(host, reason));
+                }
+            });
     }
 }
 
@@ -470,9 +511,23 @@ void SessionsView::showNoteDialog(const QList<core::Beacon>& targets) {
     if (!ok) {
         return;
     }
+    clearErrorBanner();
     const QJsonObject payload{{QStringLiteral("notes"), text}};
+    QPointer<SessionsView> guard(this);
     for (const core::Beacon& b : targets) {
-        m_api->postJson(QStringLiteral("/agents/%1/note").arg(b.id), payload, {});
+        const QString host = b.hostname.isEmpty() ? b.id : b.hostname;
+        m_api->postJson(
+            QStringLiteral("/agents/%1/note").arg(b.id),
+            payload,
+            [guard, host](const QByteArray&, int status, const QString& err) {
+                if (!guard) {
+                    return;
+                }
+                if (!err.isEmpty() || status < 200 || status >= 300) {
+                    const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+                    guard->showErrorBanner(tr("更新 %1 备注失败: %2").arg(host, reason));
+                }
+            });
     }
 }
 
@@ -509,6 +564,7 @@ void SessionsView::showBatchTaskDialog(const QList<core::Beacon>& targets) {
         return;
     }
 
+    clearErrorBanner();
     QJsonArray ids;
     for (const core::Beacon& b : targets) {
         ids.append(b.id);
@@ -518,7 +574,19 @@ void SessionsView::showBatchTaskDialog(const QList<core::Beacon>& targets) {
         {QStringLiteral("task_type"), typeCombo->currentText()},
         {QStringLiteral("command"), cmdEdit->text()},
     };
-    m_api->postJson(QStringLiteral("/agents/batch"), payload, {});
+    QPointer<SessionsView> guard(this);
+    m_api->postJson(
+        QStringLiteral("/agents/batch"),
+        payload,
+        [guard](const QByteArray&, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+                guard->showErrorBanner(tr("下发批量任务失败: %1").arg(reason));
+            }
+        });
 }
 
 void SessionsView::showTerminateDialog(const QList<core::Beacon>& targets) {
@@ -535,16 +603,33 @@ void SessionsView::showTerminateDialog(const QList<core::Beacon>& targets) {
     box.exec();
 
     QString actionEndpoint;
+    QString actionLabel;
     if (box.clickedButton() == killBtn) {
         actionEndpoint = QStringLiteral("kill");
+        actionLabel = tr("终止");
     } else if (box.clickedButton() == uninstallBtn) {
         actionEndpoint = QStringLiteral("uninstall");
+        actionLabel = tr("卸载");
     } else {
         return;
     }
 
+    clearErrorBanner();
+    QPointer<SessionsView> guard(this);
     for (const core::Beacon& b : targets) {
-        m_api->postJson(QStringLiteral("/agents/%1/%2").arg(b.id, actionEndpoint), QJsonObject{}, {});
+        const QString host = b.hostname.isEmpty() ? b.id : b.hostname;
+        m_api->postJson(
+            QStringLiteral("/agents/%1/%2").arg(b.id, actionEndpoint),
+            QJsonObject{},
+            [guard, host, actionLabel](const QByteArray&, int status, const QString& err) {
+                if (!guard) {
+                    return;
+                }
+                if (!err.isEmpty() || status < 200 || status >= 300) {
+                    const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+                    guard->showErrorBanner(tr("%1 %2 失败: %3").arg(actionLabel, host, reason));
+                }
+            });
     }
 }
 
@@ -566,6 +651,23 @@ void SessionsView::updateSummaryCount() {
         m_countLabel->setText(tr("%1 台会话").arg(total));
     } else {
         m_countLabel->setText(tr("%1 / %2 台会话").arg(shown).arg(total));
+    }
+}
+
+void SessionsView::showErrorBanner(const QString& message) {
+    if (!m_errorBanner || !m_errorLabel) {
+        return;
+    }
+    m_errorLabel->setText(message);
+    m_errorBanner->show();
+}
+
+void SessionsView::clearErrorBanner() {
+    if (m_errorBanner) {
+        m_errorBanner->hide();
+    }
+    if (m_errorLabel) {
+        m_errorLabel->clear();
     }
 }
 

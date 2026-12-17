@@ -5,6 +5,7 @@
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QSet>
 #include <QSortFilterProxyModel>
 #include <QString>
@@ -80,7 +81,7 @@ protected:
     bool lessThan(const QModelIndex& sourceLeft, const QModelIndex& sourceRight) const override;
 
 private:
-    BeaconTableModel* m_beaconModel = nullptr;
+    QPointer<BeaconTableModel> m_beaconModel;
     QString m_searchText;
     QString m_statusFilter;
     QString m_tagFilter;

@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -236,6 +237,8 @@ void BeaconInspectorDrawer::setupUi() {
     sleepLayout->addLayout(sleepInputs);
     mainLayout->addWidget(sleepCard);
 
+    connect(m_sleepSpin, &QSpinBox::valueChanged, this, [this](int) { m_sleepDirty = true; });
+    connect(m_jitterSpin, &QSpinBox::valueChanged, this, [this](int) { m_sleepDirty = true; });
     connect(m_saveSleepBtn, &QPushButton::clicked, this, &BeaconInspectorDrawer::onSaveSleepClicked);
 
     // Inline Note editor card
@@ -263,6 +266,7 @@ void BeaconInspectorDrawer::setupUi() {
     noteLayout->addLayout(noteRow);
     mainLayout->addWidget(noteCard);
 
+    connect(m_noteEdit, &QLineEdit::textEdited, this, [this](const QString&) { m_noteDirty = true; });
     connect(m_saveNoteBtn, &QPushButton::clicked, this, &BeaconInspectorDrawer::onSaveNoteClicked);
 
     m_feedbackLabel = new QLabel(content);
@@ -278,17 +282,30 @@ void BeaconInspectorDrawer::setupUi() {
 
 void BeaconInspectorDrawer::setBeacon(const core::Beacon& beacon) {
     m_beacon = beacon;
+    m_sleepDirty = false;
+    m_noteDirty = false;
     setFeedback(QString());
-    refreshFields();
+    refreshFields(true);
+}
+
+void BeaconInspectorDrawer::refreshBeacon(const core::Beacon& beacon) {
+    if (m_beacon.id.isEmpty() || m_beacon.id != beacon.id) {
+        setBeacon(beacon);
+        return;
+    }
+    m_beacon = beacon;
+    refreshFields(false);
 }
 
 void BeaconInspectorDrawer::clear() {
     m_beacon = core::Beacon{};
+    m_sleepDirty = false;
+    m_noteDirty = false;
     setFeedback(QString());
-    refreshFields();
+    refreshFields(true);
 }
 
-void BeaconInspectorDrawer::refreshFields() {
+void BeaconInspectorDrawer::refreshFields(bool resetEditors) {
     const bool active = !m_beacon.id.isEmpty();
 
     m_terminalBtn->setEnabled(active);
@@ -359,9 +376,18 @@ void BeaconInspectorDrawer::refreshFields() {
     m_lastSeenValue->setText(m_beacon.lastSeen.isEmpty() ? QStringLiteral("-") : m_beacon.lastSeen);
     m_tagsValue->setText(m_beacon.tags.isEmpty() ? QStringLiteral("-") : m_beacon.tags.join(QStringLiteral(", ")));
 
-    m_sleepSpin->setValue(qMax(1, m_beacon.sleepSec));
-    m_jitterSpin->setValue(qBound(0, m_beacon.jitterPct, 100));
-    m_noteEdit->setText(m_beacon.note);
+    if (resetEditors || (!m_sleepDirty && !m_sleepSpin->hasFocus() && !m_jitterSpin->hasFocus())) {
+        const QSignalBlocker sleepBlocker(m_sleepSpin);
+        const QSignalBlocker jitterBlocker(m_jitterSpin);
+        m_sleepSpin->setValue(qMax(1, m_beacon.sleepSec));
+        m_jitterSpin->setValue(qBound(0, m_beacon.jitterPct, 100));
+        m_sleepDirty = false;
+    }
+    if (resetEditors || (!m_noteDirty && !m_noteEdit->hasFocus())) {
+        const QSignalBlocker noteBlocker(m_noteEdit);
+        m_noteEdit->setText(m_beacon.note);
+        m_noteDirty = false;
+    }
 }
 
 void BeaconInspectorDrawer::setFeedback(const QString& text, bool isError) {
@@ -392,11 +418,11 @@ void BeaconInspectorDrawer::onSaveSleepClicked() {
             {QStringLiteral("interval"), interval},
             {QStringLiteral("jitter"), jitter},
         },
-        [guard, interval, jitter](const QByteArray&, int status, const QString& err) {
-            if (!guard) {
+        [guard, targetId, interval, jitter](const QByteArray&, int status, const QString& err) {
+            if (!guard || guard->m_beacon.id != targetId) {
                 return;
             }
-            guard->m_saveSleepBtn->setEnabled(!guard->m_beacon.id.isEmpty());
+            guard->m_saveSleepBtn->setEnabled(true);
             if (!err.isEmpty() || status < 200 || status >= 300) {
                 guard->setFeedback(
                     err.isEmpty() ? tr("保存 Sleep 失败 (HTTP %1)").arg(status) : err,
@@ -405,6 +431,7 @@ void BeaconInspectorDrawer::onSaveSleepClicked() {
             }
             guard->m_beacon.sleepSec = interval;
             guard->m_beacon.jitterPct = jitter;
+            guard->m_sleepDirty = false;
             guard->setFeedback(tr("Sleep 参数已下发"), false);
         });
 }
@@ -421,11 +448,11 @@ void BeaconInspectorDrawer::onSaveNoteClicked() {
     m_api->postJson(
         QStringLiteral("/agents/%1/note").arg(targetId),
         QJsonObject{{QStringLiteral("notes"), noteText}},
-        [guard, noteText](const QByteArray&, int status, const QString& err) {
-            if (!guard) {
+        [guard, targetId, noteText](const QByteArray&, int status, const QString& err) {
+            if (!guard || guard->m_beacon.id != targetId) {
                 return;
             }
-            guard->m_saveNoteBtn->setEnabled(!guard->m_beacon.id.isEmpty());
+            guard->m_saveNoteBtn->setEnabled(true);
             if (!err.isEmpty() || status < 200 || status >= 300) {
                 guard->setFeedback(
                     err.isEmpty() ? tr("保存备注失败 (HTTP %1)").arg(status) : err,
@@ -433,6 +460,7 @@ void BeaconInspectorDrawer::onSaveNoteClicked() {
                 return;
             }
             guard->m_beacon.note = noteText;
+            guard->m_noteDirty = false;
             guard->setFeedback(tr("备注已保存"), false);
         });
 }
