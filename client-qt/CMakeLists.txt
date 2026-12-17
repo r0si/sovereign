@@ -30,6 +30,8 @@ add_library(sovereign_qt_core STATIC
     src/core/version.h
     src/models/beacon_table_model.cpp
     src/models/beacon_table_model.h
+    src/models/file_tree_model.cpp
+    src/models/file_tree_model.h
     src/net/api_client.cpp
     src/net/api_client.h
     src/net/server_launcher.cpp
@@ -54,6 +56,10 @@ add_library(sovereign_qt_core STATIC
     src/ui/views/beacon_inspector_drawer.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
+    src/ui/workspaces/file_browser_workspace.cpp
+    src/ui/workspaces/file_browser_workspace.h
+    src/ui/workspaces/process_tree_workspace.cpp
+    src/ui/workspaces/process_tree_workspace.h
     src/ui/workspaces/terminal_workspace.cpp
     src/ui/workspaces/terminal_workspace.h
 )
@@ -197,3 +203,15 @@ target_link_libraries(test_terminal_workspace PRIVATE
 
 add_test(NAME test_terminal_workspace COMMAND test_terminal_workspace)
 sovereign_configure_test(test_terminal_workspace)
+
+add_executable(test_file_and_process
+    src/tests/test_file_and_process.cpp
+)
+
+target_link_libraries(test_file_and_process PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_file_and_process COMMAND test_file_and_process)
+sovereign_configure_test(test_file_and_process)

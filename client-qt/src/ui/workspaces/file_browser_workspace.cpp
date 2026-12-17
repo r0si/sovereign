@@ -1,0 +1,1425 @@
+#include "ui/workspaces/file_browser_workspace.h"
+
+#include "core/app_state.h"
+#include "models/file_tree_model.h"
+#include "net/transport_iface.h"
+#include "ui/theme/svg_icon_provider.h"
+#include "ui/theme/theme_tokens.h"
+
+#include <QAbstractItemView>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QTimer>
+#include <QToolButton>
+#include <QTreeView>
+#include <QUrlQuery>
+#include <QVBoxLayout>
+
+namespace sovereign::ui {
+namespace {
+
+QByteArray encodeFormUrlParams(const QList<QPair<QString, QString>>& fields) {
+    QUrlQuery q;
+    for (const auto& pair : fields) {
+        q.addQueryItem(pair.first, pair.second);
+    }
+    return q.toString(QUrl::FullyEncoded).toUtf8();
+}
+
+QJsonObject unwrapEnvelopeObject(const QByteArray& body) {
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        return {};
+    }
+    const QJsonObject root = doc.object();
+    const QJsonValue dataVal = root.value(QStringLiteral("data"));
+    if (dataVal.isObject()) {
+        return dataVal.toObject();
+    }
+    return root;
+}
+
+qint64 readJsonInt64(const QJsonObject& obj, const char* key, qint64 fallback = 0) {
+    const QJsonValue v = obj.value(QString::fromLatin1(key));
+    if (v.isDouble()) {
+        return v.toInteger(fallback);
+    }
+    if (v.isString()) {
+        bool ok = false;
+        const qint64 parsed = v.toString().toLongLong(&ok);
+        if (ok) {
+            return parsed;
+        }
+    }
+    return fallback;
+}
+
+bool isErrorStatus(const QString& status) {
+    const QString lower = status.trimmed().toLower();
+    return lower == QLatin1String("failed") ||
+           lower == QLatin1String("error") ||
+           lower == QLatin1String("timeout") ||
+           lower == QLatin1String("cancelled") ||
+           lower == QLatin1String("canceled") ||
+           lower == QLatin1String("expired");
+}
+
+bool isSuccessStatus(const QString& status) {
+    const QString lower = status.trimmed().toLower();
+    return lower == QLatin1String("completed") ||
+           lower == QLatin1String("success") ||
+           lower == QLatin1String("succeeded");
+}
+
+QString formatHttpError(int status, const QString& err) {
+    if (!err.isEmpty()) {
+        return err;
+    }
+    return QObject::tr("HTTP %1").arg(status);
+}
+
+QString decodePossibleBase64Text(const QString& raw) {
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    if (trimmed.contains(QLatin1Char('\t')) || trimmed.contains(QLatin1String("DIR\t")) ||
+        trimmed.contains(QLatin1String("FILE\t"))) {
+        return raw;
+    }
+    if (trimmed.size() % 4 == 0) {
+        const QByteArray decoded = QByteArray::fromBase64(trimmed.toLatin1());
+        if (!decoded.isEmpty()) {
+            const QString asUtf8 = QString::fromUtf8(decoded);
+            if (asUtf8.contains(QLatin1Char('\t'))) {
+                return asUtf8;
+            }
+        }
+    }
+    return raw;
+}
+
+} // namespace
+
+FileBrowserWorkspace::FileBrowserWorkspace(const core::Beacon& beacon,
+                                           core::AppState* state,
+                                           net::TransportIface* api,
+                                           QWidget* parent)
+    : QWidget(parent),
+      m_beacon(beacon),
+      m_state(state),
+      m_api(api) {
+    setProperty("surface", QStringLiteral("canvas"));
+    setMinimumHeight(260);
+
+    m_currentPath = defaultRootPath();
+
+    m_transferPollTimer = new QTimer(this);
+    m_transferPollTimer->setInterval(1200);
+    connect(m_transferPollTimer, &QTimer::timeout, this, &FileBrowserWorkspace::onTransferPollTimeout);
+
+    setupUi();
+
+    if (m_state) {
+        connect(m_state, &core::AppState::taskUpdated,
+                this, &FileBrowserWorkspace::onTaskUpdated);
+    }
+
+    if (m_api && !m_beacon.id.isEmpty()) {
+        refreshDrives();
+        navigateTo(m_currentPath);
+    }
+}
+
+FileBrowserWorkspace::~FileBrowserWorkspace() = default;
+
+bool FileBrowserWorkspace::isUnixTarget() const {
+    const QString os = m_beacon.os.trimmed().toLower();
+    return os.contains(QLatin1String("linux")) ||
+           os.contains(QLatin1String("darwin")) ||
+           os.contains(QLatin1String("mac")) ||
+           os.contains(QLatin1String("unix")) ||
+           os.contains(QLatin1String("bsd"));
+}
+
+QString FileBrowserWorkspace::defaultRootPath() const {
+    return isUnixTarget() ? QStringLiteral("/") : QStringLiteral("C:\\");
+}
+
+QString FileBrowserWorkspace::joinRemotePath(const QString& base, const QString& name, bool isUnix) {
+    const QChar sep = isUnix ? QLatin1Char('/') : QLatin1Char('\\');
+    QString cleanBase = base.trimmed();
+    QString cleanName = name.trimmed();
+    while (cleanName.startsWith(QLatin1Char('/')) || cleanName.startsWith(QLatin1Char('\\'))) {
+        cleanName.remove(0, 1);
+    }
+    if (cleanBase.isEmpty()) {
+        return isUnix ? (QStringLiteral("/") + cleanName) : cleanName;
+    }
+    if (cleanName.isEmpty()) {
+        return cleanBase;
+    }
+    if (cleanBase.endsWith(QLatin1Char('/')) || cleanBase.endsWith(QLatin1Char('\\'))) {
+        return cleanBase + cleanName;
+    }
+    return cleanBase + sep + cleanName;
+}
+
+QString FileBrowserWorkspace::parentRemotePath(const QString& path, bool isUnix) {
+    QString p = path.trimmed();
+    if (p.isEmpty()) {
+        return isUnix ? QStringLiteral("/") : QStringLiteral("C:\\");
+    }
+    if (isUnix) {
+        while (p.size() > 1 && p.endsWith(QLatin1Char('/'))) {
+            p.chop(1);
+        }
+        const qsizetype slash = p.lastIndexOf(QLatin1Char('/'));
+        if (slash <= 0) {
+            return QStringLiteral("/");
+        }
+        return p.left(slash);
+    }
+
+    p.replace(QLatin1Char('/'), QLatin1Char('\\'));
+    if (p.size() <= 3 && p.endsWith(QStringLiteral(":\\"))) {
+        return p;
+    }
+    while (p.size() > 3 && p.endsWith(QLatin1Char('\\'))) {
+        p.chop(1);
+    }
+    const qsizetype slash = p.lastIndexOf(QLatin1Char('\\'));
+    if (slash < 0) {
+        return p;
+    }
+    if (slash == 2 && p.at(1) == QLatin1Char(':')) {
+        return p.left(3);
+    }
+    return p.left(slash);
+}
+
+QList<core::FileEntry> FileBrowserWorkspace::parseLsText(const QString& text, const QString& baseDir, bool isUnix) {
+    const QString decoded = decodePossibleBase64Text(text);
+    QList<core::FileEntry> entries;
+
+    const QString trimmed = decoded.trimmed();
+    if (trimmed.startsWith(QLatin1Char('[')) || trimmed.startsWith(QLatin1Char('{'))) {
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(trimmed.toUtf8(), &err);
+        if (err.error == QJsonParseError::NoError) {
+            QJsonArray arr;
+            if (doc.isArray()) {
+                arr = doc.array();
+            } else if (doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                for (const char* key : {"files", "entries", "Files", "Entries"}) {
+                    const QJsonValue v = obj.value(QString::fromLatin1(key));
+                    if (v.isArray()) {
+                        arr = v.toArray();
+                        break;
+                    }
+                }
+            }
+            for (const QJsonValue& v : arr) {
+                if (!v.isObject()) {
+                    continue;
+                }
+                core::FileEntry entry = core::FileEntry::fromJson(v.toObject());
+                if (entry.path.isEmpty() && !entry.name.isEmpty()) {
+                    entry.path = joinRemotePath(baseDir, entry.name, isUnix);
+                }
+                if (!entry.name.isEmpty()) {
+                    entries.append(entry);
+                }
+            }
+            if (!entries.isEmpty()) {
+                return entries;
+            }
+        }
+    }
+
+    const QStringList lines = decoded.split(QRegularExpression(QStringLiteral("\\r?\\n")), Qt::SkipEmptyParts);
+    for (const QString& rawLine : lines) {
+        const QStringList parts = rawLine.split(QLatin1Char('\t'));
+        if (parts.size() < 2) {
+            continue;
+        }
+        const QString typ = parts.at(0).trimmed().toUpper();
+        if (typ != QLatin1String("DIR") && typ != QLatin1String("FILE")) {
+            continue;
+        }
+        const QString name = parts.at(1);
+        if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String("..")) {
+            continue;
+        }
+        core::FileEntry entry;
+        entry.name = name;
+        entry.isDir = (typ == QLatin1String("DIR"));
+        entry.path = joinRemotePath(baseDir, name, isUnix);
+        if (parts.size() >= 3 && !entry.isDir) {
+            bool ok = false;
+            const qint64 sz = parts.at(2).trimmed().toLongLong(&ok);
+            entry.size = ok ? sz : 0;
+        }
+        if (parts.size() >= 4) {
+            entry.modified = parts.at(3).trimmed();
+        }
+        if (parts.size() >= 5) {
+            entry.permissions = parts.at(4).trimmed();
+        }
+        entries.append(entry);
+    }
+    return entries;
+}
+
+void FileBrowserWorkspace::setupUi() {
+    auto* rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(10, 8, 10, 8);
+    rootLayout->setSpacing(6);
+
+    // Navigation & drive toolbar
+    auto* navBar = new QFrame(this);
+    navBar->setProperty("panel", QStringLiteral("surface"));
+    auto* navLayout = new QHBoxLayout(navBar);
+    navLayout->setContentsMargins(8, 6, 8, 6);
+    navLayout->setSpacing(6);
+
+    m_driveCombo = new QComboBox(navBar);
+    m_driveCombo->setObjectName(QStringLiteral("fileDriveCombo"));
+    m_driveCombo->setFont(theme::Tokens::monoFont(9.0));
+    m_driveCombo->setMinimumWidth(84);
+    m_driveCombo->addItem(defaultRootPath());
+    connect(m_driveCombo, &QComboBox::activated, this, [this](int index) {
+        if (index < 0) {
+            return;
+        }
+        const QString drive = m_driveCombo->itemData(index).toString();
+        const QString target = drive.isEmpty() ? m_driveCombo->itemText(index) : drive;
+        if (!target.isEmpty()) {
+            navigateTo(target);
+        }
+    });
+    navLayout->addWidget(m_driveCombo);
+
+    m_drivesRefreshBtn = new QToolButton(navBar);
+    m_drivesRefreshBtn->setObjectName(QStringLiteral("fileDrivesRefreshBtn"));
+    m_drivesRefreshBtn->setText(tr("驱动器"));
+    m_drivesRefreshBtn->setToolTip(tr("刷新驱动器 / 挂载点列表"));
+    m_drivesRefreshBtn->setFixedHeight(26);
+    connect(m_drivesRefreshBtn, &QToolButton::clicked, this, &FileBrowserWorkspace::refreshDrives);
+    navLayout->addWidget(m_drivesRefreshBtn);
+
+    m_upBtn = new QPushButton(tr("上级"), navBar);
+    m_upBtn->setObjectName(QStringLiteral("fileUpBtn"));
+    m_upBtn->setFixedHeight(26);
+    connect(m_upBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::navigateUp);
+    navLayout->addWidget(m_upBtn);
+
+    m_pathEdit = new QLineEdit(m_currentPath, navBar);
+    m_pathEdit->setObjectName(QStringLiteral("filePathEdit"));
+    m_pathEdit->setFont(theme::Tokens::monoFont(9.5));
+    m_pathEdit->setPlaceholderText(tr("输入远程路径..."));
+    connect(m_pathEdit, &QLineEdit::returnPressed, this, [this]() {
+        navigateTo(m_pathEdit->text());
+    });
+    navLayout->addWidget(m_pathEdit, 1);
+
+    m_goBtn = new QPushButton(tr("前往"), navBar);
+    m_goBtn->setObjectName(QStringLiteral("fileGoBtn"));
+    m_goBtn->setProperty("variant", QStringLiteral("primary"));
+    m_goBtn->setFixedHeight(26);
+    connect(m_goBtn, &QPushButton::clicked, this, [this]() {
+        navigateTo(m_pathEdit->text());
+    });
+    navLayout->addWidget(m_goBtn);
+
+    m_refreshBtn = new QPushButton(tr("刷新"), navBar);
+    m_refreshBtn->setObjectName(QStringLiteral("fileRefreshBtn"));
+    m_refreshBtn->setFixedHeight(26);
+    connect(m_refreshBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::refreshDirectory);
+    navLayout->addWidget(m_refreshBtn);
+
+    auto* uploadBtn = new QPushButton(tr("上传"), navBar);
+    uploadBtn->setObjectName(QStringLiteral("fileUploadBtn"));
+    uploadBtn->setFixedHeight(26);
+    connect(uploadBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::promptAndUploadToCurrentDir);
+    navLayout->addWidget(uploadBtn);
+
+    auto* mkdirBtn = new QPushButton(tr("新建目录"), navBar);
+    mkdirBtn->setObjectName(QStringLiteral("fileMkdirBtn"));
+    mkdirBtn->setFixedHeight(26);
+    connect(mkdirBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::promptAndMkdir);
+    navLayout->addWidget(mkdirBtn);
+
+    rootLayout->addWidget(navBar);
+
+    // Dismissible error banner
+    m_errorBanner = new QFrame(this);
+    m_errorBanner->setObjectName(QStringLiteral("fileErrorBanner"));
+    m_errorBanner->setStyleSheet(QStringLiteral(
+        "#fileErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    auto* errLayout = new QHBoxLayout(m_errorBanner);
+    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setSpacing(8);
+    m_errorLabel = new QLabel(m_errorBanner);
+    m_errorLabel->setObjectName(QStringLiteral("fileErrorLabel"));
+    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setWordWrap(true);
+    errLayout->addWidget(m_errorLabel, 1);
+    auto* errCloseBtn = new QToolButton(m_errorBanner);
+    errCloseBtn->setText(tr("关闭"));
+    errCloseBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    connect(errCloseBtn, &QToolButton::clicked, this, &FileBrowserWorkspace::clearErrorBanner);
+    errLayout->addWidget(errCloseBtn);
+    m_errorBanner->hide();
+    rootLayout->addWidget(m_errorBanner);
+
+    // Inline transfer progress bar
+    m_transferBar = new QFrame(this);
+    m_transferBar->setObjectName(QStringLiteral("fileTransferBar"));
+    m_transferBar->setProperty("panel", QStringLiteral("surface"));
+    auto* tfLayout = new QHBoxLayout(m_transferBar);
+    tfLayout->setContentsMargins(10, 5, 10, 5);
+    tfLayout->setSpacing(8);
+    m_transferLabel = new QLabel(m_transferBar);
+    m_transferLabel->setObjectName(QStringLiteral("fileTransferLabel"));
+    m_transferLabel->setFont(theme::Tokens::monoFont(9.0));
+    tfLayout->addWidget(m_transferLabel);
+    m_transferProgress = new QProgressBar(m_transferBar);
+    m_transferProgress->setObjectName(QStringLiteral("fileTransferProgress"));
+    m_transferProgress->setRange(0, 100);
+    m_transferProgress->setFixedHeight(16);
+    tfLayout->addWidget(m_transferProgress, 1);
+    m_transferCancelBtn = new QPushButton(tr("取消传输"), m_transferBar);
+    m_transferCancelBtn->setObjectName(QStringLiteral("fileTransferCancelBtn"));
+    m_transferCancelBtn->setFixedHeight(24);
+    connect(m_transferCancelBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::cancelActiveTransfer);
+    tfLayout->addWidget(m_transferCancelBtn);
+    m_transferBar->hide();
+    rootLayout->addWidget(m_transferBar);
+
+    // Directory listing view
+    m_model = new models::FileTreeModel(this);
+    m_treeView = new QTreeView(this);
+    m_treeView->setObjectName(QStringLiteral("fileTreeView"));
+    m_treeView->setModel(m_model);
+    m_treeView->setRootIsDecorated(false);
+    m_treeView->setUniformRowHeights(true);
+    m_treeView->setAlternatingRowColors(true);
+    m_treeView->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_treeView->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_treeView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_treeView->header()->setStretchLastSection(true);
+    m_treeView->header()->setSectionResizeMode(models::FileTreeModel::ColName, QHeaderView::Stretch);
+    m_treeView->header()->setSectionResizeMode(models::FileTreeModel::ColSize, QHeaderView::ResizeToContents);
+    m_treeView->header()->setSectionResizeMode(models::FileTreeModel::ColModified, QHeaderView::ResizeToContents);
+    m_treeView->header()->setSectionResizeMode(models::FileTreeModel::ColPermissions, QHeaderView::ResizeToContents);
+
+    connect(m_treeView, &QTreeView::customContextMenuRequested,
+            this, &FileBrowserWorkspace::onContextMenuRequested);
+    connect(m_treeView, &QTreeView::doubleClicked,
+            this, &FileBrowserWorkspace::onEntryDoubleClicked);
+
+    rootLayout->addWidget(m_treeView, 1);
+}
+
+void FileBrowserWorkspace::showErrorBanner(const QString& message) {
+    if (!m_errorBanner || !m_errorLabel) {
+        return;
+    }
+    m_errorLabel->setText(message);
+    m_errorBanner->show();
+}
+
+void FileBrowserWorkspace::clearErrorBanner() {
+    if (m_errorBanner) {
+        m_errorBanner->hide();
+    }
+    if (m_errorLabel) {
+        m_errorLabel->clear();
+    }
+}
+
+void FileBrowserWorkspace::showTransferBar(const QString& label, qint64 done, qint64 total) {
+    if (!m_transferBar || !m_transferLabel || !m_transferProgress) {
+        return;
+    }
+    m_transferLabel->setText(label);
+    if (total > 0) {
+        const int pct = static_cast<int>(qBound(qint64{0}, (done * 100) / total, qint64{100}));
+        m_transferProgress->setRange(0, 100);
+        m_transferProgress->setValue(pct);
+    } else {
+        m_transferProgress->setRange(0, 0);
+    }
+    m_transferBar->show();
+}
+
+void FileBrowserWorkspace::hideTransferBar() {
+    if (m_transferBar) {
+        m_transferBar->hide();
+    }
+}
+
+void FileBrowserWorkspace::navigateTo(const QString& path) {
+    const QString clean = path.trimmed().isEmpty() ? defaultRootPath() : path.trimmed();
+    m_currentPath = clean;
+    if (m_pathEdit) {
+        m_pathEdit->setText(clean);
+    }
+    clearErrorBanner();
+
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postRaw(
+        QStringLiteral("/agents/%1/files/ls").arg(m_beacon.id),
+        encodeFormUrlParams({{QStringLiteral("path"), clean}}),
+        QStringLiteral("application/x-www-form-urlencoded"),
+        [guard, clean](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            guard->handleLsResponse(body, status, err, clean);
+        });
+}
+
+void FileBrowserWorkspace::navigateUp() {
+    navigateTo(parentRemotePath(m_currentPath, isUnixTarget()));
+}
+
+void FileBrowserWorkspace::refreshDirectory() {
+    navigateTo(m_currentPath);
+}
+
+void FileBrowserWorkspace::refreshDrives() {
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postJson(
+        QStringLiteral("/agents/%1/drives").arg(m_beacon.id),
+        QJsonObject{},
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            guard->handleDrivesResponse(body, status, err);
+        });
+}
+
+void FileBrowserWorkspace::handleLsResponse(const QByteArray& body,
+                                            int httpStatus,
+                                            const QString& err,
+                                            const QString& requestedPath) {
+    if (!err.isEmpty() || httpStatus < 200 || httpStatus >= 300) {
+        showErrorBanner(tr("目录列举失败: %1").arg(formatHttpError(httpStatus, err)));
+        return;
+    }
+
+    const QJsonObject data = unwrapEnvelopeObject(body);
+    if (!data.isEmpty()) {
+        const qint64 taskId = readJsonInt64(data, "task_id");
+        const bool queued = data.value(QStringLiteral("queued")).toBool() ||
+                            data.value(QStringLiteral("kind")).toString() == QLatin1String("ls_task");
+        if (taskId > 0 && queued) {
+            m_pendingLsTaskId = taskId;
+            m_pendingLsPath = requestedPath;
+            return;
+        }
+        for (const char* key : {"files", "entries", "Files", "Entries"}) {
+            if (data.value(QString::fromLatin1(key)).isArray()) {
+                m_model->setEntries(parseLsText(QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)),
+                                                requestedPath,
+                                                isUnixTarget()));
+                return;
+            }
+        }
+        if (taskId > 0 && data.value(QStringLiteral("result")).toString().isEmpty()) {
+            m_pendingLsTaskId = taskId;
+            m_pendingLsPath = requestedPath;
+            return;
+        }
+    }
+
+    m_model->setEntries(parseLsText(QString::fromUtf8(body), requestedPath, isUnixTarget()));
+}
+
+void FileBrowserWorkspace::handleDrivesResponse(const QByteArray& body, int httpStatus, const QString& err) {
+    if (!err.isEmpty() || httpStatus < 200 || httpStatus >= 300) {
+        showErrorBanner(tr("获取驱动器失败: %1").arg(formatHttpError(httpStatus, err)));
+        return;
+    }
+
+    const QJsonObject data = unwrapEnvelopeObject(body);
+    const qint64 taskId = readJsonInt64(data, "task_id");
+    if (taskId > 0) {
+        m_pendingDrivesTaskId = taskId;
+        return;
+    }
+
+    if (data.value(QStringLiteral("drives")).isArray()) {
+        const QJsonArray arr = data.value(QStringLiteral("drives")).toArray();
+        QStringList lines;
+        for (const QJsonValue& item : arr) {
+            if (item.isString()) {
+                lines.append(item.toString());
+            } else if (item.isObject()) {
+                const QString d = item.toObject().value(QStringLiteral("path")).toString();
+                if (!d.isEmpty()) {
+                    lines.append(d);
+                }
+            }
+        }
+        applyDrivesText(lines.join(QLatin1Char('\n')));
+        return;
+    }
+
+    applyDrivesText(QString::fromUtf8(body));
+}
+
+void FileBrowserWorkspace::applyDrivesText(const QString& text) {
+    if (!m_driveCombo) {
+        return;
+    }
+    QStringList drives;
+    const QStringList lines = text.split(QRegularExpression(QStringLiteral("\\r?\\n")), Qt::SkipEmptyParts);
+    for (const QString& line : lines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('{'))) {
+            continue;
+        }
+        const QString token = trimmed.split(QRegularExpression(QStringLiteral("[\\s\\t]+"))).first();
+        if (!token.isEmpty() && !drives.contains(token)) {
+            drives.append(token);
+        }
+    }
+    if (drives.isEmpty()) {
+        return;
+    }
+    const QString previous = m_driveCombo->currentText();
+    m_driveCombo->clear();
+    for (const QString& d : drives) {
+        m_driveCombo->addItem(d, d);
+    }
+    const int idx = m_driveCombo->findText(previous);
+    if (idx >= 0) {
+        m_driveCombo->setCurrentIndex(idx);
+    }
+}
+
+void FileBrowserWorkspace::onEntryDoubleClicked(const QModelIndex& index) {
+    if (!index.isValid()) {
+        return;
+    }
+    const core::FileEntry* entry = m_model->entryAt(index.row());
+    if (!entry) {
+        return;
+    }
+    if (entry->isDir) {
+        const QString target = entry->path.isEmpty()
+            ? joinRemotePath(m_currentPath, entry->name, isUnixTarget())
+            : entry->path;
+        navigateTo(target);
+    } else {
+        readRemoteFile(*entry);
+    }
+}
+
+void FileBrowserWorkspace::onContextMenuRequested(const QPoint& pos) {
+    const QModelIndex idx = m_treeView->indexAt(pos);
+    const core::FileEntry* entry = idx.isValid() ? m_model->entryAt(idx.row()) : nullptr;
+
+    QMenu menu(this);
+    QAction* openDirAct = menu.addAction(tr("打开目录"));
+    QAction* readAct = menu.addAction(tr("读取内容"));
+    QAction* downloadAct = menu.addAction(tr("下载文件"));
+    menu.addSeparator();
+    QAction* uploadAct = menu.addAction(tr("上传文件到此目录"));
+    QAction* mkdirAct = menu.addAction(tr("新建目录"));
+    menu.addSeparator();
+    QAction* renameAct = menu.addAction(tr("重命名"));
+    QAction* deleteAct = menu.addAction(tr("删除"));
+
+    openDirAct->setEnabled(entry && entry->isDir);
+    readAct->setEnabled(entry && !entry->isDir);
+    downloadAct->setEnabled(entry && !entry->isDir);
+    renameAct->setEnabled(entry != nullptr);
+    deleteAct->setEnabled(entry != nullptr);
+
+    QAction* chosen = menu.exec(m_treeView->viewport()->mapToGlobal(pos));
+    if (!chosen) {
+        return;
+    }
+
+    if (chosen == openDirAct && entry && entry->isDir) {
+        const QString target = entry->path.isEmpty()
+            ? joinRemotePath(m_currentPath, entry->name, isUnixTarget())
+            : entry->path;
+        navigateTo(target);
+    } else if (chosen == readAct && entry && !entry->isDir) {
+        readRemoteFile(*entry);
+    } else if (chosen == downloadAct && entry && !entry->isDir) {
+        promptAndDownloadEntry(*entry);
+    } else if (chosen == uploadAct) {
+        promptAndUploadToCurrentDir();
+    } else if (chosen == mkdirAct) {
+        promptAndMkdir();
+    } else if (chosen == renameAct && entry) {
+        promptAndRenameEntry(*entry);
+    } else if (chosen == deleteAct && entry) {
+        confirmAndDeleteEntry(*entry);
+    }
+}
+
+void FileBrowserWorkspace::readRemoteFile(const core::FileEntry& entry) {
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    const QString target = entry.path.isEmpty()
+        ? joinRemotePath(m_currentPath, entry.name, isUnixTarget())
+        : entry.path;
+
+    clearErrorBanner();
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postRaw(
+        QStringLiteral("/agents/%1/files/read").arg(m_beacon.id),
+        encodeFormUrlParams({{QStringLiteral("path"), target}}),
+        QStringLiteral("application/x-www-form-urlencoded"),
+        [guard, target](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->showErrorBanner(tr("读取文件失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const qint64 taskId = readJsonInt64(data, "task_id");
+            if (taskId > 0) {
+                guard->m_pendingReadTaskId = taskId;
+                guard->m_pendingReadPath = target;
+                return;
+            }
+            const QString content = data.contains(QStringLiteral("content"))
+                ? data.value(QStringLiteral("content")).toString()
+                : QString::fromUtf8(body);
+            guard->showFilePreviewDialog(target, content);
+        });
+}
+
+void FileBrowserWorkspace::showFilePreviewDialog(const QString& filePath, const QString& content) {
+    auto* dlg = new QDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(tr("文件内容 · %1").arg(filePath));
+    dlg->resize(680, 480);
+
+    auto* layout = new QVBoxLayout(dlg);
+    auto* editor = new QPlainTextEdit(dlg);
+    editor->setReadOnly(true);
+    editor->setFont(theme::Tokens::monoFont(9.5));
+    editor->setPlainText(content);
+    layout->addWidget(editor, 1);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dlg);
+    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::close);
+    layout->addWidget(buttons);
+    dlg->show();
+}
+
+void FileBrowserWorkspace::promptAndUploadToCurrentDir() {
+    const QString localPath = QFileDialog::getOpenFileName(
+        this,
+        tr("选择要上传的本地文件"),
+        QString(),
+        tr("所有文件 (*)"));
+    if (localPath.isEmpty()) {
+        return;
+    }
+    const QFileInfo fi(localPath);
+    const QString remoteDest = joinRemotePath(m_currentPath, fi.fileName(), isUnixTarget());
+    uploadFileToPath(localPath, remoteDest);
+}
+
+void FileBrowserWorkspace::promptAndDownloadEntry(const core::FileEntry& entry) {
+    const QString localDest = QFileDialog::getSaveFileName(
+        this,
+        tr("保存远程文件"),
+        entry.name,
+        tr("所有文件 (*)"));
+    if (localDest.isEmpty()) {
+        return;
+    }
+    const QString remotePath = entry.path.isEmpty()
+        ? joinRemotePath(m_currentPath, entry.name, isUnixTarget())
+        : entry.path;
+    downloadFileToPath(remotePath, localDest, entry.size);
+}
+
+void FileBrowserWorkspace::promptAndMkdir() {
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this,
+        tr("新建目录"),
+        tr("请输入目录名称:"),
+        QLineEdit::Normal,
+        {},
+        &ok);
+    const QString trimmed = name.trimmed();
+    if (!ok || trimmed.isEmpty() || !m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    const QString target = joinRemotePath(m_currentPath, trimmed, isUnixTarget());
+    clearErrorBanner();
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postRaw(
+        QStringLiteral("/agents/%1/files/mkdir").arg(m_beacon.id),
+        encodeFormUrlParams({{QStringLiteral("path"), target}}),
+        QStringLiteral("application/x-www-form-urlencoded"),
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->showErrorBanner(tr("创建目录失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const qint64 taskId = readJsonInt64(unwrapEnvelopeObject(body), "task_id");
+            if (taskId > 0) {
+                guard->m_pendingOpTaskId = taskId;
+            } else {
+                guard->refreshDirectory();
+            }
+        });
+}
+
+void FileBrowserWorkspace::promptAndRenameEntry(const core::FileEntry& entry) {
+    bool ok = false;
+    const QString newName = QInputDialog::getText(
+        this,
+        tr("重命名"),
+        tr("请输入新名称或目标路径:"),
+        QLineEdit::Normal,
+        entry.name,
+        &ok);
+    const QString trimmed = newName.trimmed();
+    if (!ok || trimmed.isEmpty() || trimmed == entry.name || !m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    const QString src = entry.path.isEmpty()
+        ? joinRemotePath(m_currentPath, entry.name, isUnixTarget())
+        : entry.path;
+    const bool hasSep = trimmed.contains(QLatin1Char('/')) || trimmed.contains(QLatin1Char('\\'));
+    const QString dst = hasSep ? trimmed : joinRemotePath(m_currentPath, trimmed, isUnixTarget());
+
+    clearErrorBanner();
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postRaw(
+        QStringLiteral("/agents/%1/files/rename").arg(m_beacon.id),
+        encodeFormUrlParams({
+            {QStringLiteral("path"), src},
+            {QStringLiteral("dest"), dst},
+        }),
+        QStringLiteral("application/x-www-form-urlencoded"),
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->showErrorBanner(tr("重命名失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const qint64 taskId = readJsonInt64(unwrapEnvelopeObject(body), "task_id");
+            if (taskId > 0) {
+                guard->m_pendingOpTaskId = taskId;
+            } else {
+                guard->refreshDirectory();
+            }
+        });
+}
+
+void FileBrowserWorkspace::confirmAndDeleteEntry(const core::FileEntry& entry) {
+    const QMessageBox::StandardButton ans = QMessageBox::question(
+        this,
+        tr("确认删除"),
+        tr("确定要删除远程路径 \"%1\" 吗？").arg(entry.name),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+    if (ans != QMessageBox::Yes || !m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    const QString target = entry.path.isEmpty()
+        ? joinRemotePath(m_currentPath, entry.name, isUnixTarget())
+        : entry.path;
+
+    clearErrorBanner();
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postRaw(
+        QStringLiteral("/agents/%1/files/delete").arg(m_beacon.id),
+        encodeFormUrlParams({{QStringLiteral("path"), target}}),
+        QStringLiteral("application/x-www-form-urlencoded"),
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->showErrorBanner(tr("删除失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const qint64 taskId = readJsonInt64(unwrapEnvelopeObject(body), "task_id");
+            if (taskId > 0) {
+                guard->m_pendingOpTaskId = taskId;
+            } else {
+                guard->refreshDirectory();
+            }
+        });
+}
+
+void FileBrowserWorkspace::uploadFileToPath(const QString& localPath, const QString& remoteDestPath) {
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    if (m_transfer.active) {
+        showErrorBanner(tr("当前已有文件传输正在进行，请等待完成或取消后再试"));
+        return;
+    }
+
+    auto file = std::make_unique<QFile>(localPath);
+    if (!file->open(QIODevice::ReadOnly)) {
+        showErrorBanner(tr("无法打开本地文件: %1").arg(file->errorString()));
+        return;
+    }
+
+    const qint64 totalSize = file->size();
+    if (totalSize > kMaxTransferBytes) {
+        showErrorBanner(tr("文件大小超过 50 MB 上限 (%1)").arg(models::FileTreeModel::formatByteSize(totalSize)));
+        return;
+    }
+
+    QCryptographicHash hasher(QCryptographicHash::Sha256);
+    while (!file->atEnd()) {
+        const QByteArray slice = file->read(kChunkSize);
+        if (slice.isEmpty() && file->error() != QFileDevice::NoError) {
+            showErrorBanner(tr("读取本地文件失败: %1").arg(file->errorString()));
+            return;
+        }
+        if (!slice.isEmpty()) {
+            hasher.addData(slice);
+        }
+    }
+    if (!file->seek(0)) {
+        showErrorBanner(tr("重置本地文件读取游标失败: %1").arg(file->errorString()));
+        return;
+    }
+
+    const QString sha256Hex = QString::fromLatin1(hasher.result().toHex());
+    const QString fileName = QFileInfo(localPath).fileName();
+
+    clearErrorBanner();
+    m_uploadFile = std::move(file);
+    m_transfer = ActiveTransfer{};
+    m_transfer.active = true;
+    m_transfer.direction = TransferDirection::Push;
+    m_transfer.totalSize = totalSize;
+    m_transfer.remotePath = remoteDestPath;
+    m_transfer.localPath = localPath;
+    m_transfer.filename = fileName;
+
+    showTransferBar(tr("上传 %1 (0 / %2)")
+                        .arg(fileName, models::FileTreeModel::formatByteSize(totalSize)),
+                    0,
+                    totalSize);
+
+    const QJsonObject createPayload{
+        {QStringLiteral("direction"), QStringLiteral("push")},
+        {QStringLiteral("path"), remoteDestPath},
+        {QStringLiteral("total_size"), totalSize},
+        {QStringLiteral("sha256"), sha256Hex},
+        {QStringLiteral("filename"), fileName},
+    };
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postJson(
+        QStringLiteral("/agents/%1/transfers").arg(m_beacon.id),
+        createPayload,
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Push) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->failActiveTransfer(tr("创建上传会话失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const QJsonObject tf = data.value(QStringLiteral("transfer")).isObject()
+                ? data.value(QStringLiteral("transfer")).toObject()
+                : data;
+            const qint64 tid = readJsonInt64(tf, "id");
+            if (tid <= 0) {
+                guard->failActiveTransfer(tr("服务器未返回有效的传输会话 ID"));
+                return;
+            }
+            guard->m_transfer.transferId = tid;
+            guard->m_transfer.offset = readJsonInt64(tf, "committed_offset", 0);
+            guard->sendNextUploadChunk();
+        });
+}
+
+void FileBrowserWorkspace::sendNextUploadChunk() {
+    if (!m_transfer.active || m_transfer.direction != TransferDirection::Push ||
+        !m_uploadFile || !m_api) {
+        return;
+    }
+
+    if (!m_uploadFile->seek(m_transfer.offset)) {
+        failActiveTransfer(tr("本地文件寻址失败: %1").arg(m_uploadFile->errorString()));
+        return;
+    }
+
+    const QByteArray chunk = m_uploadFile->read(kChunkSize);
+    if (chunk.isEmpty() && m_transfer.totalSize > 0 && m_transfer.offset < m_transfer.totalSize) {
+        failActiveTransfer(tr("读取文件分块失败: %1").arg(m_uploadFile->errorString()));
+        return;
+    }
+
+    const qint64 nextOffset = m_transfer.offset + chunk.size();
+    const bool isFinal = (nextOffset >= m_transfer.totalSize);
+    m_transfer.sentAtLeastOnce = true;
+
+    showTransferBar(
+        tr("上传 %1 (%2 / %3)")
+            .arg(m_transfer.filename,
+                 models::FileTreeModel::formatByteSize(nextOffset),
+                 models::FileTreeModel::formatByteSize(m_transfer.totalSize)),
+        nextOffset,
+        m_transfer.totalSize);
+
+    const QJsonObject chunkPayload{
+        {QStringLiteral("offset"), m_transfer.offset},
+        {QStringLiteral("data_base64"), QString::fromLatin1(chunk.toBase64())},
+        {QStringLiteral("final"), isFinal},
+    };
+
+    const qint64 expectedOffset = nextOffset;
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->putJson(
+        QStringLiteral("/agents/%1/transfers/%2/chunk").arg(m_beacon.id).arg(m_transfer.transferId),
+        chunkPayload,
+        [guard, expectedOffset](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Push) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->failActiveTransfer(tr("上传分块失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const QJsonObject tf = data.value(QStringLiteral("transfer")).isObject()
+                ? data.value(QStringLiteral("transfer")).toObject()
+                : data;
+            const QString tfStatus = tf.value(QStringLiteral("status")).toString();
+            const qint64 committed = readJsonInt64(tf, "committed_offset", guard->m_transfer.offset);
+            const qint64 taskId = readJsonInt64(data, "task_id", 0);
+
+            if (isErrorStatus(tfStatus)) {
+                const QString tfErr = tf.value(QStringLiteral("error")).toString();
+                guard->failActiveTransfer(tfErr.isEmpty() ? tr("传输失败 (%1)").arg(tfStatus) : tfErr);
+                return;
+            }
+
+            if (tfStatus == QLatin1String("completed") ||
+                (committed >= expectedOffset && expectedOffset >= guard->m_transfer.totalSize)) {
+                guard->m_transfer.offset = committed;
+                guard->completeActiveTransfer(tr("上传完成"));
+                return;
+            }
+
+            if (committed >= expectedOffset) {
+                guard->m_transfer.offset = committed;
+                guard->sendNextUploadChunk();
+                return;
+            }
+
+            if (taskId > 0) {
+                guard->m_transfer.waitingTaskId = taskId;
+                if (guard->m_transferPollTimer && !guard->m_transferPollTimer->isActive()) {
+                    guard->m_transferPollTimer->start();
+                }
+            } else {
+                guard->m_transfer.offset = expectedOffset;
+                if (expectedOffset >= guard->m_transfer.totalSize) {
+                    guard->completeActiveTransfer(tr("上传完成"));
+                } else {
+                    guard->sendNextUploadChunk();
+                }
+            }
+        });
+}
+
+void FileBrowserWorkspace::downloadFileToPath(const QString& remotePath,
+                                              const QString& localDestPath,
+                                              qint64 knownSize) {
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    if (m_transfer.active) {
+        showErrorBanner(tr("当前已有文件传输正在进行，请等待完成或取消后再试"));
+        return;
+    }
+    if (knownSize > kMaxTransferBytes) {
+        showErrorBanner(tr("文件大小超过 50 MB 上限 (%1)").arg(models::FileTreeModel::formatByteSize(knownSize)));
+        return;
+    }
+
+    const QString fileName = QFileInfo(localDestPath).fileName();
+    clearErrorBanner();
+    m_transfer = ActiveTransfer{};
+    m_transfer.active = true;
+    m_transfer.direction = TransferDirection::Pull;
+    m_transfer.totalSize = knownSize;
+    m_transfer.remotePath = remotePath;
+    m_transfer.localPath = localDestPath;
+    m_transfer.filename = fileName;
+
+    showTransferBar(tr("准备下载 %1...").arg(fileName), 0, knownSize);
+
+    const QJsonObject createPayload{
+        {QStringLiteral("direction"), QStringLiteral("pull")},
+        {QStringLiteral("path"), remotePath},
+        {QStringLiteral("total_size"), knownSize},
+        {QStringLiteral("filename"), fileName},
+    };
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postJson(
+        QStringLiteral("/agents/%1/transfers").arg(m_beacon.id),
+        createPayload,
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Pull) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->failActiveTransfer(tr("创建下载会话失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const QJsonObject tf = data.value(QStringLiteral("transfer")).isObject()
+                ? data.value(QStringLiteral("transfer")).toObject()
+                : data;
+            const qint64 tid = readJsonInt64(tf, "id");
+            if (tid <= 0) {
+                guard->failActiveTransfer(tr("服务器未返回有效的下载会话 ID"));
+                return;
+            }
+            guard->m_transfer.transferId = tid;
+            guard->m_transfer.offset = readJsonInt64(tf, "committed_offset", 0);
+            guard->requestNextPullChunk();
+        });
+}
+
+void FileBrowserWorkspace::requestNextPullChunk() {
+    if (!m_transfer.active || m_transfer.direction != TransferDirection::Pull || !m_api) {
+        return;
+    }
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->postJson(
+        QStringLiteral("/agents/%1/transfers/%2/resume").arg(m_beacon.id).arg(m_transfer.transferId),
+        QJsonObject{},
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Pull) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->failActiveTransfer(tr("拉取文件分块失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const QJsonObject tf = data.value(QStringLiteral("transfer")).isObject()
+                ? data.value(QStringLiteral("transfer")).toObject()
+                : data;
+            const QString tfStatus = tf.value(QStringLiteral("status")).toString();
+            const qint64 committed = readJsonInt64(tf, "committed_offset", guard->m_transfer.offset);
+            guard->m_transfer.offset = committed;
+
+            if (tfStatus == QLatin1String("completed")) {
+                guard->fetchCompletedPullFile();
+                return;
+            }
+            if (isErrorStatus(tfStatus)) {
+                guard->failActiveTransfer(tr("下载失败 (%1)").arg(tfStatus));
+                return;
+            }
+
+            const qint64 taskId = readJsonInt64(data, "task_id", 0);
+            guard->m_transfer.waitingTaskId = taskId;
+            if (guard->m_transferPollTimer && !guard->m_transferPollTimer->isActive()) {
+                guard->m_transferPollTimer->start();
+            }
+        });
+}
+
+void FileBrowserWorkspace::fetchCompletedPullFile() {
+    if (!m_transfer.active || m_transfer.direction != TransferDirection::Pull || !m_api) {
+        return;
+    }
+    if (m_transferPollTimer && m_transferPollTimer->isActive()) {
+        m_transferPollTimer->stop();
+    }
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->get(
+        QStringLiteral("/agents/%1/transfers/%2/file").arg(m_beacon.id).arg(m_transfer.transferId),
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active ||
+                guard->m_transfer.direction != TransferDirection::Pull) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                guard->failActiveTransfer(tr("下载文件数据失败: %1").arg(formatHttpError(status, err)));
+                return;
+            }
+            QFile out(guard->m_transfer.localPath);
+            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                guard->failActiveTransfer(tr("保存本地文件失败: %1").arg(out.errorString()));
+                return;
+            }
+            constexpr qint64 kWriteSlice = 256 * 1024;
+            qint64 written = 0;
+            while (written < body.size()) {
+                const qint64 len = qMin(kWriteSlice, static_cast<qint64>(body.size()) - written);
+                const qint64 n = out.write(body.constData() + written, len);
+                if (n <= 0) {
+                    guard->failActiveTransfer(tr("写入本地文件失败: %1").arg(out.errorString()));
+                    return;
+                }
+                written += n;
+            }
+            out.close();
+            guard->completeActiveTransfer(tr("下载完成"));
+        });
+}
+
+void FileBrowserWorkspace::onTransferPollTimeout() {
+    pollActiveTransferStatus();
+}
+
+void FileBrowserWorkspace::pollActiveTransferStatus() {
+    if (!m_transfer.active || m_transfer.transferId <= 0 || !m_api) {
+        if (m_transferPollTimer && m_transferPollTimer->isActive()) {
+            m_transferPollTimer->stop();
+        }
+        return;
+    }
+
+    QPointer<FileBrowserWorkspace> guard(this);
+    m_api->get(
+        QStringLiteral("/agents/%1/transfers/%2").arg(m_beacon.id).arg(m_transfer.transferId),
+        [guard](const QByteArray& body, int status, const QString& err) {
+            if (!guard || !guard->m_transfer.active) {
+                return;
+            }
+            if (!err.isEmpty() || status < 200 || status >= 300) {
+                return;
+            }
+            const QJsonObject data = unwrapEnvelopeObject(body);
+            const QJsonObject tf = data.value(QStringLiteral("transfer")).isObject()
+                ? data.value(QStringLiteral("transfer")).toObject()
+                : data;
+            const QString tfStatus = tf.value(QStringLiteral("status")).toString();
+            const qint64 committed = readJsonInt64(tf, "committed_offset", guard->m_transfer.offset);
+            const qint64 totalSize = readJsonInt64(tf, "total_size", guard->m_transfer.totalSize);
+            if (totalSize > 0) {
+                guard->m_transfer.totalSize = totalSize;
+            }
+
+            if (isErrorStatus(tfStatus)) {
+                const QString tfErr = tf.value(QStringLiteral("error")).toString();
+                guard->failActiveTransfer(tfErr.isEmpty() ? tr("传输失败 (%1)").arg(tfStatus) : tfErr);
+                return;
+            }
+
+            if (guard->m_transfer.direction == TransferDirection::Push) {
+                if (tfStatus == QLatin1String("completed") ||
+                    (committed >= guard->m_transfer.totalSize && guard->m_transfer.sentAtLeastOnce)) {
+                    guard->m_transfer.offset = committed;
+                    guard->completeActiveTransfer(tr("上传完成"));
+                    return;
+                }
+                if (committed > guard->m_transfer.offset) {
+                    guard->m_transfer.offset = committed;
+                    guard->m_transfer.waitingTaskId = 0;
+                    if (guard->m_transferPollTimer && guard->m_transferPollTimer->isActive()) {
+                        guard->m_transferPollTimer->stop();
+                    }
+                    guard->sendNextUploadChunk();
+                }
+            } else if (guard->m_transfer.direction == TransferDirection::Pull) {
+                guard->showTransferBar(
+                    tr("下载 %1 (%2 / %3)")
+                        .arg(guard->m_transfer.filename,
+                             models::FileTreeModel::formatByteSize(committed),
+                             guard->m_transfer.totalSize > 0
+                                 ? models::FileTreeModel::formatByteSize(guard->m_transfer.totalSize)
+                                 : QStringLiteral("?")),
+                    committed,
+                    guard->m_transfer.totalSize);
+
+                if (tfStatus == QLatin1String("completed")) {
+                    guard->fetchCompletedPullFile();
+                    return;
+                }
+                if (committed > guard->m_transfer.offset) {
+                    guard->m_transfer.offset = committed;
+                    guard->m_transfer.waitingTaskId = 0;
+                    if (guard->m_transferPollTimer && guard->m_transferPollTimer->isActive()) {
+                        guard->m_transferPollTimer->stop();
+                    }
+                    guard->requestNextPullChunk();
+                }
+            }
+        });
+}
+
+void FileBrowserWorkspace::cancelActiveTransfer() {
+    if (!m_transfer.active) {
+        return;
+    }
+    if (m_transferPollTimer && m_transferPollTimer->isActive()) {
+        m_transferPollTimer->stop();
+    }
+    const qint64 tid = m_transfer.transferId;
+    m_transfer = ActiveTransfer{};
+    m_uploadFile.reset();
+    hideTransferBar();
+
+    if (tid > 0 && m_api && !m_beacon.id.isEmpty()) {
+        QPointer<FileBrowserWorkspace> guard(this);
+        m_api->deleteReq(
+            QStringLiteral("/agents/%1/transfers/%2").arg(m_beacon.id).arg(tid),
+            [guard](const QByteArray&, int, const QString&) {
+                if (!guard) {
+                    return;
+                }
+            });
+    }
+}
+
+void FileBrowserWorkspace::completeActiveTransfer(const QString& statusMessage) {
+    Q_UNUSED(statusMessage);
+    if (m_transferPollTimer && m_transferPollTimer->isActive()) {
+        m_transferPollTimer->stop();
+    }
+    const bool wasPush = (m_transfer.direction == TransferDirection::Push);
+    m_transfer = ActiveTransfer{};
+    m_uploadFile.reset();
+    hideTransferBar();
+    if (wasPush) {
+        refreshDirectory();
+    }
+}
+
+void FileBrowserWorkspace::failActiveTransfer(const QString& errorMessage) {
+    if (m_transferPollTimer && m_transferPollTimer->isActive()) {
+        m_transferPollTimer->stop();
+    }
+    m_transfer = ActiveTransfer{};
+    m_uploadFile.reset();
+    hideTransferBar();
+    showErrorBanner(errorMessage);
+}
+
+void FileBrowserWorkspace::onTaskUpdated(const core::Task& task) {
+    if (task.beaconId != m_beacon.id) {
+        return;
+    }
+
+    const qint64 tid = task.id.toLongLong();
+    if (tid <= 0) {
+        return;
+    }
+
+    if (tid == m_pendingLsTaskId) {
+        if (isErrorStatus(task.status)) {
+            m_pendingLsTaskId = 0;
+            showErrorBanner(tr("目录列举任务失败: %1").arg(task.output.isEmpty() ? task.status : task.output));
+        } else if (isSuccessStatus(task.status)) {
+            m_pendingLsTaskId = 0;
+            m_model->setEntries(parseLsText(task.output, m_pendingLsPath, isUnixTarget()));
+        }
+        return;
+    }
+
+    if (tid == m_pendingDrivesTaskId) {
+        if (isErrorStatus(task.status)) {
+            m_pendingDrivesTaskId = 0;
+            showErrorBanner(tr("获取驱动器失败: %1").arg(task.output.isEmpty() ? task.status : task.output));
+        } else if (isSuccessStatus(task.status)) {
+            m_pendingDrivesTaskId = 0;
+            applyDrivesText(task.output);
+        }
+        return;
+    }
+
+    if (tid == m_pendingReadTaskId) {
+        if (isErrorStatus(task.status)) {
+            m_pendingReadTaskId = 0;
+            showErrorBanner(tr("读取文件失败: %1").arg(task.output.isEmpty() ? task.status : task.output));
+        } else if (isSuccessStatus(task.status)) {
+            m_pendingReadTaskId = 0;
+            showFilePreviewDialog(m_pendingReadPath, task.output);
+        }
+        return;
+    }
+
+    if (tid == m_pendingOpTaskId) {
+        if (isErrorStatus(task.status)) {
+            m_pendingOpTaskId = 0;
+            showErrorBanner(tr("文件操作失败: %1").arg(task.output.isEmpty() ? task.status : task.output));
+        } else if (isSuccessStatus(task.status)) {
+            m_pendingOpTaskId = 0;
+            refreshDirectory();
+        }
+        return;
+    }
+
+    if (m_transfer.active && m_transfer.waitingTaskId > 0 && tid == m_transfer.waitingTaskId) {
+        if (isErrorStatus(task.status)) {
+            failActiveTransfer(tr("传输任务失败: %1").arg(task.output.isEmpty() ? task.status : task.output));
+        } else if (isSuccessStatus(task.status)) {
+            pollActiveTransferStatus();
+        }
+    }
+}
+
+} // namespace sovereign::ui
