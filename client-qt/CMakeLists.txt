@@ -1,0 +1,94 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(sovereign-qt VERSION 2.7.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS
+    Core
+    Gui
+    Widgets
+    Network
+    WebSockets
+    Svg
+    Test
+)
+
+add_library(sovereign_qt_core STATIC
+    src/core/version.cpp
+    src/core/version.h
+)
+
+target_include_directories(sovereign_qt_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(sovereign_qt_core PUBLIC
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::WebSockets
+    Qt6::Svg
+)
+
+add_executable(sovereign-qt WIN32
+    src/main.cpp
+)
+
+target_link_libraries(sovereign-qt PRIVATE
+    sovereign_qt_core
+    Qt6::Widgets
+)
+
+enable_testing()
+
+set(_qt_bin_dir "")
+if(TARGET Qt6::qmake)
+    get_target_property(_qt_qmake_location Qt6::qmake IMPORTED_LOCATION)
+    if(_qt_qmake_location)
+        get_filename_component(_qt_bin_dir "${_qt_qmake_location}" DIRECTORY)
+    endif()
+endif()
+if(NOT _qt_bin_dir AND Qt6_DIR)
+    get_filename_component(_qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+    if(EXISTS "${_qt_prefix}/bin")
+        set(_qt_bin_dir "${_qt_prefix}/bin")
+    endif()
+endif()
+get_filename_component(_cxx_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+
+function(sovereign_configure_test test_name)
+    if(WIN32)
+        set(_path_mods "")
+        if(_cxx_bin_dir)
+            list(APPEND _path_mods "PATH=path_list_prepend:${_cxx_bin_dir}")
+        endif()
+        if(_qt_bin_dir)
+            list(APPEND _path_mods "PATH=path_list_prepend:${_qt_bin_dir}")
+        endif()
+        if(_path_mods)
+            set_tests_properties(${test_name} PROPERTIES
+                ENVIRONMENT_MODIFICATION "${_path_mods}"
+            )
+        endif()
+    endif()
+endfunction()
+
+add_executable(test_smoke
+    src/tests/test_smoke.cpp
+)
+
+target_link_libraries(test_smoke PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_smoke COMMAND test_smoke)
+sovereign_configure_test(test_smoke)

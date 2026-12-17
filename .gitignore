@@ -67,6 +67,7 @@ Thumbs.db
 # The lint debt ceiling is checked in on purpose (see scripts/check-lint-debt.sh).
 !scripts/lint-backlog.txt
 !scripts/openapi-debt.txt
+!CMakeLists.txt
 
 # Build artifacts
 build/
