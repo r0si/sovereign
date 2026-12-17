@@ -219,6 +219,7 @@ private slots:
         const QString text = edit->toPlainText();
         QVERIFY(text.contains(QStringLiteral("CORP\\ops")));
         QVERIFY(text.contains(QStringLiteral("NT AUTHORITY\\INTERACTIVE")));
+        QVERIFY(!text.contains(QStringLiteral("CORP\\ops\n\nNT AUTHORITY\\INTERACTIVE")));
         QCOMPARE(text.count(QStringLiteral("CORP\\ops")), 1);
         QVERIFY(!text.contains(QStringLiteral("FOREIGN-BEACON-SECRET")));
     }
@@ -284,6 +285,41 @@ private slots:
         QVERIFY(clearBtn != nullptr);
         clearBtn->click();
         QVERIFY(edit->toPlainText().isEmpty());
+    }
+
+    void tabKeyCompletesBuiltinCommandsAndThemeRetintsMultiColorSpans() {
+        sovereign::core::AppState state;
+        RecordingTransport transport;
+        const auto beacon = makeBeacon(QStringLiteral("b-tab"));
+
+        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        term.appendOutput(QStringLiteral("prompt line"), QStringLiteral("command"));
+        term.appendOutput(QStringLiteral("ok line"), QStringLiteral("success"));
+        term.appendOutput(QStringLiteral("err line"), QStringLiteral("error"));
+        term.appendOutput(QStringLiteral("muted line"), QStringLiteral("muted"));
+        term.flushOutputNow();
+
+        // Multi-span theme toggle must re-tint without iterator invalidation.
+        term.setTerminalTheme(sovereign::ui::TerminalTheme::DarkSlate);
+        QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#1E2430")));
+        term.setTerminalTheme(sovereign::ui::TerminalTheme::PaperLight);
+        QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#FAFAFA")));
+
+        auto* input = term.findChild<QLineEdit*>(QStringLiteral("terminalInputEdit"));
+        QVERIFY(input != nullptr);
+
+        // Unique prefix completes immediately on Tab.
+        input->setText(QStringLiteral("wh"));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral("whoami"));
+
+        // Ambiguous prefix opens completer popup on first Tab, accepts on second Tab.
+        input->setText(QStringLiteral("p"));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QTest::keyClick(input, Qt::Key_Tab);
+        QVERIFY(input->text() == QStringLiteral("ps") ||
+                input->text() == QStringLiteral("pwd") ||
+                input->text() == QStringLiteral("persist"));
     }
 };
 

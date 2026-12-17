@@ -383,8 +383,12 @@ void TerminalWorkspace::applyTheme() {
         // Re-tint already rendered non-stdout fragments to match the active theme.
         QTextDocument* doc = m_outputView->document();
         if (doc && !doc->isEmpty()) {
-            QTextCursor editCursor(doc);
-            editCursor.beginEditBlock();
+            struct FormatSpan {
+                int start = 0;
+                int length = 0;
+                ChunkKind kind = ChunkKind::Stdout;
+            };
+            QList<FormatSpan> spans;
             for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
                 for (auto it = block.begin(); !it.atEnd(); ++it) {
                     const QTextFragment frag = it.fragment();
@@ -399,15 +403,21 @@ void TerminalWorkspace::applyTheme() {
                     if (kind == ChunkKind::Stdout) {
                         continue;
                     }
-                    QTextCursor fragCursor(doc);
-                    fragCursor.setPosition(frag.position());
-                    fragCursor.setPosition(frag.position() + frag.length(), QTextCursor::KeepAnchor);
-                    QTextCharFormat updatedFmt;
-                    updatedFmt.setForeground(colorForKind(kind));
-                    fragCursor.mergeCharFormat(updatedFmt);
+                    spans.append({frag.position(), frag.length(), kind});
                 }
             }
-            editCursor.endEditBlock();
+            if (!spans.isEmpty()) {
+                QTextCursor editCursor(doc);
+                editCursor.beginEditBlock();
+                for (const FormatSpan& span : spans) {
+                    editCursor.setPosition(span.start);
+                    editCursor.setPosition(span.start + span.length, QTextCursor::KeepAnchor);
+                    QTextCharFormat updatedFmt;
+                    updatedFmt.setForeground(colorForKind(span.kind));
+                    editCursor.mergeCharFormat(updatedFmt);
+                }
+                editCursor.endEditBlock();
+            }
         }
     }
 }
@@ -724,6 +734,32 @@ bool TerminalWorkspace::eventFilter(QObject* watched, QEvent* event) {
         auto* ke = static_cast<QKeyEvent*>(event);
         const bool popupVisible =
             m_completer && m_completer->popup() && m_completer->popup()->isVisible();
+        if (ke->key() == Qt::Key_Tab && m_completer) {
+            if (popupVisible) {
+                const QModelIndex idx = m_completer->popup()->currentIndex();
+                const QString completion = idx.isValid()
+                    ? idx.data(m_completer->completionRole()).toString()
+                    : m_completer->currentCompletion();
+                if (!completion.isEmpty()) {
+                    m_inputEdit->setText(completion);
+                }
+                m_completer->popup()->hide();
+            } else {
+                m_completer->setCompletionPrefix(m_inputEdit->text());
+                const int count = m_completer->completionCount();
+                if (count == 1) {
+                    m_inputEdit->setText(m_completer->currentCompletion());
+                } else if (count > 1) {
+                    m_completer->complete();
+                    if (m_completer->popup() && m_completer->completionModel() &&
+                        m_completer->completionModel()->rowCount() > 0) {
+                        m_completer->popup()->setCurrentIndex(
+                            m_completer->completionModel()->index(0, 0));
+                    }
+                }
+            }
+            return true;
+        }
         if (!popupVisible) {
             if (ke->key() == Qt::Key_Up) {
                 navigateHistoryUp();
@@ -772,7 +808,16 @@ void TerminalWorkspace::onTaskUpdated(const core::Task& task) {
             const QString prevOutput = m_lastTaskOutput.value(task.id);
             if (task.output != prevOutput) {
                 if (!prevOutput.isEmpty() && task.output.startsWith(prevOutput)) {
-                    const QString delta = task.output.mid(prevOutput.size());
+                    QString delta = task.output.mid(prevOutput.size());
+                    if (!prevOutput.endsWith(QLatin1Char('\n')) &&
+                        !prevOutput.endsWith(QLatin1Char('\r'))) {
+                        if (delta.startsWith(QStringLiteral("\r\n"))) {
+                            delta.remove(0, 2);
+                        } else if (delta.startsWith(QLatin1Char('\n')) ||
+                                   delta.startsWith(QLatin1Char('\r'))) {
+                            delta.remove(0, 1);
+                        }
+                    }
                     if (!delta.isEmpty()) {
                         appendOutput(delta, kind);
                     }
