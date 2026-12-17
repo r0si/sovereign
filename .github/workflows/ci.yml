@@ -485,9 +485,9 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Install Qt 6.8.3 (win64_mingw + qtwebsockets + MinGW 13.1 + Ninja)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
-          dir: 'C:\Qt'
+          dir: 'C:\'
           version: '6.8.3'
           host: 'windows'
           target: 'desktop'

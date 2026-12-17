@@ -38,6 +38,9 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 if (-not $SkipServer) {
     Write-Host "==> Building sovereign-server.exe..." -ForegroundColor Cyan
     $serverOut = Join-Path $OutDir "sovereign-server.exe"
+    $savedGoos = $env:GOOS
+    $savedGoarch = $env:GOARCH
+    $savedCgo = $env:CGO_ENABLED
     Push-Location $root
     try {
         $env:GOOS = "windows"
@@ -46,6 +49,9 @@ if (-not $SkipServer) {
         & go build "-ldflags=-s -w" -o $serverOut ./cmd/server
         if ($LASTEXITCODE -ne 0) { throw "go build sovereign-server.exe failed" }
     } finally {
+        if ($null -eq $savedGoos) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $savedGoos }
+        if ($null -eq $savedGoarch) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $savedGoarch }
+        if ($null -eq $savedCgo) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $savedCgo }
         Pop-Location
     }
 }
@@ -56,8 +62,10 @@ $env:PATH = "$qtBin;$mingwBin;$savedPath"
 try {
     Push-Location $clientDir
     try {
+        $cmakeQtDir = $QtDir -replace "\\", "/"
+        $cmakeGxx = (Join-Path $mingwBin "g++.exe") -replace "\\", "/"
         Write-Host "==> Configuring client-qt (windows-mingw-release)..." -ForegroundColor Cyan
-        & cmake --preset windows-mingw-release
+        & cmake --preset windows-mingw-release "-DCMAKE_PREFIX_PATH=$cmakeQtDir" "-DCMAKE_CXX_COMPILER=$cmakeGxx"
         if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
         Write-Host "==> Building client-qt (windows-mingw-release)..." -ForegroundColor Cyan
