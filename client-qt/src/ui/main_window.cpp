@@ -218,22 +218,52 @@ void MainWindow::setupNavRail(QWidget* parent) {
     m_navRail = new QWidget(parent);
     m_navRail->setObjectName(QStringLiteral("navRail"));
     m_navRail->setProperty("surface", QStringLiteral("chrome"));
-    m_navRail->setStyleSheet(QStringLiteral(
-        "#navRail { background-color: #F1F3F6; border-right: 1px solid #E5E7EB; }"
-        "QToolButton[navItem=\"true\"] {"
-        "  border: 1px solid transparent; border-radius: 6px; padding: 8px 10px;"
-        "  color: #4B5563; font-weight: 500; text-align: left;"
-        "}"
-        "QToolButton[navItem=\"true\"]:hover {"
-        "  background-color: #E5E7EB; color: #111827;"
-        "}"
-        "QToolButton[navItem=\"true\"]:checked {"
-        "  background-color: #EFF6FF; border-color: #BFDBFE; color: #2563EB; font-weight: 600;"
-        "}"));
 
     auto* navLayout = new QVBoxLayout(m_navRail);
     navLayout->setContentsMargins(6, 10, 6, 10);
     navLayout->setSpacing(4);
+
+    // Brand lockup: monogram tile + wordmark (wordmark collapses with the rail).
+    auto* brand = new QFrame(m_navRail);
+    brand->setObjectName(QStringLiteral("navBrand"));
+    auto* brandLayout = new QHBoxLayout(brand);
+    brandLayout->setContentsMargins(4, 2, 4, 8);
+    brandLayout->setSpacing(8);
+
+    auto* markHost = new QWidget(brand);
+    markHost->setFixedWidth(36);
+    auto* markLayout = new QHBoxLayout(markHost);
+    markLayout->setContentsMargins(0, 0, 0, 0);
+    markLayout->setAlignment(Qt::AlignCenter);
+    auto* mark = new QLabel(QStringLiteral("S"), markHost);
+    mark->setObjectName(QStringLiteral("navBrandMark"));
+    mark->setAlignment(Qt::AlignCenter);
+    mark->setFixedSize(28, 28);
+    markLayout->addWidget(mark);
+    brandLayout->addWidget(markHost);
+
+    auto* brandText = new QWidget(brand);
+    brandText->setObjectName(QStringLiteral("navBrandText"));
+    auto* brandTextLayout = new QVBoxLayout(brandText);
+    brandTextLayout->setContentsMargins(0, 0, 0, 0);
+    brandTextLayout->setSpacing(0);
+    auto* brandTitle = new QLabel(QStringLiteral("Sovereign"), brandText);
+    brandTitle->setObjectName(QStringLiteral("navBrandTitle"));
+    brandTextLayout->addWidget(brandTitle);
+    auto* brandCaption = new QLabel(tr("操作控制台"), brandText);
+    brandCaption->setObjectName(QStringLiteral("navBrandCaption"));
+    QFont captionFont = theme::Tokens::uiFont(7.5);
+    captionFont.setWeight(QFont::DemiBold);
+    captionFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.1);
+    brandCaption->setFont(captionFont);
+    brandTextLayout->addWidget(brandCaption);
+    brandLayout->addWidget(brandText, 1);
+    navLayout->addWidget(brand);
+
+    auto* sectionLabel = new QLabel(tr("工作域"), m_navRail);
+    sectionLabel->setObjectName(QStringLiteral("navSectionLabel"));
+    sectionLabel->setContentsMargins(8, 6, 0, 2);
+    navLayout->addWidget(sectionLabel);
 
     m_navButtonGroup = new QButtonGroup(this);
     m_navButtonGroup->setExclusive(true);
@@ -261,6 +291,12 @@ void MainWindow::setupNavRail(QWidget* parent) {
 
     navLayout->addStretch(1);
 
+    auto* divider = new QFrame(m_navRail);
+    divider->setObjectName(QStringLiteral("navDivider"));
+    divider->setFixedHeight(1);
+    navLayout->addWidget(divider);
+    navLayout->addSpacing(2);
+
     m_paletteButton = new QToolButton(m_navRail);
     m_paletteButton->setProperty("navItem", true);
     m_paletteButton->setIcon(theme::svgIcon(QStringLiteral("search"), theme::Tokens::textSecondary, 18));
@@ -274,9 +310,9 @@ void MainWindow::setupNavRail(QWidget* parent) {
 
     m_navToggleButton = new QToolButton(m_navRail);
     m_navToggleButton->setProperty("navItem", true);
-    m_navToggleButton->setIcon(theme::svgIcon(QStringLiteral("settings"), theme::Tokens::textSecondary, 18));
+    m_navToggleButton->setIcon(theme::svgIcon(QStringLiteral("panel-expand"), theme::Tokens::textSecondary, 18));
     m_navToggleButton->setIconSize(QSize(18, 18));
-    m_navToggleButton->setText(tr("收起导航"));
+    m_navToggleButton->setText(tr("展开导航"));
     m_navToggleButton->setToolTip(tr("展开 / 收起导航栏"));
     m_navToggleButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_navToggleButton->setFixedHeight(36);
@@ -351,8 +387,8 @@ void MainWindow::setupStatusBar() {
 
     auto* container = new QWidget(sb);
     auto* layout = new QHBoxLayout(container);
-    layout->setContentsMargins(8, 0, 8, 0);
-    layout->setSpacing(8);
+    layout->setContentsMargins(10, 0, 10, 0);
+    layout->setSpacing(10);
 
     m_tlsIconLabel = new QLabel(container);
     m_tlsIconLabel->setFixedSize(14, 14);
@@ -360,6 +396,7 @@ void MainWindow::setupStatusBar() {
 
     m_serverUrlLabel = new QLabel(tr("未连接"), container);
     m_serverUrlLabel->setProperty("role", QStringLiteral("secondary"));
+    m_serverUrlLabel->setFont(theme::Tokens::monoFont(8.5));
     layout->addWidget(m_serverUrlLabel);
 
     layout->addWidget(makeStatusSeparator(container));
@@ -375,18 +412,21 @@ void MainWindow::setupStatusBar() {
     layout->addWidget(makeStatusSeparator(container));
 
     m_beaconCountLabel = new QLabel(tr("在线 Beacon: 0"), container);
+    m_beaconCountLabel->setProperty("role", QStringLiteral("statusValue"));
     layout->addWidget(m_beaconCountLabel);
 
     layout->addWidget(makeStatusSeparator(container));
 
     m_listenerCountLabel = new QLabel(tr("监听: 0"), container);
+    m_listenerCountLabel->setProperty("role", QStringLiteral("statusValue"));
     layout->addWidget(m_listenerCountLabel);
 
     layout->addStretch(1);
 
     m_switchServerBtn = new QPushButton(tr("切换服务器"), container);
+    m_switchServerBtn->setObjectName(QStringLiteral("statusSwitchServerBtn"));
+    m_switchServerBtn->setProperty("variant", QStringLiteral("status"));
     m_switchServerBtn->setFixedHeight(20);
-    m_switchServerBtn->setStyleSheet(QStringLiteral("padding: 1px 8px; font-size: 11px;"));
     connect(m_switchServerBtn, &QPushButton::clicked, this, &MainWindow::switchServerRequested);
     layout->addWidget(m_switchServerBtn);
 
@@ -831,6 +871,13 @@ void MainWindow::refreshStatusBar() {
 void MainWindow::updateNavRailAppearance() {
     m_navRail->setFixedWidth(m_navExpanded ? kNavExpandedWidth : kNavCollapsedWidth);
 
+    if (auto* brandText = m_navRail->findChild<QWidget*>(QStringLiteral("navBrandText"))) {
+        brandText->setVisible(m_navExpanded);
+    }
+    if (auto* sectionLabel = m_navRail->findChild<QLabel*>(QStringLiteral("navSectionLabel"))) {
+        sectionLabel->setVisible(m_navExpanded);
+    }
+
     const Qt::ToolButtonStyle style =
         m_navExpanded ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly;
 
@@ -848,10 +895,14 @@ void MainWindow::updateNavRailAppearance() {
 
     if (m_paletteButton) {
         m_paletteButton->setToolButtonStyle(style);
+        m_paletteButton->setIcon(theme::svgIcon(QStringLiteral("search"), theme::Tokens::textSecondary, 18));
     }
     if (m_navToggleButton) {
         m_navToggleButton->setToolButtonStyle(style);
         m_navToggleButton->setText(m_navExpanded ? tr("收起导航") : tr("展开导航"));
+        m_navToggleButton->setIcon(theme::svgIcon(
+            m_navExpanded ? QStringLiteral("panel-collapse") : QStringLiteral("panel-expand"),
+            theme::Tokens::textSecondary, 18));
     }
 }
 

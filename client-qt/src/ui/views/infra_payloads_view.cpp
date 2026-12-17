@@ -92,18 +92,18 @@ void InfraPayloadsView::setupUi() {
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("infraErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#infraErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("infraErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &InfraPayloadsView::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -127,7 +127,7 @@ QWidget* InfraPayloadsView::createListenersTab() {
     bar->setSpacing(8);
     auto* newBtn = new QPushButton(tr("新建监听器"), page);
     newBtn->setObjectName(QStringLiteral("listenerNewBtn"));
-    newBtn->setProperty("primary", true);
+    newBtn->setProperty("variant", QStringLiteral("primary"));
     connect(newBtn, &QPushButton::clicked, this, &InfraPayloadsView::onCreateListenerClicked);
     bar->addWidget(newBtn);
 
@@ -181,7 +181,7 @@ QWidget* InfraPayloadsView::createPayloadsTab() {
     bar->setSpacing(8);
     auto* genBtn = new QPushButton(tr("生成新载荷"), page);
     genBtn->setObjectName(QStringLiteral("payloadOpenDialogBtn"));
-    genBtn->setProperty("primary", true);
+    genBtn->setProperty("variant", QStringLiteral("primary"));
     connect(genBtn, &QPushButton::clicked, this, &InfraPayloadsView::onGeneratePayloadClicked);
     bar->addWidget(genBtn);
 
@@ -233,7 +233,7 @@ QWidget* InfraPayloadsView::createProfilesTab() {
     bar->addWidget(validateBtn);
 
     auto* saveBtn = new QPushButton(tr("保存 Profile"), page);
-    saveBtn->setProperty("primary", true);
+    saveBtn->setProperty("variant", QStringLiteral("primary"));
     connect(saveBtn, &QPushButton::clicked, this, &InfraPayloadsView::onSaveProfileClicked);
     bar->addWidget(saveBtn);
 

@@ -195,12 +195,10 @@ void RemoteDesktopWorkspace::setupUi() {
 
     m_inputToggleBtn = new QToolButton(toolbar);
     m_inputToggleBtn->setObjectName(QStringLiteral("screenInputToggleBtn"));
+    m_inputToggleBtn->setProperty("chip", true);
     m_inputToggleBtn->setText(tr("键鼠控制"));
     m_inputToggleBtn->setCheckable(true);
     m_inputToggleBtn->setFixedHeight(26);
-    m_inputToggleBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { border: 1px solid #D1D5DB; border-radius: 4px; padding: 2px 10px; background: #FFFFFF; color: #374151; }"
-        "QToolButton:checked { background: #EFF6FF; border-color: #2563EB; color: #2563EB; font-weight: 600; }"));
     connect(m_inputToggleBtn, &QToolButton::toggled, this, &RemoteDesktopWorkspace::onInputToggled);
     tbLayout->addWidget(m_inputToggleBtn);
 
@@ -222,19 +220,18 @@ void RemoteDesktopWorkspace::setupUi() {
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("screenErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#screenErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
     errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("screenErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errCloseBtn = new QToolButton(m_errorBanner);
     errCloseBtn->setText(tr("关闭"));
-    errCloseBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errCloseBtn->setProperty("role", QStringLiteral("errorLink"));
     connect(errCloseBtn, &QToolButton::clicked, this, &RemoteDesktopWorkspace::clearErrorBanner);
     errLayout->addWidget(errCloseBtn);
     m_errorBanner->hide();

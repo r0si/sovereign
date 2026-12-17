@@ -38,15 +38,11 @@ namespace {
 QToolButton* makeFilterChip(const QString& text, const QString& objectName, QWidget* parent) {
     auto* btn = new QToolButton(parent);
     btn->setObjectName(objectName);
+    btn->setProperty("chip", true);
     btn->setText(text);
     btn->setCheckable(true);
     btn->setAutoRaise(false);
     btn->setFixedHeight(28);
-    btn->setStyleSheet(QStringLiteral(
-        "QToolButton { border: 1px solid #D1D5DB; border-radius: 4px; padding: 3px 10px; "
-        "background: #FFFFFF; color: #4B5563; font-weight: 500; }"
-        "QToolButton:hover { background: #F7F8FA; color: #111827; }"
-        "QToolButton:checked { background: #EFF6FF; border-color: #2563EB; color: #2563EB; font-weight: 600; }"));
     return btn;
 }
 
@@ -87,8 +83,7 @@ void SessionsView::setupUi() {
 
     // [列表 | 拓扑] segmented toggle
     auto* toggleHost = new QFrame(toolbarFrame);
-    toggleHost->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: #F1F3F6; border: 1px solid #E5E7EB; border-radius: 5px; }"));
+    toggleHost->setProperty("role", QStringLiteral("segmented"));
     auto* toggleLayout = new QHBoxLayout(toggleHost);
     toggleLayout->setContentsMargins(2, 2, 2, 2);
     toggleLayout->setSpacing(2);
@@ -98,6 +93,7 @@ void SessionsView::setupUi() {
 
     m_listToggleBtn = new QToolButton(toggleHost);
     m_listToggleBtn->setObjectName(QStringLiteral("viewToggleList"));
+    m_listToggleBtn->setProperty("segment", true);
     m_listToggleBtn->setText(tr("列表"));
     m_listToggleBtn->setIcon(theme::svgIcon(QStringLiteral("sessions"), theme::Tokens::textSecondary, 14));
     m_listToggleBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -107,6 +103,7 @@ void SessionsView::setupUi() {
 
     m_topoToggleBtn = new QToolButton(toggleHost);
     m_topoToggleBtn->setObjectName(QStringLiteral("viewToggleTopology"));
+    m_topoToggleBtn->setProperty("segment", true);
     m_topoToggleBtn->setText(tr("拓扑"));
     m_topoToggleBtn->setIcon(theme::svgIcon(QStringLiteral("topology"), theme::Tokens::textSecondary, 14));
     m_topoToggleBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -167,6 +164,8 @@ void SessionsView::setupUi() {
 
     m_refreshBtn = new QPushButton(tr("刷新"), toolbarFrame);
     m_refreshBtn->setObjectName(QStringLiteral("sessionsRefreshBtn"));
+    m_refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    m_refreshBtn->setIconSize(QSize(14, 14));
     m_refreshBtn->setFixedHeight(28);
     connect(m_refreshBtn, &QPushButton::clicked, this, &SessionsView::refreshBeacons);
     toolbarLayout->addWidget(m_refreshBtn);
@@ -176,19 +175,18 @@ void SessionsView::setupUi() {
     // Inline error banner (hidden unless a request fails)
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("sessionsErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#sessionsErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
     errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("sessionsErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errCloseBtn = new QToolButton(m_errorBanner);
     errCloseBtn->setText(tr("关闭"));
-    errCloseBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errCloseBtn->setProperty("role", QStringLiteral("errorLink"));
     connect(errCloseBtn, &QToolButton::clicked, this, &SessionsView::clearErrorBanner);
     errLayout->addWidget(errCloseBtn);
     m_errorBanner->hide();

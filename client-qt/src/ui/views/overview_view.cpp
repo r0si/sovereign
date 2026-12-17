@@ -29,15 +29,20 @@ namespace {
 
 QFrame* buildKpiCard(const QString& objectName,
                      const QString& title,
+                     const QString& caption,
                      const QString& iconName,
                      const QColor& accentColor,
+                     const QColor& tintColor,
                      QLabel** outValueLabel,
                      QWidget* parent) {
     auto* card = new QFrame(parent);
     card->setObjectName(objectName);
+    card->setProperty("kpi", true);
     card->setStyleSheet(QStringLiteral(
-        "QFrame#%1 { background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 6px; }")
-        .arg(objectName));
+        "QFrame#%1 { background-color: #FFFFFF; border: 1px solid #E5E7EB;"
+        " border-left: 3px solid %2; border-radius: 8px; }"
+        "QFrame#%1:hover { border-color: #BFDBFE; border-left-color: %2; }")
+        .arg(objectName, accentColor.name()));
 
     auto* layout = new QVBoxLayout(card);
     layout->setContentsMargins(16, 14, 16, 14);
@@ -46,20 +51,28 @@ QFrame* buildKpiCard(const QString& objectName,
     auto* headerRow = new QHBoxLayout();
     headerRow->setSpacing(8);
     auto* titleLbl = new QLabel(title, card);
-    titleLbl->setProperty("role", QStringLiteral("secondary"));
+    titleLbl->setProperty("role", QStringLiteral("kpiTitle"));
     headerRow->addWidget(titleLbl, 1);
 
-    auto* iconLbl = new QLabel(card);
-    iconLbl->setPixmap(theme::svgIcon(iconName, accentColor, 18).pixmap(18, 18));
-    headerRow->addWidget(iconLbl);
+    auto* iconTile = new QLabel(card);
+    iconTile->setFixedSize(34, 34);
+    iconTile->setAlignment(Qt::AlignCenter);
+    iconTile->setStyleSheet(QStringLiteral(
+        "background-color: %1; border: none; border-radius: 8px;").arg(tintColor.name()));
+    iconTile->setPixmap(theme::svgIcon(iconName, accentColor, 18).pixmap(18, 18));
+    headerRow->addWidget(iconTile, 0, Qt::AlignTop);
     layout->addLayout(headerRow);
 
     auto* valueLbl = new QLabel(QStringLiteral("0"), card);
-    QFont numFont = theme::Tokens::uiFont(20.0);
+    valueLbl->setProperty("role", QStringLiteral("kpiValue"));
+    QFont numFont = theme::Tokens::uiFont(23.0);
     numFont.setWeight(QFont::Bold);
     valueLbl->setFont(numFont);
-    valueLbl->setStyleSheet(QStringLiteral("color: #111827;"));
     layout->addWidget(valueLbl);
+
+    auto* captionLbl = new QLabel(caption, card);
+    captionLbl->setProperty("role", QStringLiteral("kpiCaption"));
+    layout->addWidget(captionLbl);
 
     if (outValueLabel) {
         *outValueLabel = valueLbl;
@@ -121,35 +134,42 @@ void OverviewView::setupUi() {
 
     // Header row
     auto* headerRow = new QHBoxLayout();
+    headerRow->setSpacing(12);
+    auto* titleCol = new QVBoxLayout();
+    titleCol->setSpacing(2);
     auto* heading = new QLabel(tr("全局态势总览"), this);
-    QFont hFont = theme::Tokens::uiFont(14.0);
-    hFont.setWeight(QFont::DemiBold);
-    heading->setFont(hFont);
-    headerRow->addWidget(heading);
+    heading->setProperty("role", QStringLiteral("pageTitle"));
+    titleCol->addWidget(heading);
+    auto* subtitle = new QLabel(tr("实时汇总在线会话、监听器与事件流"), this);
+    subtitle->setProperty("role", QStringLiteral("pageSubtitle"));
+    titleCol->addWidget(subtitle);
+    headerRow->addLayout(titleCol);
     headerRow->addStretch(1);
 
     m_refreshBtn = new QPushButton(tr("刷新统计"), this);
     m_refreshBtn->setObjectName(QStringLiteral("overviewRefreshBtn"));
-    m_refreshBtn->setFixedHeight(28);
+    m_refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    m_refreshBtn->setIconSize(QSize(14, 14));
+    m_refreshBtn->setFixedHeight(30);
     connect(m_refreshBtn, &QPushButton::clicked, this, &OverviewView::refreshDashboard);
-    headerRow->addWidget(m_refreshBtn);
+    headerRow->addWidget(m_refreshBtn, 0, Qt::AlignVCenter);
     root->addLayout(headerRow);
 
     // Dismissible error banner
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("overviewErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#overviewErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("overviewErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* closeErrBtn = new QToolButton(m_errorBanner);
     closeErrBtn->setText(tr("关闭"));
-    closeErrBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    closeErrBtn->setProperty("role", QStringLiteral("errorLink"));
     connect(closeErrBtn, &QToolButton::clicked, this, &OverviewView::clearErrorBanner);
     errLayout->addWidget(closeErrBtn);
     m_errorBanner->hide();
@@ -159,16 +179,20 @@ void OverviewView::setupUi() {
     auto* kpiRow = new QHBoxLayout();
     kpiRow->setSpacing(12);
     kpiRow->addWidget(buildKpiCard(QStringLiteral("kpiOnlineBeacons"), tr("在线 Beacon"),
-                                   QStringLiteral("sessions"), theme::Tokens::pillOnlineFg,
+                                   tr("当前在线会话"), QStringLiteral("sessions"),
+                                   theme::Tokens::pillOnlineFg, theme::Tokens::pillOnlineBg,
                                    &m_onlineBeaconsValue, this), 1);
     kpiRow->addWidget(buildKpiCard(QStringLiteral("kpiActiveListeners"), tr("活跃 Listener"),
-                                   QStringLiteral("infra"), theme::Tokens::accent,
+                                   tr("运行中的监听器"), QStringLiteral("infra"),
+                                   theme::Tokens::accent, theme::Tokens::accentSelectedBg,
                                    &m_activeListenersValue, this), 1);
     kpiRow->addWidget(buildKpiCard(QStringLiteral("kpiPendingTasks"), tr("待执行任务"),
-                                   QStringLiteral("terminal"), theme::Tokens::pillSleepFg,
+                                   tr("等待下发的指令"), QStringLiteral("terminal"),
+                                   theme::Tokens::pillSleepFg, theme::Tokens::pillSleepBg,
                                    &m_pendingTasksValue, this), 1);
     kpiRow->addWidget(buildKpiCard(QStringLiteral("kpiTodayEvents"), tr("今日事件"),
-                                   QStringLiteral("events"), theme::Tokens::pillElevatedFg,
+                                   tr("已记录的事件"), QStringLiteral("events"),
+                                   theme::Tokens::pillElevatedFg, theme::Tokens::pillElevatedBg,
                                    &m_todayEventsValue, this), 1);
     root->addLayout(kpiRow);
 
@@ -176,19 +200,17 @@ void OverviewView::setupUi() {
     auto* splitter = new QSplitter(Qt::Horizontal, this);
 
     auto* beaconsPanel = new QFrame(splitter);
-    beaconsPanel->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 6px; }"));
+    beaconsPanel->setObjectName(QStringLiteral("overviewBeaconsPanel"));
+    beaconsPanel->setProperty("panel", QStringLiteral("surface"));
     auto* beaconsLayout = new QVBoxLayout(beaconsPanel);
-    beaconsLayout->setContentsMargins(12, 10, 12, 10);
+    beaconsLayout->setContentsMargins(14, 12, 14, 12);
     beaconsLayout->setSpacing(8);
     auto* beaconsTitle = new QLabel(tr("最近活跃 Beacon（双击打开终端）"), beaconsPanel);
-    QFont subFont = theme::Tokens::uiFont(10.5);
-    subFont.setWeight(QFont::DemiBold);
-    beaconsTitle->setFont(subFont);
-    beaconsTitle->setStyleSheet(QStringLiteral("border: none;"));
+    beaconsTitle->setProperty("role", QStringLiteral("sectionTitle"));
     beaconsLayout->addWidget(beaconsTitle);
 
     m_beaconsTable = new QTableView(beaconsPanel);
+    m_beaconsTable->setProperty("embedded", true);
     m_beaconsTable->setModel(m_beaconProxy);
     m_beaconsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_beaconsTable->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -200,22 +222,21 @@ void OverviewView::setupUi() {
     m_beaconsTable->horizontalHeader()->setStretchLastSection(true);
     m_beaconsTable->setItemDelegateForColumn(models::BeaconTableModel::ColStatus, new theme::PillDelegate(m_beaconsTable));
     m_beaconsTable->setItemDelegateForColumn(models::BeaconTableModel::ColUser, new theme::PillDelegate(m_beaconsTable));
-    m_beaconsTable->setStyleSheet(QStringLiteral("border: none;"));
     connect(m_beaconsTable, &QTableView::doubleClicked, this, &OverviewView::onBeaconDoubleClicked);
     beaconsLayout->addWidget(m_beaconsTable, 1);
 
     auto* eventsPanel = new QFrame(splitter);
-    eventsPanel->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 6px; }"));
+    eventsPanel->setObjectName(QStringLiteral("overviewEventsPanel"));
+    eventsPanel->setProperty("panel", QStringLiteral("surface"));
     auto* eventsLayout = new QVBoxLayout(eventsPanel);
-    eventsLayout->setContentsMargins(12, 10, 12, 10);
+    eventsLayout->setContentsMargins(14, 12, 14, 12);
     eventsLayout->setSpacing(8);
     auto* eventsTitle = new QLabel(tr("实时事件流"), eventsPanel);
-    eventsTitle->setFont(subFont);
-    eventsTitle->setStyleSheet(QStringLiteral("border: none;"));
+    eventsTitle->setProperty("role", QStringLiteral("sectionTitle"));
     eventsLayout->addWidget(eventsTitle);
 
     m_eventsTable = new QTableView(eventsPanel);
+    m_eventsTable->setProperty("embedded", true);
     m_eventsTable->setModel(m_eventModel);
     m_eventsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_eventsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -225,7 +246,6 @@ void OverviewView::setupUi() {
     m_eventsTable->verticalHeader()->setDefaultSectionSize(28);
     m_eventsTable->horizontalHeader()->setStretchLastSection(true);
     m_eventsTable->setItemDelegateForColumn(models::EventListModel::ColLevel, new theme::PillDelegate(m_eventsTable));
-    m_eventsTable->setStyleSheet(QStringLiteral("border: none;"));
     eventsLayout->addWidget(m_eventsTable, 1);
 
     splitter->addWidget(beaconsPanel);

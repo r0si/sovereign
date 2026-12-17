@@ -81,9 +81,9 @@ void PillDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
         pillWidth,
         pillHeight);
 
-    painter->setPen(Qt::NoPen);
+    painter->setPen(QPen(QColor(style.fg.red(), style.fg.green(), style.fg.blue(), 48), 1.0));
     painter->setBrush(style.bg);
-    painter->drawRoundedRect(pillRect, Tokens::radiusPill, Tokens::radiusPill);
+    painter->drawRoundedRect(pillRect.adjusted(0.5, 0.5, -0.5, -0.5), Tokens::radiusPill, Tokens::radiusPill);
 
     const QString elided = fm.elidedText(text, Qt::ElideRight, qMax<qreal>(0.0, pillWidth - 10.0));
     painter->setPen(style.fg);

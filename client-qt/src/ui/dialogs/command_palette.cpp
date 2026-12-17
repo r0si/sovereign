@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QFrame>
+#include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -36,7 +37,7 @@ public:
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
         Q_UNUSED(option);
         const QString subtitle = index.data(kSubtitleRole).toString();
-        return QSize(0, subtitle.isEmpty() ? 38 : 50);
+        return QSize(0, subtitle.isEmpty() ? 40 : 52);
     }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
@@ -50,11 +51,15 @@ public:
         if (selected) {
             painter->setPen(QPen(QColor(0xBF, 0xDB, 0xFE), 1.0));
             painter->setBrush(theme::Tokens::accentSelectedBg);
-            painter->drawRoundedRect(rect, 4.0, 4.0);
+            painter->drawRoundedRect(rect, 6.0, 6.0);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(theme::Tokens::accent);
+            painter->drawRoundedRect(QRectF(rect.left() + 5.0, rect.top() + 9.0, 3.0, rect.height() - 18.0),
+                                     1.5, 1.5);
         } else if (hovered) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(theme::Tokens::bgCanvas);
-            painter->drawRoundedRect(rect, 4.0, 4.0);
+            painter->drawRoundedRect(rect, 6.0, 6.0);
         }
 
         const QString title = index.data(Qt::DisplayRole).toString();
@@ -82,7 +87,7 @@ public:
             rightReserved = badgeW + 20;
         }
 
-        const QRect textArea = rect.adjusted(12, 6, -rightReserved, -6);
+        const QRect textArea = rect.adjusted(16, 6, -rightReserved, -6);
 
         QFont titleFont = option.font;
         titleFont.setWeight(QFont::DemiBold);
@@ -118,19 +123,28 @@ CommandPalette::CommandPalette(QWidget* parent)
     setModal(true);
     setFixedWidth(560);
     setMinimumHeight(180);
-    setMaximumHeight(420);
+    setMaximumHeight(440);
+    setAttribute(Qt::WA_TranslucentBackground, true);
 
     setStyleSheet(QStringLiteral(
-        "#commandPaletteDialog { background-color: #FFFFFF; }"
-        "#paletteContainer { background-color: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 6px; }"
-        "#paletteSearchEdit { border: none; background: transparent; padding: 6px 4px; color: #111827; }"
-        "#paletteList { border: none; border-top: 1px solid #E5E7EB; background-color: #FFFFFF; padding: 4px; }"));
+        "#commandPaletteDialog { background-color: transparent; }"
+        "#paletteContainer { background-color: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; }"
+        "#paletteSearchEdit { border: none; background: transparent; padding: 8px 4px; color: #111827; }"
+        "#paletteList { border: none; border-top: 1px solid #E5E7EB; background-color: transparent; padding: 6px; outline: 0; }"
+        "#paletteList::item { border: none; padding: 0; }"
+        "#paletteFooter { background-color: #F9FAFB; border: none; border-top: 1px solid #E5E7EB;"
+        " border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }"));
 
     auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
+    outerLayout->setContentsMargins(18, 18, 18, 18);
 
     auto* container = new QFrame(this);
     container->setObjectName(QStringLiteral("paletteContainer"));
+    auto* shadow = new QGraphicsDropShadowEffect(container);
+    shadow->setBlurRadius(36.0);
+    shadow->setOffset(0.0, 10.0);
+    shadow->setColor(QColor(17, 24, 39, 72));
+    container->setGraphicsEffect(shadow);
     outerLayout->addWidget(container);
 
     auto* layout = new QVBoxLayout(container);
@@ -138,8 +152,8 @@ CommandPalette::CommandPalette(QWidget* parent)
     layout->setSpacing(0);
 
     auto* searchRow = new QHBoxLayout();
-    searchRow->setContentsMargins(12, 8, 12, 8);
-    searchRow->setSpacing(8);
+    searchRow->setContentsMargins(14, 10, 14, 10);
+    searchRow->setSpacing(10);
 
     auto* searchIcon = new QLabel(container);
     searchIcon->setPixmap(theme::svgIcon(QStringLiteral("search"), theme::Tokens::textMuted, 16).pixmap(16, 16));
@@ -147,17 +161,15 @@ CommandPalette::CommandPalette(QWidget* parent)
 
     m_searchEdit = new QLineEdit(container);
     m_searchEdit->setObjectName(QStringLiteral("paletteSearchEdit"));
+    m_searchEdit->setFont(theme::Tokens::uiFont(12.0));
     m_searchEdit->setPlaceholderText(tr("搜索 Beacon、工作域或快捷操作..."));
     m_searchEdit->installEventFilter(this);
     searchRow->addWidget(m_searchEdit, 1);
 
     auto* escHint = new QLabel(QStringLiteral("ESC"), container);
-    escHint->setProperty("role", QStringLiteral("muted"));
+    escHint->setProperty("role", QStringLiteral("keycap"));
     QFont hintFont = theme::Tokens::monoFont(8.0);
     escHint->setFont(hintFont);
-    escHint->setStyleSheet(QStringLiteral(
-        "background-color: #F3F4F6; color: #6B7280; border: 1px solid #E5E7EB;"
-        "border-radius: 4px; padding: 2px 6px;"));
     searchRow->addWidget(escHint);
 
     layout->addLayout(searchRow);
@@ -169,6 +181,34 @@ CommandPalette::CommandPalette(QWidget* parent)
     m_listWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_listWidget->setItemDelegate(new PaletteItemDelegate(m_listWidget));
     layout->addWidget(m_listWidget, 1);
+
+    m_emptyLabel = new QLabel(tr("没有匹配的命令或资产"), container);
+    m_emptyLabel->setObjectName(QStringLiteral("paletteEmptyLabel"));
+    m_emptyLabel->setProperty("role", QStringLiteral("muted"));
+    m_emptyLabel->setAlignment(Qt::AlignCenter);
+    m_emptyLabel->setMinimumHeight(120);
+    m_emptyLabel->hide();
+    layout->addWidget(m_emptyLabel, 1);
+
+    auto* footer = new QFrame(container);
+    footer->setObjectName(QStringLiteral("paletteFooter"));
+    auto* footerLayout = new QHBoxLayout(footer);
+    footerLayout->setContentsMargins(14, 8, 14, 10);
+    footerLayout->setSpacing(6);
+    auto addHint = [footer, footerLayout](const QString& key, const QString& text) {
+        auto* keyLbl = new QLabel(key, footer);
+        keyLbl->setProperty("role", QStringLiteral("keycap"));
+        keyLbl->setFont(theme::Tokens::monoFont(7.5));
+        footerLayout->addWidget(keyLbl);
+        auto* textLbl = new QLabel(text, footer);
+        textLbl->setProperty("role", QStringLiteral("muted"));
+        footerLayout->addWidget(textLbl);
+    };
+    addHint(QStringLiteral("↑↓"), tr("选择"));
+    addHint(QStringLiteral("↵"), tr("打开"));
+    addHint(QStringLiteral("ESC"), tr("关闭"));
+    footerLayout->addStretch(1);
+    layout->addWidget(footer);
 
     connect(m_searchEdit, &QLineEdit::textChanged, this, &CommandPalette::onQueryChanged);
     connect(m_listWidget, &QListWidget::itemClicked, this, &CommandPalette::onItemActivated);
@@ -318,6 +358,11 @@ void CommandPalette::rebuildList(const QString& query) {
     }
     if (m_listWidget->count() > 0) {
         m_listWidget->setCurrentRow(0);
+    }
+    const bool empty = m_listWidget->count() == 0;
+    m_listWidget->setVisible(!empty);
+    if (m_emptyLabel) {
+        m_emptyLabel->setVisible(empty);
     }
 }
 

@@ -43,6 +43,14 @@ private slots:
             QStringLiteral("topology"),
             QStringLiteral("search"),
             QStringLiteral("lock"),
+            QStringLiteral("plus"),
+            QStringLiteral("trash"),
+            QStringLiteral("refresh"),
+            QStringLiteral("panel-collapse"),
+            QStringLiteral("panel-expand"),
+            QStringLiteral("check"),
+            QStringLiteral("chevron-down"),
+            QStringLiteral("chevron-up"),
         };
 
         const QColor tint(QStringLiteral("#111827"));

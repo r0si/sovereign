@@ -39,14 +39,10 @@ constexpr int kPillKindRole = Qt::UserRole + 1;
 QToolButton* makeSeverityChip(const QString& text, const QString& objectName, QWidget* parent) {
     auto* btn = new QToolButton(parent);
     btn->setObjectName(objectName);
+    btn->setProperty("chip", true);
     btn->setText(text);
     btn->setCheckable(true);
     btn->setFixedHeight(28);
-    btn->setStyleSheet(QStringLiteral(
-        "QToolButton { border: 1px solid #D1D5DB; border-radius: 4px; padding: 3px 10px; "
-        "background: #FFFFFF; color: #4B5563; font-weight: 500; }"
-        "QToolButton:hover { background: #F7F8FA; color: #111827; }"
-        "QToolButton:checked { background: #EFF6FF; border-color: #2563EB; color: #2563EB; font-weight: 600; }"));
     return btn;
 }
 
@@ -108,18 +104,18 @@ void EventsAuditView::setupUi() {
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("eventsErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#eventsErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("eventsErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &EventsAuditView::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -262,7 +258,7 @@ QWidget* EventsAuditView::createAuditTab() {
 
     auto* verifyBtn = new QPushButton(tr("校验审计链"), page);
     verifyBtn->setObjectName(QStringLiteral("auditVerifyBtn"));
-    verifyBtn->setProperty("primary", true);
+    verifyBtn->setProperty("variant", QStringLiteral("primary"));
     connect(verifyBtn, &QPushButton::clicked, this, &EventsAuditView::verifyAuditChain);
     bar->addWidget(verifyBtn);
 

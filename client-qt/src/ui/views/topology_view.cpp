@@ -587,13 +587,9 @@ void TopologyView::setupUi() {
     auto makeToolBtn = [toolbarFrame](const QString& text, const QString& objectName) {
         auto* btn = new QToolButton(toolbarFrame);
         btn->setObjectName(objectName);
+        btn->setProperty("chip", true);
         btn->setText(text);
         btn->setFixedHeight(26);
-        btn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: 1px solid #D1D5DB; border-radius: 4px; padding: 2px 10px; "
-            "background: #FFFFFF; color: #374151; font-weight: 500; }"
-            "QToolButton:hover { background: #F7F8FA; color: #111827; border-color: #9CA3AF; }"
-            "QToolButton:pressed { background: #F1F3F6; }"));
         return btn;
     };
 
@@ -624,7 +620,7 @@ void TopologyView::setupUi() {
     toolbarLayout->addWidget(makeLegendDot(QColor(QStringLiteral("#B91C1C")), tr("离线"), toolbarFrame));
 
     auto* pivotLegend = new QLabel(tr("虚线: 枢轴"), toolbarFrame);
-    pivotLegend->setStyleSheet(QStringLiteral("color: #2563EB; font-weight: 500;"));
+    pivotLegend->setProperty("role", QStringLiteral("accent"));
     toolbarLayout->addWidget(pivotLegend);
 
     rootLayout->addWidget(toolbarFrame);

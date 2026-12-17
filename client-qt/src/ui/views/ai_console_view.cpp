@@ -96,18 +96,18 @@ void AiConsoleView::setupUi() {
     // Error banner
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("aiErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#aiErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("aiErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &AiConsoleView::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -121,8 +121,6 @@ void AiConsoleView::setupUi() {
     sidebarCard->setObjectName(QStringLiteral("aiSessionSidebar"));
     sidebarCard->setFixedWidth(220);
     sidebarCard->setProperty("panel", QStringLiteral("surface"));
-    sidebarCard->setStyleSheet(QStringLiteral(
-        "#aiSessionSidebar { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; }"));
     auto* sidebarLayout = new QVBoxLayout(sidebarCard);
     sidebarLayout->setContentsMargins(10, 10, 10, 10);
     sidebarLayout->setSpacing(8);
@@ -166,19 +164,17 @@ void AiConsoleView::setupUi() {
 
     auto* conversationCard = new QFrame(this);
     conversationCard->setObjectName(QStringLiteral("aiConversationCard"));
-    conversationCard->setStyleSheet(QStringLiteral(
-        "#aiConversationCard { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; }"));
+    conversationCard->setProperty("panel", QStringLiteral("surface"));
     auto* convLayout = new QVBoxLayout(conversationCard);
     convLayout->setContentsMargins(12, 12, 12, 12);
     convLayout->setSpacing(10);
 
     m_conversationView = new QTextBrowser(conversationCard);
     m_conversationView->setObjectName(QStringLiteral("aiConversationView"));
+    m_conversationView->setProperty("embedded", true);
     m_conversationView->setReadOnly(true);
     m_conversationView->setOpenExternalLinks(false);
     m_conversationView->setFrameShape(QFrame::NoFrame);
-    m_conversationView->setStyleSheet(QStringLiteral(
-        "QTextBrowser { background: #FFFFFF; color: #111827; border: none; }"));
     convLayout->addWidget(m_conversationView, 1);
 
     // Inline Tool Call Approval Card
@@ -235,10 +231,7 @@ void AiConsoleView::setupUi() {
 
     m_rejectToolBtn = new QPushButton(tr("拒绝"), m_approvalCard);
     m_rejectToolBtn->setObjectName(QStringLiteral("aiRejectToolBtn"));
-    m_rejectToolBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #FFFFFF; color: #B91C1C; border: 1px solid #FCA5A5; "
-        "border-radius: 6px; padding: 5px 14px; font-weight: 600; }"
-        "QPushButton:hover { background: #FEF2F2; }"));
+    m_rejectToolBtn->setProperty("variant", QStringLiteral("danger"));
     connect(m_rejectToolBtn, &QPushButton::clicked, this, [this]() {
         approvePendingTool(false);
     });
@@ -246,10 +239,7 @@ void AiConsoleView::setupUi() {
 
     m_approveToolBtn = new QPushButton(tr("批准执行"), m_approvalCard);
     m_approveToolBtn->setObjectName(QStringLiteral("aiApproveToolBtn"));
-    m_approveToolBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #2563EB; color: #FFFFFF; border: 1px solid #2563EB; "
-        "border-radius: 6px; padding: 5px 14px; font-weight: 600; }"
-        "QPushButton:hover { background: #1D4ED8; }"));
+    m_approveToolBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_approveToolBtn, &QPushButton::clicked, this, [this]() {
         approvePendingTool(true);
     });
@@ -264,8 +254,7 @@ void AiConsoleView::setupUi() {
     // Bottom composer card
     auto* composerCard = new QFrame(this);
     composerCard->setObjectName(QStringLiteral("aiComposerCard"));
-    composerCard->setStyleSheet(QStringLiteral(
-        "#aiComposerCard { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; }"));
+    composerCard->setProperty("panel", QStringLiteral("surface"));
     auto* composerLayout = new QVBoxLayout(composerCard);
     composerLayout->setContentsMargins(12, 10, 12, 10);
     composerLayout->setSpacing(8);
@@ -306,11 +295,7 @@ void AiConsoleView::setupUi() {
 
     m_sendBtn = new QPushButton(tr("发送"), composerCard);
     m_sendBtn->setObjectName(QStringLiteral("aiSendBtn"));
-    m_sendBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #2563EB; color: #FFFFFF; border: 1px solid #2563EB; "
-        "border-radius: 6px; padding: 6px 16px; font-weight: 600; }"
-        "QPushButton:hover { background: #1D4ED8; }"
-        "QPushButton:disabled { background: #93C5FD; border-color: #93C5FD; }"));
+    m_sendBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_sendBtn, &QPushButton::clicked, this, &AiConsoleView::sendPrompt);
     btnCol->addWidget(m_sendBtn);
 

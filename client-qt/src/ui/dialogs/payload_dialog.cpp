@@ -77,17 +77,17 @@ void PayloadDialog::setupUi() {
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("payloadErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#payloadErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &PayloadDialog::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -137,7 +137,7 @@ void PayloadDialog::setupUi() {
 
     m_generateBtn = new QPushButton(tr("构建载荷"), this);
     m_generateBtn->setObjectName(QStringLiteral("payloadGenerateBtn"));
-    m_generateBtn->setProperty("primary", true);
+    m_generateBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_generateBtn, &QPushButton::clicked, this, &PayloadDialog::generatePayload);
     actionRow->addWidget(m_generateBtn);
 

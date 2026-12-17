@@ -129,8 +129,9 @@ void ServerLauncher::startLocalServer(const QString& serverExePath, const QStrin
     const QString effectiveDataDir =
         dataDir.trimmed().isEmpty() ? defaultDataDir() : QDir::cleanPath(dataDir.trimmed());
     const QString innerDataDir = QDir(effectiveDataDir).filePath(QStringLiteral("data"));
-    if (!QDir().mkpath(innerDataDir)) {
-        emit failed(tr("无法创建数据目录: %1").arg(innerDataDir));
+    if (!QDir(innerDataDir).exists() && !QDir().mkpath(innerDataDir)) {
+        emit failed(tr("无法创建数据目录: %1（请检查权限或安全软件拦截，也可更换数据目录）")
+                        .arg(innerDataDir));
         return;
     }
 

@@ -40,6 +40,7 @@ public slots:
     void reject() override;
 
 private slots:
+    void onBrowseDataDir();
     void onBrowseServerExe();
     void onStartLocalClicked();
     void onLauncherReady(const QUrl& url);
@@ -77,6 +78,7 @@ private:
 
     // Tab 1: Local Managed Mode
     QLineEdit* m_dataDirEdit = nullptr;
+    QPushButton* m_browseDataDirBtn = nullptr;
     QLineEdit* m_serverExeEdit = nullptr;
     QPushButton* m_browseExeBtn = nullptr;
     QPushButton* m_startLocalBtn = nullptr;

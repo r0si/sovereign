@@ -3,6 +3,7 @@
 #include "core/app_state.h"
 #include "net/server_launcher.h"
 #include "net/transport_iface.h"
+#include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
 #include <QCheckBox>
@@ -62,9 +63,7 @@ QString extractSettingsError(const QByteArray& body, int status, const QString& 
 QFrame* makeCardFrame(const QString& objectName, QWidget* parent) {
     auto* card = new QFrame(parent);
     card->setObjectName(objectName);
-    card->setStyleSheet(QStringLiteral(
-        "QFrame#%1 { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; }")
-                            .arg(objectName));
+    card->setProperty("panel", QStringLiteral("surface"));
     return card;
 }
 
@@ -74,6 +73,19 @@ QLabel* makeSectionTitle(const QString& text, QWidget* parent) {
     f.setWeight(QFont::DemiBold);
     lbl->setFont(f);
     return lbl;
+}
+
+void styleFormLabels(QFormLayout* form) {
+    if (!form) {
+        return;
+    }
+    for (int row = 0; row < form->rowCount(); ++row) {
+        if (QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole)) {
+            if (auto* label = qobject_cast<QLabel*>(item->widget())) {
+                label->setProperty("role", QStringLiteral("secondary"));
+            }
+        }
+    }
 }
 
 } // namespace
@@ -101,17 +113,21 @@ void SettingsView::setupUi() {
 
     // Top bar
     auto* headerRow = new QHBoxLayout();
-    headerRow->setSpacing(8);
-    headerRow->addWidget(makeSectionTitle(tr("系统与 Teamserver 设置"), this));
+    headerRow->setSpacing(10);
+    auto* pageTitle = new QLabel(tr("系统与 Teamserver 设置"), this);
+    pageTitle->setProperty("role", QStringLiteral("pageTitle"));
+    headerRow->addWidget(pageTitle);
     m_statusLabel = new QLabel(this);
     m_statusLabel->setObjectName(QStringLiteral("settingsStatusLabel"));
-    m_statusLabel->setStyleSheet(QStringLiteral("color: #15803D; font-weight: 500;"));
+    m_statusLabel->setProperty("role", QStringLiteral("success"));
     m_statusLabel->hide();
     headerRow->addWidget(m_statusLabel);
     headerRow->addStretch(1);
 
     auto* refreshBtn = new QPushButton(tr("刷新设置"), this);
     refreshBtn->setObjectName(QStringLiteral("settingsRefreshBtn"));
+    refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    refreshBtn->setIconSize(QSize(14, 14));
     connect(refreshBtn, &QPushButton::clicked, this, &SettingsView::refreshSettings);
     headerRow->addWidget(refreshBtn);
     root->addLayout(headerRow);
@@ -119,18 +135,18 @@ void SettingsView::setupUi() {
     // Error banner
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("settingsErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#settingsErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("settingsErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &SettingsView::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -139,7 +155,6 @@ void SettingsView::setupUi() {
     auto* scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
     scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
 
     auto* content = new QWidget(scrollArea);
     content->setProperty("surface", QStringLiteral("canvas"));
@@ -177,6 +192,7 @@ void SettingsView::setupUi() {
     connForm->addRow(tr("本机受管数据目录:"), m_localDataDirEdit);
 
     connLayout->addLayout(connForm);
+    styleFormLabels(connForm);
     cardsLayout->addWidget(connCard);
 
     // Card 2: Teamserver Server Config
@@ -230,14 +246,12 @@ void SettingsView::setupUi() {
     serverForm->addRow(tr("历史保留天数:"), m_cleanupRetentionSpin);
 
     serverLayout->addLayout(serverForm);
+    styleFormLabels(serverForm);
 
     auto* serverBtnRow = new QHBoxLayout();
     m_saveServerBtn = new QPushButton(tr("保存服务器设置"), serverCard);
     m_saveServerBtn->setObjectName(QStringLiteral("settingsSaveServerBtn"));
-    m_saveServerBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #2563EB; color: #FFFFFF; border: 1px solid #2563EB; "
-        "border-radius: 6px; padding: 6px 14px; font-weight: 600; }"
-        "QPushButton:hover { background: #1D4ED8; }"));
+    m_saveServerBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_saveServerBtn, &QPushButton::clicked, this, &SettingsView::saveServerConfig);
     serverBtnRow->addWidget(m_saveServerBtn);
 
@@ -280,10 +294,12 @@ void SettingsView::setupUi() {
     agentForm->addRow(tr("默认 User-Agent:"), m_agentUaEdit);
 
     agentLayout->addLayout(agentForm);
+    styleFormLabels(agentForm);
 
     auto* agentBtnRow = new QHBoxLayout();
     m_saveAgentBtn = new QPushButton(tr("保存 Agent 默认设置"), agentCard);
     m_saveAgentBtn->setObjectName(QStringLiteral("settingsSaveAgentBtn"));
+    m_saveAgentBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_saveAgentBtn, &QPushButton::clicked, this, &SettingsView::saveAgentConfig);
     agentBtnRow->addWidget(m_saveAgentBtn);
     agentBtnRow->addStretch(1);
@@ -334,10 +350,12 @@ void SettingsView::setupUi() {
     aiForm->addRow(tr("执行权限:"), m_aiAllowExecuteCheck);
 
     aiLayout->addLayout(aiForm);
+    styleFormLabels(aiForm);
 
     auto* aiBtnRow = new QHBoxLayout();
     m_saveAiBtn = new QPushButton(tr("保存 AI 配置"), aiCard);
     m_saveAiBtn->setObjectName(QStringLiteral("settingsSaveAiBtn"));
+    m_saveAiBtn->setProperty("variant", QStringLiteral("primary"));
     connect(m_saveAiBtn, &QPushButton::clicked, this, &SettingsView::saveAiConfig);
     aiBtnRow->addWidget(m_saveAiBtn);
     aiBtnRow->addStretch(1);

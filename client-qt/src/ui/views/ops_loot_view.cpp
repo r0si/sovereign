@@ -79,18 +79,18 @@ void OpsLootView::setupUi() {
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("opsErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#opsErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("opsErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errClose = new QToolButton(m_errorBanner);
     errClose->setText(tr("关闭"));
-    errClose->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
     connect(errClose, &QToolButton::clicked, this, &OpsLootView::clearErrorBanner);
     errLayout->addWidget(errClose);
     m_errorBanner->hide();
@@ -114,7 +114,7 @@ QWidget* OpsLootView::createCredentialsTab() {
 
     auto* bar = new QHBoxLayout();
     auto* addBtn = new QPushButton(tr("新增凭据"), page);
-    addBtn->setProperty("primary", true);
+    addBtn->setProperty("variant", QStringLiteral("primary"));
     connect(addBtn, &QPushButton::clicked, this, &OpsLootView::onAddCredentialClicked);
     bar->addWidget(addBtn);
 
@@ -199,7 +199,7 @@ QWidget* OpsLootView::createBofTab() {
 
     auto* bar = new QHBoxLayout();
     auto* runBtn = new QPushButton(tr("在 Beacon 上执行"), page);
-    runBtn->setProperty("primary", true);
+    runBtn->setProperty("variant", QStringLiteral("primary"));
     connect(runBtn, &QPushButton::clicked, this, &OpsLootView::onRunBofClicked);
     bar->addWidget(runBtn);
 
@@ -303,8 +303,7 @@ QWidget* OpsLootView::createOpsecTab() {
     layout->setSpacing(10);
 
     auto* checkCard = new QFrame(page);
-    checkCard->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 6px; }"));
+    checkCard->setProperty("panel", QStringLiteral("surface"));
     auto* cardLayout = new QVBoxLayout(checkCard);
     cardLayout->setContentsMargins(12, 10, 12, 10);
     cardLayout->setSpacing(8);
@@ -330,7 +329,7 @@ QWidget* OpsLootView::createOpsecTab() {
     inputsRow->addWidget(m_opsecDaCheck);
 
     auto* checkBtn = new QPushButton(tr("执行 OPSEC 预检"), checkCard);
-    checkBtn->setProperty("primary", true);
+    checkBtn->setProperty("variant", QStringLiteral("primary"));
     connect(checkBtn, &QPushButton::clicked, this, &OpsLootView::onRunOpsecCheckClicked);
     inputsRow->addWidget(checkBtn);
 
@@ -340,7 +339,7 @@ QWidget* OpsLootView::createOpsecTab() {
     cardLayout->addLayout(inputsRow);
 
     m_opsecResultLabel = new QLabel(tr("尚未运行 OPSEC 检查"), checkCard);
-    m_opsecResultLabel->setStyleSheet(QStringLiteral("border: none; color: #4B5563;"));
+    m_opsecResultLabel->setProperty("role", QStringLiteral("secondary"));
     m_opsecResultLabel->setWordWrap(true);
     cardLayout->addWidget(m_opsecResultLabel);
 

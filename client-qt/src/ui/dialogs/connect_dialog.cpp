@@ -21,6 +21,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
+#include <QStringList>
+#include <QStyle>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -30,6 +32,20 @@ namespace {
 constexpr const char kSettingsOrg[] = "Sovereign";
 constexpr const char kSettingsApp[] = "SovereignQt";
 constexpr const char kProfilesKey[] = "ConnectionProfiles/list";
+constexpr const char kLocalDataDirKey[] = "LocalServer/dataDir";
+
+void styleFormLabels(QFormLayout* form) {
+    if (!form) {
+        return;
+    }
+    for (int row = 0; row < form->rowCount(); ++row) {
+        if (QLayoutItem* item = form->itemAt(row, QFormLayout::LabelRole)) {
+            if (auto* label = qobject_cast<QLabel*>(item->widget())) {
+                label->setProperty("role", QStringLiteral("secondary"));
+            }
+        }
+    }
+}
 
 } // namespace
 
@@ -50,6 +66,7 @@ ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
     m_prevApiSnapshot = m_apiClient->snapshotConnection();
 
     setWindowTitle(tr("连接 Sovereign Teamserver"));
+    setObjectName(QStringLiteral("connectDialog"));
     setModal(true);
     setMinimumWidth(540);
 
@@ -131,29 +148,40 @@ void ConnectDialog::saveProfiles(const QList<sovereign::core::ConnectionProfile>
 
 void ConnectDialog::setupUi() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(18, 16, 18, 16);
-    root->setSpacing(12);
+    root->setContentsMargins(22, 20, 22, 18);
+    root->setSpacing(14);
 
     // Header
     auto* headerRow = new QHBoxLayout();
-    headerRow->setSpacing(10);
-    auto* iconLabel = new QLabel(this);
-    iconLabel->setPixmap(
-        sovereign::theme::svgIcon(QStringLiteral("lock"), sovereign::theme::Tokens::accent, 24)
-            .pixmap(24, 24));
-    headerRow->addWidget(iconLabel, 0, Qt::AlignTop);
+    headerRow->setSpacing(12);
+
+    auto* iconTile = new QLabel(this);
+    iconTile->setObjectName(QStringLiteral("connectIconTile"));
+    iconTile->setFixedSize(42, 42);
+    iconTile->setAlignment(Qt::AlignCenter);
+    iconTile->setStyleSheet(QStringLiteral(
+        "background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px;"));
+    iconTile->setPixmap(
+        sovereign::theme::svgIcon(QStringLiteral("lock"), sovereign::theme::Tokens::accent, 20)
+            .pixmap(20, 20));
+    headerRow->addWidget(iconTile, 0, Qt::AlignTop);
 
     auto* titleCol = new QVBoxLayout();
     titleCol->setSpacing(2);
+    auto* overline = new QLabel(QStringLiteral("SOVEREIGN CONSOLE"), this);
+    overline->setProperty("role", QStringLiteral("overline"));
+    QFont overlineFont = sovereign::theme::Tokens::uiFont(7.5);
+    overlineFont.setWeight(QFont::DemiBold);
+    overlineFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+    overline->setFont(overlineFont);
+    titleCol->addWidget(overline);
     auto* titleLabel = new QLabel(tr("连接到 Sovereign Teamserver"), this);
-    QFont titleFont = sovereign::theme::Tokens::uiFont(12.0);
-    titleFont.setWeight(QFont::DemiBold);
-    titleLabel->setFont(titleFont);
+    titleLabel->setProperty("role", QStringLiteral("pageTitle"));
+    titleCol->addWidget(titleLabel);
     auto* subtitleLabel = new QLabel(
         tr("在本机一键启动受管 Teamserver，或通过 TLS / mTLS 连接远程 Teamserver。"), this);
     subtitleLabel->setProperty("role", QStringLiteral("secondary"));
     subtitleLabel->setWordWrap(true);
-    titleCol->addWidget(titleLabel);
     titleCol->addWidget(subtitleLabel);
     headerRow->addLayout(titleCol, 1);
     root->addLayout(headerRow);
@@ -164,17 +192,28 @@ void ConnectDialog::setupUi() {
     // Tab 1: 本机一键启动
     auto* localTab = new QWidget(m_tabs);
     auto* localLayout = new QVBoxLayout(localTab);
-    localLayout->setContentsMargins(14, 14, 14, 14);
+    localLayout->setContentsMargins(16, 16, 16, 16);
     localLayout->setSpacing(12);
 
     auto* localForm = new QFormLayout();
     localForm->setSpacing(10);
 
-    m_dataDirEdit = new QLineEdit(sovereign::net::ServerLauncher::defaultDataDir(), localTab);
-    m_dataDirEdit->setReadOnly(true);
+    QSettings localSettings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
+    const QString savedDataDir =
+        localSettings.value(QString::fromLatin1(kLocalDataDirKey)).toString().trimmed();
+    const QString initialDataDir =
+        savedDataDir.isEmpty() ? sovereign::net::ServerLauncher::defaultDataDir() : savedDataDir;
+
+    auto* dataDirRow = new QHBoxLayout();
+    dataDirRow->setSpacing(6);
+    m_dataDirEdit = new QLineEdit(initialDataDir, localTab);
+    m_dataDirEdit->setPlaceholderText(sovereign::net::ServerLauncher::defaultDataDir());
     m_dataDirEdit->setToolTip(
-        tr("将自动复用此目录下的 config.yaml 与 data/db/sovereign.db"));
-    localForm->addRow(tr("数据目录:"), m_dataDirEdit);
+        tr("将自动复用此目录下的 config.yaml 与 data/db/sovereign.db；如受安全软件限制可切换到其他可写目录"));
+    m_browseDataDirBtn = new QPushButton(tr("浏览..."), localTab);
+    dataDirRow->addWidget(m_dataDirEdit, 1);
+    dataDirRow->addWidget(m_browseDataDirBtn);
+    localForm->addRow(tr("数据目录:"), dataDirRow);
 
     auto* exeRow = new QHBoxLayout();
     exeRow->setSpacing(6);
@@ -186,13 +225,48 @@ void ConnectDialog::setupUi() {
     localForm->addRow(tr("服务端程序:"), exeRow);
 
     localLayout->addLayout(localForm);
+    styleFormLabels(localForm);
 
+    auto* localHintFrame = new QFrame(localTab);
+    localHintFrame->setProperty("role", QStringLiteral("infoBanner"));
+    auto* localHintLayout = new QHBoxLayout(localHintFrame);
+    localHintLayout->setContentsMargins(12, 9, 12, 9);
     auto* localHint = new QLabel(
         tr("本机托管模式仅监听回环地址 (127.0.0.1)，使用免密单用户控制台并在退出时自动安全停止子进程。"),
-        localTab);
-    localHint->setProperty("role", QStringLiteral("muted"));
+        localHintFrame);
+    localHint->setProperty("role", QStringLiteral("secondary"));
     localHint->setWordWrap(true);
-    localLayout->addWidget(localHint);
+    localHintLayout->addWidget(localHint);
+    localLayout->addWidget(localHintFrame);
+
+    auto* featureCard = new QFrame(localTab);
+    featureCard->setProperty("panel", QStringLiteral("surface"));
+    auto* featureLayout = new QVBoxLayout(featureCard);
+    featureLayout->setContentsMargins(14, 12, 14, 12);
+    featureLayout->setSpacing(8);
+    auto* featureTitle = new QLabel(tr("本机受管模式"), featureCard);
+    featureTitle->setProperty("role", QStringLiteral("sectionTitle"));
+    featureLayout->addWidget(featureTitle);
+    const QStringList features = {
+        tr("自动复用数据目录下的 config.yaml 与 SQLite 数据库"),
+        tr("仅监听回环地址 127.0.0.1，不对外暴露端口"),
+        tr("退出客户端时自动安全停止 Teamserver 子进程"),
+    };
+    for (const QString& text : features) {
+        auto* row = new QHBoxLayout();
+        row->setSpacing(8);
+        auto* tick = new QLabel(featureCard);
+        tick->setPixmap(
+            sovereign::theme::svgIcon(QStringLiteral("check"), sovereign::theme::Tokens::success, 14)
+                .pixmap(14, 14));
+        row->addWidget(tick, 0, Qt::AlignTop);
+        auto* lbl = new QLabel(text, featureCard);
+        lbl->setProperty("role", QStringLiteral("secondary"));
+        lbl->setWordWrap(true);
+        row->addWidget(lbl, 1);
+        featureLayout->addLayout(row);
+    }
+    localLayout->addWidget(featureCard);
     localLayout->addStretch(1);
 
     auto* localBtnRow = new QHBoxLayout();
@@ -208,8 +282,8 @@ void ConnectDialog::setupUi() {
     // Tab 2: 连接远程 Teamserver
     auto* remoteTab = new QWidget(m_tabs);
     auto* remoteLayout = new QVBoxLayout(remoteTab);
-    remoteLayout->setContentsMargins(14, 14, 14, 14);
-    remoteLayout->setSpacing(10);
+    remoteLayout->setContentsMargins(16, 16, 16, 16);
+    remoteLayout->setSpacing(12);
 
     auto* remoteForm = new QFormLayout();
     remoteForm->setSpacing(8);
@@ -240,6 +314,7 @@ void ConnectDialog::setupUi() {
     remoteForm->addRow(tr("密码:"), m_passwordEdit);
 
     remoteLayout->addLayout(remoteForm);
+    styleFormLabels(remoteForm);
 
     auto* mtlsBox = new QGroupBox(tr("mTLS 客户端证书 (可选)"), remoteTab);
     auto* mtlsForm = new QFormLayout(mtlsBox);
@@ -270,6 +345,7 @@ void ConnectDialog::setupUi() {
     mtlsForm->addRow(tr("证书密码:"), m_certPassEdit);
 
     remoteLayout->addWidget(mtlsBox);
+    styleFormLabels(mtlsForm);
 
     auto* remoteBtnRow = new QHBoxLayout();
     remoteBtnRow->addStretch(1);
@@ -287,6 +363,7 @@ void ConnectDialog::setupUi() {
     m_statusLabel->setVisible(false);
     root->addWidget(m_statusLabel);
 
+    connect(m_browseDataDirBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseDataDir);
     connect(m_browseExeBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseServerExe);
     connect(m_startLocalBtn, &QPushButton::clicked, this, &ConnectDialog::onStartLocalClicked);
 
@@ -335,6 +412,8 @@ void ConnectDialog::applyProfileToForm(const sovereign::core::ConnectionProfile&
 
 void ConnectDialog::setBusy(bool busy, const QString& statusText, bool isError) {
     m_startLocalBtn->setEnabled(!busy);
+    m_browseDataDirBtn->setEnabled(!busy);
+    m_dataDirEdit->setEnabled(!busy);
     m_browseExeBtn->setEnabled(!busy);
     m_serverExeEdit->setEnabled(!busy);
 
@@ -356,9 +435,20 @@ void ConnectDialog::setBusy(bool busy, const QString& statusText, bool isError) 
         m_statusLabel->setVisible(false);
     } else {
         m_statusLabel->setText(statusText);
-        m_statusLabel->setStyleSheet(
-            isError ? QStringLiteral("color: #B91C1C;") : QStringLiteral("color: #4B5563;"));
+        m_statusLabel->setProperty("role", isError ? QStringLiteral("error") : QStringLiteral("secondary"));
+        m_statusLabel->style()->unpolish(m_statusLabel);
+        m_statusLabel->style()->polish(m_statusLabel);
         m_statusLabel->setVisible(true);
+    }
+}
+
+void ConnectDialog::onBrowseDataDir() {
+    const QString selected = QFileDialog::getExistingDirectory(
+        this,
+        tr("选择 Sovereign 本地数据目录"),
+        m_dataDirEdit->text().trimmed());
+    if (!selected.isEmpty()) {
+        m_dataDirEdit->setText(selected);
     }
 }
 
@@ -380,10 +470,16 @@ void ConnectDialog::onStartLocalClicked() {
         return;
     }
 
+    const QString dataDir = m_dataDirEdit->text().trimmed();
+    if (!dataDir.isEmpty()) {
+        QSettings localSettings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
+        localSettings.setValue(QString::fromLatin1(kLocalDataDirKey), dataDir);
+    }
+
     m_localLaunchInFlight = true;
     m_remoteLoginInFlight = false;
     setBusy(true, tr("正在启动本地 Teamserver 并等待回环接口就绪..."));
-    m_launcher->startLocalServer(exePath, m_dataDirEdit->text().trimmed());
+    m_launcher->startLocalServer(exePath, dataDir);
 }
 
 void ConnectDialog::onLauncherReady(const QUrl& url) {

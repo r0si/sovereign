@@ -5,6 +5,7 @@
 #include <QString>
 
 class QKeyEvent;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
@@ -48,6 +49,7 @@ private:
     QList<PaletteEntry> m_entries;
     QLineEdit* m_searchEdit = nullptr;
     QListWidget* m_listWidget = nullptr;
+    QLabel* m_emptyLabel = nullptr;
     bool m_activated = false;
 };
 

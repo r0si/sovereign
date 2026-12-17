@@ -195,19 +195,18 @@ void ProcessTreeWorkspace::setupUi() {
     // Dismissible error banner
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("processErrorBanner"));
-    m_errorBanner->setStyleSheet(QStringLiteral(
-        "#processErrorBanner { background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; }"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
     auto* errLayout = new QHBoxLayout(m_errorBanner);
-    errLayout->setContentsMargins(10, 6, 10, 6);
+    errLayout->setContentsMargins(12, 8, 10, 8);
     errLayout->setSpacing(8);
     m_errorLabel = new QLabel(m_errorBanner);
     m_errorLabel->setObjectName(QStringLiteral("processErrorLabel"));
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #B91C1C; font-weight: 500;"));
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
     m_errorLabel->setWordWrap(true);
     errLayout->addWidget(m_errorLabel, 1);
     auto* errCloseBtn = new QToolButton(m_errorBanner);
     errCloseBtn->setText(tr("关闭"));
-    errCloseBtn->setStyleSheet(QStringLiteral("color: #B91C1C;"));
+    errCloseBtn->setProperty("role", QStringLiteral("errorLink"));
     connect(errCloseBtn, &QToolButton::clicked, this, &ProcessTreeWorkspace::clearErrorBanner);
     errLayout->addWidget(errCloseBtn);
     m_errorBanner->hide();
