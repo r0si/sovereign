@@ -41,6 +41,11 @@ public:
     virtual void get(const QString& path, ApiCallback cb) = 0;
     virtual void postJson(const QString& path, const QJsonValue& body, ApiCallback cb) = 0;
     virtual void putJson(const QString& path, const QJsonValue& body, ApiCallback cb) = 0;
+    virtual void patchJson(const QString& path, const QJsonValue& body, ApiCallback cb) {
+        Q_UNUSED(path);
+        Q_UNUSED(body);
+        Q_UNUSED(cb);
+    }
     virtual void deleteReq(const QString& path, ApiCallback cb) = 0;
     virtual void postRaw(const QString& path,
                          const QByteArray& data,

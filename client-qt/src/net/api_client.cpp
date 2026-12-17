@@ -318,8 +318,15 @@ void ApiClient::login(const QString& username, const QString& password, ApiCallb
                         return;
                     }
                     m_sessionExpiredEmitted = false;
-                    // Prime/rotate CSRF token via GET /api/me after login succeeds.
-                    get(QStringLiteral("/api/me"), std::move(cb));
+                    // Prime/rotate CSRF token via GET /api/me after login succeeds without
+                    // firing sessionExpired() if the handshake check itself returns 401.
+                    sendRequest(QByteArrayLiteral("GET"),
+                                QStringLiteral("/api/me"),
+                                {},
+                                {},
+                                false,
+                                false,
+                                std::move(cb));
                 });
 }
 
@@ -443,6 +450,16 @@ QString ApiClient::lookupExpectedFingerprint(const QString& host) const {
         }
     }
     return {};
+}
+
+void ApiClient::reportTlsMismatch(const QString& host,
+                                    const QString& expectedFp,
+                                    const QString& actualFp) {
+    emit tlsCertificateMismatch(host, expectedFp, actualFp);
+}
+
+void ApiClient::reportTlsUntrusted(const QString& host, const QString& actualFp) {
+    emit tlsUntrustedCertificate(host, actualFp);
 }
 
 void ApiClient::onSslErrors(QNetworkReply* reply, const QList<QSslError>& errors) {

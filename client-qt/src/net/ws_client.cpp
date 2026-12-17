@@ -11,6 +11,22 @@
 #include <QtGlobal>
 
 namespace sovereign::net {
+namespace {
+
+QSslCertificate peerCertFromSocket(const QWebSocket* sock) {
+    if (!sock) return QSslCertificate();
+    const QSslConfiguration cfg = sock->sslConfiguration();
+    QSslCertificate cert = cfg.peerCertificate();
+    if (cert.isNull()) {
+        const QList<QSslCertificate> chain = cfg.peerCertificateChain();
+        if (!chain.isEmpty()) {
+            cert = chain.first();
+        }
+    }
+    return cert;
+}
+
+} // namespace
 
 int computeReconnectDelayMs(int attempt) {
     if (attempt <= 0) {
@@ -64,6 +80,7 @@ void WsClient::setApiClient(ApiClient* apiClient) {
 void WsClient::connectToServer(const QUrl& baseUrl) {
     m_baseUrl = baseUrl;
     m_manualDisconnect = false;
+    m_tlsBlocked = false;
     m_reconnectAttempt = 0;
     m_reconnectTimer.stop();
     openSocket();
@@ -152,9 +169,15 @@ void WsClient::openSocket() {
             req.setHeader(QNetworkRequest::CookieHeader, QVariant::fromValue(cookies));
         }
 
-        if (wsUrl.scheme() == QLatin1String("wss") && m_apiClient->hasClientCertificate()) {
-            m_socket->setSslConfiguration(m_apiClient->sslConfigurationForHost());
+        if (wsUrl.scheme() == QLatin1String("wss")) {
+            if (m_apiClient->hasClientCertificate()) {
+                m_socket->setSslConfiguration(m_apiClient->sslConfigurationForHost());
+            } else {
+                m_socket->setSslConfiguration(QSslConfiguration::defaultConfiguration());
+            }
         }
+    } else if (wsUrl.scheme() == QLatin1String("wss")) {
+        m_socket->setSslConfiguration(QSslConfiguration::defaultConfiguration());
     }
 
     m_socket->open(req);
@@ -168,6 +191,22 @@ void WsClient::flushOutbox() {
 }
 
 void WsClient::onSocketConnected() {
+    if (m_apiClient && buildWsUrl(m_baseUrl).scheme() == QLatin1String("wss")) {
+        const QString host = m_baseUrl.host().trimmed().toLower();
+        const QString expectedFp = m_apiClient->lookupExpectedFingerprint(host);
+        if (!expectedFp.isEmpty()) {
+            const QString actualFp = formatCertSha256(peerCertFromSocket(m_socket));
+            if (verifyTlsFingerprint(host, actualFp, m_apiClient->trustedFingerprints()) ==
+                TlsTrustDecision::FingerprintMismatch) {
+                m_tlsBlocked = true;
+                m_reconnectTimer.stop();
+                m_apiClient->reportTlsMismatch(host, expectedFp, actualFp);
+                m_socket->abort();
+                return;
+            }
+        }
+    }
+
     m_reconnectAttempt = 0;
     m_reconnectTimer.stop();
     m_awaitingPong = false;
@@ -191,7 +230,7 @@ void WsClient::onSocketError(QAbstractSocket::SocketError) {
 }
 
 void WsClient::scheduleReconnect() {
-    if (m_manualDisconnect || !m_baseUrl.isValid() || m_reconnectTimer.isActive()) {
+    if (m_manualDisconnect || m_tlsBlocked || !m_baseUrl.isValid() || m_reconnectTimer.isActive()) {
         return;
     }
     const int delayMs = computeReconnectDelayMs(m_reconnectAttempt);
@@ -264,25 +303,21 @@ void WsClient::onSslErrors(const QList<QSslError>& errors) {
     if (!m_apiClient || !m_socket) {
         return;
     }
-    const QSslConfiguration cfg = m_socket->sslConfiguration();
-    QSslCertificate cert = cfg.peerCertificate();
-    if (cert.isNull() && !cfg.peerCertificateChain().isEmpty()) {
-        cert = cfg.peerCertificateChain().first();
-    }
     const QString host = m_baseUrl.host().trimmed().toLower();
-    const QString actualFp = formatCertSha256(cert);
+    const QString actualFp = formatCertSha256(peerCertFromSocket(m_socket));
     const TlsTrustDecision decision =
         verifyTlsFingerprint(host, actualFp, m_apiClient->trustedFingerprints());
     if (decision == TlsTrustDecision::TrustedMatch) {
         m_socket->ignoreSslErrors(errors);
         return;
     }
+    m_tlsBlocked = true;
+    m_reconnectTimer.stop();
     if (decision == TlsTrustDecision::FingerprintMismatch) {
-        const QString expectedFp = m_apiClient->trustedFingerprints().value(host);
-        emit m_apiClient->tlsCertificateMismatch(host, expectedFp, actualFp);
+        m_apiClient->reportTlsMismatch(host, m_apiClient->lookupExpectedFingerprint(host), actualFp);
         return;
     }
-    emit m_apiClient->tlsUntrustedCertificate(host, actualFp);
+    m_apiClient->reportTlsUntrusted(host, actualFp);
 }
 
 } // namespace sovereign::net

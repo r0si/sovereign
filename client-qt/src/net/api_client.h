@@ -28,7 +28,7 @@ public:
     void get(const QString& path, ApiCallback cb) override;
     void postJson(const QString& path, const QJsonValue& body, ApiCallback cb) override;
     void putJson(const QString& path, const QJsonValue& body, ApiCallback cb) override;
-    void patchJson(const QString& path, const QJsonValue& body, ApiCallback cb);
+    void patchJson(const QString& path, const QJsonValue& body, ApiCallback cb) override;
     void deleteReq(const QString& path, ApiCallback cb) override;
     void postRaw(const QString& path,
                  const QByteArray& data,
@@ -39,6 +39,9 @@ public:
     void trustHostFingerprint(const QString& host, const QString& sha256Hex);
     void untrustHost(const QString& host);
     QHash<QString, QString> trustedFingerprints() const { return m_trustedFingerprints; }
+    QString lookupExpectedFingerprint(const QString& host) const;
+    void reportTlsMismatch(const QString& host, const QString& expectedFp, const QString& actualFp);
+    void reportTlsUntrusted(const QString& host, const QString& actualFp);
 
     bool setClientCertificate(const QString& certPath,
                               const QString& keyPath = {},
@@ -67,7 +70,6 @@ private:
                      ApiCallback cb);
     void handleFinishedReply(QNetworkReply* reply, bool emitExpiredOn401, const ApiCallback& cb);
     void notifyUnauthorizedOnce();
-    QString lookupExpectedFingerprint(const QString& host) const;
 
     QUrl m_baseUrl;
     QNetworkAccessManager* m_nam = nullptr;

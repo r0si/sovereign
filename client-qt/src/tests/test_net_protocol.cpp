@@ -130,18 +130,31 @@ QByteArray httpResponse(int status,
     return out;
 }
 
-// Self-signed test X.509 certificate in PEM format (valid syntax for QSslCertificate).
+// Self-signed test X.509 certificate in PEM format (generated via openssl req -x509).
 constexpr const char kTestCertPem[] =
     "-----BEGIN CERTIFICATE-----\n"
-    "MIIBkTCB+wIJAKHBfpeg3p8uMA0GCSqGSIb3DQEBCwUAMBExDzANBgNVBAMMBnRl\n"
-    "c3RjYTAeFw0yNTAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMBExDzANBgNVBAMM\n"
-    "BnRlc3RjYTBcMA0GCSqGSIb3DQEBAQUAA0sAMEgCQQC7VJTUt9Us8cKjMzEfYyji\n"
-    "WA4R4/M2bS1+fWIcPm15j3q7J9K4bS0yL8mQ9X5J3L5x7Y2Z4r6w8e0t2m4o6q8t\n"
-    "AgMBAAGjUzBRMB0GA1UdDgQWBBS8d8H9sJ+K7l6f5s4d3c2b1a0f9zAfBgNVHSME\n"
-    "GDAWgBS8d8H9sJ+K7l6f5s4d3c2b1a0f9zAPBgNVHRMBAf8EBTADAQH/MA0GCSqG\n"
-    "SIb3DQEBCwUAA0EAp1B3K5L7M9N1O3P5Q7R9S1T3U5V7W9X1Y3Z5a7b9c1d3e5f7\n"
-    "g9h1i3j5k7l9m1n3o5p7q9r1s3t5u7v9w==\n"
+    "MIIDHzCCAgegAwIBAgIUNPPitEhSxPMCBsEOTyI0tW74rGYwDQYJKoZIhvcNAQEL\n"
+    "BQAwHzEdMBsGA1UEAwwUdGVzdC5zb3ZlcmVpZ24ubG9jYWwwHhcNMjYxMjE3MDI1\n"
+    "NTQ3WhcNMzYxMjE0MDI1NTQ3WjAfMR0wGwYDVQQDDBR0ZXN0LnNvdmVyZWlnbi5s\n"
+    "b2NhbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAJ5iVVlC0f7q8w85\n"
+    "/Lxt6GyGJO694hFzXNiH5etuQ1mbCVSRYyujJdzbSqz+cV8iN7B7F9vyXiAmuaFo\n"
+    "I9p2W+DqjhpBwh5npUu8h1Un5B8mhpFdZjl7zMMhlaBDgyCebTmABnsNs83Hub+D\n"
+    "WpgXNBAja3mb1wFqmH5mr+nqB+XD3szdpEYbxZjpsVrNXkkzy0YYG50UPJ8rChpj\n"
+    "pdRn3ozrFTXfpPH/vqqkq1WeINUtjJ0WZ89pVn7q7INo33IAyd4Z5pIlucdoGz5T\n"
+    "3mp+R95d4Us8W6zoXxrKtMGJto4bo+T3rgAfsQJmIZMVjyiRxLXG/S0lmLUh5wew\n"
+    "yUs/7bcCAwEAAaNTMFEwHQYDVR0OBBYEFISmEE8z5n32MloX8KXbUC7/9NinMB8G\n"
+    "A1UdIwQYMBaAFISmEE8z5n32MloX8KXbUC7/9NinMA8GA1UdEwEB/wQFMAMBAf8w\n"
+    "DQYJKoZIhvcNAQELBQADggEBAErcKwQysAe68F14aP/yIQgVtgZHs9/AP2fH1Usy\n"
+    "4grhxlDt/fQStMqBSsblnlyYhdF9OwGRcZNW0XzBXeMOrHxzxFL/G3kbJi13C3LS\n"
+    "Q5ou4YaBbL8Mylo1v2a6z8VI976GLAV0moh/vlaWuj+K8BbJ3ZNNm8zWgjRiIyzU\n"
+    "eR+VMRMjZrxnFlyfv6kXuy7JoNMRxxOw5FI46vk0O+9/VwwZkAQkE95j9HbvXArX\n"
+    "EJNPVffmEKM4k7S4a0aP9dZo/WZxOkM67MDyGg8KOm/42yHMTNK8KwOGMpRqm4TP\n"
+    "tyTjyMeQPcABJLFQ9efDVxQu70c3QGhNcc3v+Z7o4HU+GYY=\n"
     "-----END CERTIFICATE-----\n";
+
+constexpr const char kTestCertSha256[] =
+    "3C:FB:3A:98:71:D5:B6:1D:89:43:8E:3C:C3:43:3E:7C:"
+    "0B:F9:DC:87:E8:77:D3:FC:AD:5E:E7:0A:6A:AC:55:D3";
 
 } // namespace
 
@@ -182,7 +195,8 @@ private slots:
                         "Set-Cookie: sovereign_csrf=tok3; Path=/",
                     });
             }
-            if ((req.method == "PUT" || req.method == "DELETE") && req.path == "/api/agents/a1") {
+            if ((req.method == "PUT" || req.method == "PATCH" || req.method == "DELETE") &&
+                req.path == "/api/agents/a1") {
                 return httpResponse(200, "OK", R"({"success":true})");
             }
             if (req.method == "POST" && req.path == "/api/bofs/upload") {
@@ -225,6 +239,16 @@ private slots:
                     });
         QTRY_VERIFY_WITH_TIMEOUT(putDone, 3000);
 
+        bool patchDone = false;
+        sovereign::net::TransportIface* iface = &api;
+        iface->patchJson(QStringLiteral("/api/agents/a1"),
+                         QJsonObject{{QStringLiteral("note"), QStringLiteral("patched")}},
+                         [&](const QByteArray&, int status, const QString&) {
+                             QCOMPARE(status, 200);
+                             patchDone = true;
+                         });
+        QTRY_VERIFY_WITH_TIMEOUT(patchDone, 3000);
+
         bool delDone = false;
         api.deleteReq(QStringLiteral("/api/agents/a1"),
                       [&](const QByteArray&, int status, const QString&) {
@@ -249,18 +273,20 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(sseReply->isFinished(), 3000);
         sseReply->deleteLater();
 
-        QCOMPARE(server.requests.size(), 7);
+        QCOMPARE(server.requests.size(), 8);
         QCOMPARE(server.requests[0].path, QByteArray("/api/login"));
         QCOMPARE(server.requests[1].path, QByteArray("/api/me"));
         QCOMPARE(server.requests[2].path, QByteArray("/api/tasks"));
         QCOMPARE(server.requests[2].headers.value("x-csrf-token"), QByteArray("tok2"));
         QCOMPARE(server.requests[3].headers.value("x-csrf-token"), QByteArray("tok3"));
+        QCOMPARE(server.requests[4].method, QByteArray("PATCH"));
         QCOMPARE(server.requests[4].headers.value("x-csrf-token"), QByteArray("tok3"));
         QCOMPARE(server.requests[5].headers.value("x-csrf-token"), QByteArray("tok3"));
-        QCOMPARE(server.requests[5].headers.value("content-type"), QByteArray("application/octet-stream"));
-        QCOMPARE(server.requests[5].body, QByteArray("raw-bytes"));
         QCOMPARE(server.requests[6].headers.value("x-csrf-token"), QByteArray("tok3"));
-        QCOMPARE(server.requests[6].headers.value("accept"), QByteArray("text/event-stream"));
+        QCOMPARE(server.requests[6].headers.value("content-type"), QByteArray("application/octet-stream"));
+        QCOMPARE(server.requests[6].body, QByteArray("raw-bytes"));
+        QCOMPARE(server.requests[7].headers.value("x-csrf-token"), QByteArray("tok3"));
+        QCOMPARE(server.requests[7].headers.value("accept"), QByteArray("text/event-stream"));
     }
 
     void sessionExpiredEmittedOnceOn401() {
@@ -315,6 +341,22 @@ private slots:
         });
         QTRY_VERIFY_WITH_TIMEOUT(thirdDone, 3000);
         QCOMPARE(expiredSpy.count(), 2);
+
+        // A 401 on the chained GET /api/me during login() must NOT emit sessionExpired().
+        server.setHandler([](const MiniHttpServer::RecordedRequest& req) -> QByteArray {
+            if (req.method == "POST" && req.path == "/api/login") {
+                return httpResponse(200, "OK", R"({"success":true})");
+            }
+            return httpResponse(401, "Unauthorized", R"({"error":"handshake rejected"})");
+        });
+        bool me401Done = false;
+        api.login(QStringLiteral("operator"), QStringLiteral("secret"),
+                  [&](const QByteArray&, int status, const QString&) {
+                      QCOMPARE(status, 401);
+                      me401Done = true;
+                  });
+        QTRY_VERIFY_WITH_TIMEOUT(me401Done, 3000);
+        QCOMPARE(expiredSpy.count(), 2);
     }
 
     void tofuRejectsChangedCertFingerprint() {
@@ -345,11 +387,10 @@ private slots:
         QCOMPARE(formatCertSha256(QSslCertificate()), QString());
 
         const QList<QSslCertificate> certs = QSslCertificate::fromData(QByteArray(kTestCertPem), QSsl::Pem);
-        if (!certs.isEmpty() && !certs.first().isNull()) {
-            const QString fp = formatCertSha256(certs.first());
-            QVERIFY(!fp.isEmpty());
-            QVERIFY(fp.contains(QLatin1Char(':')));
-        }
+        QVERIFY(!certs.isEmpty());
+        QVERIFY(!certs.first().isNull());
+        const QString fp = formatCertSha256(certs.first());
+        QCOMPARE(fp, QString::fromLatin1(kTestCertSha256));
     }
 
     void wsBackoffAndOutboxCap() {

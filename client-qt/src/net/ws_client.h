@@ -34,6 +34,7 @@ public:
     void connectToServer(const QUrl& baseUrl);
     void disconnectFromServer();
     bool isConnected() const;
+    bool isTlsBlocked() const { return m_tlsBlocked; }
 
     void sendFrame(const QString& type, const QJsonObject& payload = {});
     int outboxCount() const { return m_outbox.size(); }
@@ -74,6 +75,7 @@ private:
     QStringList m_outbox;
     int m_reconnectAttempt = 0;
     bool m_manualDisconnect = false;
+    bool m_tlsBlocked = false;
     bool m_awaitingPong = false;
 };
 
