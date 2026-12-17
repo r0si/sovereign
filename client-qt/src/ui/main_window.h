@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QMainWindow>
+#include <QPointer>
 #include <QString>
 #include <QSystemTrayIcon>
 #include <array>
@@ -65,6 +66,7 @@ public:
     WorkDomain currentDomain() const { return m_currentDomain; }
 
     void openWorkspaceTab(const QString& key, const QString& title, QWidget* widget);
+    bool hasWorkspaceTab(const QString& key) const;
     int workspaceTabCount() const;
     QString activeWorkspaceTabKey() const;
 
@@ -128,7 +130,7 @@ private:
 
     QDockWidget* m_workspaceDock = nullptr;
     QTabWidget* m_workspaceTabs = nullptr;
-    QHash<QString, QWidget*> m_workspaceTabWidgets;
+    QHash<QString, QPointer<QWidget>> m_workspaceTabWidgets;
 
     QDockWidget* m_inspectorDock = nullptr;
 

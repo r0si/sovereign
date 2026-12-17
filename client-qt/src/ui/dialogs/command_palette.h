@@ -48,6 +48,7 @@ private:
     QList<PaletteEntry> m_entries;
     QLineEdit* m_searchEdit = nullptr;
     QListWidget* m_listWidget = nullptr;
+    bool m_activated = false;
 };
 
 } // namespace sovereign::ui

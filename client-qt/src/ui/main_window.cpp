@@ -354,7 +354,7 @@ void MainWindow::openWorkspaceTab(const QString& key, const QString& title, QWid
         return;
     }
 
-    if (QWidget* existing = m_workspaceTabWidgets.value(key, nullptr)) {
+    if (const QPointer<QWidget> existing = m_workspaceTabWidgets.value(key)) {
         if (m_workspaceTabs->indexOf(existing) >= 0) {
             m_workspaceTabs->setCurrentWidget(existing);
             m_workspaceDock->show();
@@ -376,6 +376,14 @@ void MainWindow::openWorkspaceTab(const QString& key, const QString& title, QWid
     m_workspaceDock->show();
     m_workspaceDock->raise();
     widget->setFocus();
+}
+
+bool MainWindow::hasWorkspaceTab(const QString& key) const {
+    if (key.isEmpty() || !m_workspaceTabs) {
+        return false;
+    }
+    const QPointer<QWidget> existing = m_workspaceTabWidgets.value(key);
+    return existing && m_workspaceTabs->indexOf(existing) >= 0;
 }
 
 int MainWindow::workspaceTabCount() const {

@@ -5,12 +5,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QWidget>
+#include <memory>
 
 #include "core/app_state.h"
 #include "core/models.h"
@@ -45,12 +48,24 @@ private:
 class MainWindowTest : public QObject {
     Q_OBJECT
 
+private:
+    std::unique_ptr<QTemporaryDir> m_settingsDir;
+
 private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        m_settingsDir = std::make_unique<QTemporaryDir>(
+            QCoreApplication::applicationDirPath() + QStringLiteral("/settings-test-XXXXXX"));
+        QVERIFY2(m_settingsDir->isValid(), qPrintable(m_settingsDir->errorString()));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
             sovereign::theme::applyLightTheme(*app);
         }
+    }
+
+    void cleanupTestCase() {
+        m_settingsDir.reset();
     }
 
     void closeEventHidesToTrayUntilForceQuit() {
@@ -130,6 +145,7 @@ private slots:
         auto* tab2 = new QLabel(QStringLiteral("Terminal B1 Duplicate"));
 
         win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab1);
+        QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b1")));
         QCOMPARE(win.workspaceTabCount(), 1);
         QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("terminal:b1"));
         QVERIFY(!dock->isHidden());
@@ -158,6 +174,7 @@ private slots:
         QCOMPARE(win.workspaceTabCount(), 1);
         QMetaObject::invokeMethod(tabs, "tabCloseRequested", Q_ARG(int, 0));
         QCOMPARE(win.workspaceTabCount(), 0);
+        QVERIFY(!win.hasWorkspaceTab(QStringLiteral("terminal:b1")));
         QVERIFY(dock->isHidden());
 
         auto* tabReopened = new QLabel(QStringLiteral("Terminal B1 Reopened"));

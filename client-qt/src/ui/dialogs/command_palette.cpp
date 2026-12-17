@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QShowEvent>
 #include <QStyledItemDelegate>
@@ -170,7 +171,6 @@ CommandPalette::CommandPalette(QWidget* parent)
     layout->addWidget(m_listWidget, 1);
 
     connect(m_searchEdit, &QLineEdit::textChanged, this, &CommandPalette::onQueryChanged);
-    connect(m_listWidget, &QListWidget::itemActivated, this, &CommandPalette::onItemActivated);
     connect(m_listWidget, &QListWidget::itemClicked, this, &CommandPalette::onItemActivated);
 }
 
@@ -238,6 +238,7 @@ QList<PaletteEntry> CommandPalette::filterEntries(const QString& query) const {
 }
 
 void CommandPalette::openCentered() {
+    m_activated = false;
     m_searchEdit->clear();
     rebuildList(QString());
     resize(560, 360);
@@ -282,6 +283,7 @@ bool CommandPalette::eventFilter(QObject* watched, QEvent* event) {
 
 void CommandPalette::showEvent(QShowEvent* event) {
     QDialog::showEvent(event);
+    m_activated = false;
     centerOnParentOrScreen();
     if (m_searchEdit) {
         m_searchEdit->setFocus();
@@ -293,13 +295,14 @@ void CommandPalette::onQueryChanged(const QString& text) {
 }
 
 void CommandPalette::onItemActivated(QListWidgetItem* item) {
-    if (!item) {
+    if (m_activated || !item) {
         return;
     }
     const QString id = item->data(kEntryIdRole).toString();
     if (id.isEmpty()) {
         return;
     }
+    m_activated = true;
     emit entryActivated(id);
     accept();
 }
