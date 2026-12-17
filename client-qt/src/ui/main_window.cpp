@@ -7,6 +7,7 @@
 #include "ui/dialogs/command_palette.h"
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
+#include "ui/views/ai_settings_view.h"
 #include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/events_audit_view.h"
 #include "ui/views/infra_payloads_view.h"
@@ -204,6 +205,9 @@ void MainWindow::setupUi() {
 
     m_eventsAuditView = new EventsAuditView(m_state, m_api, this);
     setDomainWidget(WorkDomain::EventsAudit, m_eventsAuditView);
+
+    m_aiSettingsView = new AiSettingsView(m_state, m_api, this);
+    setDomainWidget(WorkDomain::AiSettings, m_aiSettingsView);
 
     rootLayout->addWidget(m_domainStack, 1);
 
@@ -483,7 +487,11 @@ void MainWindow::switchDomain(WorkDomain domain) {
             }
             break;
         case WorkDomain::Sessions:
+            break;
         case WorkDomain::AiSettings:
+            if (m_aiSettingsView) {
+                m_aiSettingsView->refreshAll();
+            }
             break;
         }
     }

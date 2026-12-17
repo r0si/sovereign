@@ -35,6 +35,7 @@ class TransportIface;
 
 namespace sovereign::ui {
 
+class AiSettingsView;
 class BeaconInspectorDrawer;
 class CommandPalette;
 class EventsAuditView;
@@ -152,6 +153,7 @@ private:
     QPointer<InfraPayloadsView> m_infraView;
     QPointer<OpsLootView> m_opsView;
     QPointer<EventsAuditView> m_eventsAuditView;
+    QPointer<AiSettingsView> m_aiSettingsView;
     QPointer<BeaconInspectorDrawer> m_beaconInspector;
     std::array<bool, 6> m_domainInitialized{};
 

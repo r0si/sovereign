@@ -40,6 +40,8 @@ add_library(sovereign_qt_core STATIC
     src/net/api_client.h
     src/net/server_launcher.cpp
     src/net/server_launcher.h
+    src/net/sse_parser.cpp
+    src/net/sse_parser.h
     src/net/transport_iface.h
     src/net/ws_client.cpp
     src/net/ws_client.h
@@ -60,6 +62,10 @@ add_library(sovereign_qt_core STATIC
     src/ui/theme/svg_icon_provider.cpp
     src/ui/theme/svg_icon_provider.h
     src/ui/theme/theme_tokens.h
+    src/ui/views/ai_console_view.cpp
+    src/ui/views/ai_console_view.h
+    src/ui/views/ai_settings_view.cpp
+    src/ui/views/ai_settings_view.h
     src/ui/views/beacon_inspector_drawer.cpp
     src/ui/views/beacon_inspector_drawer.h
     src/ui/views/events_audit_view.cpp
@@ -72,6 +78,8 @@ add_library(sovereign_qt_core STATIC
     src/ui/views/overview_view.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
+    src/ui/views/settings_view.cpp
+    src/ui/views/settings_view.h
     src/ui/views/topology_view.cpp
     src/ui/views/topology_view.h
     src/ui/workspaces/beacon_manage_workspace.cpp
@@ -275,3 +283,15 @@ target_link_libraries(test_domain_views PRIVATE
 
 add_test(NAME test_domain_views COMMAND test_domain_views)
 sovereign_configure_test(test_domain_views)
+
+add_executable(test_ai_console
+    src/tests/test_ai_console.cpp
+)
+
+target_link_libraries(test_ai_console PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_ai_console COMMAND test_ai_console)
+sovereign_configure_test(test_ai_console)

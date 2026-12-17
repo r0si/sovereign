@@ -1,0 +1,434 @@
+#include <QtTest/QtTest>
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFrame>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QSpinBox>
+#include <QStandardPaths>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QUrl>
+#include <memory>
+
+#include "core/app_state.h"
+#include "core/models.h"
+#include "net/api_client.h"
+#include "net/server_launcher.h"
+#include "net/sse_parser.h"
+#include "net/transport_iface.h"
+#include "ui/main_window.h"
+#include "ui/theme/light_palette.h"
+#include "ui/views/ai_console_view.h"
+#include "ui/views/ai_settings_view.h"
+#include "ui/views/settings_view.h"
+
+namespace {
+
+struct RecordedRequest {
+    QString method;
+    QString path;
+    QJsonValue jsonBody;
+};
+
+class MockAiTransport : public sovereign::net::TransportIface {
+    Q_OBJECT
+public:
+    explicit MockAiTransport(QObject* parent = nullptr) : TransportIface(parent) {}
+
+    void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
+    QUrl baseUrl() const override { return m_baseUrl; }
+
+    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
+
+    void get(const QString& path, sovereign::net::ApiCallback cb) override {
+        requests.append({QStringLiteral("GET"), path, {}});
+        if (cb) {
+            if (routes.contains(path)) {
+                const auto& r = routes[path];
+                cb(r.body, r.status, r.error);
+            } else {
+                cb(QByteArrayLiteral("{\"success\":true,\"data\":{}}"), 200, {});
+            }
+        }
+    }
+
+    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+        requests.append({QStringLiteral("POST_JSON"), path, body});
+        if (cb) {
+            if (routes.contains(path)) {
+                const auto& r = routes[path];
+                cb(r.body, r.status, r.error);
+            } else {
+                cb(QByteArrayLiteral("{\"success\":true,\"data\":{}}"), 200, {});
+            }
+        }
+    }
+
+    void putJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+        requests.append({QStringLiteral("PUT_JSON"), path, body});
+        if (cb) {
+            cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
+        }
+    }
+
+    void deleteReq(const QString& path, sovereign::net::ApiCallback cb) override {
+        requests.append({QStringLiteral("DELETE"), path, {}});
+        if (cb) {
+            cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
+        }
+    }
+
+    void postRaw(const QString& path, const QByteArray&, const QString&, sovereign::net::ApiCallback cb) override {
+        requests.append({QStringLiteral("POST_RAW"), path, {}});
+        if (cb) {
+            cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
+        }
+    }
+
+    struct RouteResponse {
+        QByteArray body;
+        int status = 200;
+        QString error;
+    };
+
+    QHash<QString, RouteResponse> routes;
+    QList<RecordedRequest> requests;
+
+private:
+    QUrl m_baseUrl{QStringLiteral("https://127.0.0.1:8443")};
+};
+
+} // namespace
+
+class AiConsoleTest : public QObject {
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QTemporaryDir> m_settingsDir;
+
+private slots:
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        m_settingsDir = std::make_unique<QTemporaryDir>(
+            QCoreApplication::applicationDirPath() + QStringLiteral("/ai-settings-test-XXXXXX"));
+        QVERIFY2(m_settingsDir->isValid(), qPrintable(m_settingsDir->errorString()));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
+        if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
+            sovereign::theme::applyLightTheme(*app);
+        }
+    }
+
+    void cleanupTestCase() {
+        m_settingsDir.reset();
+    }
+
+    void sseParserHandlesChunkBoundariesAndMultibyteUtf8() {
+        sovereign::net::SseParser parser;
+
+        // "你好，世界" in UTF-8:
+        // 你 = E4 BD A0, 好 = E5 A5 BD, ， = EF BC 8C, 世 = E4 B8 96, 界 = E7 95 8C
+        const QByteArray fullStream =
+            ": heartbeat comment\r\n"
+            "id: 1\r\n"
+            "event: text\r\n"
+            "data: \xE4\xBD\xA0\xE5\xA5\xBD\r\n"
+            "data: \xEF\xBC\x8C\xE4\xB8\x96\xE7\x95\x8C\r\n"
+            "\r\n"
+            "id: 2\n"
+            "event: done\n"
+            "data: ok";
+
+        // Split deliberately inside multi-byte UTF-8 sequences and mid-\r\n / mid-data:
+        // Find offset inside '你' (E4 BD A0) and inside '世' (E4 B8 96)
+        const int posNi = fullStream.indexOf("\xE4\xBD\xA0");
+        const int posShi = fullStream.indexOf("\xE4\xB8\x96");
+        QVERIFY(posNi > 0);
+        QVERIFY(posShi > posNi);
+
+        QList<sovereign::net::SseEvent> collected;
+        collected.append(parser.feed(fullStream.left(posNi + 1)));                     // ends mid-'你' (1/3)
+        collected.append(parser.feed(fullStream.mid(posNi + 1, 1)));                   // mid-'你' (2/3)
+        collected.append(parser.feed(fullStream.mid(posNi + 2, (posShi + 2) - (posNi + 2)))); // finishes '你' and splits mid-'世' (2/3)
+        collected.append(parser.feed(fullStream.mid(posShi + 2)));                     // remainder (no trailing \n\n on event 2)
+
+        QCOMPARE(collected.size(), 1);
+        QCOMPARE(collected.at(0).id, QStringLiteral("1"));
+        QCOMPARE(collected.at(0).event, QStringLiteral("text"));
+        QCOMPARE(collected.at(0).data, QString::fromUtf8("你好\n，世界"));
+
+        const auto trailing = parser.finish();
+        QCOMPARE(trailing.size(), 1);
+        QCOMPARE(trailing.at(0).id, QStringLiteral("2"));
+        QCOMPARE(trailing.at(0).event, QStringLiteral("done"));
+        QCOMPARE(trailing.at(0).data, QStringLiteral("ok"));
+
+        // Ensure reset() clears all state cleanly.
+        parser.reset();
+        QVERIFY(parser.finish().isEmpty());
+    }
+
+    void aiConsoleRendersToolApprovalCardAndEmitsDecision() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        sovereign::ui::AiConsoleView view(&state, &transport);
+
+        QVERIFY(!view.isToolApprovalVisible());
+
+        QSignalSpy decisionSpy(&view, &sovereign::ui::AiConsoleView::toolApprovalDecided);
+
+        const QByteArray payload = QJsonDocument(QJsonObject{
+            {QStringLiteral("call_id"), QStringLiteral("intent-001")},
+            {QStringLiteral("tool_name"), QStringLiteral("execute_command")},
+            {QStringLiteral("risk"), QStringLiteral("write")},
+            {QStringLiteral("arguments"), QJsonObject{
+                {QStringLiteral("agent_id"), QStringLiteral("b1")},
+                {QStringLiteral("command"), QStringLiteral("whoami /priv")},
+            }},
+        }).toJson(QJsonDocument::Compact);
+
+        view.handleSseEvent({QStringLiteral("tool_approval_required"), QString::fromUtf8(payload), QStringLiteral("10")});
+        QVERIFY(view.isToolApprovalVisible());
+
+        auto* argsView = view.findChild<QPlainTextEdit*>(QStringLiteral("aiApprovalArgsView"));
+        QVERIFY(argsView != nullptr);
+        QVERIFY(argsView->toPlainText().contains(QStringLiteral("whoami /priv")));
+
+        view.approvePendingTool(true);
+
+        QCOMPARE(decisionSpy.count(), 1);
+        QCOMPARE(decisionSpy.at(0).at(0).toString(), QStringLiteral("intent-001"));
+        QCOMPARE(decisionSpy.at(0).at(1).toBool(), true);
+        QVERIFY(!view.isToolApprovalVisible());
+
+        bool sawApprovePost = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("POST_JSON") &&
+                req.path == QLatin1String("/api/ai/intents/intent-001/approve")) {
+                sawApprovePost = true;
+            }
+        }
+        QVERIFY(sawApprovePost);
+    }
+
+    void aiConsoleStreamsAssistantDeltas() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        sovereign::ui::AiConsoleView view(&state, &transport);
+
+        view.handleSseEvent({QStringLiteral("text"), QStringLiteral("正在分析 "), QStringLiteral("1")});
+        view.handleSseEvent({QStringLiteral("text"), QStringLiteral("Beacon 状态。"), QStringLiteral("2")});
+        view.handleSseEvent({QStringLiteral("done"), QStringLiteral("ok"), QStringLiteral("3")});
+
+        const QString rendered = view.renderedConversationText();
+        QVERIFY(rendered.contains(QStringLiteral("正在分析 Beacon 状态。")));
+    }
+
+    void settingsViewLoadsAndSavesConfigAndIsolatesQSettings() {
+        sovereign::core::AppState state;
+        state.setConnectionMeta(QStringLiteral("https://10.0.0.5:8443"), true, 12);
+
+        MockAiTransport transport;
+        transport.routes[QStringLiteral("/settings")] = {
+            QByteArrayLiteral("{\"server_address\":\"0.0.0.0:8000\",\"server_port\":8000,"
+                              "\"log_level\":\"info\",\"tls_enabled\":true,\"tcp_enabled\":false,"
+                              "\"tcp_addr\":\"0.0.0.0:4444\",\"offline_threshold\":60,"
+                              "\"session_max_age\":24,\"cleanup_retention\":30,"
+                              "\"default_interval\":5,\"default_jitter\":10,\"default_skip_tls\":false,"
+                              "\"default_ua\":\"Mozilla/5.0\"}"),
+            200,
+            {}
+        };
+        transport.routes[QStringLiteral("/ai")] = {
+            QByteArrayLiteral("{\"ai_config\":{\"enabled\":true,\"has_api_key\":true,"
+                              "\"provider\":\"deepseek\",\"model\":\"deepseek-chat\","
+                              "\"endpoint\":\"https://api.deepseek.com\",\"allow_execute\":false}}"),
+            200,
+            {}
+        };
+
+        sovereign::ui::SettingsView settingsView(&state, &transport);
+        settingsView.refreshSettings();
+
+        auto* dataDirEdit = settingsView.findChild<QLineEdit*>(QStringLiteral("settingsLocalDataDirEdit"));
+        QVERIFY(dataDirEdit != nullptr);
+        QCOMPARE(dataDirEdit->text(), sovereign::net::ServerLauncher::defaultDataDir());
+
+        auto* logLevelCombo = settingsView.findChild<QComboBox*>(QStringLiteral("settingsLogLevelCombo"));
+        QVERIFY(logLevelCombo != nullptr);
+        QCOMPARE(logLevelCombo->currentText(), QStringLiteral("info"));
+        logLevelCombo->setCurrentText(QStringLiteral("debug"));
+
+        auto* saveServerBtn = settingsView.findChild<QPushButton*>(QStringLiteral("settingsSaveServerBtn"));
+        QVERIFY(saveServerBtn != nullptr);
+        saveServerBtn->click();
+
+        bool sawSaveServer = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("POST_JSON") && req.path == QLatin1String("/settings/server")) {
+                QCOMPARE(req.jsonBody.toObject().value(QStringLiteral("log_level")).toString(), QStringLiteral("debug"));
+                sawSaveServer = true;
+            }
+        }
+        QVERIFY(sawSaveServer);
+    }
+
+    void aiSettingsViewPlugsIntoMainWindowWithLazyLoad() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        sovereign::ui::MainWindow win(&state, &transport);
+
+        // Lazy load: before switching to WorkDomain::AiSettings, neither /ai/sessions nor /settings is requested.
+        for (const auto& req : transport.requests) {
+            QVERIFY(req.path != QLatin1String("/ai/sessions"));
+            QVERIFY(req.path != QLatin1String("/settings"));
+        }
+
+        win.switchDomain(sovereign::ui::WorkDomain::AiSettings);
+        QCOMPARE(win.currentDomain(), sovereign::ui::WorkDomain::AiSettings);
+
+        auto* aiSettings = win.findChild<sovereign::ui::AiSettingsView*>();
+        QVERIFY(aiSettings != nullptr);
+        auto* tabs = aiSettings->findChild<QTabWidget*>(QStringLiteral("aiSettingsTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("AI 控制台"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("系统设置"));
+
+        bool sawSessions = false;
+        bool sawSettings = false;
+        for (const auto& req : transport.requests) {
+            if (req.path == QLatin1String("/ai/sessions")) sawSessions = true;
+            if (req.path == QLatin1String("/settings")) sawSettings = true;
+        }
+        QVERIFY(sawSessions);
+        QVERIFY(sawSettings);
+    }
+
+    void aiConsoleRejectsPendingApprovalFromToolEventAndStreamsLiveReplyWithStop() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        sovereign::ui::AiConsoleView view(&state, &transport);
+
+        QSignalSpy decisionSpy(&view, &sovereign::ui::AiConsoleView::toolApprovalDecided);
+
+        // Simulate Go ai_stream.go "tool" event carrying pending_approval result
+        const QByteArray toolEv = QJsonDocument(QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("call-99")},
+            {QStringLiteral("name"), QStringLiteral("execute_command")},
+            {QStringLiteral("result"), QJsonObject{
+                {QStringLiteral("status"), QStringLiteral("pending_approval")},
+                {QStringLiteral("intent_id"), QStringLiteral("intent-reject-99")},
+                {QStringLiteral("tool"), QStringLiteral("execute_command")},
+                {QStringLiteral("risk"), QStringLiteral("destructive")},
+                {QStringLiteral("required_permission"), QStringLiteral("tasks:write")},
+                {QStringLiteral("arguments_summary"), QStringLiteral("{\"command\":\"mimikatz\"}")},
+            }},
+        }).toJson(QJsonDocument::Compact);
+
+        view.handleSseEvent({QStringLiteral("tool"), QString::fromUtf8(toolEv), QStringLiteral("11")});
+        QVERIFY(view.isToolApprovalVisible());
+
+        view.approvePendingTool(false);
+        QCOMPARE(decisionSpy.count(), 1);
+        QCOMPARE(decisionSpy.at(0).at(0).toString(), QStringLiteral("intent-reject-99"));
+        QCOMPARE(decisionSpy.at(0).at(1).toBool(), false);
+        QVERIFY(!view.isToolApprovalVisible());
+
+        bool sawRejectPost = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("POST_JSON") &&
+                req.path == QLatin1String("/api/ai/intents/intent-reject-99/reject")) {
+                sawRejectPost = true;
+            }
+        }
+        QVERIFY(sawRejectPost);
+
+        // Live SSE stream via ApiClient + local QTcpServer, then Stop generation
+        QTcpServer sseServer;
+        QVERIFY(sseServer.listen(QHostAddress::LocalHost, 0));
+
+        QList<QByteArray> seenPaths;
+        QPointer<QTcpSocket> openStreamSock;
+        connect(&sseServer, &QTcpServer::newConnection, &sseServer, [&]() {
+            while (QTcpSocket* sock = sseServer.nextPendingConnection()) {
+                auto buf = std::make_shared<QByteArray>();
+                connect(sock, &QTcpSocket::readyRead, sock, [sock, buf, &seenPaths, &openStreamSock]() {
+                    buf->append(sock->readAll());
+                    const int hdrEnd = buf->indexOf("\r\n\r\n");
+                    if (hdrEnd < 0) return;
+                    const QByteArray head = buf->left(hdrEnd);
+                    const QList<QByteArray> firstLine = head.split('\n').first().trimmed().split(' ');
+                    if (firstLine.size() < 2) return;
+                    const QByteArray method = firstLine.at(0);
+                    const QByteArray path = firstLine.at(1);
+                    seenPaths.append(method + " " + path);
+
+                    if (method == "POST" && path == "/ai/sessions") {
+                        const QByteArray body = R"({"success":true,"data":{"id":7,"title":"Live Test"}})";
+                        sock->write("HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: "
+                                    + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                        sock->flush();
+                        sock->disconnectFromHost();
+                    } else if (method == "POST" && path == "/api/ai/runs") {
+                        const QByteArray body = R"({"success":true,"data":{"id":"run-live-1","status":"queued"}})";
+                        sock->write("HTTP/1.1 202 Accepted\r\nContent-Type: application/json\r\nContent-Length: "
+                                    + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                        sock->flush();
+                        sock->disconnectFromHost();
+                    } else if (method == "GET" && path == "/api/ai/runs/run-live-1/events") {
+                        openStreamSock = sock;
+                        sock->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\r\n");
+                        sock->write("id: 1\nevent: text\ndata: 实时流式片段\n\n");
+                        sock->flush();
+                    } else if (method == "POST" && path == "/api/ai/runs/run-live-1/cancel") {
+                        const QByteArray body = R"({"success":true})";
+                        sock->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                                    + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                        sock->flush();
+                        sock->disconnectFromHost();
+                    }
+                });
+            }
+        });
+
+        sovereign::net::ApiClient liveClient;
+        liveClient.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(sseServer.serverPort())));
+        sovereign::ui::AiConsoleView liveView(&state, &liveClient);
+
+        auto* promptEdit = liveView.findChild<QPlainTextEdit*>(QStringLiteral("aiPromptEdit"));
+        auto* sendBtn = liveView.findChild<QPushButton*>(QStringLiteral("aiSendBtn"));
+        auto* stopBtn = liveView.findChild<QPushButton*>(QStringLiteral("aiStopBtn"));
+        QVERIFY(promptEdit && sendBtn && stopBtn);
+
+        promptEdit->setPlainText(QStringLiteral("检查在线主机"));
+        sendBtn->click();
+
+        QTRY_VERIFY_WITH_TIMEOUT(liveView.renderedConversationText().contains(QStringLiteral("实时流式片段")), 3000);
+        QVERIFY(stopBtn->isEnabled());
+
+        stopBtn->click();
+        QVERIFY(!stopBtn->isEnabled());
+        QVERIFY(sendBtn->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(seenPaths.contains(QByteArray("POST /api/ai/runs/run-live-1/cancel")), 3000);
+
+        if (openStreamSock) {
+            openStreamSock->close();
+        }
+    }
+};
+
+QTEST_MAIN(AiConsoleTest)
+#include "test_ai_console.moc"
