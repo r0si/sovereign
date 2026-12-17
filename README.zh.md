@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**自托管、单 EXE 架构的 C2 框架。** Teamserver、内嵌纯 Go SQLite、载荷工厂与 Windows Wails v2 控制台全部打包进同一个 Windows 可执行文件：没有独立服务端进程，没有账号也没有密码，打开即作战：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
+**自托管、原生 Qt 6 桌面端的 C2 框架。** Go Teamserver（`sovereign-server.exe`，内嵌纯 Go SQLite 与载荷工厂）搭配原生 Windows Qt 6 Widgets 桌面客户端（`dist/sovereign-qt/sovereign-qt.exe`）：本地无需单独部署服务端，也无需账号和密码，打开即作战：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -13,22 +13,22 @@
 
 ## 快速开始
 
-构建单个 Windows 可执行文件——Teamserver、控制台与内嵌 SQLite 都在其中：
+构建 Windows Qt 6 Widgets 客户端与打包 Teamserver 到 `dist/sovereign-qt/`：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 ```
 
-- **运行：** 启动 `dist/sovereign-desktop.exe`。无需登录：进程内 Teamserver 把操作员控制台只绑定在回环地址上，打开即进入仪表盘。
-- **远程访问（可选）：** 仍可用 `go build -o sovereign-server ./cmd/server` 构建无头服务端用于 VPS 部署（带登录流程）；Beacon 监听器仍可从其暴露的网络接收植入体。
+- **运行：** 启动 `dist/sovereign-qt/sovereign-qt.exe`。本地模式无需登录：客户端会自动以 `-local-loopback-noauth` 在回环地址（`127.0.0.1:0`）拉起同目录的 `sovereign-server.exe`，打开即进入仪表盘。
+- **远程访问（可选）：** 仍可用 `go build -o sovereign-server ./cmd/server` 构建无头服务端用于 VPS 部署（带登录流程），Qt 客户端可通过连接弹窗接入远程 Teamserver。
 - **状态：** SQLite 数据库、载荷、插件与日志保存在 `%APPDATA%\Sovereign\data` 下。
-- **TLS：** 回环控制台使用自签名证书；Beacon 监听器遵循 `server.tls_enabled`，桌面端支持远程 Teamserver 的 SHA-256 证书指纹钉扎（TOFU）。
+- **TLS：** 回环控制台使用自签名证书；Beacon 监听器遵循 `server.tls_enabled`，Qt 客户端支持远程 Teamserver 的 SHA-256 证书指纹钉扎（TOFU）。
 
 ## 里面有什么
 
 | | |
 |---|---|
-| 🚀 **单 EXE 架构、零外部数据库** | Teamserver、Wails v2 桌面控制台与纯 Go SQLite 打包在同一个 Windows 可执行文件中；操作面仅回环可访问，无账号无密码（支持 TLS TOFU 指纹钉扎、原生保存对话框与系统托盘）。 |
+| 🚀 **原生 Qt 6 桌面端、零外部数据库** | 原生 C++20 / Qt 6.8 Widgets 客户端（`client-qt/`）搭配 Go Teamserver 与纯 Go SQLite；本地模式仅回环可访问，无账号无密码（支持 TLS TOFU 指纹钉扎与原生文件对话框）。 |
 | 🧬 **载荷工厂** | EXE / DLL / PowerShell / ELF、XOR Stager、shellcode、Donut 与单行命令，服务端交叉编译。 |
 | 📡 **传输** | HTTP(S)、WSS、gRPC、mTLS、H2C、TCP、DNS、ICMP、SSH，另有 SMB/TCP P2P 与外部 C2。 |
 | 🤖 **AI 副驾** | DeepSeek、OpenAI、Claude、Command Code 或任意 OpenAI 兼容网关，支持工具调用。 |
@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 
 ## 环境要求
 
-构建可执行文件仅需 Go <!--fact:go-->1.26<!--/fact-->（纯 Go 无 CGO）；前端资源构建需要 Node <!--fact:node-->24.15.0<!--/fact-->；桌面客户端需要 Windows 10/11（内置 Edge WebView2）。`scripts/build-desktop.ps1` 生成 `dist/sovereign-desktop.exe`，本地测试、门禁与格式化规则见仓库的 agent 说明。
+构建 Teamserver 与植入体需要 Go <!--fact:go-->1.26<!--/fact-->（纯 Go 无 CGO）；构建桌面客户端需要 Windows 10/11 上的 Qt 6.8.3（`win64_mingw` + `qtwebsockets`）、MinGW 13.1、CMake 3.24+ 与 Ninja（可运行 `scripts/install-qt6.ps1` 自动配置）。`scripts/build-qt-client.ps1` 生成并打包 `dist/sovereign-qt/`，本地测试、门禁与格式化规则见仓库的 agent 说明。
 
 ## 法律声明
 

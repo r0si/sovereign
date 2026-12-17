@@ -5,8 +5,6 @@
 //   VERSION                            -> archive names (sovereign-vX.Y.Z-*)
 //   pkg/protocol/taskspec_data.go      -> TaskSpec entries
 //   plugins/**/manifest.yaml           -> bundled plugins
-//   frontend/src/lib/route-imports.ts  -> routed console pages
-//   frontend/package.json engines.node -> minimum Node version
 //   go.mod                             -> minimum Go version
 //
 // Usage:
@@ -42,27 +40,21 @@ function countPluginManifests(dir) {
 
 function collectFacts() {
   const taskspec = read("pkg/protocol/taskspec_data.go");
-  const routes = read("frontend/src/lib/route-imports.ts");
-  const pkg = JSON.parse(read("frontend/package.json"));
   const goMod = read("go.mod");
-  const nodeEngine = String(pkg.engines?.node ?? "").replace(/^[>=^\s]+/, "");
   const goVersion = goMod.match(/^go\s+(\d+\.\d+)/m)?.[1];
   if (!goVersion) throw new Error("go.mod: cannot read the go directive");
-  if (!nodeEngine) throw new Error("frontend/package.json: engines.node is missing");
 
   return {
     version: read("VERSION").trim(),
     tasks: (taskspec.match(/\{Type:\s*TaskType/g) ?? []).length,
     plugins: countPluginManifests(join(repoRoot, "plugins")),
-    routes: (routes.match(/=>\s*import\(/g) ?? []).length,
-    node: nodeEngine,
     go: goVersion,
   };
 }
 
 function applyFacts(text, facts) {
   let next = text;
-  for (const key of ["tasks", "plugins", "routes", "node", "go"]) {
+  for (const key of ["tasks", "plugins", "go"]) {
     const marker = new RegExp(`<!--fact:${key}-->[\\s\\S]*?<!--/fact-->`, "g");
     next = next.replace(marker, `<!--fact:${key}-->${facts[key]}<!--/fact-->`);
   }
@@ -102,7 +94,7 @@ for (const file of targets) {
 
 const summary =
   `version=${facts.version} tasks=${facts.tasks} plugins=${facts.plugins} ` +
-  `routes=${facts.routes} node=${facts.node} go=${facts.go}`;
+  `go=${facts.go}`;
 console.log(summary);
 
 if (checkOnly && stale.length > 0) {

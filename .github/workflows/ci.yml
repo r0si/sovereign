@@ -463,65 +463,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  frontend:
+  backend-gates:
+    name: Backend static gates
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      # Supply-chain gate: fail on high/critical advisories. The tree is
-      # kept clean via `npm audit fix` (non-breaking); moderate/low remain
-      # advisory-only to avoid blocking on breaking-change upgrades.
-      - name: npm audit (production high/critical + any critical)
-        # Replaces a bare `npm audit --audit-level=high`, which failed on seven
-        # high advisories inside shadcn's devDependency tool chain. Two of them
-        # are unfixable today: braces' advisory covers <=3.0.3 and 3.0.3 is the
-        # latest release, and upgrading shadcn adds a new advisory rather than
-        # clearing them. npm also exits non-zero for low/moderate, so the old
-        # --audit-level flag never actually gated at "high".
-        #
-        # The gate now pins what actually ships: production dependencies must be
-        # clean at high/critical, and nothing anywhere may be critical. Dev-only
-        # highs are listed but not blocking. See scripts/check-audit.mjs.
-        run: npm run check:audit
-      - name: Win7 shim mirror freshness
-        run: node ../scripts/sync-win7shim.mjs --check
-      - run: npx tsc --noEmit
-      - run: npm run lint
-      # The static checks run concurrently via the bundled `check:pre` script
-      # (package.json) instead of that many sequential CI steps; `check:bundle`
-      # stays separate to preserve granularity. The five Go structural gates (route-auth, context-keys,
-      # error-sanitization, tx-queries, command-separators) live in this list:
-      # they were once defined but missing from it, and therefore enforced
-      # nothing. A new gate belongs in BOTH lists (here and in `check`), or it
-      # enforces nothing locally - the same mistake, made twice.
-      - name: Static checks (css/tokens/i18n/paths/dialogs/openapi/perms/layout/readme + Go + frontend gates, concurrent)
-        run: npm run check:pre
-      - run: npm test
-      # Ratcheting floor: 45.53% of statements in src/ (12771/28050), with the
-      # floor itself at 44.5% (frontend/scripts/check-coverage.mjs - the file
-      # that carries the number and the reason). It reads lower than it looks
-      # because most uncovered code is page components no test imports at all,
-      # not a missed branch inside a tested file. Raise this whenever tests are
-      # added; lower it only as part of that same change, never to make a
-      # regression pass. The Go job has an equivalent floor.
-      - name: Frontend coverage floor
-        run: |
-          npm run test:coverage
-          npm run check:coverage
-      - run: npm run build
-      # Bundle gate reads frontend/out, so it must run after the build.
-      - run: npm run check:bundle
+      - name: Run Go backend static gates
+        run: node scripts/check-backend-gates.mjs
 
-  windows-desktop:
-    name: Windows desktop client (Wails v2)
+  windows-qt-client:
+    name: Windows desktop client (Qt 6 Widgets)
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -529,36 +483,31 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: true
-          cache-dependency-path: desktop/go.sum
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          cache-dependency-path: go.sum
+      - name: Install Qt 6.8.3 (win64_mingw + qtwebsockets + MinGW 13.1 + Ninja)
+        uses: jurplel/install-qt-action@v4
         with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build frontend assets
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
-      - name: Sync frontend_dist and verify Windows desktop build & tests
+          dir: 'C:\Qt'
+          version: '6.8.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_mingw'
+          modules: 'qtwebsockets'
+          tools: 'tools_mingw1310 tools_ninja'
+          cache: true
+      - name: Configure, build, test, and package Qt 6 client
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path desktop/frontend_dist | Out-Null
-          Copy-Item -Recurse -Force -Path frontend/out/* -Destination desktop/frontend_dist
-          Push-Location desktop
-          try {
-            go vet ./...
-            go test -v ./...
-            $env:CGO_ENABLED = '0'
-            go build -tags production -ldflags="-H windowsgui -s -w" -o build/bin/sovereign-desktop.exe .
-          } finally {
-            Pop-Location
+          if (Test-Path 'C:\Qt\Tools\Ninja') {
+            $env:PATH = "C:\Qt\Tools\Ninja;$env:PATH"
           }
+          powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   verify:
     name: Aggregate verify
-    needs: [go, race, windows-agent-tests, windows-desktop, smoke, agent-e2e, lint, security, secrets, frontend]
+    needs: [go, backend-gates, race, windows-agent-tests, windows-qt-client, smoke, agent-e2e, lint, security, secrets]
     runs-on: ubuntu-latest
     steps:
       - run: echo "all required jobs succeeded"

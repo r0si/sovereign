@@ -1,9 +1,7 @@
 #!/bin/sh
-# Fast pre-commit gate: lint + static consistency scripts (no build output).
-# The slow build-output checks (bundle) run on pre-push instead, so
-# everyday commits stay under a minute. Full suite always runs in CI.
+# Fast pre-commit gate: Go backend static consistency gates.
+# Full build and C++ unit tests run in pre-push / CI so everyday commits stay fast.
 set -e
 ROOT=$(git rev-parse --show-toplevel)
-echo "==> frontend fast checks (lint + css/tokens/i18n/paths/openapi/perms/layout/readme)"
-npm --prefix "$ROOT/frontend" run lint
-npm --prefix "$ROOT/frontend" run check:pre
+echo "==> backend static gates (node scripts/check-backend-gates.mjs)"
+node "$ROOT/scripts/check-backend-gates.mjs"

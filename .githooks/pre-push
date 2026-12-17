@@ -1,8 +1,10 @@
 #!/bin/sh
-# Pre-push gate: the slow build-output checks. Bundle sizes only change when
-# frontend output changes, so they are verified here (and in CI) rather than
-# on every commit.
+# Pre-push gate: Go backend static gates + Qt 6 Widgets client tests when configured.
 set -e
 ROOT=$(git rev-parse --show-toplevel)
-echo "==> frontend build-output checks (bundle)"
-npm --prefix "$ROOT/frontend" run check:bundle
+echo "==> backend static gates"
+node "$ROOT/scripts/check-backend-gates.mjs"
+if [ -d "$ROOT/client-qt/build/windows-mingw-release" ]; then
+  echo "==> Qt 6 client tests (ctest)"
+  ctest --test-dir "$ROOT/client-qt/build/windows-mingw-release" --output-on-failure
+fi

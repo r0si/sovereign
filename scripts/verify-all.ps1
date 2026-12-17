@@ -28,20 +28,16 @@ try {
     }
 
     # 0. Preflight
-    Step "0/7 Preflight — Go/Node versions"
+    Step "0/5 Preflight — Go/Node versions"
     $goVer = & go version 2>&1 | Out-String; Write-Host "  $goVer" -NoNewline
     $nodeVer = & node --version 2>&1 | Out-String; Write-Host "  node $nodeVer" -NoNewline
-    if (-not (Test-Path "frontend/node_modules")) {
-        Step "Installing frontend deps (npm ci)..."
-        Push-Location frontend; try { npm ci; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" } } finally { Pop-Location }
-    }
     if (-not (Test-Path "config.yaml") -and (Test-Path "config.example.yaml")) {
         Warn "config.yaml missing — copy from config.example.yaml or run bash scripts/setup-dev.sh"
     }
 
     # 0.5 Fix or check formatting
     if ($Fix) {
-        Step "0.5/7 Auto-fix — gofmt -w + eslint --fix"
+        Step "1/5 Auto-fix — gofmt -w"
         $prevEAP2 = $ErrorActionPreference; $ErrorActionPreference = "Continue"
         $changed = & git -c core.safecrlf=false diff --name-only HEAD -- '*.go' 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
         if ($changed.Trim() -ne "") {
@@ -49,14 +45,8 @@ try {
             foreach ($f in $files) { & gofmt -w $f.Trim() }
             Ok "gofmt -w applied to $($files.Count) file(s)"
         } else { Ok "gofmt — no changed Go files" }
-        Push-Location frontend; try {
-            $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-            $out = & npx eslint --fix 2>&1 | Out-String; $ErrorActionPreference = $prevEAP
-            Write-Host $out
-            if ($LASTEXITCODE -ne 0) { Warn "eslint --fix had issues (see above)" } else { Ok "eslint --fix" }
-        } finally { Pop-Location }
     } else {
-        Step "0.5/7 Check formatting — gofmt -l (changed files only)"
+        Step "1/5 Check formatting — gofmt -l (changed files only)"
         $prevEAP2 = $ErrorActionPreference; $ErrorActionPreference = "Continue"
         $gofmtOut = & git -c core.safecrlf=false diff --name-only HEAD -- '*.go' 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
         if ($gofmtOut.Trim() -ne "") {
@@ -67,37 +57,10 @@ try {
         } else { Ok "gofmt — no changed files" }
     }
 
-    # 1. Regenerate
-    Step "1/7 Regenerate — gen:openapi + gen:permissions"
-    Push-Location frontend; try {
-        npm run gen:openapi; if ($LASTEXITCODE -ne 0) { throw "gen:openapi failed" }
-        npm run gen:permissions; if ($LASTEXITCODE -ne 0) { Warn "gen:permissions failed (non-fatal)" } else { Ok "gen:permissions" }
-    } finally { Pop-Location }
-
-    # 2. Static gates — parallel where possible, fast-fail first
-    Step "2/7 Static gates — tsc + lint + check:pre + go vet"
-    $t0 = Get-Date
-    Push-Location frontend; try {
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        $tscOut = & npx tsc --noEmit 2>&1 | Out-String; $tscCode = $LASTEXITCODE
-        $ErrorActionPreference = $prevEAP
-        Write-Host $tscOut
-        if ($tscCode -ne 0) { throw "tsc --noEmit failed" } else { Ok "tsc --noEmit" }
-    } finally { Pop-Location }
-
-    Push-Location frontend; try {
-        $prevEAP = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        $lintOut = & npm run lint 2>&1 | Out-String; $lintCode = $LASTEXITCODE
-        $ErrorActionPreference = $prevEAP
-        Write-Host $lintOut
-        if ($lintCode -ne 0) { throw "eslint failed" } else { Ok "eslint" }
-    } finally { Pop-Location }
-
-    # check:pre (6 that don't need build) — run via concurrently for parallelism
-    Push-Location frontend; try {
-        & npx concurrently -n css,tokens,i18n,paths,openapi,perms "npm:check:css" "npm:check:tokens" "npm:check:i18n" "npm:check:paths" "npm:check:openapi-types" "npm:check:permissions" 2>&1 | ForEach-Object { Write-Host $_ }
-        if ($LASTEXITCODE -ne 0) { throw "check:pre (css/tokens/i18n/paths/openapi-types/permissions) failed" } else { Ok "check:pre" }
-    } finally { Pop-Location }
+    # 2. Static gates
+    Step "2/5 Static gates — check-backend-gates.mjs + go vet"
+    & node (Join-Path $root "scripts/check-backend-gates.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { throw "check-backend-gates.mjs failed" } else { Ok "backend gates" }
 
     # go vet (filtered)
     Step " go vet (filtered payload/agent)"
@@ -112,21 +75,16 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "golangci-lint failed" }
     } else { Warn "golangci-lint skipped (-SkipGolangci)" }
 
-    # go test
-    Step " go test (full, -timeout 5m)"
-    & go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw "go test failed" } else { Ok "go test" }
-
     if (-not $SkipVulnCheck) {
         Step " govulncheck"
         & govulncheck ./... 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) { Warn "govulncheck found issues" }
     } else { Warn "govulncheck skipped (-SkipVulnCheck)" }
 
-    # 3. Build
-    Step "3/7 Build desktop client — frontend bundle + Wails binary"
-    & powershell -ExecutionPolicy Bypass -File (Join-Path $root "scripts/build-desktop.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "desktop build failed" } else { Ok "desktop build" }
+    # 3. Build + Qt tests
+    Step "3/5 Build & package Qt 6 client + Teamserver"
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $root "scripts/build-qt-client.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "Qt client build failed" } else { Ok "Qt client build + ctest + packaging" }
 
     Step " go build -o sovereign-server.exe ./cmd/server"
     & go build -o sovereign-server.exe ./cmd/server 2>&1 | ForEach-Object { Write-Host $_ }
@@ -136,7 +94,7 @@ try {
     if ($NoDeploy) {
         Warn "deploy skipped (-NoDeploy)"
     } else {
-        Step "4/7 Deploy — restart + health + smoke"
+        Step "4/5 Deploy — restart + health + smoke"
         cmd /c "taskkill /f /im sovereign-server.exe >nul 2>&1"
         Start-Sleep -Seconds 1
         $p = Start-Process -WindowStyle Hidden -FilePath ".\sovereign-server.exe" -ArgumentList "-config config.yaml" -PassThru
@@ -163,5 +121,5 @@ try {
     }
 
     $elapsed = [math]::Round(((Get-Date) - $overall).TotalSeconds, 1)
-    Write-Host "`nVerify+Build+Deploy OK ($elapsed s) — go vet OK / tsc OK / tests passed / desktop + server built (PID check above)" -ForegroundColor Green
+    Write-Host "`nVerify+Build+Deploy OK ($elapsed s) — backend gates / go vet / ctest / Qt client + server built" -ForegroundColor Green
 } finally { Pop-Location }

@@ -7,42 +7,42 @@ Instructions for AI coding agents working in this repository.
 - Shell is **Windows PowerShell 5.1**, not bash: `head`, `grep`, `rm`, `&&` do not work. Use `Select-Object -First N`, `Select-String`, `Remove-Item`, and `if ($?) { ... }`.
 - Use `-LiteralPath` for paths containing brackets/spaces; prefer full cmdlet names over aliases.
 - **Do not author Go/Markdown source through the shell** (`Set-Content`/`Get-Content`/`[IO.File]::WriteAllLines` corrupt UTF-8 or emit CRLF). Use the dedicated read/edit/write tools, keep LF line endings, and run `gofmt -l`.
-- **No local Windows backend test executables**: do not run `go test` or `*.test.exe` on this workstation (they trigger interactive security confirmations). Run backend tests in CI or an isolated environment; report unexecuted backend tests as pending, not passed. Local static checks (`npm run check`, `npm run test`, `npm run lint`, `npx tsc --noEmit`, `gofmt`, `go vet`, `go build ./...`) remain available. Do not weaken tests/gates or bypass system protection.
+- **No local Windows backend test executables**: do not run `go test` or `*.test.exe` on this workstation (they trigger interactive security confirmations). Run backend tests in CI or an isolated environment; report unexecuted backend tests as pending, not passed. Local static checks (`node scripts/check-backend-gates.mjs`, `ctest --preset windows-mingw-release --output-on-failure` in `client-qt/`, `gofmt`, `go vet`, `go build ./...`) remain available. Do not weaken tests/gates or bypass system protection.
 
 ## Completion Contract & Acceptance Criteria
 
 "Done" for an optimization round requires every applicable criterion green (recheck tip SHA and deployment before declaring done):
 
 1. **CI on tip**: `completed/success` (only Fuzz skipped).
-2. **`npm run check`**: green (`nav-perms`, bundle ≤ 675 kB public / 720 kB authenticated / 5.0 MB total, all static gates).
+2. **`node scripts/check-backend-gates.mjs`**: green (all 23 Go backend, OpenAPI, README, and CI static gates).
 3. **Lint / gosec debt**: `windows=0`, `linux=0` (`scripts/lint-backlog.txt`).
 4. **Go coverage**: ≥ **58%** (`.github/workflows/ci.yml`).
-5. **Frontend coverage**: ≥ **44.5%** (`frontend/scripts/check-coverage.mjs`).
-6. **Windows desktop client**: `windows-desktop` CI job green (`desktop/` `go vet`, `go test`, and `sovereign-desktop.exe` build).
-7. **Docs**: `TestDocsIndexListsEveryPage` green and every documented path resolves to a registered route (GitHub Pages landing retired).
-8. **Knowledge search**: `TestSearchRerankerLiftsPhraseRecall` green in CI (200-chunk SQLite corpus).
+5. **Windows Qt 6 desktop client**: `windows-qt-client` CI job green (`client-qt/` CMake Release build, `ctest --output-on-failure` 100%, and `dist/sovereign-qt/` packaging).
+6. **Docs**: `TestDocsIndexListsEveryPage` green and every documented path resolves to a registered route (GitHub Pages landing retired).
+7. **Knowledge search**: `TestSearchRerankerLiftsPhraseRecall` green in CI (200-chunk SQLite corpus).
 
-Coverage floors and bundle budgets are **ratchets**: raise them in the same commit that improves them; never lower a floor to make a regression pass.
+Coverage floors are **ratchets**: raise them in the same commit that improves them; never lower a floor to make a regression pass.
 
 ## Project Overview
 
-Sovereign (version in `VERSION`: `2.7.1`) is a single-operator C/S Go (`net/http` + Gin + pure-Go SQLite) C2 framework: a headless cross-platform Teamserver (`cmd/server`, Linux/Windows) paired with a Windows-only Wails v2 desktop client (`desktop/`, Edge WebView2 + React TypeScript console).
+Sovereign (version in `VERSION`: `2.7.1`) is a single-operator C/S Go (`net/http` + Gin + pure-Go SQLite) C2 framework: a headless cross-platform Teamserver (`cmd/server`, Linux/Windows) paired with a native Windows Qt 6 Widgets desktop client (`client-qt/`, C++20 / Qt 6.8.3 / MinGW 13.1).
 
 - Headless Teamserver binary: `sovereign-server` / `sovereign-server.exe` (`go build ./cmd/server`), default port **8000**, config `config.yaml`.
-- Windows Desktop client: `dist/sovereign-desktop.exe` (`powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1`), isolated Go module in `desktop/`.
+- Windows Desktop client: `dist/sovereign-qt/sovereign-qt.exe` + bundled `sovereign-server.exe` (`powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1`).
 - Database: pure-Go SQLite (`github.com/glebarez/sqlite`, no cgo, single-writer pool clamped to 1/1).
 - Go version: `go.mod` specifies `1.26.0` with `toolchain go1.26.12`.
-- Node version: **24.15+** floor.
+- Node version: **24.15+** floor (used for `scripts/check-backend-gates.mjs` and CI shard helpers).
 
-## Frontend & Windows Desktop Build
+## Qt 6 Windows Desktop Build
 
-- Frontend source lives in `frontend/` (`npm run build` → `frontend/out`).
-- Desktop embedding: `scripts/build-desktop.ps1` syncs `frontend/out/*` into git-ignored `desktop/frontend_dist/` and compiles `dist/sovereign-desktop.exe` (never commit `desktop/frontend_dist/` or `desktop/build/bin/`).
-- Verification commands (from `frontend/`): `npm run build`, `npm run check`, `npm run test`, `npm run lint`, `npx tsc --noEmit`, `npm run gen:openapi`.
+- Client source lives in `client-qt/` (`CMakeLists.txt` + `CMakePresets.json`, Qt 6.8.3 `C:\Qt\6.8.3\mingw_64`, MinGW 13.1 `C:\Qt\Tools\mingw1310_64`, CMake >= 3.24, Ninja).
+- Provision toolchain: `powershell -ExecutionPolicy Bypass -File scripts/install-qt6.ps1`.
+- Build, test & package: `powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1` builds `sovereign-server.exe`, configures/builds `client-qt` (`windows-mingw-release`), runs `ctest`, and deploys Qt/MinGW runtimes via `windeployqt` into `dist/sovereign-qt/` (never commit `client-qt/build/` or `dist/`).
+- Verification commands (from `client-qt/`): `cmake --preset windows-mingw-release`, `cmake --build --preset windows-mingw-release`, `ctest --preset windows-mingw-release --output-on-failure`.
 
-## Static Gates (`npm run check` & `npm run check:pre`)
+## Static Gates (`node scripts/check-backend-gates.mjs`)
 
-When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken a gate to pass a change.
+When adding a gate, wire it into `scripts/check-backend-gates.mjs`. Never weaken a gate to pass a change.
 
 | Gate | Enforces |
 |---|---|
@@ -55,14 +55,20 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 | `check:owner-scope` | Handlers accessing tenantless tables by id scope through the owning relationship. |
 | `check:mitre-coverage` | Every task type in `attackTacticMap` is a dispatchable spec in `pkg/protocol`. |
 | `check:runtime-paths` | Server file ops do not use CWD-relative paths (implants exempt). |
-| `check:nav-perms` | Sidebar `perms` align with backend route permissions. |
 | `check:discarded-results` | Delivery/notification/webhook errors are never discarded (`_ =` or bare calls). |
 | `check:http-status` | Outbound HTTP calls check `StatusCode` within 45 lines. |
 | `check:guarded-clients` | Outbound SSRF-guarded client lives solely in `guarded_client.go`. |
 | `check:goroutine-recovery` | Request-path goroutines include `defer recover()`. |
 | `check:test-stdio` | Tests never close `os.Stdout`/`os.Stderr` when cleaning up sinks. |
 | `check:etag-impl` | `If-None-Match` parsing lives solely in `etag.go` (`etagMatches` / `ifNoneMatch`). |
-| `check:envelope-reads` | Raw (`unwrap: false`) frontend reads go through an envelope helper. |
+| `check:config-drivers` | Database driver checks remain SQLite-only without stale driver branches. |
+| `check:win7shim` | Win7 shim mirror stays synced with the primary template. |
+| `check:persistence-methods` | Persistence methods match the backend dispatch table. |
+| `check:audit-writes` | Sensitive mutations emit audit log entries. |
+| `check:binary-size` | Server binary size profiling script and tests remain valid. |
+| `check:openapi-envelope` | `api/openapi.yaml` response envelopes match backend schema expectations. |
+| `check:readme` | `README.md` and `README.zh.md` facts and skeleton parity match code. |
+| `check:ci-diagnostics` | CI lint diagnostics and artifact retention remain intact. |
 
 ## Core Backend Invariants
 
@@ -92,6 +98,6 @@ When adding a gate, wire it into **both** `check` and `check:pre`. Never weaken 
 
 ## Deploying & Releasing
 
-- Local deploy script: `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1` (Windows) or `bash scripts/deploy.sh` (Linux/macOS) — handles the headless Go build, detached restart, health/API probes, and `.prev` rollback. The Teamserver serves API/WS only; the Windows desktop client embeds `frontend/out`.
+- Local deploy script: `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1` (Windows) or `bash scripts/deploy.sh` (Linux/macOS) — handles the headless Go build, detached restart, health/API probes, and `.prev` rollback. The Teamserver serves API/WS only; the Windows Qt 6 desktop client launches `sovereign-server.exe` locally or connects to a remote Teamserver.
 - Manual detached start on Windows must redirect stdout/stderr (`-RedirectStandardOutput logs\stdout.log -RedirectStandardError logs\stderr.log`) so the process does not hold caller console handles.
 - GitHub Release and Docker/container image builds are retired; pushing `v*` tags must not publish binaries or containers.

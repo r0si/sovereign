@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted, single-exe C2 framework.** The teamserver, embedded pure-Go SQLite, payload factory and Windows Wails v2 console all ship inside one Windows executable: no separate server process, no account and no password. Open the app and the console is ready to operate: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted C2 framework with a native Qt 6 Windows console.** The Go Teamserver (`sovereign-server.exe`) with embedded pure-Go SQLite and payload factory pairs with a native Windows Qt 6 Widgets desktop client (`dist/sovereign-qt/sovereign-qt.exe`): no separate server setup, no account and no password locally. Open the app and the console is ready to operate: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -13,22 +13,22 @@
 
 ## Quick start
 
-Build the single Windows executable — the teamserver, console and embedded SQLite are inside it:
+Build the Windows Qt 6 Widgets client and bundled Teamserver into `dist/sovereign-qt/`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 ```
 
-- **Run:** launch `dist/sovereign-desktop.exe`. There is no login: the in-process teamserver binds the operator console to loopback, so opening the app goes straight to the dashboard.
-- **Remote access (optional):** a headless server is still available for VPS deployments with a desktop-style login (`go build -o sovereign-server ./cmd/server`), and beacon listeners still accept implants from any network the listener exposes.
+- **Run:** launch `dist/sovereign-qt/sovereign-qt.exe`. There is no login locally: the client auto-starts the bundled `sovereign-server.exe` on loopback (`127.0.0.1:0` with `-local-loopback-noauth`), so opening the app goes straight to the dashboard.
+- **Remote access (optional):** a headless server is still available for VPS deployments with login (`go build -o sovereign-server ./cmd/server`), and the Qt client can connect to remote teamservers from the connection dialog.
 - **State:** SQLite database, payloads, plugins and logs live under `%APPDATA%\Sovereign\data`.
-- **TLS:** the loopback console uses a self-signed certificate; beacon listeners honor `server.tls_enabled` and the desktop supports SHA-256 certificate pinning (TOFU) for remote teamservers.
+- **TLS:** the loopback console uses a self-signed certificate; beacon listeners honor `server.tls_enabled` and the Qt client supports SHA-256 certificate pinning (TOFU) for remote teamservers.
 
 ## What's inside
 
 | | |
 |---|---|
-| 🚀 **Single-exe architecture, zero external DB** | Teamserver, Wails v2 desktop console and pure-Go SQLite in one Windows executable; loopback-only operator plane with no account or password (TLS TOFU pinning, native save dialogs & tray). |
+| 🚀 **Native Qt 6 desktop, zero external DB** | Native C++20 / Qt 6.8 Widgets client (`client-qt/`) paired with the Go Teamserver and pure-Go SQLite; loopback-only local mode with no account or password (TLS TOFU pinning & native dialogs). |
 | 🧬 **Payload factory** | EXE / DLL / PowerShell / ELF, XOR stagers, shellcode, Donut and one-liners, cross-compiled server-side. |
 | 📡 **Transports** | HTTP(S), WSS, gRPC, mTLS, H2C, TCP, DNS, ICMP, SSH, plus SMB/TCP P2P and external C2. |
 | 🤖 **AI copilot** | DeepSeek, OpenAI, Claude, Command Code or any OpenAI-compatible gateway, with tool calling. |
@@ -43,7 +43,7 @@ One YAML file: [config.example.yaml](config.example.yaml) is the reference; copy
 
 ## Requirements
 
-Go <!--fact:go-->1.26<!--/fact--> to build the executable (pure Go, no CGO), Node <!--fact:node-->24.15.0<!--/fact--> to build the frontend bundle, and Windows 10/11 (Edge WebView2) to run the desktop client. `scripts/build-desktop.ps1` builds `dist/sovereign-desktop.exe`, and the test suites, gates and formatting rules are listed in the repository's agent instructions.
+Go <!--fact:go-->1.26<!--/fact--> (pure Go, no CGO) for the Teamserver and implants, plus Qt 6.8.3 (`win64_mingw` + `qtwebsockets`), MinGW 13.1, CMake 3.24+, and Ninja on Windows 10/11 for the desktop client (`scripts/install-qt6.ps1` provisions the Qt toolchain). `scripts/build-qt-client.ps1` builds and packages `dist/sovereign-qt/`, and the test suites, gates and formatting rules are listed in the repository's agent instructions.
 
 ## Legal
 
