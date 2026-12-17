@@ -35,8 +35,12 @@ add_library(sovereign_qt_core STATIC
     src/net/transport_iface.h
     src/net/ws_client.cpp
     src/net/ws_client.h
+    src/ui/dialogs/command_palette.cpp
+    src/ui/dialogs/command_palette.h
     src/ui/dialogs/connect_dialog.cpp
     src/ui/dialogs/connect_dialog.h
+    src/ui/main_window.cpp
+    src/ui/main_window.h
     src/ui/theme/light_palette.cpp
     src/ui/theme/light_palette.h
     src/ui/theme/pill_delegate.cpp
@@ -149,3 +153,15 @@ target_link_libraries(test_app_state PRIVATE
 
 add_test(NAME test_app_state COMMAND test_app_state)
 sovereign_configure_test(test_app_state)
+
+add_executable(test_main_window
+    src/tests/test_main_window.cpp
+)
+
+target_link_libraries(test_main_window PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_main_window COMMAND test_main_window)
+sovereign_configure_test(test_main_window)
