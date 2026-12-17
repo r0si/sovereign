@@ -71,6 +71,9 @@ Thumbs.db
 # Build artifacts
 build/
 dist/
+client-qt/build/
+.worktrees/
+.superpowers/
 
 # Desktop build outputs (synced from frontend/out during desktop builds)
 desktop/frontend_dist/
