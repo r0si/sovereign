@@ -38,6 +38,7 @@ namespace sovereign::ui {
 class BeaconInspectorDrawer;
 class CommandPalette;
 class SessionsView;
+class TopologyView;
 
 enum class WorkDomain {
     Overview = 0,
@@ -76,6 +77,7 @@ public:
     void setInspectorVisible(bool visible);
 
     SessionsView* sessionsView() const;
+    TopologyView* topologyView() const;
     BeaconInspectorDrawer* beaconInspector() const;
 
     void setTrayEnabledForTesting(bool enabled);
@@ -141,6 +143,7 @@ private:
 
     QDockWidget* m_inspectorDock = nullptr;
     QPointer<SessionsView> m_sessionsView;
+    QPointer<TopologyView> m_topologyView;
     QPointer<BeaconInspectorDrawer> m_beaconInspector;
 
     QLabel* m_tlsIconLabel = nullptr;

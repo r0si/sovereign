@@ -9,6 +9,7 @@
 #include "ui/theme/theme_tokens.h"
 #include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
+#include "ui/views/topology_view.h"
 #include "ui/workspaces/beacon_manage_workspace.h"
 #include "ui/workspaces/file_browser_workspace.h"
 #include "ui/workspaces/process_tree_workspace.h"
@@ -117,6 +118,17 @@ MainWindow::MainWindow(core::AppState* state,
         connect(m_state, &core::AppState::listenersChanged, this, &MainWindow::refreshStatusBar);
         connect(m_state, &core::AppState::connectionMetaChanged, this, &MainWindow::refreshStatusBar);
         connect(m_state, &core::AppState::newBeaconArrived, this, &MainWindow::onNewBeaconArrived);
+
+        auto syncTopology = [this]() {
+            if (m_state && m_topologyView) {
+                m_topologyView->syncGraph(m_state->listeners(), m_state->beacons());
+            }
+        };
+        connect(m_state, &core::AppState::beaconsReset, this, syncTopology);
+        connect(m_state, &core::AppState::beaconUpserted, this, syncTopology);
+        connect(m_state, &core::AppState::beaconRemoved, this, syncTopology);
+        connect(m_state, &core::AppState::listenersChanged, this, syncTopology);
+        syncTopology();
     }
 
     restoreLayoutSettings();
@@ -154,6 +166,20 @@ void MainWindow::setupUi() {
     });
     connect(m_sessionsView, &SessionsView::openWorkspaceRequested,
             this, &MainWindow::openBeaconWorkspace);
+
+    m_topologyView = new TopologyView(this);
+    m_sessionsView->setTopologyWidget(m_topologyView);
+    connect(m_topologyView, &TopologyView::openWorkspaceRequested,
+            this, &MainWindow::openBeaconWorkspace);
+    connect(m_topologyView, &TopologyView::beaconSelected, this, [this](const core::Beacon& beacon) {
+        if (m_beaconInspector) {
+            m_beaconInspector->setBeacon(beacon);
+            if (m_inspectorDock && m_inspectorDock->widget() == m_beaconInspector) {
+                setInspectorVisible(true);
+            }
+        }
+    });
+
     setDomainWidget(WorkDomain::Sessions, m_sessionsView);
 
     rootLayout->addWidget(m_domainStack, 1);
@@ -482,6 +508,10 @@ void MainWindow::setInspectorVisible(bool visible) {
 
 SessionsView* MainWindow::sessionsView() const {
     return m_sessionsView;
+}
+
+TopologyView* MainWindow::topologyView() const {
+    return m_topologyView;
 }
 
 BeaconInspectorDrawer* MainWindow::beaconInspector() const {

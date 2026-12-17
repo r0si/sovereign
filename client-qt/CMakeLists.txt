@@ -56,6 +56,8 @@ add_library(sovereign_qt_core STATIC
     src/ui/views/beacon_inspector_drawer.h
     src/ui/views/sessions_view.cpp
     src/ui/views/sessions_view.h
+    src/ui/views/topology_view.cpp
+    src/ui/views/topology_view.h
     src/ui/workspaces/beacon_manage_workspace.cpp
     src/ui/workspaces/beacon_manage_workspace.h
     src/ui/workspaces/file_browser_workspace.cpp
@@ -233,3 +235,15 @@ target_link_libraries(test_remote_desktop PRIVATE
 
 add_test(NAME test_remote_desktop COMMAND test_remote_desktop)
 sovereign_configure_test(test_remote_desktop)
+
+add_executable(test_topology_view
+    src/tests/test_topology_view.cpp
+)
+
+target_link_libraries(test_topology_view PRIVATE
+    sovereign_qt_core
+    Qt6::Test
+)
+
+add_test(NAME test_topology_view COMMAND test_topology_view)
+sovereign_configure_test(test_topology_view)
