@@ -49,6 +49,7 @@ private slots:
     void onDeleteProfileClicked();
     void onBrowseClientCert();
     void onBrowseClientKey();
+    void onUrlTextChanged(const QString& text);
     void onConnectRemoteClicked();
 
     void onTlsUntrustedCertificate(const QString& host, const QString& actualFp);
@@ -103,6 +104,7 @@ private:
     bool m_tlsMismatchAborted = false;
     QString m_pendingTofuHost;
     QString m_pendingTofuFp;
+    QString m_pendingTrustedHost;
     QString m_pendingTrustedFingerprint;
 
     QUrl m_pendingRemoteUrl;

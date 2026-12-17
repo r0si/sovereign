@@ -1,4 +1,5 @@
 #include "net/server_launcher.h"
+#include "net/transport_iface.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -139,6 +140,7 @@ void ServerLauncher::startLocalServer(const QString& serverExePath, const QStrin
     m_process->setWorkingDirectory(effectiveDataDir);
 
     m_consoleUrl.clear();
+    m_loopbackCertFingerprint.clear();
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
     m_expectReadiness = true;
@@ -166,6 +168,7 @@ void ServerLauncher::startCustomProcess(const QString& program, const QStringLis
     }
 
     m_consoleUrl.clear();
+    m_loopbackCertFingerprint.clear();
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
     m_expectReadiness = false;
@@ -200,12 +203,27 @@ bool ServerLauncher::isRunning() const {
 }
 
 void ServerLauncher::onReadyReadStandardOutput() {
-    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    const QByteArray chunk = m_process->readAllStandardOutput();
+    if (!m_expectReadiness || m_readyEmitted || m_stopping) {
+        m_stdoutBuffer.clear();
+        return;
+    }
+    m_stdoutBuffer.append(QString::fromUtf8(chunk));
     processStdoutLines(false);
+    if (!m_expectReadiness || m_readyEmitted || m_stopping) {
+        m_stdoutBuffer.clear();
+    } else if (m_stdoutBuffer.size() > 65536) {
+        m_stdoutBuffer = m_stdoutBuffer.right(8192);
+    }
 }
 
 void ServerLauncher::onReadyReadStandardError() {
-    m_stderrBuffer.append(QString::fromUtf8(m_process->readAllStandardError()));
+    const QByteArray chunk = m_process->readAllStandardError();
+    if (!m_expectReadiness || m_readyEmitted || m_stopping) {
+        m_stderrBuffer.clear();
+        return;
+    }
+    m_stderrBuffer.append(QString::fromUtf8(chunk));
     if (m_stderrBuffer.size() > 8192) {
         m_stderrBuffer = m_stderrBuffer.right(4096);
     }
@@ -307,6 +325,15 @@ void ServerLauncher::probeHealth() {
         m_probeInFlight = false;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError netErr = reply->error();
+        QSslCertificate peerCert;
+        if (netErr == QNetworkReply::NoError && status == 200 &&
+            reply->url().scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0) {
+            const QSslConfiguration sslCfg = reply->sslConfiguration();
+            peerCert = sslCfg.peerCertificate();
+            if (peerCert.isNull() && !sslCfg.peerCertificateChain().isEmpty()) {
+                peerCert = sslCfg.peerCertificateChain().first();
+            }
+        }
         reply->deleteLater();
 
         if (!m_expectReadiness || m_readyEmitted || m_stopping) {
@@ -314,8 +341,13 @@ void ServerLauncher::probeHealth() {
         }
 
         if (netErr == QNetworkReply::NoError && status == 200) {
+            if (!peerCert.isNull()) {
+                m_loopbackCertFingerprint = formatCertSha256(peerCert);
+            }
             m_readyEmitted = true;
             m_expectReadiness = false;
+            m_stdoutBuffer.clear();
+            m_stderrBuffer.clear();
             m_probeTimer.stop();
             m_readyTimeoutTimer.stop();
             emit ready(m_consoleUrl);

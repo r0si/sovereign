@@ -287,6 +287,7 @@ void ConnectDialog::setupUi() {
             this, &ConnectDialog::onDeleteProfileClicked);
     connect(m_browseCertBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseClientCert);
     connect(m_browseKeyBtn, &QPushButton::clicked, this, &ConnectDialog::onBrowseClientKey);
+    connect(m_urlEdit, &QLineEdit::textChanged, this, &ConnectDialog::onUrlTextChanged);
     connect(m_connectRemoteBtn, &QPushButton::clicked,
             this, &ConnectDialog::onConnectRemoteClicked);
 }
@@ -310,13 +311,17 @@ void ConnectDialog::refreshProfileCombo(const QString& selectName) {
 
 void ConnectDialog::applyProfileToForm(const sovereign::core::ConnectionProfile& profile) {
     m_profileNameEdit->setText(profile.name);
-    m_urlEdit->setText(profile.url);
+    {
+        const QSignalBlocker blocker(m_urlEdit);
+        m_urlEdit->setText(profile.url);
+    }
     m_usernameEdit->setText(profile.username);
     m_passwordEdit->clear();
     m_certPathEdit->setText(profile.clientCertPath);
     m_keyPathEdit->clear();
     m_certPassEdit->clear();
     m_pendingTrustedFingerprint = profile.trustedFingerprint;
+    m_pendingTrustedHost = QUrl::fromUserInput(profile.url).host().trimmed().toLower();
 }
 
 void ConnectDialog::setBusy(bool busy, const QString& statusText, bool isError) {
@@ -379,6 +384,10 @@ void ConnectDialog::onLauncherReady(const QUrl& url) {
 
     const QPointer<ConnectDialog> self(this);
     m_apiClient->clearClientCertificate();
+    const QString loopbackFp = m_launcher ? m_launcher->loopbackCertFingerprint() : QString();
+    if (!loopbackFp.isEmpty()) {
+        m_apiClient->trustHostFingerprint(url.host(), loopbackFp);
+    }
     m_apiClient->setBaseUrl(url);
     m_apiClient->get(QStringLiteral("/api/me"),
                      [self, url](const QByteArray&, int status, const QString& err) {
@@ -387,6 +396,9 @@ void ConnectDialog::onLauncherReady(const QUrl& url) {
                          }
                          self->m_localLaunchInFlight = false;
                          if (!err.isEmpty() || status != 200) {
+                             if (self->m_launcher) {
+                                 self->m_launcher->stopGracefully(2000);
+                             }
                              self->setBusy(false,
                                            tr("本地 Teamserver 就绪检查失败: %1")
                                                .arg(err.isEmpty() ? QString::number(status) : err),
@@ -459,6 +471,17 @@ void ConnectDialog::onBrowseClientKey() {
     }
 }
 
+void ConnectDialog::onUrlTextChanged(const QString& text) {
+    if (m_pendingTrustedFingerprint.isEmpty() && m_pendingTrustedHost.isEmpty()) {
+        return;
+    }
+    const QString editedHost = QUrl::fromUserInput(text.trimmed()).host().trimmed().toLower();
+    if (editedHost != m_pendingTrustedHost) {
+        m_pendingTrustedFingerprint.clear();
+        m_pendingTrustedHost.clear();
+    }
+}
+
 void ConnectDialog::onConnectRemoteClicked() {
     const QUrl url = QUrl::fromUserInput(m_urlEdit->text().trimmed());
     const QString scheme = url.scheme().toLower();
@@ -486,15 +509,19 @@ void ConnectDialog::onConnectRemoteClicked() {
         m_apiClient->clearClientCertificate();
     }
 
-    if (!m_pendingTrustedFingerprint.trimmed().isEmpty()) {
-        m_apiClient->trustHostFingerprint(url.host(), m_pendingTrustedFingerprint);
+    const QString targetHost = url.host().trimmed().toLower();
+    if (!m_pendingTrustedFingerprint.trimmed().isEmpty() &&
+        targetHost == m_pendingTrustedHost) {
+        m_apiClient->trustHostFingerprint(targetHost, m_pendingTrustedFingerprint);
+    } else if (targetHost != m_pendingTrustedHost) {
+        m_pendingTrustedFingerprint.clear();
+        m_pendingTrustedHost.clear();
     }
 
     m_pendingRemoteUrl = url;
     m_pendingRemoteUser = user;
     m_pendingRemotePass = pass;
     m_localLaunchInFlight = false;
-    m_remoteLoginInFlight = true;
     m_awaitingTofuDecision = false;
     m_tlsMismatchAborted = false;
 
@@ -502,6 +529,7 @@ void ConnectDialog::onConnectRemoteClicked() {
 }
 
 void ConnectDialog::startRemoteLogin() {
+    m_remoteLoginInFlight = true;
     const int attemptId = ++m_loginAttemptId;
     const QPointer<ConnectDialog> self(this);
     m_apiClient->setBaseUrl(m_pendingRemoteUrl);
@@ -554,7 +582,6 @@ void ConnectDialog::promptTofuAndRetry() {
     if (!m_remoteLoginInFlight || !m_awaitingTofuDecision) {
         return;
     }
-    m_awaitingTofuDecision = false;
 
     const QString message = tr(
         "服务器 %1 提供了尚未信任的 TLS 证书。\n\n"
@@ -562,15 +589,25 @@ void ConnectDialog::promptTofuAndRetry() {
         "是否信任并固定该证书指纹 (TOFU) 以继续连接？")
                                 .arg(m_pendingTofuHost, m_pendingTofuFp);
 
+    const QPointer<ConnectDialog> self(this);
     const auto reply = QMessageBox::question(
         this,
         tr("TLS 证书信任确认 (TOFU)"),
         message,
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No);
+    if (!self) {
+        return;
+    }
+
+    m_awaitingTofuDecision = false;
+    if (!m_remoteLoginInFlight) {
+        return;
+    }
 
     if (reply == QMessageBox::Yes) {
         m_apiClient->trustHostFingerprint(m_pendingTofuHost, m_pendingTofuFp);
+        m_pendingTrustedHost = m_pendingTofuHost.trimmed().toLower();
         m_pendingTrustedFingerprint = m_pendingTofuFp;
         startRemoteLogin();
         return;
@@ -595,9 +632,15 @@ void ConnectDialog::onTlsCertificateMismatch(const QString& host,
         "预期指纹: %2\n实际指纹: %3")
                             .arg(host, expectedFp, actualFp);
     setBusy(false, tr("TLS 证书指纹不匹配，已阻止连接。"), true);
+    const QPointer<ConnectDialog> self(this);
     QMetaObject::invokeMethod(
         this,
-        [this, msg]() { QMessageBox::critical(this, tr("TLS 指纹不匹配"), msg); },
+        [self, msg]() {
+            if (!self) {
+                return;
+            }
+            QMessageBox::critical(self, tr("TLS 指纹不匹配"), msg);
+        },
         Qt::QueuedConnection);
 }
 

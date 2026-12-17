@@ -31,6 +31,7 @@ public:
 
     bool isRunning() const;
     QUrl consoleUrl() const { return m_consoleUrl; }
+    QString loopbackCertFingerprint() const { return m_loopbackCertFingerprint; }
 
 signals:
     void ready(QUrl consoleUrl);
@@ -55,6 +56,7 @@ private:
     QTimer m_readyTimeoutTimer;
 
     QUrl m_consoleUrl;
+    QString m_loopbackCertFingerprint;
     QString m_stdoutBuffer;
     QString m_stderrBuffer;
     bool m_expectReadiness = false;
