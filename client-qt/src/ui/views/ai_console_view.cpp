@@ -444,6 +444,7 @@ void AiConsoleView::createSession(const QString& title) {
                             return;
                         }
                         self->stopGeneration();
+                        self->clearPendingApprovals();
                         self->m_activeSessionId = created.id;
                         self->m_sessions.prepend(created);
                         self->m_messages.clear();
@@ -477,6 +478,7 @@ void AiConsoleView::selectSession(const QString& sessionId) {
         return;
     }
     stopGeneration();
+    clearPendingApprovals();
     m_activeSessionId = sessionId;
 
     QPointer<AiConsoleView> self(this);
@@ -506,6 +508,7 @@ void AiConsoleView::selectSession(const QString& sessionId) {
                    }
                    self->renderConversation();
                });
+    refreshPendingIntents();
 }
 
 void AiConsoleView::deleteSession(const QString& sessionId) {
@@ -541,6 +544,7 @@ void AiConsoleView::deleteSession(const QString& sessionId) {
                              self->m_sessionList->blockSignals(false);
                          }
                          if (self->m_activeSessionId == sessionId) {
+                             self->clearPendingApprovals();
                              self->m_activeSessionId.clear();
                              self->m_messages.clear();
                              self->m_streamingAssistant.clear();
@@ -590,6 +594,7 @@ void AiConsoleView::sendPrompt() {
                             if (!self) return;
                             if (!err.isEmpty() || status < 200 || status >= 300) {
                                 self->setStreamingState(false);
+                                self->rollbackOptimisticUserMessage(prompt);
                                 self->showErrorBanner(tr("创建会话失败: %1")
                                                           .arg(extractErrorMessage(body, status, err)));
                                 return;
@@ -597,6 +602,7 @@ void AiConsoleView::sendPrompt() {
                             const core::AiSession created = core::AiSession::fromJson(unwrapDataObject(body));
                             if (created.id.isEmpty()) {
                                 self->setStreamingState(false);
+                                self->rollbackOptimisticUserMessage(prompt);
                                 self->showErrorBanner(tr("创建会话失败：服务端未返回有效会话 ID"));
                                 return;
                             }
@@ -623,7 +629,6 @@ void AiConsoleView::sendPrompt() {
 }
 
 void AiConsoleView::startRunWithSession(const QString& sessionId, const QString& prompt) {
-    Q_UNUSED(prompt);
     if (!m_api) {
         setStreamingState(false);
         return;
@@ -662,11 +667,12 @@ void AiConsoleView::startRunWithSession(const QString& sessionId, const QString&
     QPointer<AiConsoleView> self(this);
     m_api->postJson(QStringLiteral("/api/ai/runs"),
                     runBody,
-                    [self](const QByteArray& body, int status, const QString& err) {
+                    [self, prompt](const QByteArray& body, int status, const QString& err) {
                         if (!self) return;
                         if (!self->m_streaming) return;
                         if (!err.isEmpty() || status < 200 || status >= 300) {
                             self->setStreamingState(false);
+                            self->rollbackOptimisticUserMessage(prompt);
                             self->showErrorBanner(tr("启动 AI 运行失败: %1")
                                                       .arg(extractErrorMessage(body, status, err)));
                             return;
@@ -675,6 +681,7 @@ void AiConsoleView::startRunWithSession(const QString& sessionId, const QString&
                         const QString runId = runObj.value(QStringLiteral("id")).toString();
                         if (runId.isEmpty()) {
                             self->setStreamingState(false);
+                            self->rollbackOptimisticUserMessage(prompt);
                             self->showErrorBanner(tr("启动 AI 运行失败：未返回 run ID"));
                             return;
                         }
@@ -747,8 +754,8 @@ void AiConsoleView::openRunEventStream(const QString& runId) {
                 self->renderConversation();
             }
             self->setStreamingState(false);
-            self->refreshPendingIntents();
         }
+        self->refreshPendingIntents();
     });
 }
 
@@ -994,7 +1001,9 @@ void AiConsoleView::handleSseEvent(const net::SseEvent& ev) {
     }
 
     if (eventType == QLatin1String("error")) {
-        showErrorBanner(tr("AI 错误: %1").arg(ev.data));
+        if (!ev.data.trimmed().isEmpty()) {
+            showErrorBanner(tr("AI 错误: %1").arg(ev.data));
+        }
         if (!m_streamingAssistant.isEmpty()) {
             core::AiMessage partial;
             partial.role = QStringLiteral("assistant");
@@ -1015,7 +1024,9 @@ void AiConsoleView::handleSseEvent(const net::SseEvent& ev) {
             m_messages.append(assistantMsg);
             m_streamingAssistant.clear();
         }
-        m_activeRunId.clear();
+        if (!m_hasCurrentApproval && m_approvalQueue.isEmpty()) {
+            m_activeRunId.clear();
+        }
         setStreamingState(false);
         renderConversation();
     }
@@ -1065,6 +1076,31 @@ void AiConsoleView::showNextPendingApprovalOrHide() {
     }
     if (m_approvalCard) {
         m_approvalCard->hide();
+    }
+    if (!m_streaming) {
+        m_activeRunId.clear();
+    }
+}
+
+void AiConsoleView::clearPendingApprovals() {
+    m_hasCurrentApproval = false;
+    m_currentApproval = {};
+    m_approvalQueue.clear();
+    m_approvalInFlight = false;
+    if (m_approvalCard) {
+        m_approvalCard->hide();
+    }
+}
+
+void AiConsoleView::rollbackOptimisticUserMessage(const QString& prompt) {
+    if (!m_messages.isEmpty() &&
+        m_messages.last().role == QLatin1String("user") &&
+        m_messages.last().content == prompt) {
+        m_messages.removeLast();
+        renderConversation();
+    }
+    if (m_promptEdit && m_promptEdit->toPlainText().trimmed().isEmpty()) {
+        m_promptEdit->setPlainText(prompt);
     }
 }
 

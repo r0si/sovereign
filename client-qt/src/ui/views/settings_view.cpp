@@ -457,6 +457,8 @@ void SettingsView::refreshSettings() {
                    self->m_aiModelEdit->setText(cfg.value(QStringLiteral("model")).toString());
                    self->m_aiEndpointEdit->setText(cfg.value(QStringLiteral("endpoint")).toString());
                    self->m_aiAllowExecuteCheck->setChecked(cfg.value(QStringLiteral("allow_execute")).toBool());
+                   self->m_aiSystemPrompt = cfg.value(QStringLiteral("system_prompt")).toString();
+                   self->m_aiEngagementNotes = cfg.value(QStringLiteral("engagement_notes")).toString();
                    const bool hasKey = cfg.value(QStringLiteral("has_api_key")).toBool();
                    self->m_aiApiKeyEdit->setPlaceholderText(
                        hasKey ? tr("已配置 API Key (留空保持不变)") : tr("输入 API Key"));
@@ -521,6 +523,8 @@ void SettingsView::saveAiConfig() {
         {QStringLiteral("model"), m_aiModelEdit->text().trimmed()},
         {QStringLiteral("endpoint"), m_aiEndpointEdit->text().trimmed()},
         {QStringLiteral("api_key"), m_aiApiKeyEdit->text().trimmed()},
+        {QStringLiteral("system_prompt"), m_aiSystemPrompt},
+        {QStringLiteral("engagement_notes"), m_aiEngagementNotes},
         {QStringLiteral("allow_execute"), m_aiAllowExecuteCheck->isChecked()},
     };
 

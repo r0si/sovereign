@@ -86,6 +86,8 @@ private:
     QLineEdit* m_aiApiKeyEdit = nullptr;
     QCheckBox* m_aiAllowExecuteCheck = nullptr;
     QPushButton* m_saveAiBtn = nullptr;
+    QString m_aiSystemPrompt;
+    QString m_aiEngagementNotes;
 };
 
 } // namespace sovereign::ui

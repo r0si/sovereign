@@ -77,6 +77,8 @@ private:
     void renderConversation();
     void presentToolApproval(const PendingApproval& pending);
     void showNextPendingApprovalOrHide();
+    void clearPendingApprovals();
+    void rollbackOptimisticUserMessage(const QString& prompt);
     void showErrorBanner(const QString& message);
     void clearErrorBanner();
 

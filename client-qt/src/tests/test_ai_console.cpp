@@ -428,6 +428,111 @@ private slots:
             openStreamSock->close();
         }
     }
+
+    void settingsViewPreservesSystemPromptAndEngagementNotesOnSaveAiConfig() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        transport.routes[QStringLiteral("/settings")] = {
+            QByteArrayLiteral("{\"server_address\":\"0.0.0.0:8000\",\"log_level\":\"info\"}"),
+            200,
+            {}
+        };
+        transport.routes[QStringLiteral("/ai")] = {
+            QByteArrayLiteral("{\"ai_config\":{\"enabled\":true,\"has_api_key\":true,"
+                              "\"provider\":\"deepseek\",\"model\":\"deepseek-chat\","
+                              "\"endpoint\":\"https://api.deepseek.com\",\"allow_execute\":false,"
+                              "\"system_prompt\":\"Custom operator system prompt\","
+                              "\"engagement_notes\":\"Scope: 10.10.0.0/16 only\"}}"),
+            200,
+            {}
+        };
+
+        sovereign::ui::SettingsView settingsView(&state, &transport);
+        settingsView.refreshSettings();
+
+        auto* saveAiBtn = settingsView.findChild<QPushButton*>(QStringLiteral("settingsSaveAiBtn"));
+        QVERIFY(saveAiBtn != nullptr);
+        saveAiBtn->click();
+
+        bool sawSaveAi = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("POST_JSON") && req.path == QLatin1String("/ai/config")) {
+                const QJsonObject body = req.jsonBody.toObject();
+                QCOMPARE(body.value(QStringLiteral("system_prompt")).toString(),
+                         QStringLiteral("Custom operator system prompt"));
+                QCOMPARE(body.value(QStringLiteral("engagement_notes")).toString(),
+                         QStringLiteral("Scope: 10.10.0.0/16 only"));
+                sawSaveAi = true;
+            }
+        }
+        QVERIFY(sawSaveAi);
+    }
+
+    void aiConsoleIgnoresEmptyErrorDuringApprovalClearsOnSessionSwitchAndRollsBackFailedSend() {
+        sovereign::core::AppState state;
+        MockAiTransport transport;
+        transport.routes[QStringLiteral("/ai/sessions")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"id\":42,\"title\":\"Session 42\"}}"),
+            201,
+            {}
+        };
+        transport.routes[QStringLiteral("/ai/sessions/99/messages")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"messages\":[]}}"),
+            200,
+            {}
+        };
+
+        sovereign::ui::AiConsoleView view(&state, &transport);
+        auto* errorBanner = view.findChild<QFrame*>(QStringLiteral("aiErrorBanner"));
+        QVERIFY(errorBanner != nullptr);
+        QVERIFY(errorBanner->isHidden());
+
+        // 1. Empty "error" SSE event emitted by Go waiting_approval must not show red error banner.
+        view.handleSseEvent({QStringLiteral("tool_approval_required"),
+                             QStringLiteral("{\"call_id\":\"intent-wait-1\",\"tool_name\":\"execute_command\",\"arguments\":{\"command\":\"whoami\"}}"),
+                             QStringLiteral("1")});
+        QVERIFY(view.isToolApprovalVisible());
+        view.handleSseEvent({QStringLiteral("error"), QString(), QStringLiteral("2")});
+        QVERIFY(errorBanner->isHidden());
+
+        // 2. Switching sessions clears the pending approval card and refreshes pending intents.
+        transport.requests.clear();
+        view.selectSession(QStringLiteral("99"));
+        QVERIFY(!view.isToolApprovalVisible());
+
+        bool sawIntentsRefresh = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("GET") &&
+                req.path == QLatin1String("/api/ai/intents?status=pending")) {
+                sawIntentsRefresh = true;
+            }
+        }
+        QVERIFY(sawIntentsRefresh);
+
+        // Creating a new session also clears any pending approval card.
+        view.handleSseEvent({QStringLiteral("tool_approval_required"),
+                             QStringLiteral("{\"call_id\":\"intent-wait-2\",\"tool_name\":\"execute_command\",\"arguments\":{\"command\":\"id\"}}"),
+                             QStringLiteral("3")});
+        QVERIFY(view.isToolApprovalVisible());
+        view.createSession(QStringLiteral("Fresh Session"));
+        QVERIFY(!view.isToolApprovalVisible());
+
+        // 3. Failed POST /api/ai/runs rolls back the optimistic user message and restores prompt text.
+        transport.routes[QStringLiteral("/api/ai/runs")] = {
+            QByteArrayLiteral("{\"error\":\"AI is not configured\"}"),
+            400,
+            {}
+        };
+        auto* promptEdit = view.findChild<QPlainTextEdit*>(QStringLiteral("aiPromptEdit"));
+        auto* sendBtn = view.findChild<QPushButton*>(QStringLiteral("aiSendBtn"));
+        QVERIFY(promptEdit && sendBtn);
+        promptEdit->setPlainText(QStringLiteral("列出所有在线会话"));
+        sendBtn->click();
+
+        QVERIFY(!errorBanner->isHidden());
+        QCOMPARE(promptEdit->toPlainText(), QStringLiteral("列出所有在线会话"));
+        QVERIFY(!view.renderedConversationText().contains(QStringLiteral("列出所有在线会话")));
+    }
 };
 
 QTEST_MAIN(AiConsoleTest)
