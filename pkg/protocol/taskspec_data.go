@@ -360,6 +360,16 @@ func init() {
 		{Type: TaskTypeLateralList, Name: "Lateral List", Category: "other"},
 		{Type: TaskTypeNetScanSMB, Name: "Net Scan SMB", Category: "other"},
 		{Type: TaskTypeNetEnumHosts, Name: "Net Enum Hosts", Category: "other"},
+		{Type: TaskTypePortScan, Name: "Port Scan", Description: "Bounded cross-platform TCP port scan with optional banner grab. Target is a host, CIDR (IPv4 /24 or narrower), or comma list; result is a host-grouped JSON document. No shell or external tools.", Category: "discovery", Aliases: []string{"portscan"},
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "target: host, IPv4 CIDR (prefix >= 24), or comma list; optional ports after '|', e.g. 10.0.0.0/24|22,80,443,8000-8100"},
+				{Name: "data", Type: "string", Required: false, Description: "JSON or comma options: ports, concurrency (default 64, max 256), timeout_ms (default 500, max 5000), banner (default true), max_hosts (default 1024)"},
+			}},
+		{Type: TaskTypeNetDiscover, Name: "Network Discover", Description: "List local interfaces/routes, ARP/neighbour cache and optionally probe a small CIDR for live hosts. Cross-platform, read-only, bounded; result is JSON grouped by source.", Category: "discovery", Aliases: []string{"netdisc"},
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional probe CIDR (IPv4 /24 or narrower); empty reports local interfaces, routes and neighbour cache only"},
+				{Name: "data", Type: "string", Required: false, Description: "JSON or comma options: probe_tcp (default true), ports (default 445,3389,22,80,443), timeout_ms (default 300), max_hosts (default 1024)"},
+			}},
 		{Type: TaskTypeExecAssemblyFR, Name: "Exec Assembly FR", Category: "other"},
 		{Type: TaskTypeETWNtraceBypass, Name: "ETWNtrace Bypass", Category: "other"},
 		{Type: TaskTypeAMSISessionByp, Name: "AMSISession Byp", Category: "other"},

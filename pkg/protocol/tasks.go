@@ -98,6 +98,11 @@ const (
 	TaskTypeLateralList    = "lateral_list"
 	TaskTypeNetScanSMB     = "net_scan_smb"
 	TaskTypeNetEnumHosts   = "net_enum_hosts"
+
+	// Active network discovery. Both are bounded, read-only probes run by the
+	// implant itself: no shell, no external tooling, no interactive session.
+	TaskTypePortScan       = "port_scan"
+	TaskTypeNetDiscover    = "net_discover"
 	TaskTypeSocks          = "socks"
 	TaskTypeKillAV         = "kill_av"
 	TaskTypeElevate        = "elevate"
@@ -351,6 +356,8 @@ func AllTaskTypes() []string {
 		TaskTypeLateralList,
 		TaskTypeNetScanSMB,
 		TaskTypeNetEnumHosts,
+		TaskTypePortScan,
+		TaskTypeNetDiscover,
 		TaskTypeSocks,
 		TaskTypeKillAV,
 		TaskTypeElevate,

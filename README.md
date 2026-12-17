@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**Self-hosted C2 framework with a native Qt 6 Windows console.** The Go Teamserver (`sovereign-server.exe`) with embedded pure-Go SQLite and payload factory pairs with a native Windows Qt 6 Widgets desktop client (`dist/sovereign-qt/sovereign-qt.exe`): no separate server setup, no account and no password locally. Open the app and the console is ready to operate: <!--fact:tasks-->234<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
+**Self-hosted C2 framework with a native Qt 6 Windows console.** The Go Teamserver (`sovereign-server.exe`) with embedded pure-Go SQLite and payload factory pairs with a native Windows Qt 6 Widgets desktop client (`dist/sovereign-qt/sovereign-qt.exe`): no separate server setup, no account and no password locally. Open the app and the console is ready to operate: <!--fact:tasks-->236<!--/fact--> implant task specs, 9 transports, a server-side payload factory and an AI copilot.
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 | 🛡️ **OPSEC** | Pre-flight rule engine, malleable traffic profiles, AMSI/ETW evasion and sleep masks. |
 | 🧩 **Extensible** | <!--fact:plugins-->0<!--/fact--> drop-in plugins, a scripting engine, workflow automation and a full OpenAPI surface. |
 
-<!--fact:tasks-->234<!--/fact--> task specs live in one registry consumed by both server and agent: access (shell, BOF, execute-assembly, token and credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, collection and recon. The registry is exposed at `GET /api/tasks/specs`.
+<!--fact:tasks-->236<!--/fact--> task specs live in one registry consumed by both server and agent: access (shell, BOF, execute-assembly, token and credential operations), lateral movement (WMI, WinRM, PsExec, PTH, SOCKS5), persistence, evasion, collection and recon. The registry is exposed at `GET /api/tasks/specs`.
 
 ## Configuration
 

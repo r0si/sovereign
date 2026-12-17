@@ -1,6 +1,6 @@
 # 👑 Sovereign
 
-**自托管、原生 Qt 6 桌面端的 C2 框架。** Go Teamserver（`sovereign-server.exe`，内嵌纯 Go SQLite 与载荷工厂）搭配原生 Windows Qt 6 Widgets 桌面客户端（`dist/sovereign-qt/sovereign-qt.exe`）：本地无需单独部署服务端，也无需账号和密码，打开即作战：<!--fact:tasks-->234<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
+**自托管、原生 Qt 6 桌面端的 C2 框架。** Go Teamserver（`sovereign-server.exe`，内嵌纯 Go SQLite 与载荷工厂）搭配原生 Windows Qt 6 Widgets 桌面客户端（`dist/sovereign-qt/sovereign-qt.exe`）：本地无需单独部署服务端，也无需账号和密码，打开即作战：<!--fact:tasks-->236<!--/fact--> 个植入体任务规格、9 种传输、服务端载荷工厂与 AI 副驾。
 
 [![CI](https://github.com/r0si/sovereign/actions/workflows/ci.yml/badge.svg)](https://github.com/r0si/sovereign/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 | 🛡️ **OPSEC** | 预检规则引擎、Malleable 流量配置、AMSI/ETW 规避与 sleep mask。 |
 | 🧩 **可扩展** | <!--fact:plugins-->0<!--/fact--> 个插件、脚本引擎、工作流自动化与完整的 OpenAPI 接口。 |
 
-<!--fact:tasks-->234<!--/fact--> 个任务规格集中在一份注册表，服务端与植入体共用：访问（shell、BOF、execute-assembly、令牌与凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、采集与侦察。注册表通过 `GET /api/tasks/specs` 对外提供。
+<!--fact:tasks-->236<!--/fact--> 个任务规格集中在一份注册表，服务端与植入体共用：访问（shell、BOF、execute-assembly、令牌与凭据操作）、横向（WMI、WinRM、PsExec、PTH、SOCKS5）、持久化、规避、采集与侦察。注册表通过 `GET /api/tasks/specs` 对外提供。
 
 ## 配置
 
