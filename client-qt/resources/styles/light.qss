@@ -5,8 +5,16 @@ QMainWindow, QDialog {
     color: #111827;
 }
 
-QWidget {
-    color: #111827;
+QWidget:disabled {
+    color: #6B7280;
+}
+
+QLabel[role="secondary"], QLabel[tone="secondary"] {
+    color: #4B5563;
+}
+
+QLabel[role="muted"], QLabel[tone="muted"] {
+    color: #6B7280;
 }
 
 QWidget[surface="canvas"] {

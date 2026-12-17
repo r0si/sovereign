@@ -2,11 +2,13 @@
 
 #include <QApplication>
 #include <QImage>
+#include <QLabel>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QStyle>
 #include <QStyleOptionViewItem>
 
 #include "ui/theme/light_palette.h"
@@ -87,9 +89,17 @@ private slots:
         QVERIFY(app != nullptr);
 
         sovereign::theme::applyLightTheme(*app);
-        QVERIFY(!app->styleSheet().trimmed().isEmpty());
+        QVERIFY(app->style() != nullptr);
+        const QString appliedQss = app->styleSheet();
+        QVERIFY(!appliedQss.trimmed().isEmpty());
         QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#F7F8FA")));
         QCOMPARE(app->palette().color(QPalette::Highlight), QColor(QStringLiteral("#2563EB")));
+
+        // Verify the underlying base style behind QStyleSheetStyle is Fusion.
+        app->setStyleSheet(QString());
+        QCOMPARE(qApp->style()->objectName().compare(QStringLiteral("fusion"), Qt::CaseInsensitive), 0);
+        sovereign::theme::applyLightTheme(*app);
+        QCOMPARE(app->styleSheet(), appliedQss);
     }
 
     void pillDelegatePaintsNonTransparentPixels() {
@@ -121,6 +131,24 @@ private slots:
             }
         }
         QVERIFY2(nonTransparent > 50, "Expected PillDelegate to paint visible pill pixels");
+    }
+
+    void disabledAndMutedLabelsRespectThemeColors() {
+        auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+        QVERIFY(app != nullptr);
+        sovereign::theme::applyLightTheme(*app);
+
+        QLabel disabledLabel(QStringLiteral("Disabled"));
+        disabledLabel.setEnabled(false);
+        disabledLabel.ensurePolished();
+        QCOMPARE(disabledLabel.palette().color(QPalette::Disabled, QPalette::WindowText),
+                 sovereign::theme::Tokens::textMuted);
+
+        QLabel secondaryLabel(QStringLiteral("Secondary"));
+        secondaryLabel.setProperty("role", QStringLiteral("secondary"));
+        secondaryLabel.ensurePolished();
+        QCOMPARE(secondaryLabel.palette().color(QPalette::Active, QPalette::WindowText),
+                 sovereign::theme::Tokens::textSecondary);
     }
 };
 

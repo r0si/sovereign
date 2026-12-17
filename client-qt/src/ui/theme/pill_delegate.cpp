@@ -1,7 +1,9 @@
 #include "ui/theme/pill_delegate.h"
 
+#include <QApplication>
 #include <QFontMetricsF>
 #include <QPainter>
+#include <QStyle>
 #include <QVariant>
 
 #include "ui/theme/theme_tokens.h"
@@ -29,13 +31,18 @@ PillDelegate::PillDelegate(QObject* parent)
 
 void PillDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                          const QModelIndex& index) const {
+    QStyleOptionViewItem opt(option);
+    initStyleOption(&opt, index);
+    opt.text.clear();
+
+    QStyle* widgetStyle = opt.widget ? opt.widget->style() : QApplication::style();
+    if (widgetStyle != nullptr) {
+        widgetStyle->drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, painter, opt.widget);
+    }
+
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setRenderHint(QPainter::TextAntialiasing, true);
-
-    if (option.state & QStyle::State_Selected) {
-        painter->fillRect(option.rect, Tokens::accentSelectedBg);
-    }
 
     const QString text = index.data(Qt::DisplayRole).toString();
     if (text.isEmpty()) {
@@ -51,15 +58,15 @@ void PillDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
 
     const PillStyle style = pillStyle(kind);
 
-    QFont pillFont = option.font;
+    QFont pillFont = opt.font;
     pillFont.setWeight(QFont::Medium);
     painter->setFont(pillFont);
 
     const QFontMetricsF fm(pillFont);
-    const qreal maxPillWidth = qMax<qreal>(0.0, option.rect.width() - 8.0);
+    const qreal maxPillWidth = qMax<qreal>(0.0, opt.rect.width() - 8.0);
     const qreal desiredWidth = fm.horizontalAdvance(text) + 16.0;
     const qreal pillWidth = qMin(maxPillWidth, desiredWidth);
-    const qreal maxPillHeight = qMax<qreal>(0.0, option.rect.height() - 6.0);
+    const qreal maxPillHeight = qMax<qreal>(0.0, opt.rect.height() - 6.0);
     const qreal pillHeight = qMin(maxPillHeight, fm.height() + 6.0);
 
     if (pillWidth <= 2.0 || pillHeight <= 2.0) {
@@ -67,7 +74,7 @@ void PillDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
         return;
     }
 
-    const QRectF bounds(option.rect);
+    const QRectF bounds(opt.rect);
     const QRectF pillRect(
         bounds.center().x() - pillWidth / 2.0,
         bounds.center().y() - pillHeight / 2.0,
