@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // jsonSettingsCtx posts a settings body the way the console does: a JSON object,
@@ -140,44 +140,6 @@ func TestServerSettingsAcceptJSONBody(t *testing.T) {
 	s.handleSaveServerConfig(c)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("bad threshold status = %d, want 400", w.Code)
-	}
-}
-
-// TestMalleableSettingsAcceptJSONBody: the console's malleable save used to turn
-// the profile OFF (an absent "enabled" read as false) and clear the cover it could
-// not see.
-func TestMalleableSettingsAcceptJSONBody(t *testing.T) {
-	s := newJSONSettingsServer(t)
-	s.configMu.Lock()
-	s.cfg.Malleable.Enabled = true
-	s.cfg.Malleable.RequestPrepend = "keep-me"
-	s.configMu.Unlock()
-
-	c, w := jsonSettingsCtx(t, s, map[string]interface{}{
-		"enabled":      "true",
-		"status_code":  "200",
-		"content_type": "text/html",
-		"prepend":      "<html>",
-		"headers_text": "X-Test: one",
-	})
-	s.handleSaveMalleableProfile(c)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
-	}
-	s.configMu.RLock()
-	defer s.configMu.RUnlock()
-	if !s.cfg.Malleable.Enabled {
-		t.Fatal("the profile was disabled by its own save")
-	}
-	if s.cfg.Malleable.Prepend != "<html>" || s.cfg.Malleable.ContentType != "text/html" {
-		t.Fatalf("malleable fields not applied: %+v", s.cfg.Malleable)
-	}
-	if s.cfg.Malleable.Headers["X-Test"] != "one" {
-		t.Fatalf("headers = %+v", s.cfg.Malleable.Headers)
-	}
-	// A field the console does not submit keeps its stored cover.
-	if s.cfg.Malleable.RequestPrepend != "keep-me" {
-		t.Fatalf("an omitted request_prepend was cleared: %q", s.cfg.Malleable.RequestPrepend)
 	}
 }
 

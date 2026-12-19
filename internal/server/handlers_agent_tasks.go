@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -134,7 +134,7 @@ func (s *Server) handleTaskHistory(c *gin.Context) {
 
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":          "Sovereign - Task History",
+		"Title":          "Zshell - Task History",
 		"ActiveNav":      "tasks",
 		"Tasks":          projectedTasks,
 		"Page":           p.Page,
@@ -276,7 +276,7 @@ func (s *Server) handleExportTasks(c *gin.Context) {
 			rows = append(rows, row)
 		}
 		c.Header("Content-Type", "application/json; charset=utf-8")
-		c.Header("Content-Disposition", `attachment; filename="sovereign_tasks_`+time.Now().Format("2006-01-02_150405")+`.json"`)
+		c.Header("Content-Disposition", `attachment; filename="zshell_tasks_`+time.Now().Format("2006-01-02_150405")+`.json"`)
 		// A capped export looks exactly like a complete one, and a filtered one looks exactly like the
 		// whole picture. Both facts travel in headers because the body is the consumer's document, not a
 		// place to argue with them: whoever receives the file needs to know it was cut and what it covers.

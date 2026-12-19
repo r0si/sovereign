@@ -1,4 +1,4 @@
-# Sovereign example configuration �?copy to config.yaml and customize.
+# Zshell example configuration �?copy to config.yaml and customize.
 # Sensitive values: leave empty to auto-generate on first run, or set via env:
 #   FORGEC2_JWT_SECRET, FORGEC2_AI_API_KEY, FORGEC2_DB_PATH
 #
@@ -59,7 +59,7 @@ server:
   # Repository the update checker polls (owner/name). Defaults to the
   # repository the binary was built from; point it at your own mirror when
   # you publish your own releases.
-  update_check_repo: r0si/sovereign
+  update_check_repo: r0si/zshell
   tcp_enabled: false
   dns_enabled: false
   grpc_enabled: false
@@ -71,7 +71,7 @@ server:
   ssh_enabled: false
   ssh_port: 2222
   ssh_addr: ""                # bind addr for the SSH beacon listener (default ":ssh_port")
-  ssh_user: sovereign           # SSH username accepted by the beacon listener (empty = any)
+  ssh_user: zshell           # SSH username accepted by the beacon listener (empty = any)
   ssh_password: ""            # SSH password (empty = accept any password or public key / key-only)
   ssh_key_auth: true          # allow public key authentication
   ssh_host_key: data/ssh_host_key   # SSH host key path (auto-generated if missing)
@@ -102,7 +102,7 @@ listeners:
 database:
   # Pure-Go SQLite database (single file, no external service required).
   driver: sqlite
-  path: data/db/sovereign.db
+  path: data/db/zshell.db
 
 implant:
   default_interval: 15
@@ -176,7 +176,7 @@ backup:
   # Encrypted database snapshots (.fbk). Retention used to be a hard-coded 7.
   retain: 14                    # 0 = built-in default (7)
   schedule: "daily"             # hourly | daily | weekly | monthly
-  # Freshness is exported as sovereign_backup_age_seconds and reported by
+  # Freshness is exported as zshell_backup_age_seconds and reported by
   # GET /api/v1/health (`backup.age_seconds`), so a stalled job is visible.
 
 crypto:
@@ -190,13 +190,6 @@ crypto:
   # require_release_signature: false  # when true, refuse hot updates if update_signing_key is empty (fail closed). Recommended for production; tag CI already refuses to ship unsigned releases.
   # session_cipher: ""           # OPTIONAL: "" or "aes-gcm" (default) or "chacha20" �?session AEAD suite (ChaCha20-Poly1305 when chacha20). Agreed at handshake (auth field sc); wire framing identical (12-byte nonce). Changing this requires rebuilt agents that parse sc.
   # audit_signing_key: ""         # OPTIONAL: 64-char hex Ed25519 SEED. New audit rows and the external anchor head are signed; legacy rows stay hash-only. Keep the seed out of DB backups. Generate with: go run ./cmd/verify-audit -gen
-
-malleable:
-  enabled: false
-  status_code: 200
-  content_type: application/json
-  headers:
-    Server: nginx/1.24.0
 
 ai:
   enabled: false
@@ -269,8 +262,33 @@ monitoring:
 #   enabled: true
 #   turn_addr: ":3478"          # UDP listen address; open this port in the firewall
 #   public_ip: ""               # relay address peers should use; empty = first non-loopback IPv4
-#   realm: sovereign
+#   realm: zshell
 #   relay_min_port: 49152       # TURN relay allocation range (open UDP too)
 #   relay_max_port: 65535
 #   session_ttl_seconds: 3600
 #   max_sessions: 32
+
+# Dedicated read-only payload hosting port (one-liner downloads). Off by default.
+payload_host:
+  enabled: false
+  addr: "127.0.0.1:8082"       # bind address; use 0.0.0.0 to expose to targets
+  public_host: ""              # host[:port] used in download URLs; empty mirrors addr
+  prefix: s                    # first path segment of the download URL
+  url_ttl_hours: 0             # 0 = no expiry; links stay valid while the payload exists
+  decoy_title: "Atlas Edge Gateway"
+
+# External MCP (Model Context Protocol) listener. Off by default, token required.
+mcp:
+  enabled: false
+  bind: "127.0.0.1:18082"
+  token: ""
+  rate_per_minute: 60
+  max_concurrent: 4
+  # allowed_tools: []          # empty = read-tier tools only
+
+# Runtime in-memory modules delivered on demand (exec_module). Off by default.
+runtime_modules:
+  enabled: false
+  dir: ""                      # empty = <server.data_dir>/modules
+  token_ttl_seconds: 120
+  max_module_bytes: 33554432   # 32 MiB

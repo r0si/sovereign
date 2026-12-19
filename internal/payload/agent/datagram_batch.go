@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // Datagram framing caps a complete envelope at 256 KiB. AES-GCM plus base64

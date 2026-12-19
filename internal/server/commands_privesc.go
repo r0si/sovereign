@@ -12,6 +12,39 @@ import (
 
 // ── Sleep / elevate / UAC / AV / keylogger / creds ─────────────────────────
 
+// uacBypassMethods is the closed set of uac_bypass methods the agent knows.
+// The wire format is "<method>|<payload>"; a method outside this set would be
+// rejected by the agent's own registry, so the server refuses it up front with
+// the accepted list instead of queueing a task that can only fail.
+var uacBypassMethods = []string{
+	"eventvwr", "fodhelper", "computerdefaults", "sdclt", "cmstp",
+	"cmstplua", "wsreset", "disk_cleanup",
+}
+
+// uacRetiredMethods are UACME techniques the agent registry knows but does
+// not implement (they need an operator-supplied proxy DLL or a cab/extract
+// race that is gone from current Windows). The server names the retired
+// method in the refusal instead of queueing a task that can only fail.
+var uacRetiredMethods = map[string]string{
+	"wusa": "retired DLL-hijack / junction-race methods: Windows 10 TH1 (build 10147) removed WUSA /extract and the junction race was fixed on Windows 11 24H2",
+}
+
+// uacCanonicalMethod maps an operator-supplied method to the canonical name
+// used in the wire command. Names are case-insensitive; "disk-cleanup" is
+// accepted as a spelling alias of "disk_cleanup". Unknown names yield "".
+func uacCanonicalMethod(raw string) string {
+	name := strings.ToLower(strings.TrimSpace(raw))
+	if name == "disk-cleanup" {
+		name = "disk_cleanup"
+	}
+	for _, m := range uacBypassMethods {
+		if m == name {
+			return m
+		}
+	}
+	return ""
+}
+
 func (s *Server) handleSetSleep(c *gin.Context) {
 	id := c.Param("id")
 
@@ -140,9 +173,22 @@ func (s *Server) handleUACBypass(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	method := c.PostForm("method")
+	rawMethod := c.PostForm("method")
+	if rawMethod == "" {
+		respondError(c, http.StatusBadRequest, "method is required ("+strings.Join(uacBypassMethods, ", ")+")")
+		return
+	}
+	if err := validateCommandArg(rawMethod, MaxTechniqueLength, "method"); err != nil {
+		respondError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	method := uacCanonicalMethod(rawMethod)
 	if method == "" {
-		respondError(c, http.StatusBadRequest, "method is required (eventvwr, fodhelper, computerdefaults, sdclt, cmstp)")
+		if reason, retired := uacRetiredMethods[strings.ToLower(strings.TrimSpace(rawMethod))]; retired {
+			respondError(c, http.StatusBadRequest, "uac_bypass method "+strconv.Quote(strings.TrimSpace(rawMethod))+" is not implemented: "+reason)
+			return
+		}
+		respondError(c, http.StatusBadRequest, "unknown uac_bypass method "+strconv.Quote(strings.TrimSpace(rawMethod))+" (accepted: "+strings.Join(uacBypassMethods, ", ")+")")
 		return
 	}
 	payload := c.PostForm("payload")
@@ -150,10 +196,6 @@ func (s *Server) handleUACBypass(c *gin.Context) {
 	// unvalidated '|' in either field shifts the payload, so the bypass would run
 	// a different command than the operator chose. Same guard the inject/spawn
 	// paths already use.
-	if err := validateCommandArg(method, MaxTechniqueLength, "method"); err != nil {
-		respondError(c, http.StatusBadRequest, err.Error())
-		return
-	}
 	if err := validateCommandArg(payload, MaxTargetLength, "payload"); err != nil {
 		respondError(c, http.StatusBadRequest, err.Error())
 		return

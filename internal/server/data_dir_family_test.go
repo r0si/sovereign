@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 // TestDataDirResolutionFamily pins the four places that resolve a directory from

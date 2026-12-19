@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // ?? Multi-C2 mode dispatch ???????????????????????????????????????????????
@@ -233,6 +233,8 @@ func effectiveTransport() string {
 		return "mtls"
 	case curBT == "h2c":
 		return "h2c"
+	case curBT == "mqtt" || curProto == "mqtt":
+		return "mqtt"
 	default:
 		return "http"
 	}
@@ -272,6 +274,9 @@ func buildTransportCandidates() []string {
 	}
 	if urlListHasTransport("quic") || primary == "quic" {
 		add("quic")
+	}
+	if urlListHasTransport("mqtt") || primary == "mqtt" {
+		add("mqtt")
 	}
 	return cands
 }

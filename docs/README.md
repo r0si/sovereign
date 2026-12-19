@@ -18,6 +18,12 @@ nobody reads.
 | Page | What it answers |
 |---|---|
 | [CAPACITY.md](CAPACITY.md) | How many agents/rows the storage and the caches are sized for |
+| [RELEASES_ROLLOUTS.md](RELEASES_ROLLOUTS.md) | Signed agent releases, phased fleet rollouts, observation windows and rollback |
+| [PARITY_PLAN.md](PARITY_PLAN.md) | Silver Fox (ValleyRAT / Winos) capability parity roadmap: gaps, new tasks/modules, milestones and acceptance |
+| [SYSADMIN.md](SYSADMIN.md) | System administration tasks: service control, WinINET proxy, hosts file, registry listing, power/session and operator messages |
+| [INTERACTION_MEDIA.md](INTERACTION_MEDIA.md) | Interaction, media and browser automation (P2): two-way chat, screen recording, hidden desktop, browser automation over CDP |
+| [SYSTEM_DEPTH_DATA.md](SYSTEM_DEPTH_DATA.md) | P3 system depth and client data: NTFS USN fast search, Defender exclusions, credential purge, Telegram packing, QQKey extraction and QQ database decryption |
+| [KERNEL_PLUGINS_STRESS.md](KERNEL_PLUGINS_STRESS.md) | P4/P5 kernel & driver control plane, rootkit driver plugin, resident module host, bounded stress testing, delivery-kit zip and pure-Go QR codes |
 | [AUDIT_INTEGRITY.md](AUDIT_INTEGRITY.md) | What the audit chain detects, and what it does not |
 
 ## Handing evidence to someone else

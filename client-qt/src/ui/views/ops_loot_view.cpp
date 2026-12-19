@@ -2,14 +2,19 @@
 
 #include "core/app_state.h"
 #include "net/transport_iface.h"
+#include "ui/theme/page_header.h"
 #include "ui/theme/pill_delegate.h"
+#include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -25,16 +30,19 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QGuiApplication>
+#include <QSignalBlocker>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStandardItem>
 #include <QStandardItemModel>
-#include <QTabWidget>
 #include <QTableView>
 #include <QToolButton>
+#include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 constexpr int kPillKindRole = Qt::UserRole + 1;
@@ -60,6 +68,21 @@ QString jsonId(const QJsonValue& val) {
     return {};
 }
 
+// Delivery landing URLs are handed to the QR encoder server-side; mirror its
+// client-side contract (http/https absolute, single line, <=271 bytes) so an
+// obviously bad link is refused locally without a request.
+bool deliveryLandingUrlOk(const QString& url) {
+    const QByteArray raw = url.toUtf8();
+    if (raw.isEmpty() || raw.size() > 271) return false;
+    for (QChar ch : url) {
+        if (ch.unicode() <= 0x20 || ch.unicode() == 0x7f) return false;
+    }
+    const QUrl parsed(url, QUrl::StrictMode);
+    if (!parsed.isValid() || parsed.host().isEmpty()) return false;
+    const QString scheme = parsed.scheme().toLower();
+    return scheme == QLatin1String("http") || scheme == QLatin1String("https");
+}
+
 } // namespace
 
 OpsLootView::OpsLootView(core::AppState* state,
@@ -76,6 +99,9 @@ void OpsLootView::setupUi() {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
+
+    m_header = new PageHeader(QString(), QString(), QString(), this);
+    root->addWidget(m_header);
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("opsErrorBanner"));
@@ -96,25 +122,66 @@ void OpsLootView::setupUi() {
     m_errorBanner->hide();
     root->addWidget(m_errorBanner);
 
-    m_tabs = new QTabWidget(this);
-    m_tabs->setObjectName(QStringLiteral("opsTabs"));
-    m_tabs->addTab(createCredentialsTab(), tr("凭据 (Credentials)"));
-    m_tabs->addTab(createLootTab(), tr("战果与截屏 (Loot)"));
-    m_tabs->addTab(createBofTab(), tr("BOF 模块"));
-    m_tabs->addTab(createPivotingTab(), tr("代理与转发 (Pivoting)"));
-    m_tabs->addTab(createOpsecTab(), tr("OPSEC 检查"));
-    root->addWidget(m_tabs, 1);
+    m_pages = new QStackedWidget(this);
+    m_pages->setObjectName(QStringLiteral("opsPages"));
+    m_pages->addWidget(createCredentialsPage());
+    m_pages->addWidget(createLootPage());
+    m_pages->addWidget(createBofPage());
+    m_pages->addWidget(createPivotingPage());
+    m_pages->addWidget(createOpsecPage());
+    root->addWidget(m_pages, 1);
+    setActiveSection(Section::Credentials);
 }
 
-QWidget* OpsLootView::createCredentialsTab() {
+void OpsLootView::setActiveSection(Section section) {
+    const int idx = static_cast<int>(section);
+    if (!m_pages || idx < 0 || idx >= m_pages->count()) {
+        return;
+    }
+    m_activeSection = section;
+    m_pages->setCurrentIndex(idx);
+    switch (section) {
+    case Section::Credentials:
+        m_header->setTexts(QStringLiteral("POST-EXPLOITATION · CREDENTIALS"),
+                           tr("凭据库"),
+                           tr("收集、确认并管理从各 Beacon 回传的登录凭据"));
+        break;
+    case Section::Loot:
+        m_header->setTexts(QStringLiteral("POST-EXPLOITATION · LOOT"),
+                           tr("战果与截屏"),
+                           tr("汇总屏幕截图、键盘记录、文件下载与传输等战果"));
+        break;
+    case Section::Bof:
+        m_header->setTexts(QStringLiteral("POST-EXPLOITATION · BOF"),
+                           tr("BOF 模块"),
+                           tr("上传、在 Beacon 上执行 Beacon Object File 并查看结果"));
+        break;
+    case Section::Pivoting:
+        m_header->setTexts(QStringLiteral("POST-EXPLOITATION · PIVOTING"),
+                           tr("代理与转发"),
+                           tr("管理 SOCKS5 代理会话与反向端口转发隧道"));
+        break;
+    case Section::Opsec:
+        m_header->setTexts(QStringLiteral("POST-EXPLOITATION · OPSEC"),
+                           tr("OPSEC 检查"),
+                           tr("按规则执行行动前风险预检并查看当前规则库"));
+        break;
+    }
+    clearErrorBanner();
+}
+
+QWidget* OpsLootView::createCredentialsPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("opsCredentialsPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
     auto* addBtn = new QPushButton(tr("新增凭据"), page);
     addBtn->setProperty("variant", QStringLiteral("primary"));
+    addBtn->setIcon(theme::svgIcon(QStringLiteral("plus"), QColor(QStringLiteral("#FFFFFF")), 14));
+    addBtn->setIconSize(QSize(14, 14));
     connect(addBtn, &QPushButton::clicked, this, &OpsLootView::onAddCredentialClicked);
     bar->addWidget(addBtn);
 
@@ -132,6 +199,8 @@ QWidget* OpsLootView::createCredentialsTab() {
 
     bar->addStretch(1);
     auto* refreshBtn = new QPushButton(tr("刷新"), page);
+    refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    refreshBtn->setIconSize(QSize(14, 14));
     connect(refreshBtn, &QPushButton::clicked, this, &OpsLootView::refreshCredentials);
     bar->addWidget(refreshBtn);
     layout->addLayout(bar);
@@ -151,15 +220,22 @@ QWidget* OpsLootView::createCredentialsTab() {
     m_credsTable->verticalHeader()->setVisible(false);
     m_credsTable->verticalHeader()->setDefaultSectionSize(32);
     m_credsTable->horizontalHeader()->setStretchLastSection(true);
+    m_credsTable->setColumnWidth(0, 60);
+    m_credsTable->setColumnWidth(1, 160);
+    m_credsTable->setColumnWidth(2, 140);
+    m_credsTable->setColumnWidth(3, 100);
+    m_credsTable->setColumnWidth(4, 240);
+    m_credsTable->setColumnWidth(5, 140);
     m_credsTable->setItemDelegateForColumn(6, new theme::PillDelegate(m_credsTable));
     layout->addWidget(m_credsTable, 1);
     return page;
 }
 
-QWidget* OpsLootView::createLootTab() {
+QWidget* OpsLootView::createLootPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("opsLootPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
@@ -187,14 +263,148 @@ QWidget* OpsLootView::createLootTab() {
     m_lootTable->verticalHeader()->setVisible(false);
     m_lootTable->verticalHeader()->setDefaultSectionSize(32);
     m_lootTable->horizontalHeader()->setStretchLastSection(true);
+    m_lootTable->setColumnWidth(0, 100);
+    m_lootTable->setColumnWidth(1, 160);
+    m_lootTable->setColumnWidth(2, 320);
+    m_lootTable->setColumnWidth(3, 160);
     layout->addWidget(m_lootTable, 1);
+
+    // Stored agent uploads: files the implant pushed into the uploads store
+    // (telegram_pack auto-exfil archives). Per-agent list, save and delete via
+    // GET /agents/:id/uploads[/:filename] and POST /loot/bulk-delete.
+    m_uploadsCard = new QFrame(page);
+    m_uploadsCard->setObjectName(QStringLiteral("opsUploadsCard"));
+    m_uploadsCard->setProperty("panel", QStringLiteral("surface"));
+    auto* uploadsLayout = new QVBoxLayout(m_uploadsCard);
+    uploadsLayout->setContentsMargins(12, 10, 12, 10);
+    uploadsLayout->setSpacing(8);
+
+    auto* uploadsBar = new QHBoxLayout();
+    auto* uploadsTitle = new QLabel(tr("已回传文件（目标机 upload）"), m_uploadsCard);
+    uploadsTitle->setProperty("role", QStringLiteral("secondary"));
+    uploadsBar->addWidget(uploadsTitle);
+    m_uploadsAgentCombo = new QComboBox(m_uploadsCard);
+    m_uploadsAgentCombo->setObjectName(QStringLiteral("opsUploadsAgentCombo"));
+    m_uploadsAgentCombo->setMinimumWidth(180);
+    connect(m_uploadsAgentCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &OpsLootView::onUploadsAgentChanged);
+    uploadsBar->addWidget(m_uploadsAgentCombo);
+    uploadsBar->addStretch(1);
+
+    auto* saveUploadBtn = new QPushButton(tr("保存选中"), m_uploadsCard);
+    saveUploadBtn->setObjectName(QStringLiteral("opsUploadsSaveBtn"));
+    connect(saveUploadBtn, &QPushButton::clicked, this, &OpsLootView::onSaveUploadClicked);
+    uploadsBar->addWidget(saveUploadBtn);
+
+    auto* deleteUploadBtn = new QPushButton(tr("删除选中"), m_uploadsCard);
+    deleteUploadBtn->setObjectName(QStringLiteral("opsUploadsDeleteBtn"));
+    connect(deleteUploadBtn, &QPushButton::clicked, this, &OpsLootView::onDeleteUploadClicked);
+    uploadsBar->addWidget(deleteUploadBtn);
+
+    auto* refreshUploadsBtn = new QPushButton(tr("刷新回传"), m_uploadsCard);
+    refreshUploadsBtn->setObjectName(QStringLiteral("opsUploadsRefreshBtn"));
+    connect(refreshUploadsBtn, &QPushButton::clicked, this, [this]() {
+        if (m_uploadsAgentCombo) onUploadsAgentChanged(m_uploadsAgentCombo->currentIndex());
+    });
+    uploadsBar->addWidget(refreshUploadsBtn);
+    uploadsLayout->addLayout(uploadsBar);
+
+    m_uploadsStatus = new QLabel(tr("尚未加载已回传文件"), m_uploadsCard);
+    m_uploadsStatus->setObjectName(QStringLiteral("opsUploadsStatus"));
+    m_uploadsStatus->setProperty("role", QStringLiteral("secondary"));
+    m_uploadsStatus->setWordWrap(true);
+    uploadsLayout->addWidget(m_uploadsStatus);
+
+    m_uploadsModel = new QStandardItemModel(0, 3, m_uploadsCard);
+    m_uploadsModel->setHorizontalHeaderLabels({tr("文件名"), tr("大小"), tr("时间")});
+    m_uploadsTable = new QTableView(m_uploadsCard);
+    m_uploadsTable->setObjectName(QStringLiteral("opsUploadsTable"));
+    m_uploadsTable->setModel(m_uploadsModel);
+    m_uploadsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_uploadsTable->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_uploadsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_uploadsTable->setAlternatingRowColors(true);
+    m_uploadsTable->setShowGrid(false);
+    m_uploadsTable->verticalHeader()->setVisible(false);
+    m_uploadsTable->verticalHeader()->setDefaultSectionSize(28);
+    m_uploadsTable->horizontalHeader()->setStretchLastSection(true);
+    m_uploadsTable->setColumnWidth(0, 240);
+    m_uploadsTable->setColumnWidth(1, 100);
+    m_uploadsTable->setFixedHeight(140);
+    uploadsLayout->addWidget(m_uploadsTable);
+    layout->addWidget(m_uploadsCard);
+
+    // Delivery instrumentation (P5 §7.2): recent landing-page opens and
+    // payload downloads recorded in memory by the server, plus clipboard
+    // actions for the landing link and its QR SVG.
+    auto* deliveryCard = new QFrame(page);
+    deliveryCard->setObjectName(QStringLiteral("opsDeliveryCard"));
+    deliveryCard->setProperty("panel", QStringLiteral("surface"));
+    auto* deliveryLayout = new QVBoxLayout(deliveryCard);
+    deliveryLayout->setContentsMargins(12, 10, 12, 10);
+    deliveryLayout->setSpacing(8);
+
+    auto* deliveryBar = new QHBoxLayout();
+    auto* deliveryTitle = new QLabel(tr("投递事件（落地页打开 / 载荷下载）"), deliveryCard);
+    deliveryTitle->setProperty("role", QStringLiteral("secondary"));
+    deliveryBar->addWidget(deliveryTitle);
+    deliveryBar->addStretch(1);
+    auto* deliveryRefreshBtn = new QPushButton(tr("刷新投递事件"), deliveryCard);
+    deliveryRefreshBtn->setObjectName(QStringLiteral("opsDeliveryRefreshBtn"));
+    connect(deliveryRefreshBtn, &QPushButton::clicked, this, &OpsLootView::refreshDeliveryEvents);
+    deliveryBar->addWidget(deliveryRefreshBtn);
+    deliveryLayout->addLayout(deliveryBar);
+
+    auto* landingRow = new QHBoxLayout();
+    m_landingEdit = new QLineEdit(deliveryCard);
+    m_landingEdit->setObjectName(QStringLiteral("opsDeliveryLandingEdit"));
+    m_landingEdit->setPlaceholderText(tr("落地页 URL（http/https，≤271 字节，如 https://example.com/landing）"));
+    landingRow->addWidget(m_landingEdit, 1);
+    auto* copyLinkBtn = new QPushButton(tr("复制落地页链接"), deliveryCard);
+    copyLinkBtn->setObjectName(QStringLiteral("opsDeliveryCopyLinkBtn"));
+    connect(copyLinkBtn, &QPushButton::clicked, this, &OpsLootView::copyLandingLink);
+    landingRow->addWidget(copyLinkBtn);
+    auto* copyQrBtn = new QPushButton(tr("复制二维码 SVG"), deliveryCard);
+    copyQrBtn->setObjectName(QStringLiteral("opsDeliveryCopyQrBtn"));
+    connect(copyQrBtn, &QPushButton::clicked, this, &OpsLootView::copyLandingQR);
+    landingRow->addWidget(copyQrBtn);
+    deliveryLayout->addLayout(landingRow);
+
+    m_deliveryStatus = new QLabel(tr("尚未刷新投递事件"), deliveryCard);
+    m_deliveryStatus->setObjectName(QStringLiteral("opsDeliveryStatus"));
+    m_deliveryStatus->setProperty("role", QStringLiteral("secondary"));
+    m_deliveryStatus->setWordWrap(true);
+    deliveryLayout->addWidget(m_deliveryStatus);
+
+    m_deliveryModel = new QStandardItemModel(0, 5, deliveryCard);
+    m_deliveryModel->setHorizontalHeaderLabels({
+        tr("类型"), tr("来源"), tr("载荷 ID"), tr("文件 / 地址"), tr("时间")
+    });
+    m_deliveryTable = new QTableView(deliveryCard);
+    m_deliveryTable->setObjectName(QStringLiteral("opsDeliveryTable"));
+    m_deliveryTable->setModel(m_deliveryModel);
+    m_deliveryTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_deliveryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_deliveryTable->setAlternatingRowColors(true);
+    m_deliveryTable->setShowGrid(false);
+    m_deliveryTable->verticalHeader()->setVisible(false);
+    m_deliveryTable->verticalHeader()->setDefaultSectionSize(28);
+    m_deliveryTable->horizontalHeader()->setStretchLastSection(true);
+    m_deliveryTable->setColumnWidth(0, 90);
+    m_deliveryTable->setColumnWidth(1, 110);
+    m_deliveryTable->setColumnWidth(2, 180);
+    m_deliveryTable->setColumnWidth(3, 200);
+    m_deliveryTable->setFixedHeight(140);
+    deliveryLayout->addWidget(m_deliveryTable);
+    layout->addWidget(deliveryCard);
     return page;
 }
 
-QWidget* OpsLootView::createBofTab() {
+QWidget* OpsLootView::createBofPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("opsBofPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
@@ -244,10 +454,11 @@ QWidget* OpsLootView::createBofTab() {
     return page;
 }
 
-QWidget* OpsLootView::createPivotingTab() {
+QWidget* OpsLootView::createPivotingPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("opsPivotingPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
@@ -296,10 +507,11 @@ QWidget* OpsLootView::createPivotingTab() {
     return page;
 }
 
-QWidget* OpsLootView::createOpsecTab() {
+QWidget* OpsLootView::createOpsecPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("opsOpsecPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* checkCard = new QFrame(page);
@@ -432,6 +644,9 @@ void OpsLootView::refreshLoot() {
                        return;
                    }
                    self->clearErrorBanner();
+                   // Listed beacons drive the uploads picker; its own request
+                   // runs after the loot render so a refusal there surfaces.
+                   self->syncUploadAgents();
                    self->m_lootModel->removeRows(0, self->m_lootModel->rowCount());
 
                    const QJsonArray shots = obj.value(QStringLiteral("Screenshots")).toArray();
@@ -471,7 +686,212 @@ void OpsLootView::refreshLoot() {
                    appendTaskLoot(obj.value(QStringLiteral("KeylogTasks")).toArray(), tr("键盘记录"), QStringLiteral("keylog"));
                    appendTaskLoot(obj.value(QStringLiteral("DownloadTasks")).toArray(), tr("文件下载"), QStringLiteral("download"));
                    appendTaskLoot(obj.value(QStringLiteral("CompletedTransfers")).toArray(), tr("文件传输"), QStringLiteral("download:transfer"));
+    });
+}
+
+void OpsLootView::syncUploadAgents() {
+    if (!m_uploadsAgentCombo) return;
+    QStringList ids;
+    QStringList labels;
+    if (m_state) {
+        for (const core::Beacon& b : m_state->beacons()) {
+            ids.append(b.id);
+            const QString host = b.hostname.trimmed();
+            labels.append(host.isEmpty() ? b.id : QStringLiteral("%1 (%2)").arg(host, b.id));
+        }
+    }
+    // Keep the current choice across refreshes when that beacon is still listed.
+    QString preserve;
+    if (m_uploadsAgentCombo->count() > 0) {
+        const int cur = m_uploadsAgentCombo->currentIndex();
+        if (cur >= 0) preserve = m_uploadsAgentCombo->itemData(cur).toString();
+    }
+    {
+        const QSignalBlocker blocker(m_uploadsAgentCombo);
+        m_uploadsAgentCombo->clear();
+        for (int i = 0; i < ids.size(); ++i) {
+            m_uploadsAgentCombo->addItem(labels.at(i), ids.at(i));
+        }
+        const int restore = preserve.isEmpty() ? -1 : ids.indexOf(preserve);
+        if (restore >= 0) m_uploadsAgentCombo->setCurrentIndex(restore);
+    }
+    if (ids.isEmpty()) {
+        if (m_uploadsModel) m_uploadsModel->removeRows(0, m_uploadsModel->rowCount());
+        setUploadsStatus(tr("暂无可用 Beacon，无法查询已回传文件"));
+        return;
+    }
+    onUploadsAgentChanged(m_uploadsAgentCombo->currentIndex());
+}
+
+void OpsLootView::onUploadsAgentChanged(int index) {
+    if (!m_api || !m_uploadsAgentCombo) return;
+    if (index < 0 || index >= m_uploadsAgentCombo->count()) {
+        if (m_uploadsModel) m_uploadsModel->removeRows(0, m_uploadsModel->rowCount());
+        setUploadsStatus(tr("请选择一个 Beacon 查看已回传文件"));
+        return;
+    }
+    const QString agentId = m_uploadsAgentCombo->itemData(index).toString();
+    if (agentId.isEmpty()) return;
+    QPointer<OpsLootView> self(this);
+    m_api->get(QStringLiteral("/agents/%1/uploads").arg(agentId),
+               [self, agentId](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   if (status < 200 || status >= 300 || !err.isEmpty()) {
+                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                       const QString msg = tr("加载已回传文件失败：%1").arg(detail);
+                       self->showErrorBanner(msg);
+                       self->setUploadsStatus(msg);
+                       return;
+                   }
+                   bool ok = false;
+                   const QJsonObject obj = unwrapObj(body, &ok);
+                   if (!ok) {
+                       self->showErrorBanner(tr("解析已回传文件响应失败"));
+                       self->setUploadsStatus(tr("解析已回传文件响应失败"));
+                       return;
+                   }
+                   if (!self->m_uploadsModel) return;
+                   self->clearErrorBanner();
+                   const QJsonArray arr = obj.value(QStringLiteral("uploads")).toArray();
+                   self->m_uploadsModel->removeRows(0, self->m_uploadsModel->rowCount());
+                   qint64 total = 0;
+                   for (const QJsonValue& v : arr) {
+                       if (!v.isObject()) continue;
+                       const QJsonObject u = v.toObject();
+                       const QString filename = u.value(QStringLiteral("filename")).toString();
+                       if (filename.isEmpty()) continue;
+                       const qint64 size = u.value(QStringLiteral("size")).toInteger();
+                       total += size;
+                       auto* nameItem = new QStandardItem(filename);
+                       nameItem->setData(QStringLiteral("upload:%1:%2").arg(agentId, filename), kRecordIdRole);
+                       nameItem->setFont(theme::Tokens::monoFont(9.0));
+                       self->m_uploadsModel->appendRow({
+                           nameItem,
+                           new QStandardItem(QString::number(size)),
+                           new QStandardItem(u.value(QStringLiteral("created_at")).toString()),
+                       });
+                   }
+                   self->setUploadsStatus(arr.isEmpty()
+                                              ? tr("Beacon %1 暂无已回传文件").arg(agentId)
+                                              : tr("Beacon %1：%2 个已回传文件，合计 %3 字节")
+                                                    .arg(agentId)
+                                                    .arg(arr.size())
+                                                    .arg(total));
                });
+}
+
+QStringList OpsLootView::selectedUploadIds() const {
+    QStringList ids;
+    if (!m_uploadsTable || !m_uploadsModel) return ids;
+    const auto rows = m_uploadsTable->selectionModel()->selectedRows();
+    for (const QModelIndex& idx : rows) {
+        if (const QStandardItem* item = m_uploadsModel->item(idx.row(), 0)) {
+            const QString composite = item->data(kRecordIdRole).toString();
+            if (!composite.isEmpty()) ids.append(composite);
+        }
+    }
+    return ids;
+}
+
+void OpsLootView::setUploadsStatus(const QString& text) {
+    if (m_uploadsStatus) m_uploadsStatus->setText(text);
+}
+
+void OpsLootView::onSaveUploadClicked() {
+    const QString filename = selectedUploadFilename();
+    if (filename.isEmpty()) {
+        showErrorBanner(tr("请先选择一个已回传文件"));
+        return;
+    }
+    const QString savePath = QFileDialog::getSaveFileName(this, tr("保存已回传文件"), filename);
+    if (savePath.isEmpty()) return;
+    saveSelectedUploadTo(savePath);
+}
+
+QString OpsLootView::uploadsStatusText() const {
+    return m_uploadsStatus ? m_uploadsStatus->text() : QString();
+}
+
+int OpsLootView::uploadCount() const {
+    return m_uploadsModel ? m_uploadsModel->rowCount() : 0;
+}
+
+QString OpsLootView::selectedUploadFilename() const {
+    if (!m_uploadsTable || !m_uploadsModel) return {};
+    const auto rows = m_uploadsTable->selectionModel()->selectedRows();
+    if (rows.isEmpty()) return {};
+    const QStandardItem* item = m_uploadsModel->item(rows.first().row(), 0);
+    return item ? item->text() : QString();
+}
+
+void OpsLootView::saveSelectedUploadTo(const QString& savePath) {
+    if (!m_api || !m_uploadsTable || !m_uploadsModel || !m_uploadsAgentCombo || savePath.isEmpty()) return;
+    const QString filename = selectedUploadFilename();
+    const int cur = m_uploadsAgentCombo->currentIndex();
+    const QString agentId = cur >= 0 ? m_uploadsAgentCombo->itemData(cur).toString() : QString();
+    if (filename.isEmpty() || agentId.isEmpty()) {
+        showErrorBanner(tr("请先选择一个已回传文件"));
+        return;
+    }
+    QPointer<OpsLootView> self(this);
+    const QString path = QStringLiteral("/agents/%1/uploads/%2")
+                             .arg(agentId, QString::fromLatin1(QUrl::toPercentEncoding(filename)));
+    m_api->get(path, [self, savePath, filename](const QByteArray& body, int status, const QString& err) {
+        if (!self) return;
+        if (status < 200 || status >= 300 || !err.isEmpty()) {
+            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+            const QString msg = tr("保存已回传文件失败：%1").arg(detail);
+            self->showErrorBanner(msg);
+            self->setUploadsStatus(msg);
+            return;
+        }
+        QFile file(savePath);
+        if (!file.open(QIODevice::WriteOnly)) {
+            const QString msg = tr("写入本地文件失败：%1").arg(file.errorString());
+            self->showErrorBanner(msg);
+            self->setUploadsStatus(msg);
+            return;
+        }
+        const qint64 written = file.write(body);
+        file.close();
+        if (written != body.size()) {
+            const QString msg = tr("写入本地文件不完整（%1/%2 字节）").arg(written).arg(body.size());
+            self->showErrorBanner(msg);
+            self->setUploadsStatus(msg);
+            return;
+        }
+        self->m_lastSavedUploadPath = savePath;
+        self->clearErrorBanner();
+        self->setUploadsStatus(tr("已保存 %1（%2 字节）到 %3").arg(filename).arg(body.size()).arg(savePath));
+    });
+}
+
+void OpsLootView::onDeleteUploadClicked() {
+    if (!m_api) return;
+    const QStringList ids = selectedUploadIds();
+    if (ids.isEmpty()) {
+        showErrorBanner(tr("请先选择要删除的已回传文件"));
+        return;
+    }
+    QJsonArray array;
+    for (const QString& id : ids) array.append(id);
+    QPointer<OpsLootView> self(this);
+    m_api->postJson(QStringLiteral("/loot/bulk-delete"),
+                    QJsonObject{{QStringLiteral("ids"), array}},
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) return;
+                        if (status < 200 || status >= 300 || !err.isEmpty()) {
+                            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                            const QString msg = tr("删除已回传文件失败：%1").arg(detail);
+                            self->showErrorBanner(msg);
+                            self->setUploadsStatus(msg);
+                            return;
+                        }
+                        self->clearErrorBanner();
+                        if (self->m_uploadsAgentCombo) {
+                            self->onUploadsAgentChanged(self->m_uploadsAgentCombo->currentIndex());
+                        }
+                    });
 }
 
 void OpsLootView::refreshBofs() {
@@ -618,7 +1038,129 @@ void OpsLootView::refreshOpsecRules() {
                            new QStandardItem(r.value(QStringLiteral("description")).toString()),
                        });
                    }
+    });
+}
+
+int OpsLootView::deliveryEventCount() const {
+    return m_deliveryModel ? m_deliveryModel->rowCount() : 0;
+}
+
+QString OpsLootView::deliveryStatusText() const {
+    return m_deliveryStatus ? m_deliveryStatus->text() : QString();
+}
+
+void OpsLootView::setDeliveryLandingUrl(const QString& url) {
+    if (m_landingEdit) m_landingEdit->setText(url.trimmed());
+}
+
+void OpsLootView::refreshDeliveryEvents() {
+    if (!m_api) return;
+    QPointer<OpsLootView> self(this);
+    m_api->get(QStringLiteral("/api/payloads/events?limit=100"),
+               [self](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   if (status < 200 || status >= 300 || !err.isEmpty()) {
+                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                       self->showErrorBanner(tr("加载投递事件失败：%1").arg(detail));
+                       if (self->m_deliveryStatus) {
+                           self->m_deliveryStatus->setText(tr("加载投递事件失败：%1").arg(detail));
+                       }
+                       return;
+                   }
+                   bool ok = false;
+                   const QJsonObject obj = unwrapObj(body, &ok);
+                   if (!ok) {
+                       self->showErrorBanner(tr("解析投递事件响应失败"));
+                       if (self->m_deliveryStatus) self->m_deliveryStatus->setText(tr("解析投递事件响应失败"));
+                       return;
+                   }
+                   self->clearErrorBanner();
+                   const QJsonArray arr = obj.value(QStringLiteral("events")).toArray();
+                   const QJsonObject counts = obj.value(QStringLiteral("counts")).toObject();
+                   const int opens = counts.value(QStringLiteral("open")).toInt();
+                   const int downloads = counts.value(QStringLiteral("download")).toInt();
+                   const bool running = obj.value(QStringLiteral("payload_host_running")).toBool();
+                   const int retention = obj.value(QStringLiteral("retention_hours")).toInt();
+                   self->m_deliveryModel->removeRows(0, self->m_deliveryModel->rowCount());
+                   self->m_deliveryModel->setRowCount(0);
+                   for (const QJsonValue& v : arr) {
+                       if (!v.isObject()) continue;
+                       const QJsonObject e = v.toObject();
+                       const QString kind = e.value(QStringLiteral("kind")).toString();
+                       const QString via = e.value(QStringLiteral("via")).toString();
+                       const QString payloadId = e.value(QStringLiteral("payload_id")).toString();
+                       const QString filename = e.value(QStringLiteral("filename")).toString();
+                       const QString detail = filename.isEmpty() ? e.value(QStringLiteral("remote_ip")).toString() : filename;
+                       auto* kindItem = new QStandardItem(kind == QLatin1String("download") ? tr("载荷下载")
+                                                                                              : (kind == QLatin1String("open") ? tr("落地页打开") : kind));
+                       auto* viaItem = new QStandardItem(via == QLatin1String("payload_host") ? tr("独立载荷端口")
+                                                                                               : (via == QLatin1String("panel") ? tr("面板路由") : via));
+                       auto* idItem = new QStandardItem(payloadId);
+                       idItem->setFont(theme::Tokens::monoFont(9.0));
+                       auto* detailItem = new QStandardItem(detail);
+                       auto* atItem = new QStandardItem(e.value(QStringLiteral("at")).toString());
+                       self->m_deliveryModel->appendRow({kindItem, viaItem, idItem, detailItem, atItem});
+                   }
+                   self->m_deliveryCounts = tr("%1 打开 / %2 下载").arg(opens).arg(downloads);
+                   if (self->m_deliveryStatus) {
+                       self->m_deliveryStatus->setText(tr("投递事件 %1 条（%2；保留 %3 小时；独立载荷端口%4）")
+                                                           .arg(arr.size())
+                                                           .arg(self->m_deliveryCounts)
+                                                           .arg(retention)
+                                                           .arg(running ? tr("运行中") : tr("未运行")));
+                   }
                });
+}
+
+void OpsLootView::copyLandingLink() {
+    const QString raw = m_landingEdit ? m_landingEdit->text().trimmed() : QString();
+    if (!deliveryLandingUrlOk(raw)) {
+        const QString msg = tr("落地页 URL 无效：需要 http/https 绝对地址，单行且不超过 271 字节");
+        showErrorBanner(msg);
+        if (m_deliveryStatus) m_deliveryStatus->setText(msg);
+        return;
+    }
+    m_lastCopied = raw;
+    if (QClipboard* clip = QGuiApplication::clipboard()) clip->setText(raw);
+    clearErrorBanner();
+    if (m_deliveryStatus) m_deliveryStatus->setText(tr("已复制落地页链接（%1 字节）").arg(raw.toUtf8().size()));
+}
+
+void OpsLootView::copyLandingQR() {
+    if (!m_api) return;
+    const QString raw = m_landingEdit ? m_landingEdit->text().trimmed() : QString();
+    if (!deliveryLandingUrlOk(raw)) {
+        const QString msg = tr("落地页 URL 无效：需要 http/https 绝对地址，单行且不超过 271 字节");
+        showErrorBanner(msg);
+        if (m_deliveryStatus) m_deliveryStatus->setText(msg);
+        return;
+    }
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("url"), raw);
+    q.addQueryItem(QStringLiteral("format"), QStringLiteral("svg"));
+    const QString path = QStringLiteral("/api/payloads/qr?") + q.toString(QUrl::FullyEncoded);
+    QPointer<OpsLootView> self(this);
+    m_api->get(path, [self](const QByteArray& body, int status, const QString& err) {
+        if (!self) return;
+        if (status < 200 || status >= 300 || !err.isEmpty()) {
+            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+            self->showErrorBanner(tr("获取二维码失败：%1").arg(detail));
+            if (self->m_deliveryStatus) self->m_deliveryStatus->setText(tr("获取二维码失败：%1").arg(detail));
+            return;
+        }
+        const QString svg = QString::fromUtf8(body);
+        if (svg.trimmed().isEmpty()) {
+            const QString msg = tr("二维码 SVG 为空");
+            self->showErrorBanner(msg);
+            if (self->m_deliveryStatus) self->m_deliveryStatus->setText(msg);
+            return;
+        }
+        self->m_lastDeliveryQrSvg = svg;
+        self->m_lastCopied = svg;
+        if (QClipboard* clip = QGuiApplication::clipboard()) clip->setText(svg);
+        self->clearErrorBanner();
+        if (self->m_deliveryStatus) self->m_deliveryStatus->setText(tr("已复制二维码 SVG（%1 字节）").arg(body.size()));
+    });
 }
 
 void OpsLootView::onAddCredentialClicked() {
@@ -853,4 +1395,4 @@ void OpsLootView::clearErrorBanner() {
     if (m_errorLabel) m_errorLabel->clear();
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

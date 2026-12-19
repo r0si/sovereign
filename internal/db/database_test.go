@@ -12,8 +12,8 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/go-gormigrate/gormigrate/v2"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/crypto"
 	"gorm.io/gorm"
 )
 

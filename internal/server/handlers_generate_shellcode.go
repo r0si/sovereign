@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 var shellcodeNameRe = regexp.MustCompile(`^[a-zA-Z0-9._\[\]]*$`)

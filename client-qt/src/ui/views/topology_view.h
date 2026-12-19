@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/models.h"
+#include "ui/beacon_interaction_actions.h"
 
 #include <QColor>
 #include <QHash>
@@ -15,7 +16,11 @@ class QGraphicsView;
 class QLabel;
 class QToolButton;
 
-namespace sovereign::ui {
+namespace zshell::net {
+class TransportIface;
+}
+
+namespace zshell::ui {
 
 class TopologyEdgeItem;
 class TopologyGraphicsView;
@@ -32,6 +37,8 @@ public:
     ~TopologyView() override;
 
     void syncGraph(const QList<core::Listener>& listeners, const QList<core::Beacon>& beacons);
+    // Optional API used to run the "互动与媒体" right-click actions directly.
+    void setTransport(net::TransportIface* api) { m_api = api; }
 
     void fitView();
     void zoomIn();
@@ -50,8 +57,10 @@ public:
     QGraphicsItem* nodeItem(const QString& key) const;
 
 signals:
-    void openWorkspaceRequested(const QString& kind, const sovereign::core::Beacon& beacon);
-    void beaconSelected(const sovereign::core::Beacon& beacon);
+    void openWorkspaceRequested(const QString& kind, const zshell::core::Beacon& beacon);
+    void beaconSelected(const zshell::core::Beacon& beacon);
+    void interactionNotice(const QString& message);
+    void interactionError(const QString& message);
 
 private:
     friend class TopologyGraphicsView;
@@ -69,6 +78,8 @@ private:
 
     QGraphicsScene* m_scene = nullptr;
     TopologyGraphicsView* m_view = nullptr;
+    net::TransportIface* m_api = nullptr;
+    InteractionMenuActions m_interactionActions;
 
     QToolButton* m_fitBtn = nullptr;
     QToolButton* m_zoomInBtn = nullptr;
@@ -83,4 +94,4 @@ private:
     QHash<QString, TopologyEdgeItem*> m_edges;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

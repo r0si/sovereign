@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
-	"github.com/r0si/sovereign/internal/util"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/payload"
+	"github.com/r0si/zshell/internal/util"
 )
 
 type stagerGenerateForm struct {
@@ -25,7 +25,6 @@ type stagerGenerateForm struct {
 	Persist         bool   `form:"persist"`
 	SkipTLSVerify   bool   `form:"skip_tls_verify"`
 	Filename        string `form:"filename"`
-	Profile         string `form:"profile"`
 	ListenerID      uint   `form:"listener_id"`
 	DNSDomain       string `form:"dns_domain"`
 	DNSServer       string `form:"dns_server"`
@@ -190,7 +189,6 @@ func (s *Server) generateTokenStager(ctx context.Context, goos string, form *sta
 		OS:            goos,
 		Format:        "exe",
 		UserAgent:     form.UserAgent,
-		Profile:       form.Profile,
 		SkipTLSVerify: form.SkipTLSVerify,
 		DNSDomain:     form.DNSDomain,
 		DNSServer:     form.DNSServer,
@@ -235,7 +233,6 @@ func (s *Server) generateTokenStager(ctx context.Context, goos string, form *sta
 		SkipTLSVerify:   form.SkipTLSVerify,
 		Filename:        form.Filename,
 		Debug:           false,
-		Profile:         form.Profile,
 		ListenerID:      form.ListenerID,
 		BeaconTransport: form.BeaconTransport,
 		Proxy:           form.Proxy,

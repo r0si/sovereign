@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // newPresenceSession builds a WSOperatorSession suitable for presence tests

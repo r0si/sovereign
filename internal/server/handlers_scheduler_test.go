@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func TestDispatchDueOneShotTaskClaimsAndCountsOnce(t *testing.T) {

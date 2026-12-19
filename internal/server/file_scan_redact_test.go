@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 func TestRedactFileScanResultForAuxiliary(t *testing.T) {

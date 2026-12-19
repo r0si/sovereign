@@ -14,11 +14,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/r0si/sovereign/internal/buildinfo"
+	"github.com/r0si/zshell/internal/buildinfo"
 	"gopkg.in/yaml.v3"
 )
 
-// Config holds all configuration for Sovereign
+// Config holds all configuration for Zshell
 type Config struct {
 	mu         sync.RWMutex `yaml:"-"`
 	ConfigPath string       `yaml:"-"` // absolute path to the config file, set on Load
@@ -209,31 +209,6 @@ type Config struct {
 		SessionCipher string `yaml:"session_cipher"`
 	} `yaml:"crypto"`
 
-	Malleable struct {
-		Enabled     bool              `yaml:"enabled"`
-		ProfileName string            `yaml:"profile_name"` // preset name: default, microsoft, google_analytics, cloudflare_cdn, akamai
-		StatusCode  int               `yaml:"status_code"`
-		ContentType string            `yaml:"content_type"`
-		Headers     map[string]string `yaml:"headers"`
-		Prepend     string            `yaml:"prepend"`
-		Append      string            `yaml:"append"`
-		// Request-side transforms: applied by the agent to the OUTGOING beacon
-		// body (and as request headers) and stripped by the server on inbound.
-		// Kept separate from the response-side Prepend/Append so operators can
-		// shape upload and download traffic independently (Cobalt-Strike-style
-		// http-get/http-post prepend/append).
-		RequestPrepend string            `yaml:"request_prepend"`
-		RequestAppend  string            `yaml:"request_append"`
-		RequestHeaders map[string]string `yaml:"request_headers"`
-		// Placements: JSON array [{target,chain}] cover copies, e.g.
-		// [{"target":"cookie:SESSION","chain":"base64"}].
-		Placements string `yaml:"placements"`
-		// RespJitterMs caps the random per-beacon reply delay (0..N ms) that
-		// decorrelates response timing. 0 disables. Applies to beacon replies
-		// on HTTP/TCP/UDP transports.
-		RespJitterMs int `yaml:"resp_jitter_ms"`
-	} `yaml:"malleable"`
-
 	AI struct {
 		Enabled bool `yaml:"enabled"`
 		// Provider names are NOT listed here on purpose: the accepted set lives
@@ -278,6 +253,50 @@ type Config struct {
 	} `yaml:"integrations"`
 
 	Listeners ListenersConfig `yaml:"listeners"`
+
+	// PayloadHost serves generated one-liner payloads from a dedicated
+	// read-only HTTP listener, so download URLs never expose the console port
+	// or the payload path. Disabled by default.
+	PayloadHost struct {
+		Enabled bool   `yaml:"enabled"`
+		Addr    string `yaml:"addr"`        // bind address, e.g. "0.0.0.0:8082"
+		Host    string `yaml:"public_host"` // optional host[:port] override used in URLs
+		Prefix  string `yaml:"prefix"`      // first URL path segment (default "s")
+		// URLTTLHours expires hosted download URLs after this many hours.
+		// 0 (default) keeps links valid while the payload file exists.
+		URLTTLHours int `yaml:"url_ttl_hours"`
+		// DecoyTitle is the <title> of the decoy page served for every
+		// unknown path, so probes cannot distinguish the service role.
+		DecoyTitle string `yaml:"decoy_title"`
+	} `yaml:"payload_host"`
+
+	// MCP exposes the operator tool registry over the Model Context Protocol
+	// on a dedicated listener. Disabled by default and requires a token.
+	MCP struct {
+		Enabled       bool     `yaml:"enabled"`
+		Bind          string   `yaml:"bind"` // default 127.0.0.1:18082
+		Token         string   `yaml:"token"`
+		AllowedCIDRs  []string `yaml:"allowed_cidrs"`
+		Origins       []string `yaml:"origins"`
+		RatePerMin    int      `yaml:"rate_per_minute"`
+		MaxConcurrent int      `yaml:"max_concurrent"`
+		// AllowedTools limits the exposed set; empty means only tools whose
+		// registry risk is "read". Tools are referenced by the same names
+		// the built-in AI uses.
+		AllowedTools []string `yaml:"allowed_tools"`
+	} `yaml:"mcp"`
+
+	// RuntimeModules stores operator-supplied in-memory modules delivered to
+	// agents on demand (exec_module). Modules are verified by digest before
+	// dispatch and require an explicit approval for any non-read tier.
+	RuntimeModules struct {
+		Enabled bool   `yaml:"enabled"`
+		Dir     string `yaml:"dir"`
+		// TokenTTLSeconds bounds the single-use dispatch token lifetime (default 120s).
+		TokenTTLSeconds int `yaml:"token_ttl_seconds"`
+		// MaxModuleBytes caps an uploaded module (default 32 MiB).
+		MaxModuleBytes int64 `yaml:"max_module_bytes"`
+	} `yaml:"runtime_modules"`
 
 	// Allow external programs to write plain SOCKS5 operations server -> agent
 	Socks struct {
@@ -397,7 +416,7 @@ func DefaultConfig() *Config {
 	cfg.Server.TCPEnabled = false
 	cfg.Server.TCPAddr = ""
 	cfg.Server.SMBEnabled = false
-	cfg.Server.SMBPipe = "sovereign"
+	cfg.Server.SMBPipe = "zshell"
 	cfg.Server.DNSEnabled = false
 	cfg.Server.DNSDomain = ""
 	cfg.Server.DNSAddr = ":53"
@@ -410,7 +429,7 @@ func DefaultConfig() *Config {
 	cfg.Server.SSHEnabled = false
 	cfg.Server.SSHPort = 2222
 	cfg.Server.SSHAddr = ""
-	cfg.Server.SSHUser = "sovereign"
+	cfg.Server.SSHUser = "zshell"
 	cfg.Server.SSHPassword = ""
 	cfg.Server.SSHKeyAuth = true
 	cfg.Server.DataDir = "data"
@@ -453,7 +472,7 @@ func DefaultConfig() *Config {
 	cfg.WebRTC.Enabled = false
 	cfg.WebRTC.TurnAddr = ":3478"
 	cfg.WebRTC.PublicIP = ""
-	cfg.WebRTC.Realm = "sovereign"
+	cfg.WebRTC.Realm = "zshell"
 	cfg.WebRTC.RelayMinPort = 49152
 	cfg.WebRTC.RelayMaxPort = 65535
 	cfg.WebRTC.SessionTTLSeconds = 3600
@@ -466,7 +485,7 @@ func DefaultConfig() *Config {
 	// mimikatz, kerberoast, dpapi_*) and destructive delete.
 	cfg.Security.RequireApproval = true
 
-	cfg.Database.Path = filepath.Join(cfg.Server.DataDir, "db", "sovereign.db")
+	cfg.Database.Path = filepath.Join(cfg.Server.DataDir, "db", "zshell.db")
 	cfg.Database.Driver = "sqlite"
 	cfg.Server.CertFile = filepath.Join(cfg.Server.DataDir, "server.crt")
 	cfg.Server.KeyFile = filepath.Join(cfg.Server.DataDir, "server.key")
@@ -489,13 +508,6 @@ func DefaultConfig() *Config {
 	cfg.PasswordPolicy.RequireSymbol = false
 	cfg.PasswordPolicy.MaxAge = 0
 
-	cfg.Malleable.Enabled = false
-	cfg.Malleable.StatusCode = 200
-	cfg.Malleable.ContentType = "application/json"
-	cfg.Malleable.RespJitterMs = 150
-	cfg.Malleable.Headers = map[string]string{
-		"Server": "nginx/1.24.0",
-	}
 	cfg.AI.Enabled = false
 	cfg.AI.Provider = "deepseek"
 	cfg.AI.Model = "deepseek-chat"
@@ -568,7 +580,7 @@ func isWeakSecret(s string) bool {
 		return true
 	}
 	weak := []string{
-		"sovereign_secret_key_change_this_in_production",
+		"zshell_secret_key_change_this_in_production",
 		"change_me", "changeme", "change_this", "secret", "password", "admin",
 		"jwt_secret", "your_secret_here", "todo", "placeholder", "redacted",
 		"replace_in_production", "replace_me",
@@ -621,7 +633,7 @@ func isWeakDefaultPassword(s string) bool {
 	lower := strings.ToLower(s)
 	weak := []string{
 		"admin", "password", "changeme", "change_me", "123456", "12345678",
-		"qwerty", "letmein", "welcome", "sovereign", "default", "test",
+		"qwerty", "letmein", "welcome", "zshell", "default", "test",
 	}
 	for _, w := range weak {
 		if strings.Contains(lower, w) {
@@ -715,12 +727,12 @@ func applyDataDirEnv(cfg *Config) {
 	oldDir := cfg.Server.DataDir
 	rebase := func(path *string, suffix string) {
 		// Compare normalized forms: YAML on Windows commonly carries
-		// "data/db/sovereign.db" while filepath.Join produces backslashes.
+		// "data/db/zshell.db" while filepath.Join produces backslashes.
 		if *path == "" || filepath.Clean(*path) == filepath.Clean(filepath.Join(oldDir, suffix)) {
 			*path = filepath.Join(dir, suffix)
 		}
 	}
-	rebase(&cfg.Database.Path, filepath.Join("db", "sovereign.db"))                            // check:runtime-paths-ok a relative DEFAULT that is immediately rebased onto the config file's directory
+	rebase(&cfg.Database.Path, filepath.Join("db", "zshell.db"))                               // check:runtime-paths-ok a relative DEFAULT that is immediately rebased onto the config file's directory
 	rebase(&cfg.Backup.RestoreCheckpoint, filepath.Join("backups", "restore-checkpoint.json")) // check:runtime-paths-ok rebase default, never read as a standalone relative path
 	rebase(&cfg.Server.CertFile, "server.crt")
 	rebase(&cfg.Server.KeyFile, "server.key")
@@ -1102,12 +1114,6 @@ func (c *Config) Validate() error {
 	if c.RateLimit.ExtC2.APIToken == "" {
 		slog.Warn("rate_limit.extc2.api_token is empty — a random token will be auto-generated on startup")
 	}
-	if c.Malleable.Enabled && c.Malleable.StatusCode != 0 && (c.Malleable.StatusCode < 100 || c.Malleable.StatusCode > 599) {
-		errs = append(errs, errors.New("malleable.status_code must be between 100 and 599 or 0 for default"))
-	}
-	if c.Malleable.RespJitterMs < 0 || c.Malleable.RespJitterMs > 5000 {
-		errs = append(errs, errors.New("malleable.resp_jitter_ms must be between 0 and 5000"))
-	}
 	if p := c.TLSFingerprint.JA3Profile; p != "" && p != "random" && p != "chrome" && p != "firefox" && p != "edge" && p != "safari" {
 		errs = append(errs, errors.New("tls_fingerprint.ja3_profile must be empty, random, chrome, firefox, edge or safari"))
 	}
@@ -1203,6 +1209,34 @@ func (c *Config) Validate() error {
 			errs = append(errs, errors.New("crypto.update_signing_key must be a valid hex string"))
 		}
 	}
+	if c.PayloadHost.Enabled {
+		if strings.TrimSpace(c.PayloadHost.Addr) == "" {
+			errs = append(errs, errors.New("payload_host.addr is required when payload_host.enabled is true"))
+		}
+		if c.PayloadHost.URLTTLHours < 0 || c.PayloadHost.URLTTLHours > 8760 {
+			errs = append(errs, errors.New("payload_host.url_ttl_hours must be between 0 and 8760"))
+		}
+	}
+	if c.MCP.Enabled {
+		if strings.TrimSpace(c.MCP.Bind) == "" {
+			errs = append(errs, errors.New("mcp.bind is required when mcp.enabled is true"))
+		}
+		if strings.TrimSpace(c.MCP.Token) == "" {
+			errs = append(errs, errors.New("mcp.token is required when mcp.enabled is true"))
+		}
+		if c.MCP.RatePerMin < 0 {
+			errs = append(errs, errors.New("mcp.rate_per_minute must be >= 0"))
+		}
+		if c.MCP.MaxConcurrent < 0 || c.MCP.MaxConcurrent > 64 {
+			errs = append(errs, errors.New("mcp.max_concurrent must be between 0 and 64"))
+		}
+	}
+	if c.RuntimeModules.TokenTTLSeconds < 0 || c.RuntimeModules.TokenTTLSeconds > 3600 {
+		errs = append(errs, errors.New("runtime_modules.token_ttl_seconds must be between 0 and 3600"))
+	}
+	if c.RuntimeModules.MaxModuleBytes < 0 || c.RuntimeModules.MaxModuleBytes > 256<<20 {
+		errs = append(errs, errors.New("runtime_modules.max_module_bytes must be between 0 and 256 MiB"))
+	}
 
 	return errors.Join(errs...)
 }
@@ -1247,7 +1281,6 @@ func (c *Config) CopyFrom(src *Config) {
 	c.Auth = src.Auth
 	c.PasswordPolicy = src.PasswordPolicy
 	c.Crypto = src.Crypto
-	c.Malleable = src.Malleable
 	c.AI = src.AI
 	c.Logging = src.Logging
 	c.SIEM = src.SIEM
@@ -1257,6 +1290,9 @@ func (c *Config) CopyFrom(src *Config) {
 	c.Security = src.Security
 	c.Monitoring = src.Monitoring
 	c.Listeners = src.Listeners
+	c.PayloadHost = src.PayloadHost
+	c.MCP = src.MCP
+	c.RuntimeModules = src.RuntimeModules
 	c.Roe = src.Roe
 	c.TLSFingerprint = src.TLSFingerprint
 	// These four were missing, so a hot reload reported success while these sections

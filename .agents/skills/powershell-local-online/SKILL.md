@@ -1,6 +1,6 @@
 ---
 name: powershell-local-online
-description: "Bring a Sovereign agent online on THIS machine through PowerShell, end to end: log in with the CSRF double-submit, create a loopback HTTP listener, build/download a real Go agent, launch it with a PowerShell download cradle, and confirm it is online with a shell round-trip. Use when the operator says \"PowerShell 上线\", \"本机上线\", \"bring an agent up locally\", or wants to smoke-test the whole beacon path without a target VM. Trigger words: powershell上线, 本机上线, local beacon, loopback listener, PS1 载荷."
+description: "Bring a Zshell agent online on THIS machine through PowerShell, end to end: log in with the CSRF double-submit, create a loopback HTTP listener, build/download a real Go agent, launch it with a PowerShell download cradle, and confirm it is online with a shell round-trip. Use when the operator says \"PowerShell 上线\", \"本机上线\", \"bring an agent up locally\", or wants to smoke-test the whole beacon path without a target VM. Trigger words: powershell上线, 本机上线, local beacon, loopback listener, PS1 载荷."
 ---
 
 # PowerShell 本机上线
@@ -19,7 +19,7 @@ $ curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/api/v1/be
     -H 'Content-Type: application/json' \
     -d '{"uuid":"11111111-1111-1111-1111-111111111111","ts":<now>,"info":{"hostname":"local"},"results":[]}'
 400
-# logs/sovereign.log:
+# logs/zshell.log:
 # WARN Beacon rejected: plaintext frame not allowed agent_id=11111111-1111-1111-1111-111111111111
 ```
 
@@ -80,8 +80,8 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 
 ```powershell
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = '.\sovereign-server.exe'
-$psi.Arguments = '-config config.yaml -log-file logs\sovereign.log'
+$psi.FileName = '.\zshell-server.exe'
+$psi.Arguments = '-config config.yaml -log-file logs\zshell.log'
 $psi.WorkingDirectory = (Get-Location).Path
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
@@ -108,19 +108,19 @@ $psi.EnvironmentVariables['GOTMPDIR'] = "$((Get-Location).Path)\data\tmp"
 - 脚本自己只用 `curl.exe` 和 REST。
 
 > 反面例子：直接双击，或用 WMI `Win32_Process.Create`、`Start-Process` 不带
-> `-WindowStyle Hidden` 启动控制台程序（`sovereign-server.exe` 就是），
+> `-WindowStyle Hidden` 启动控制台程序（`zshell-server.exe` 就是），
 > 都会弹一个控制台窗口。用上面的 `ProcessStartInfo` 形式。
 
 手工等价步骤（脚本失败时按这个排查）：
 
-1. **登录并取 CSRF。** 登录成功是 302。CSRF 是双提交：`sovereign_csrf` cookie 与
+1. **登录并取 CSRF。** 登录成功是 302。CSRF 是双提交：`zshell_csrf` cookie 与
    `X-CSRF-Token` 头都要是会话派生的同一个值，只在**认证后的 GET** 之后才稳定：
 
    ```powershell
    curl.exe -s -c jar.txt -o NUL -w '%{http_code}' `
      -H 'Accept: application/json' -d 'username=admin&password=<pw>' http://127.0.0.1:8000/api/login
    curl.exe -s -b jar.txt -c jar.txt -H 'Accept: application/json' http://127.0.0.1:8000/api/me
-   # 从 jar.txt 里取 sovereign_csrf 的值，后面所有写请求带 -H "X-CSRF-Token: <value>"
+   # 从 jar.txt 里取 zshell_csrf 的值，后面所有写请求带 -H "X-CSRF-Token: <value>"
    ```
 
 2. **建回环监听器。** `scheme` 必须是服务端真的会 bind 的值（`http`/`https`/`tcp`/`dns`/`icmp`），
@@ -175,10 +175,10 @@ $psi.EnvironmentVariables['GOTMPDIR'] = "$((Get-Location).Path)\data\tmp"
 ## 本机专属注意事项
 
 - 监听器绑 `127.0.0.1`：不触发防火墙、不出网，属于合法实验；绑 `0.0.0.0` 前先确认 ROE。
-- 一台机器只认一个 `sovereign_uuid.txt`（`%TEMP%`）：重复上线会复用旧 UUID，想模拟新主机就清掉它。
+- 一台机器只认一个 `zshell_uuid.txt`（`%TEMP%`）：重复上线会复用旧 UUID，想模拟新主机就清掉它。
 - 本机最快的一次验证是 `scripts/e2e-agent-local.ps1`（自带一次性服务端 + 断言），
   它使用临时 SQLite 文件，无需安装任何外部数据库。
-- 失败先看 `logs/sovereign.log`：beacon 拒绝原因（时间窗、plaintext、secret_id、seq）只在那里，
+- 失败先看 `logs/zshell.log`：beacon 拒绝原因（时间窗、plaintext、secret_id、seq）只在那里，
   HTTP 响应一律是笼统的 400/401。
 
 ## 验收清单

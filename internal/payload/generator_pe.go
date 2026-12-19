@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 // finalizePE applies the full per-build PE forensic randomization pipeline:

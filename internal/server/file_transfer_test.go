@@ -20,10 +20,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/r0si/sovereign/internal/config"
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 	"gorm.io/gorm"
 )
 

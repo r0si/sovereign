@@ -1,13 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"regexp"
 	"strings"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 var ipv4InText = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
@@ -105,64 +106,130 @@ func (s *Server) checkRoE(agentID, taskType, command, data, path string) error {
 // empty strings parse to nil and are skipped, so a zero-valued agent (row
 // not found) is equivalent to the not-found case in checkRoE.
 func (s *Server) checkRoELoaded(agent db.Implant, taskType, command, data, path string) error {
-	roe := s.roeConfig()
-	if !roe.enabled {
-		return nil
+	decision := evaluateRoE(s.roeConfig(), agent, taskType, command, data, path)
+	if len(decision.Violations) > 0 {
+		return errors.New(decision.Violations[0].Message)
 	}
-	if roeAlwaysAllowed[taskType] {
-		return nil
-	}
+	return nil
+}
 
+// roeTarget is one extracted target (IP or hostname) from the task's
+// free-text fields. Source records which field it came from so a preflight
+// answer can point the operator at the offending argument.
+type roeTarget struct {
+	Kind   string `json:"kind"` // ip, domain
+	Value  string `json:"value"`
+	Source string `json:"source"` // command, data, path
+}
+
+// roeVerdict is the structured result of evaluating the RoE rules. The
+// legacy checkRoELoaded returns the first violation's Message verbatim, so
+// evaluation and enforcement share one implementation and cannot drift.
+type roeVerdict struct {
+	Enabled    bool                  `json:"enabled"`
+	Scoped     bool                  `json:"scoped"`
+	Always     bool                  `json:"always_allowed,omitempty"`
+	Allowed    bool                  `json:"allowed"`
+	RuleID     string                `json:"rule_id,omitempty"` // first violation rule, for preflight classification
+	Message    string                `json:"message,omitempty"`
+	AgentIPs   []string              `json:"agent_ips,omitempty"`
+	Targets    []roeTarget           `json:"targets,omitempty"`
+	Violations []roeVerdictViolation `json:"violations,omitempty"`
+}
+
+type roeVerdictViolation struct {
+	Rule    string `json:"rule"`
+	Message string `json:"message"`
+	Target  string `json:"target"`
+}
+
+// roeTargets extracts IPs (v4 + v6) and hostnames from the three free-text
+// fields, tagging each with its source field.
+func roeTargets(command, data, path string) []roeTarget {
+	fields := []struct{ name, text string }{{"command", command}, {"data", data}, {"path", path}}
+	var out []roeTarget
+	seen := make(map[string]struct{})
+	for _, f := range fields {
+		for _, m := range ipv4InText.FindAllString(f.text, -1) {
+			if ip := net.ParseIP(m); ip != nil {
+				k := "ip:" + ip.String()
+				if _, ok := seen[k]; !ok {
+					seen[k] = struct{}{}
+					out = append(out, roeTarget{Kind: "ip", Value: ip.String(), Source: f.name})
+				}
+			}
+		}
+		for _, m := range ipv6InText.FindAllString(f.text, -1) {
+			m = strings.SplitN(m, "%", 2)[0] // strip zone id
+			if ip := net.ParseIP(m); ip != nil {
+				k := "ip:" + ip.String()
+				if _, ok := seen[k]; !ok {
+					seen[k] = struct{}{}
+					out = append(out, roeTarget{Kind: "ip", Value: ip.String(), Source: f.name})
+				}
+			}
+		}
+		for _, h := range hostInText.FindAllString(f.text, -1) {
+			k := "domain:" + strings.ToLower(h)
+			if _, ok := seen[k]; !ok {
+				seen[k] = struct{}{}
+				out = append(out, roeTarget{Kind: "domain", Value: h, Source: f.name})
+			}
+		}
+	}
+	return out
+}
+
+// roeVerdicts returns every applicable violation in the order the enforcing
+// gate checks them (agent IPs first, then target IPs, then domains).
+func roeVerdicts(roe roeConfig, agent db.Implant, scoped bool, targets []roeTarget) (violations []roeVerdictViolation) {
 	deny := parseCIDRs(roe.deny)
 	allow := parseCIDRs(roe.allow)
 	denyDomains := normalizeDomains(roe.denyDomains)
 	allowDomains := normalizeDomains(roe.allowDomains)
-
 	for _, ipStr := range []string{agent.PublicIP, agent.IP} {
 		ip := net.ParseIP(strings.TrimSpace(ipStr))
 		if ip == nil {
 			continue
 		}
 		if cidrContains(deny, ip) {
-			return fmt.Errorf("RoE: agent IP %s is in a denied CIDR", ip)
+			violations = append(violations, roeVerdictViolation{Rule: "agent_ip_denied",
+				Message: fmt.Sprintf("RoE: agent IP %s is in a denied CIDR", ip), Target: ip.String()})
 		}
-		if len(allow) > 0 && !cidrContains(allow, ip) && roeScoped(taskType) {
-			return fmt.Errorf("RoE: agent IP %s is outside the allowed CIDRs", ip)
-		}
-	}
-
-	if !roeScoped(taskType) {
-		return nil
-	}
-	fields := command + "\x00" + data + "\x00" + path
-	// IP targets (v4 + v6) across all free-text fields, not just Command.
-	seen := make(map[string]struct{})
-	for _, m := range ipv4InText.FindAllString(fields, -1) {
-		if ip := net.ParseIP(m); ip != nil {
-			seen[ip.String()] = struct{}{}
+		if len(allow) > 0 && !cidrContains(allow, ip) && scoped {
+			violations = append(violations, roeVerdictViolation{Rule: "agent_ip_outside_allowlist",
+				Message: fmt.Sprintf("RoE: agent IP %s is outside the allowed CIDRs", ip), Target: ip.String()})
 		}
 	}
-	for _, m := range ipv6InText.FindAllString(fields, -1) {
-		m = strings.SplitN(m, "%", 2)[0] // strip zone id
-		if ip := net.ParseIP(m); ip != nil {
-			seen[ip.String()] = struct{}{}
-		}
+	if !scoped {
+		return violations
 	}
-	for ipStr := range seen {
-		ip := net.ParseIP(ipStr)
+	for _, t := range targets {
+		if t.Kind != "ip" {
+			continue
+		}
+		ip := net.ParseIP(t.Value)
+		if ip == nil {
+			continue
+		}
 		if cidrContains(deny, ip) {
-			return fmt.Errorf("RoE: target %s is in a denied CIDR", ip)
+			violations = append(violations, roeVerdictViolation{Rule: "target_ip_denied",
+				Message: fmt.Sprintf("RoE: target %s is in a denied CIDR", ip), Target: t.Value})
 		}
 		if len(allow) > 0 && !cidrContains(allow, ip) {
-			return fmt.Errorf("RoE: target %s is outside the allowed CIDRs", ip)
+			violations = append(violations, roeVerdictViolation{Rule: "target_ip_outside_allowlist",
+				Message: fmt.Sprintf("RoE: target %s is outside the allowed CIDRs", ip), Target: t.Value})
 		}
 	}
-	// Hostname targets: suffix match against domain lists.
-	for _, h := range hostInText.FindAllString(fields, -1) {
-		host := strings.ToLower(h)
+	for _, t := range targets {
+		if t.Kind != "domain" {
+			continue
+		}
+		host := strings.ToLower(t.Value)
 		for _, d := range denyDomains {
 			if host == d || strings.HasSuffix(host, "."+d) {
-				return fmt.Errorf("RoE: target %s matches denied domain %s", h, d)
+				violations = append(violations, roeVerdictViolation{Rule: "target_domain_denied",
+					Message: fmt.Sprintf("RoE: target %s matches denied domain %s", t.Value, d), Target: t.Value})
 			}
 		}
 		if len(allowDomains) > 0 {
@@ -174,11 +241,40 @@ func (s *Server) checkRoELoaded(agent db.Implant, taskType, command, data, path 
 				}
 			}
 			if !matched {
-				return fmt.Errorf("RoE: target %s is outside the allowed domains", h)
+				violations = append(violations, roeVerdictViolation{Rule: "target_domain_outside_allowlist",
+					Message: fmt.Sprintf("RoE: target %s is outside the allowed domains", t.Value), Target: t.Value})
 			}
 		}
 	}
-	return nil
+	return violations
+}
+
+// evaluateRoE is the pure Rules-of-Engagement evaluation shared by the
+// enforcement gate and the preflight preview.
+func evaluateRoE(roe roeConfig, agent db.Implant, taskType, command, data, path string) roeVerdict {
+	verdict := roeVerdict{Enabled: roe.enabled, Allowed: true, Scoped: roeScoped(taskType)}
+	if !roe.enabled {
+		return verdict
+	}
+	if roeAlwaysAllowed[taskType] {
+		verdict.Always = true
+		return verdict
+	}
+	for _, ipStr := range []string{agent.PublicIP, agent.IP} {
+		if ip := net.ParseIP(strings.TrimSpace(ipStr)); ip != nil {
+			verdict.AgentIPs = append(verdict.AgentIPs, ip.String())
+		}
+	}
+	targets := roeTargets(command, data, path)
+	verdict.Targets = targets
+	violations := roeVerdicts(roe, agent, verdict.Scoped, targets)
+	verdict.Violations = violations
+	if len(violations) > 0 {
+		verdict.Allowed = false
+		verdict.RuleID = violations[0].Rule
+		verdict.Message = violations[0].Message
+	}
+	return verdict
 }
 
 // normalizeDomains lower-cases and trims domain list entries, dropping

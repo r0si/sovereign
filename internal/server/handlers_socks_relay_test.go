@@ -14,9 +14,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // TestSocksOutboundOverflowClosesConn proves a connection whose unsent

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
-	fc2crypto "github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/config"
+	fc2crypto "github.com/r0si/zshell/internal/crypto"
 )
 
 // TestServeNegotiatesHTTP2OnTheTLSListener pins the reason the listener uses

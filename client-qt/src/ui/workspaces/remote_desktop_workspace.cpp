@@ -5,6 +5,7 @@
 #include "ui/theme/theme_tokens.h"
 #include "ui/workspaces/screen_canvas_widget.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QFileDialog>
@@ -15,7 +16,9 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QTimer>
@@ -24,7 +27,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 QString formatHttpError(int status, const QString& err) {
@@ -138,31 +141,31 @@ RemoteDesktopWorkspace::~RemoteDesktopWorkspace() {
 
 void RemoteDesktopWorkspace::setupUi() {
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(10, 8, 10, 8);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(16, 12, 16, 14);
+    rootLayout->setSpacing(10);
 
     auto* toolbar = new QFrame(this);
     toolbar->setProperty("panel", QStringLiteral("surface"));
     auto* tbLayout = new QHBoxLayout(toolbar);
-    tbLayout->setContentsMargins(8, 6, 8, 6);
-    tbLayout->setSpacing(6);
+    tbLayout->setContentsMargins(10, 8, 10, 8);
+    tbLayout->setSpacing(8);
 
     m_startBtn = new QPushButton(tr("开始监控"), toolbar);
     m_startBtn->setObjectName(QStringLiteral("screenStartBtn"));
     m_startBtn->setProperty("variant", QStringLiteral("primary"));
-    m_startBtn->setFixedHeight(26);
+    m_startBtn->setFixedHeight(30);
     connect(m_startBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::startMonitoring);
     tbLayout->addWidget(m_startBtn);
 
     m_stopBtn = new QPushButton(tr("停止监控"), toolbar);
     m_stopBtn->setObjectName(QStringLiteral("screenStopBtn"));
-    m_stopBtn->setFixedHeight(26);
+    m_stopBtn->setFixedHeight(30);
     connect(m_stopBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::stopMonitoring);
     tbLayout->addWidget(m_stopBtn);
 
     m_snapshotBtn = new QPushButton(tr("单次截屏"), toolbar);
     m_snapshotBtn->setObjectName(QStringLiteral("screenSnapshotBtn"));
-    m_snapshotBtn->setFixedHeight(26);
+    m_snapshotBtn->setFixedHeight(30);
     connect(m_snapshotBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::requestSingleScreenshot);
     tbLayout->addWidget(m_snapshotBtn);
 
@@ -172,7 +175,7 @@ void RemoteDesktopWorkspace::setupUi() {
 
     m_intervalCombo = new QComboBox(toolbar);
     m_intervalCombo->setObjectName(QStringLiteral("screenIntervalCombo"));
-    m_intervalCombo->setFixedHeight(26);
+    m_intervalCombo->setFixedHeight(30);
     m_intervalCombo->addItem(tr("1 秒/帧"), QStringLiteral("1"));
     m_intervalCombo->addItem(tr("2 秒/帧"), QStringLiteral("2"));
     m_intervalCombo->addItem(tr("5 秒/帧"), QStringLiteral("5"));
@@ -186,7 +189,7 @@ void RemoteDesktopWorkspace::setupUi() {
 
     m_qualityCombo = new QComboBox(toolbar);
     m_qualityCombo->setObjectName(QStringLiteral("screenQualityCombo"));
-    m_qualityCombo->setFixedHeight(26);
+    m_qualityCombo->setFixedHeight(30);
     m_qualityCombo->addItem(tr("低 (low)"), QStringLiteral("low"));
     m_qualityCombo->addItem(tr("中 (medium)"), QStringLiteral("medium"));
     m_qualityCombo->addItem(tr("高 (high)"), QStringLiteral("high"));
@@ -198,15 +201,36 @@ void RemoteDesktopWorkspace::setupUi() {
     m_inputToggleBtn->setProperty("chip", true);
     m_inputToggleBtn->setText(tr("键鼠控制"));
     m_inputToggleBtn->setCheckable(true);
-    m_inputToggleBtn->setFixedHeight(26);
+    m_inputToggleBtn->setFixedHeight(30);
     connect(m_inputToggleBtn, &QToolButton::toggled, this, &RemoteDesktopWorkspace::onInputToggled);
     tbLayout->addWidget(m_inputToggleBtn);
 
     m_saveBtn = new QPushButton(tr("保存截屏"), toolbar);
     m_saveBtn->setObjectName(QStringLiteral("screenSaveBtn"));
-    m_saveBtn->setFixedHeight(26);
+    m_saveBtn->setFixedHeight(30);
     connect(m_saveBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::saveScreenshot);
     tbLayout->addWidget(m_saveBtn);
+
+    // Server-side screen recording (POST /agents/:id/screen_record). Recording
+    // is independent of the snapshot polling loop: start/stop only dispatch the
+    // screen_record_start / screen_record_stop tasks.
+    m_recordStartBtn = new QPushButton(tr("开始录屏"), toolbar);
+    m_recordStartBtn->setObjectName(QStringLiteral("screenRecordStartBtn"));
+    m_recordStartBtn->setFixedHeight(30);
+    connect(m_recordStartBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::startScreenRecording);
+    tbLayout->addWidget(m_recordStartBtn);
+
+    m_recordStopBtn = new QPushButton(tr("停止录屏"), toolbar);
+    m_recordStopBtn->setObjectName(QStringLiteral("screenRecordStopBtn"));
+    m_recordStopBtn->setFixedHeight(30);
+    m_recordStopBtn->setEnabled(false);
+    connect(m_recordStopBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::stopScreenRecording);
+    tbLayout->addWidget(m_recordStopBtn);
+
+    m_recordStatusLabel = new QLabel(tr("未录制"), toolbar);
+    m_recordStatusLabel->setObjectName(QStringLiteral("screenRecordStatus"));
+    m_recordStatusLabel->setProperty("role", QStringLiteral("muted"));
+    tbLayout->addWidget(m_recordStatusLabel);
 
     tbLayout->addStretch(1);
 
@@ -247,11 +271,766 @@ void RemoteDesktopWorkspace::setupUi() {
             this, &RemoteDesktopWorkspace::onCanvasFrameUpdated);
 
     rootLayout->addWidget(m_canvas, 1);
+
+    // One-way operator notice composer (remote_message). It is independent of
+    // the screen polling path: sending a notice never starts or stops capture.
+    auto* msgPanel = new QFrame(this);
+    msgPanel->setObjectName(QStringLiteral("screenMessagePanel"));
+    msgPanel->setProperty("panel", QStringLiteral("surface"));
+    auto* msgLayout = new QHBoxLayout(msgPanel);
+    msgLayout->setContentsMargins(10, 8, 10, 8);
+    msgLayout->setSpacing(8);
+
+    auto* msgTitleLbl = new QLabel(tr("消息"), msgPanel);
+    msgTitleLbl->setProperty("role", QStringLiteral("secondary"));
+    msgLayout->addWidget(msgTitleLbl);
+
+    m_msgTitleEdit = new QLineEdit(msgPanel);
+    m_msgTitleEdit->setObjectName(QStringLiteral("screenMessageTitleEdit"));
+    m_msgTitleEdit->setPlaceholderText(tr("标题（可选，如 IT 通知）"));
+    m_msgTitleEdit->setFixedHeight(30);
+    msgLayout->addWidget(m_msgTitleEdit);
+
+    m_msgTextEdit = new QPlainTextEdit(msgPanel);
+    m_msgTextEdit->setObjectName(QStringLiteral("screenMessageTextEdit"));
+    m_msgTextEdit->setPlaceholderText(tr("单向通知正文（≤1024 字节）..."));
+    m_msgTextEdit->setFixedHeight(56);
+    msgLayout->addWidget(m_msgTextEdit, 1);
+
+    m_msgSendBtn = new QPushButton(tr("发送消息"), msgPanel);
+    m_msgSendBtn->setObjectName(QStringLiteral("screenMessageSendBtn"));
+    m_msgSendBtn->setFixedHeight(30);
+    connect(m_msgSendBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::sendRemoteMessage);
+    msgLayout->addWidget(m_msgSendBtn);
+
+    m_msgStatusLabel = new QLabel(tr("未发送"), msgPanel);
+    m_msgStatusLabel->setObjectName(QStringLiteral("screenMessageStatus"));
+    m_msgStatusLabel->setProperty("role", QStringLiteral("secondary"));
+    msgLayout->addWidget(m_msgStatusLabel);
+
+    rootLayout->addWidget(msgPanel);
+
+    // Hidden desktop session row (CreateDesktopW on Windows via
+    // POST /agents/:id/hidden_desktop). Separate from the snapshot canvas:
+    // starting/stopping a hidden desktop never touches the poll loop.
+    auto* hiddenPanel = new QFrame(this);
+    hiddenPanel->setObjectName(QStringLiteral("screenHiddenDesktopPanel"));
+    hiddenPanel->setProperty("panel", QStringLiteral("surface"));
+    auto* hiddenLayout = new QHBoxLayout(hiddenPanel);
+    hiddenLayout->setContentsMargins(10, 8, 10, 8);
+    hiddenLayout->setSpacing(8);
+
+    auto* hiddenLbl = new QLabel(tr("隐藏桌面"), hiddenPanel);
+    hiddenLbl->setProperty("role", QStringLiteral("secondary"));
+    hiddenLayout->addWidget(hiddenLbl);
+
+    m_hiddenProgramEdit = new QLineEdit(hiddenPanel);
+    m_hiddenProgramEdit->setObjectName(QStringLiteral("screenHiddenProgramEdit"));
+    m_hiddenProgramEdit->setPlaceholderText(tr("程序（留空默认 explorer.exe）"));
+    m_hiddenProgramEdit->setFixedHeight(30);
+    hiddenLayout->addWidget(m_hiddenProgramEdit);
+
+    m_hiddenArgsEdit = new QLineEdit(hiddenPanel);
+    m_hiddenArgsEdit->setObjectName(QStringLiteral("screenHiddenArgsEdit"));
+    m_hiddenArgsEdit->setPlaceholderText(tr("参数（可选，不经 shell）"));
+    m_hiddenArgsEdit->setFixedHeight(30);
+    hiddenLayout->addWidget(m_hiddenArgsEdit, 1);
+
+    m_hiddenDesktopIdEdit = new QLineEdit(hiddenPanel);
+    m_hiddenDesktopIdEdit->setObjectName(QStringLiteral("screenHiddenDesktopIdEdit"));
+    m_hiddenDesktopIdEdit->setPlaceholderText(tr("桌面 ID（停止时可选，hd-N）"));
+    m_hiddenDesktopIdEdit->setFixedHeight(30);
+    hiddenLayout->addWidget(m_hiddenDesktopIdEdit);
+
+    m_hiddenStartBtn = new QPushButton(tr("启动隐藏桌面"), hiddenPanel);
+    m_hiddenStartBtn->setObjectName(QStringLiteral("screenHiddenStartBtn"));
+    m_hiddenStartBtn->setFixedHeight(30);
+    connect(m_hiddenStartBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::startHiddenDesktop);
+    hiddenLayout->addWidget(m_hiddenStartBtn);
+
+    m_hiddenStopBtn = new QPushButton(tr("停止隐藏桌面"), hiddenPanel);
+    m_hiddenStopBtn->setObjectName(QStringLiteral("screenHiddenStopBtn"));
+    m_hiddenStopBtn->setFixedHeight(30);
+    m_hiddenStopBtn->setEnabled(false);
+    connect(m_hiddenStopBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::stopHiddenDesktop);
+    hiddenLayout->addWidget(m_hiddenStopBtn);
+
+    m_hiddenStatusLabel = new QLabel(tr("未启动"), hiddenPanel);
+    m_hiddenStatusLabel->setObjectName(QStringLiteral("screenHiddenStatus"));
+    m_hiddenStatusLabel->setProperty("role", QStringLiteral("secondary"));
+    hiddenLayout->addWidget(m_hiddenStatusLabel);
+
+    rootLayout->addWidget(hiddenPanel);
+
+    // Remote chat session panel (POST /agents/:id/remote_chat op=open|send|close).
+    // The agent creates a topmost window on the target; each op returns a task
+    // id that is polled via GET /agents/:id/tasks/:taskId and its output is
+    // appended to the read-only transcript below.
+    auto* chatPanel = new QFrame(this);
+    chatPanel->setObjectName(QStringLiteral("screenChatPanel"));
+    chatPanel->setProperty("panel", QStringLiteral("surface"));
+    auto* chatLayout = new QVBoxLayout(chatPanel);
+    chatLayout->setContentsMargins(10, 8, 10, 8);
+    chatLayout->setSpacing(6);
+
+    auto* chatTop = new QHBoxLayout();
+    chatTop->setSpacing(8);
+    auto* chatLbl = new QLabel(tr("远程交谈"), chatPanel);
+    chatLbl->setProperty("role", QStringLiteral("secondary"));
+    chatTop->addWidget(chatLbl);
+
+    m_chatLockCheck = new QCheckBox(tr("锁屏模式"), chatPanel);
+    m_chatLockCheck->setObjectName(QStringLiteral("screenChatLockCheck"));
+    m_chatLockCheck->setToolTip(tr("全屏置顶窗口（不是系统锁屏，Alt+F4 仍可关闭）"));
+    chatTop->addWidget(m_chatLockCheck);
+
+    m_chatOpenBtn = new QPushButton(tr("打开交谈窗口"), chatPanel);
+    m_chatOpenBtn->setObjectName(QStringLiteral("screenChatOpenBtn"));
+    m_chatOpenBtn->setFixedHeight(28);
+    connect(m_chatOpenBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::openRemoteChat);
+    chatTop->addWidget(m_chatOpenBtn);
+
+    m_chatSessionEdit = new QLineEdit(chatPanel);
+    m_chatSessionEdit->setObjectName(QStringLiteral("screenChatSessionEdit"));
+    m_chatSessionEdit->setPlaceholderText(tr("会话 ID（chat-…，open 后自动填入）"));
+    m_chatSessionEdit->setFixedHeight(28);
+    m_chatSessionEdit->setMinimumWidth(200);
+    chatTop->addWidget(m_chatSessionEdit, 1);
+
+    m_chatStatusLabel = new QLabel(tr("未打开"), chatPanel);
+    m_chatStatusLabel->setObjectName(QStringLiteral("screenChatStatus"));
+    m_chatStatusLabel->setProperty("role", QStringLiteral("secondary"));
+    chatTop->addWidget(m_chatStatusLabel);
+    chatLayout->addLayout(chatTop);
+
+    m_chatTranscriptEdit = new QPlainTextEdit(chatPanel);
+    m_chatTranscriptEdit->setObjectName(QStringLiteral("screenChatTranscript"));
+    m_chatTranscriptEdit->setReadOnly(true);
+    m_chatTranscriptEdit->setFont(theme::Tokens::monoFont(8.5));
+    m_chatTranscriptEdit->setFixedHeight(84);
+    m_chatTranscriptEdit->setPlaceholderText(tr("会话记录（只读）：打开/发送/关闭的任务输出会追加在这里"));
+    chatLayout->addWidget(m_chatTranscriptEdit);
+
+    auto* chatBottom = new QHBoxLayout();
+    chatBottom->setSpacing(8);
+    m_chatInputEdit = new QLineEdit(chatPanel);
+    m_chatInputEdit->setObjectName(QStringLiteral("screenChatInputEdit"));
+    m_chatInputEdit->setPlaceholderText(tr("发送到目标窗口的文字（≤1024 字节，可含 |）"));
+    m_chatInputEdit->setFixedHeight(28);
+    chatBottom->addWidget(m_chatInputEdit, 1);
+
+    m_chatSendBtn = new QPushButton(tr("发送"), chatPanel);
+    m_chatSendBtn->setObjectName(QStringLiteral("screenChatSendBtn"));
+    m_chatSendBtn->setFixedHeight(28);
+    m_chatSendBtn->setEnabled(false);
+    connect(m_chatSendBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::sendRemoteChat);
+    chatBottom->addWidget(m_chatSendBtn);
+
+    m_chatCloseBtn = new QPushButton(tr("关闭交谈"), chatPanel);
+    m_chatCloseBtn->setObjectName(QStringLiteral("screenChatCloseBtn"));
+    m_chatCloseBtn->setFixedHeight(28);
+    m_chatCloseBtn->setEnabled(false);
+    connect(m_chatCloseBtn, &QPushButton::clicked, this, &RemoteDesktopWorkspace::closeRemoteChat);
+    chatBottom->addWidget(m_chatCloseBtn);
+    chatLayout->addLayout(chatBottom);
+
+    rootLayout->addWidget(chatPanel);
+
+    m_chatPollTimer = new QTimer(this);
+    m_chatPollTimer->setInterval(700);
+    connect(m_chatPollTimer, &QTimer::timeout, this, &RemoteDesktopWorkspace::pollChatTask);
+}
+
+namespace {
+
+// hiddenProgramOk mirrors the server-side p2HiddenProgramOK: a single path or
+// bare name, <=1024 bytes, no quotes/shell metacharacters.
+bool hiddenProgramOk(const QString& program) {
+    if (program.toUtf8().size() > 1024) {
+        return false;
+    }
+    const QString forbidden = QStringLiteral("\x00\r\n\"'|&;<>%^`");
+    for (const QChar& r : program) {
+        if (forbidden.contains(r)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool hiddenDesktopIdOk(const QString& id) {
+    if (!id.startsWith(QStringLiteral("hd-")) || id.size() < 4 || id.size() > 24) {
+        return false;
+    }
+    for (qsizetype i = 3; i < id.size(); ++i) {
+        const QChar r = id.at(i);
+        if (r < QLatin1Char('0') || r > QLatin1Char('9')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// chatSessionIdOk mirrors the server-side p2SessionIDOK(id, "chat-", 40):
+// prefix "chat-" followed by 1..36 alphanumeric/hyphen/underscore characters.
+bool chatSessionIdOk(const QString& id) {
+    if (!id.startsWith(QStringLiteral("chat-")) || id.size() < 6 || id.size() > 40) {
+        return false;
+    }
+    for (qsizetype i = 5; i < id.size(); ++i) {
+        const QChar r = id.at(i);
+        const bool ok = (r >= QLatin1Char('a') && r <= QLatin1Char('z')) ||
+                        (r >= QLatin1Char('A') && r <= QLatin1Char('Z')) ||
+                        (r >= QLatin1Char('0') && r <= QLatin1Char('9')) ||
+                        r == QLatin1Char('-') || r == QLatin1Char('_');
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+QString extractTaskId(const QJsonObject& obj) {
+    const QJsonValue v = obj.value(QStringLiteral("task_id"));
+    if (v.isString()) return v.toString();
+    if (v.isDouble()) return QString::number(v.toInteger());
+    return {};
+}
+
+// chatOpenSessionId pulls `id=chat-…` out of the agent's remote_chat_open output:
+// "chat opened: id=chat-0123456789abcdef\nwindow=...".
+QString chatOpenSessionId(const QString& output) {
+    const int at = output.indexOf(QStringLiteral("id="));
+    if (at < 0) return {};
+    const QString tail = output.mid(at + 3);
+    int end = 0;
+    while (end < tail.size()) {
+        const QChar c = tail.at(end);
+        if (c.isLetterOrNumber() || c == QLatin1Char('-') || c == QLatin1Char('_')) {
+            ++end;
+        } else {
+            break;
+        }
+    }
+    const QString id = tail.left(end);
+    return chatSessionIdOk(id) ? id : QString{};
+}
+
+} // namespace
+
+void RemoteDesktopWorkspace::sendRemoteMessage() {
+    if (!m_api || m_beacon.id.isEmpty()) {
+        return;
+    }
+    const QString text = m_msgTextEdit ? m_msgTextEdit->toPlainText().trimmed() : QString{};
+    const QString title = m_msgTitleEdit ? m_msgTitleEdit->text().trimmed() : QString{};
+    if (text.isEmpty()) {
+        showErrorBanner(tr("消息正文不能为空"));
+        if (m_msgStatusLabel) m_msgStatusLabel->setText(tr("消息正文为空"));
+        return;
+    }
+    if (text.toUtf8().size() > 1024 || text.contains(QChar(0)) || title.contains(QChar(0))) {
+        showErrorBanner(tr("消息正文过长或包含非法字符（最多 1024 字节）"));
+        if (m_msgStatusLabel) m_msgStatusLabel->setText(tr("消息正文超限"));
+        return;
+    }
+    // The agent truncates the title to 128 bytes; refuse up front instead of
+    // silently shipping a clipped notice.
+    if (title.toUtf8().size() > 128) {
+        showErrorBanner(tr("消息标题过长（最多 128 字节）"));
+        if (m_msgStatusLabel) m_msgStatusLabel->setText(tr("消息标题超限"));
+        return;
+    }
+    clearErrorBanner();
+    QJsonObject payload{
+        {QStringLiteral("text"), text},
+    };
+    if (!title.isEmpty()) {
+        payload.insert(QStringLiteral("title"), title);
+    }
+    if (m_msgSendBtn) m_msgSendBtn->setEnabled(false);
+    if (m_msgStatusLabel) m_msgStatusLabel->setText(tr("发送中..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/remote_message")),
+                    payload,
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (self->m_msgSendBtn) self->m_msgSendBtn->setEnabled(true);
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            if (self->m_msgStatusLabel) self->m_msgStatusLabel->setText(tr("发送失败：%1").arg(detail));
+                            self->showErrorBanner(tr("发送消息失败: %1").arg(detail));
+                            return;
+                        }
+                        if (self->m_msgStatusLabel) self->m_msgStatusLabel->setText(tr("已提交消息"));
+                        if (self->m_msgTextEdit) self->m_msgTextEdit->clear();
+                    });
 }
 
 QString RemoteDesktopWorkspace::agentPath(const QString& suffix) const {
     const QString encodedId = QString::fromLatin1(QUrl::toPercentEncoding(m_beacon.id));
     return QStringLiteral("/agents/%1%2").arg(encodedId, suffix);
+}
+
+QString RemoteDesktopWorkspace::recordStatusText() const {
+    return m_recordStatusLabel ? m_recordStatusLabel->text() : QString{};
+}
+
+void RemoteDesktopWorkspace::setRecordStatus(const QString& text) {
+    if (m_recordStatusLabel) m_recordStatusLabel->setText(text);
+}
+
+void RemoteDesktopWorkspace::startScreenRecording() {
+    if (!m_api || m_beacon.id.isEmpty() || m_recording) {
+        return;
+    }
+    clearErrorBanner();
+    // Field defaults mirror the server-side bounds in handleP2ScreenRecord:
+    // display 0..8 (0 = whole virtual desktop), fps 1..30 (default 15),
+    // max_seconds 1..3600 (default 600), format must be mp4.
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("start")},
+        {QStringLiteral("display"), 0},
+        {QStringLiteral("fps"), 15},
+        {QStringLiteral("max_seconds"), 600},
+        {QStringLiteral("format"), QStringLiteral("mp4")},
+    };
+    if (m_recordStartBtn) m_recordStartBtn->setEnabled(false);
+    if (m_recordStopBtn) m_recordStopBtn->setEnabled(false);
+    setRecordStatus(tr("正在开始录屏..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/screen_record")),
+                    payload,
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            if (self->m_recordStartBtn) self->m_recordStartBtn->setEnabled(true);
+                            if (self->m_recordStopBtn) self->m_recordStopBtn->setEnabled(false);
+                            self->setRecordStatus(tr("开始录屏失败：%1").arg(detail));
+                            self->showErrorBanner(tr("开始录屏失败: %1").arg(detail));
+                            return;
+                        }
+                        self->m_recording = true;
+                        if (self->m_recordStartBtn) self->m_recordStartBtn->setEnabled(false);
+                        if (self->m_recordStopBtn) self->m_recordStopBtn->setEnabled(true);
+                        self->setRecordStatus(tr("录制中（任务已提交）"));
+                    });
+}
+
+void RemoteDesktopWorkspace::stopScreenRecording() {
+    if (!m_api || m_beacon.id.isEmpty() || !m_recording) {
+        return;
+    }
+    clearErrorBanner();
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("stop")},
+    };
+    if (m_recordStopBtn) m_recordStopBtn->setEnabled(false);
+    setRecordStatus(tr("正在停止录屏..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/screen_record")),
+                    payload,
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            // The recording is still running on the agent: keep
+                            // the stop button live so the operator can retry.
+                            if (self->m_recordStopBtn) self->m_recordStopBtn->setEnabled(true);
+                            self->setRecordStatus(tr("停止录屏失败：%1").arg(detail));
+                            self->showErrorBanner(tr("停止录屏失败: %1").arg(detail));
+                            return;
+                        }
+                        self->m_recording = false;
+                        if (self->m_recordStartBtn) self->m_recordStartBtn->setEnabled(true);
+                        if (self->m_recordStopBtn) self->m_recordStopBtn->setEnabled(false);
+                        self->setRecordStatus(tr("已停止（等待 MP4 尾写入）"));
+                    });
+}
+
+QString RemoteDesktopWorkspace::hiddenDesktopStatusText() const {
+    return m_hiddenStatusLabel ? m_hiddenStatusLabel->text() : QString{};
+}
+
+void RemoteDesktopWorkspace::setHiddenDesktopStatus(const QString& text) {
+    if (m_hiddenStatusLabel) m_hiddenStatusLabel->setText(text);
+}
+
+void RemoteDesktopWorkspace::startHiddenDesktop() {
+    if (!m_api || m_beacon.id.isEmpty() || m_hiddenActive) {
+        return;
+    }
+    clearErrorBanner();
+    const QString program = m_hiddenProgramEdit ? m_hiddenProgramEdit->text().trimmed() : QString{};
+    const QString args = m_hiddenArgsEdit ? m_hiddenArgsEdit->text() : QString{};
+    if (!hiddenProgramOk(program)) {
+        showErrorBanner(tr("程序名含非法字符或超过 1024 字节"));
+        setHiddenDesktopStatus(tr("程序无效"));
+        return;
+    }
+    if (args.toUtf8().size() > 4096 || args.contains(QLatin1Char('\n')) ||
+        args.contains(QLatin1Char('\r')) || args.contains(QChar(0))) {
+        showErrorBanner(tr("参数含非法控制字符或超过 4096 字节"));
+        setHiddenDesktopStatus(tr("参数无效"));
+        return;
+    }
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("start")},
+        {QStringLiteral("program"), program.isEmpty() ? QStringLiteral("explorer.exe") : program},
+        {QStringLiteral("args"), args},
+    };
+    if (m_hiddenStartBtn) m_hiddenStartBtn->setEnabled(false);
+    setHiddenDesktopStatus(tr("正在启动隐藏桌面..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/hidden_desktop")),
+                    payload,
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            if (self->m_hiddenStartBtn) self->m_hiddenStartBtn->setEnabled(true);
+                            self->setHiddenDesktopStatus(tr("启动隐藏桌面失败：%1").arg(detail));
+                            self->showErrorBanner(tr("启动隐藏桌面失败: %1").arg(detail));
+                            return;
+                        }
+                        self->m_hiddenActive = true;
+                        if (self->m_hiddenStartBtn) self->m_hiddenStartBtn->setEnabled(false);
+                        if (self->m_hiddenStopBtn) self->m_hiddenStopBtn->setEnabled(true);
+                        self->setHiddenDesktopStatus(tr("隐藏桌面已启动（任务已提交）"));
+                     });
+}
+
+void RemoteDesktopWorkspace::stopHiddenDesktop() {
+    if (!m_api || m_beacon.id.isEmpty() || !m_hiddenActive) {
+        return;
+    }
+    clearErrorBanner();
+    const QString id = m_hiddenDesktopIdEdit ? m_hiddenDesktopIdEdit->text().trimmed() : QString{};
+    if (!id.isEmpty() && !hiddenDesktopIdOk(id)) {
+        showErrorBanner(tr("桌面 ID 必须形如 hd-1"));
+        setHiddenDesktopStatus(tr("桌面 ID 无效"));
+        return;
+    }
+    QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("stop")},
+    };
+    if (!id.isEmpty()) {
+        payload.insert(QStringLiteral("desktop_id"), id);
+    }
+    if (m_hiddenStopBtn) m_hiddenStopBtn->setEnabled(false);
+    setHiddenDesktopStatus(tr("正在停止隐藏桌面..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/hidden_desktop")),
+                    payload,
+                    [self](const QByteArray&, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            // The hidden desktop may still be running: keep the
+                            // session active so the operator can retry.
+                            if (self->m_hiddenStopBtn) self->m_hiddenStopBtn->setEnabled(true);
+                            self->setHiddenDesktopStatus(tr("停止隐藏桌面失败：%1").arg(detail));
+                            self->showErrorBanner(tr("停止隐藏桌面失败: %1").arg(detail));
+                            return;
+                        }
+                        self->m_hiddenActive = false;
+                        if (self->m_hiddenStartBtn) self->m_hiddenStartBtn->setEnabled(true);
+                        if (self->m_hiddenStopBtn) self->m_hiddenStopBtn->setEnabled(false);
+                        self->setHiddenDesktopStatus(tr("已停止隐藏桌面"));
+                    });
+}
+
+// ---- Remote chat session --------------------------------------------------
+
+QString RemoteDesktopWorkspace::chatTranscript() const {
+    return m_chatTranscriptEdit ? m_chatTranscriptEdit->toPlainText() : QString{};
+}
+
+QString RemoteDesktopWorkspace::chatStatusText() const {
+    return m_chatStatusLabel ? m_chatStatusLabel->text() : QString{};
+}
+
+void RemoteDesktopWorkspace::setChatStatus(const QString& text) {
+    if (m_chatStatusLabel) m_chatStatusLabel->setText(text);
+}
+
+void RemoteDesktopWorkspace::appendChatTranscript(const QString& line) {
+    if (!m_chatTranscriptEdit || line.trimmed().isEmpty()) {
+        return;
+    }
+    m_chatTranscriptEdit->appendPlainText(line);
+}
+
+void RemoteDesktopWorkspace::updateChatControls() {
+    const bool pending = !m_chatPendingTaskId.isEmpty();
+    if (m_chatOpenBtn) m_chatOpenBtn->setEnabled(!pending && !m_chatActive);
+    if (m_chatSendBtn) m_chatSendBtn->setEnabled(!pending && m_chatActive);
+    if (m_chatCloseBtn) m_chatCloseBtn->setEnabled(!pending && m_chatActive);
+    if (m_chatLockCheck) m_chatLockCheck->setEnabled(!pending && !m_chatActive);
+    if (m_chatSessionEdit) m_chatSessionEdit->setEnabled(!pending && !m_chatActive);
+}
+
+void RemoteDesktopWorkspace::openRemoteChat() {
+    if (!m_api || m_beacon.id.isEmpty() || m_chatActive || !m_chatPendingTaskId.isEmpty()) {
+        return;
+    }
+    clearErrorBanner();
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("open")},
+        {QStringLiteral("lock"), m_chatLockCheck && m_chatLockCheck->isChecked()},
+    };
+    m_chatPendingOp = QStringLiteral("open");
+    m_chatPendingText.clear();
+    if (m_chatSessionEdit) m_chatSessionEdit->setEnabled(false);
+    if (m_chatOpenBtn) m_chatOpenBtn->setEnabled(false);
+    if (m_chatSendBtn) m_chatSendBtn->setEnabled(false);
+    if (m_chatCloseBtn) m_chatCloseBtn->setEnabled(false);
+    setChatStatus(tr("正在打开交谈窗口..."));
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/remote_chat")),
+                    payload,
+                    [self](const QByteArray& body, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            self->m_chatPendingOp.clear();
+                            self->setChatStatus(tr("打开交谈窗口失败：%1").arg(detail));
+                            self->showErrorBanner(tr("打开交谈窗口失败: %1").arg(detail));
+                            self->updateChatControls();
+                            return;
+                        }
+                        const QString taskId = extractTaskId(unwrapDataObject(body));
+                        if (taskId.isEmpty()) {
+                            self->m_chatPendingOp.clear();
+                            self->setChatStatus(tr("打开交谈窗口：响应中没有 task_id"));
+                            self->updateChatControls();
+                            return;
+                        }
+                        self->m_chatPendingTaskId = taskId;
+                        self->setChatStatus(tr("等待目标机打开窗口（任务 %1）...").arg(taskId));
+                        self->updateChatControls();
+                        self->m_chatPollTimer->start();
+                    });
+}
+
+void RemoteDesktopWorkspace::sendRemoteChat() {
+    if (!m_api || !m_chatActive || !m_chatPendingTaskId.isEmpty()) {
+        return;
+    }
+    const QString sessionId = m_chatSessionEdit ? m_chatSessionEdit->text().trimmed() : QString{};
+    if (!chatSessionIdOk(sessionId)) {
+        showErrorBanner(tr("会话 ID 无效：必须是 remote_chat_open 返回的 chat-… id"));
+        setChatStatus(tr("会话 ID 无效"));
+        return;
+    }
+    const QString text = m_chatInputEdit ? m_chatInputEdit->text().trimmed() : QString{};
+    if (text.isEmpty()) {
+        showErrorBanner(tr("交谈内容不能为空"));
+        setChatStatus(tr("交谈内容为空"));
+        return;
+    }
+    if (text.toUtf8().size() > 1024 || text.contains(QChar(0))) {
+        showErrorBanner(tr("交谈内容过长（最多 1024 字节）或含非法字符"));
+        setChatStatus(tr("交谈内容超限"));
+        return;
+    }
+    clearErrorBanner();
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("send")},
+        {QStringLiteral("session_id"), sessionId},
+        {QStringLiteral("text"), text},
+    };
+    m_chatPendingOp = QStringLiteral("send");
+    m_chatPendingText = text;
+    setChatStatus(tr("正在发送交谈消息..."));
+    updateChatControls();
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/remote_chat")),
+                    payload,
+                    [self](const QByteArray& body, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            self->m_chatPendingOp.clear();
+                            self->m_chatPendingText.clear();
+                            self->setChatStatus(tr("发送交谈消息失败：%1").arg(detail));
+                            self->showErrorBanner(tr("发送交谈消息失败: %1").arg(detail));
+                            self->updateChatControls();
+                            return;
+                        }
+                        const QString taskId = extractTaskId(unwrapDataObject(body));
+                        if (taskId.isEmpty()) {
+                            self->m_chatPendingOp.clear();
+                            self->m_chatPendingText.clear();
+                            self->setChatStatus(tr("发送交谈消息：响应中没有 task_id"));
+                            self->updateChatControls();
+                            return;
+                        }
+                        self->m_chatPendingTaskId = taskId;
+                        self->setChatStatus(tr("等待目标机送达消息（任务 %1）...").arg(taskId));
+                        self->updateChatControls();
+                        self->m_chatPollTimer->start();
+                    });
+}
+
+void RemoteDesktopWorkspace::closeRemoteChat() {
+    if (!m_api || !m_chatActive || !m_chatPendingTaskId.isEmpty()) {
+        return;
+    }
+    const QString sessionId = m_chatSessionEdit ? m_chatSessionEdit->text().trimmed() : QString{};
+    if (!chatSessionIdOk(sessionId)) {
+        showErrorBanner(tr("会话 ID 无效：必须是 remote_chat_open 返回的 chat-… id"));
+        setChatStatus(tr("会话 ID 无效"));
+        return;
+    }
+    clearErrorBanner();
+    const QJsonObject payload{
+        {QStringLiteral("op"), QStringLiteral("close")},
+        {QStringLiteral("session_id"), sessionId},
+    };
+    m_chatPendingOp = QStringLiteral("close");
+    m_chatPendingText.clear();
+    setChatStatus(tr("正在关闭交谈窗口..."));
+    updateChatControls();
+
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->postJson(agentPath(QStringLiteral("/remote_chat")),
+                    payload,
+                    [self](const QByteArray& body, int status, const QString& err) {
+                        if (!self) {
+                            return;
+                        }
+                        if (!err.isEmpty() || status >= 400) {
+                            const QString detail = formatHttpError(status, err);
+                            self->m_chatPendingOp.clear();
+                            self->setChatStatus(tr("关闭交谈窗口失败：%1").arg(detail));
+                            self->showErrorBanner(tr("关闭交谈窗口失败: %1").arg(detail));
+                            self->updateChatControls();
+                            return;
+                        }
+                        const QString taskId = extractTaskId(unwrapDataObject(body));
+                        if (taskId.isEmpty()) {
+                            self->m_chatPendingOp.clear();
+                            self->setChatStatus(tr("关闭交谈窗口：响应中没有 task_id"));
+                            self->updateChatControls();
+                            return;
+                        }
+                        self->m_chatPendingTaskId = taskId;
+                        self->setChatStatus(tr("等待目标机关闭窗口（任务 %1）...").arg(taskId));
+                        self->updateChatControls();
+                        self->m_chatPollTimer->start();
+                    });
+}
+
+void RemoteDesktopWorkspace::pollChatTask() {
+    if (!m_api || m_chatPendingTaskId.isEmpty()) {
+        if (m_chatPollTimer) m_chatPollTimer->stop();
+        return;
+    }
+    const QString taskId = m_chatPendingTaskId;
+    const QString op = m_chatPendingOp;
+    const QString pendingText = m_chatPendingText;
+    QPointer<RemoteDesktopWorkspace> self(this);
+    m_api->get(agentPath(QStringLiteral("/tasks/%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(taskId)))),
+               [self, taskId, op, pendingText](const QByteArray& body, int status, const QString& err) {
+                   if (!self) {
+                       return;
+                   }
+                   if (status == 404) {
+                       self->m_chatPollTimer->stop();
+                       self->m_chatPendingTaskId.clear();
+                       self->m_chatPendingOp.clear();
+                       self->m_chatPendingText.clear();
+                       self->setChatStatus(tr("交谈任务 %1 不存在").arg(taskId));
+                       self->updateChatControls();
+                       return;
+                   }
+                   if (!err.isEmpty() || status >= 400) {
+                       const QString detail = formatHttpError(status, err);
+                       self->setChatStatus(tr("查询交谈任务失败：%1").arg(detail));
+                       self->showErrorBanner(tr("查询交谈任务失败: %1").arg(detail));
+                       return;
+                   }
+                   const QJsonObject obj = unwrapDataObject(body);
+                   const QString st = obj.value(QStringLiteral("status")).toString().trimmed().toLower();
+                   if (st == QLatin1String("completed") || st == QLatin1String("success") ||
+                       st == QLatin1String("succeeded")) {
+                       self->m_chatPollTimer->stop();
+                       const QString output = obj.value(QStringLiteral("result")).toString();
+                       if (op == QLatin1String("open")) {
+                           const QString sid = chatOpenSessionId(output);
+                           self->m_chatPendingTaskId.clear();
+                           if (sid.isEmpty()) {
+                               self->m_chatPendingOp.clear();
+                               self->setChatStatus(tr("打开交谈窗口：任务结果里没有会话 ID"));
+                               if (!output.trimmed().isEmpty()) self->appendChatTranscript(output.trimmed());
+                               self->updateChatControls();
+                               return;
+                           }
+                           self->m_chatActive = true;
+                           self->m_chatSessionId = sid;
+                           if (self->m_chatSessionEdit) self->m_chatSessionEdit->setText(sid);
+                           if (!output.trimmed().isEmpty()) self->appendChatTranscript(output.trimmed());
+                           self->m_chatPendingOp.clear();
+                           self->setChatStatus(tr("交谈窗口已打开（%1）").arg(sid));
+                           self->updateChatControls();
+                       } else if (op == QLatin1String("send")) {
+                           self->m_chatPendingTaskId.clear();
+                           self->m_chatPendingOp.clear();
+                           self->m_chatPendingText.clear();
+                           if (!pendingText.isEmpty()) {
+                               self->appendChatTranscript(QStringLiteral("[我方] ") + pendingText);
+                           }
+                           if (!output.trimmed().isEmpty()) self->appendChatTranscript(output.trimmed());
+                           if (self->m_chatInputEdit) self->m_chatInputEdit->clear();
+                           self->setChatStatus(tr("消息已送达（%1）").arg(taskId));
+                           self->updateChatControls();
+                       } else if (op == QLatin1String("close")) {
+                           self->m_chatPendingTaskId.clear();
+                           self->m_chatPendingOp.clear();
+                           self->m_chatActive = false;
+                           if (!output.trimmed().isEmpty()) self->appendChatTranscript(output.trimmed());
+                           self->setChatStatus(tr("交谈窗口已关闭"));
+                           self->updateChatControls();
+                       }
+                   } else if (st == QLatin1String("failed") || st == QLatin1String("error")) {
+                       self->m_chatPollTimer->stop();
+                       self->m_chatPendingTaskId.clear();
+                       const QString taskErr = obj.value(QStringLiteral("error")).toString();
+                       self->m_chatPendingOp.clear();
+                       self->m_chatPendingText.clear();
+                       self->setChatStatus(tr("交谈任务失败：%1")
+                                               .arg(taskErr.isEmpty() ? tr("目标机返回错误") : taskErr));
+                       self->showErrorBanner(taskErr.isEmpty() ? tr("交谈任务失败") : taskErr);
+                       if (!taskErr.trimmed().isEmpty()) {
+                           self->appendChatTranscript(QStringLiteral("[失败] ") + taskErr.trimmed());
+                       }
+                       self->updateChatControls();
+                   }
+                   // pending/running: keep polling on the timer.
+               });
 }
 
 void RemoteDesktopWorkspace::startMonitoring() {
@@ -593,4 +1372,4 @@ void RemoteDesktopWorkspace::clearErrorBanner() {
     }
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

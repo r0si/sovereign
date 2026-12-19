@@ -80,11 +80,11 @@ func materializeWin7Shim(buildDir string) error {
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(stubRoot, "go.mod"), []byte("module github.com/r0si/sovereign\n\ngo 1.20\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(stubRoot, "go.mod"), []byte("module github.com/r0si/zshell\n\ngo 1.20\n"), 0o600); err != nil {
 		return err
 	}
-	// Repoint the parent replace at the stub. sovereignModuleReplace emits a
-	// single `replace github.com/r0si/sovereign => <repodir>` line.
+	// Repoint the parent replace at the stub. zshellModuleReplace emits a
+	// single `replace github.com/r0si/zshell => <repodir>` line.
 	gomodPath := filepath.Join(buildDir, "go.mod")
 	raw, err := os.ReadFile(gomodPath)
 	if err != nil {
@@ -93,8 +93,8 @@ func materializeWin7Shim(buildDir string) error {
 	lines := strings.Split(string(raw), "\n")
 	rewrote := false
 	for i, ln := range lines {
-		if strings.HasPrefix(strings.TrimSpace(ln), "replace github.com/r0si/sovereign =>") {
-			lines[i] = "replace github.com/r0si/sovereign => ./" + win7ShimModulePath
+		if strings.HasPrefix(strings.TrimSpace(ln), "replace github.com/r0si/zshell =>") {
+			lines[i] = "replace github.com/r0si/zshell => ./" + win7ShimModulePath
 			rewrote = true
 		}
 	}
@@ -109,11 +109,11 @@ func materializeWin7Shim(buildDir string) error {
 // for Win7 (see NormalizeImplantConfig), so grpc/quic never appear here.
 //
 // The replace block is load-bearing, not cosmetic: the agent imports
-// github.com/r0si/sovereign/pkg/*, whose parent module requires MODERN
+// github.com/r0si/zshell/pkg/*, whose parent module requires MODERN
 // dependency versions — without replaces, MVS would lift every pin back
 // to the modern line and go1.20 would fail with "requires go >=".
 func buildGoModWin7() string {
-	replaceDir := sovereignModuleReplace()
+	replaceDir := zshellModuleReplace()
 	deps := append([]string{}, win7Pins()...)
 	base := "module agent\n\ngo 1.20\n\nrequire (\n"
 	base += strings.Join(deps, "\n") + "\n)\n"
@@ -144,12 +144,16 @@ func appendUniqueModDep(deps []string, line string) []string {
 	return append(deps, line)
 }
 
-func buildGoMod(goos string, isDLL bool, slim bool, win7 bool, withWebRTC ...bool) string {
-	replaceDir := sovereignModuleReplace()
+// The trailing variadic flags list optional modules that add dependencies:
+// opts[0] = webrtc (Pion + gorilla/websocket), opts[1] = browser_automation
+// (gorilla/websocket only). Older callers pass at most one flag.
+func buildGoMod(goos string, isDLL bool, slim bool, win7 bool, opts ...bool) string {
+	replaceDir := zshellModuleReplace()
 	if win7 {
 		return buildGoModWin7()
 	}
-	webrtc := len(withWebRTC) > 0 && withWebRTC[0]
+	webrtc := len(opts) > 0 && opts[0]
+	browserAutomation := len(opts) > 1 && opts[1]
 	deps := []string{}
 	deps = append(deps, "\tgolang.org/x/sys v0.46.0")
 	deps = append(deps, "\tgolang.org/x/crypto v0.53.0")
@@ -163,6 +167,7 @@ func buildGoMod(goos string, isDLL bool, slim bool, win7 bool, withWebRTC ...boo
 		deps = append(deps, "\tgithub.com/gorilla/websocket v1.5.3")
 		deps = append(deps, "\tgithub.com/quic-go/quic-go v0.54.1")
 		deps = append(deps, "\tgithub.com/refraction-networking/utls v1.6.7")
+		deps = append(deps, "\tgithub.com/eclipse/paho.mqtt.golang v1.5.1")
 	}
 
 	if !isDLL && slim {
@@ -189,6 +194,11 @@ func buildGoMod(goos string, isDLL bool, slim bool, win7 bool, withWebRTC ...boo
 		deps = appendUniqueModDep(deps, "\tgithub.com/gorilla/websocket v1.5.3")
 		deps = append(deps, "\tgithub.com/pion/webrtc/v4 v4.2.24")
 		deps = appendUniqueModDep(deps, "\tgolang.org/x/net v0.56.0")
+	}
+	if browserAutomation {
+		// The optional browser_automation module uses gorilla/websocket for the
+		// DevTools connection. It carries no Pion dependency.
+		deps = appendUniqueModDep(deps, "\tgithub.com/gorilla/websocket v1.5.3")
 	}
 
 	base := "module agent\n\ngo 1.25\n\nrequire (\n"
@@ -222,7 +232,7 @@ func slimTransportConflict(cfg *ImplantConfig) error {
 		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.BeaconTransport)) {
-	case "grpc", "quic", "wss":
+	case "grpc", "quic", "wss", "mqtt":
 		return fmt.Errorf("build excludes the %q transport (slim/light profile, or agent module \"transports_advanced\" omitted): pick http/tcp/dns/icmp/ssh/mtls/h2c, re-enable the module or disable slim", cfg.BeaconTransport)
 	}
 	return nil

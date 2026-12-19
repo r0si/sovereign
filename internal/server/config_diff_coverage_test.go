@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 // TestDiffConfigTokenCoverage locks the hot-reload contract: every classified
@@ -62,7 +62,6 @@ func TestDiffConfigTokenCoverage(t *testing.T) {
 		{"server.udp", "static", func(c *config.Config) { c.Server.UDPAddr += "x" }},
 		{"server.quic", "static", func(c *config.Config) { c.Server.QUICAddr += "x" }},
 		{"server.ssh", "static", func(c *config.Config) { c.Server.SSHUser += "x" }},
-		{"malleable", "hot", func(c *config.Config) { c.Malleable.StatusCode++ }},
 		{"server.geoip_enabled", "hot", func(c *config.Config) { c.Server.GeoIPEnabled = !c.Server.GeoIPEnabled }},
 		{"server.cleanup_retention_days", "hot", func(c *config.Config) { c.Server.CleanupRetentionDays++ }},
 		{"server.reg_secret_orphan_ttl_hours", "hot", func(c *config.Config) { c.Server.RegSecretOrphanTTLHours++ }},

@@ -19,7 +19,7 @@ func makeTrustedTestChain(t *testing.T) (*x509.Certificate, *x509.Certificate, *
 	}
 	rootTmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "Sovereign Test Root", Organization: []string{"Sovereign Tests"}},
+		Subject:               pkix.Name{CommonName: "Zshell Test Root", Organization: []string{"Zshell Tests"}},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
@@ -41,7 +41,7 @@ func makeTrustedTestChain(t *testing.T) (*x509.Certificate, *x509.Certificate, *
 	}
 	leafTmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(2),
-		Subject:               pkix.Name{CommonName: "Sovereign Test Signer", Organization: []string{"Sovereign Tests"}},
+		Subject:               pkix.Name{CommonName: "Zshell Test Signer", Organization: []string{"Zshell Tests"}},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,

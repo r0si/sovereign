@@ -14,7 +14,6 @@ func TestShouldLogActionSensitiveWrites(t *testing.T) {
 		"/users/2/sessions/9/revoke",
 		"/users/2/sessions/revoke-all",
 		"/settings/password",
-		"/settings/malleable",
 		"/settings/db/backup",
 		"/settings/db/restore",
 		"/settings/jwt/regenerate",

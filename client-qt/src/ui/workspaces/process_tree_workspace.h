@@ -15,15 +15,15 @@ class QSortFilterProxyModel;
 class QStandardItemModel;
 class QTreeView;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class ProcessTreeWorkspace : public QWidget {
     Q_OBJECT
@@ -67,7 +67,7 @@ public slots:
 private slots:
     void onSearchTextChanged(const QString& text);
     void onContextMenuRequested(const QPoint& pos);
-    void onTaskUpdated(const sovereign::core::Task& task);
+    void onTaskUpdated(const zshell::core::Task& task);
 
 private:
     void setupUi();
@@ -95,4 +95,4 @@ private:
     QSortFilterProxyModel* m_proxy = nullptr;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

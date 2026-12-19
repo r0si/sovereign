@@ -26,11 +26,11 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
-constexpr const char kSettingsOrg[] = "Sovereign";
-constexpr const char kSettingsApp[] = "SovereignQt";
+constexpr const char kSettingsOrg[] = "Zshell";
+constexpr const char kSettingsApp[] = "ZshellQt";
 constexpr const char kProfilesKey[] = "ConnectionProfiles/list";
 constexpr const char kLocalDataDirKey[] = "LocalServer/dataDir";
 
@@ -49,23 +49,23 @@ void styleFormLabels(QFormLayout* form) {
 
 } // namespace
 
-ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
-                               sovereign::net::ServerLauncher* launcher,
+ConnectDialog::ConnectDialog(zshell::net::ApiClient* apiClient,
+                               zshell::net::ServerLauncher* launcher,
                                QWidget* parent)
     : QDialog(parent),
       m_apiClient(apiClient),
       m_launcher(launcher) {
     if (!m_apiClient) {
-        m_apiClient = new sovereign::net::ApiClient(this);
+        m_apiClient = new zshell::net::ApiClient(this);
         m_ownsApiClient = true;
     }
     if (!m_launcher) {
-        m_launcher = new sovereign::net::ServerLauncher(this);
+        m_launcher = new zshell::net::ServerLauncher(this);
         m_ownsLauncher = true;
     }
     m_prevApiSnapshot = m_apiClient->snapshotConnection();
 
-    setWindowTitle(tr("连接 Sovereign Teamserver"));
+    setWindowTitle(tr("连接 Zshell Teamserver"));
     setObjectName(QStringLiteral("connectDialog"));
     setModal(true);
     setMinimumWidth(540);
@@ -75,14 +75,14 @@ ConnectDialog::ConnectDialog(sovereign::net::ApiClient* apiClient,
     m_profiles = loadSavedProfiles();
     refreshProfileCombo();
 
-    connect(m_launcher, &sovereign::net::ServerLauncher::ready,
+    connect(m_launcher, &zshell::net::ServerLauncher::ready,
             this, &ConnectDialog::onLauncherReady);
-    connect(m_launcher, &sovereign::net::ServerLauncher::failed,
+    connect(m_launcher, &zshell::net::ServerLauncher::failed,
             this, &ConnectDialog::onLauncherFailed);
 
-    connect(m_apiClient, &sovereign::net::TransportIface::tlsUntrustedCertificate,
+    connect(m_apiClient, &zshell::net::TransportIface::tlsUntrustedCertificate,
             this, &ConnectDialog::onTlsUntrustedCertificate);
-    connect(m_apiClient, &sovereign::net::TransportIface::tlsCertificateMismatch,
+    connect(m_apiClient, &zshell::net::TransportIface::tlsCertificateMismatch,
             this, &ConnectDialog::onTlsCertificateMismatch);
 }
 
@@ -110,7 +110,7 @@ void ConnectDialog::reject() {
     QDialog::reject();
 }
 
-QList<sovereign::core::ConnectionProfile> ConnectDialog::loadSavedProfiles() {
+QList<zshell::core::ConnectionProfile> ConnectDialog::loadSavedProfiles() {
     QSettings settings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
     const QByteArray raw = settings.value(QString::fromLatin1(kProfilesKey)).toByteArray();
     if (raw.isEmpty()) {
@@ -120,12 +120,12 @@ QList<sovereign::core::ConnectionProfile> ConnectDialog::loadSavedProfiles() {
     if (!doc.isArray()) {
         return {};
     }
-    QList<sovereign::core::ConnectionProfile> result;
+    QList<zshell::core::ConnectionProfile> result;
     const QJsonArray arr = doc.array();
     result.reserve(arr.size());
     for (const QJsonValue& val : arr) {
         if (val.isObject()) {
-            const auto profile = sovereign::core::ConnectionProfile::fromJson(val.toObject());
+            const auto profile = zshell::core::ConnectionProfile::fromJson(val.toObject());
             if (!profile.url.isEmpty()) {
                 result.append(profile);
             }
@@ -134,7 +134,7 @@ QList<sovereign::core::ConnectionProfile> ConnectDialog::loadSavedProfiles() {
     return result;
 }
 
-void ConnectDialog::saveProfiles(const QList<sovereign::core::ConnectionProfile>& profiles) {
+void ConnectDialog::saveProfiles(const QList<zshell::core::ConnectionProfile>& profiles) {
     QJsonArray arr;
     for (const auto& p : profiles) {
         if (!p.isLocal && !p.url.isEmpty()) {
@@ -162,20 +162,20 @@ void ConnectDialog::setupUi() {
     iconTile->setStyleSheet(QStringLiteral(
         "background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px;"));
     iconTile->setPixmap(
-        sovereign::theme::svgIcon(QStringLiteral("lock"), sovereign::theme::Tokens::accent, 20)
+        zshell::theme::svgIcon(QStringLiteral("lock"), zshell::theme::Tokens::accent, 20)
             .pixmap(20, 20));
     headerRow->addWidget(iconTile, 0, Qt::AlignTop);
 
     auto* titleCol = new QVBoxLayout();
     titleCol->setSpacing(2);
-    auto* overline = new QLabel(QStringLiteral("SOVEREIGN CONSOLE"), this);
+    auto* overline = new QLabel(QStringLiteral("ZSHELL CONSOLE"), this);
     overline->setProperty("role", QStringLiteral("overline"));
-    QFont overlineFont = sovereign::theme::Tokens::uiFont(7.5);
+    QFont overlineFont = zshell::theme::Tokens::uiFont(7.5);
     overlineFont.setWeight(QFont::DemiBold);
     overlineFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
     overline->setFont(overlineFont);
     titleCol->addWidget(overline);
-    auto* titleLabel = new QLabel(tr("连接到 Sovereign Teamserver"), this);
+    auto* titleLabel = new QLabel(tr("连接到 Zshell Teamserver"), this);
     titleLabel->setProperty("role", QStringLiteral("pageTitle"));
     titleCol->addWidget(titleLabel);
     auto* subtitleLabel = new QLabel(
@@ -187,6 +187,7 @@ void ConnectDialog::setupUi() {
     root->addLayout(headerRow);
 
     m_tabs = new QTabWidget(this);
+    m_tabs->setDocumentMode(true);
     root->addWidget(m_tabs, 1);
 
     // Tab 1: 本机一键启动
@@ -202,14 +203,14 @@ void ConnectDialog::setupUi() {
     const QString savedDataDir =
         localSettings.value(QString::fromLatin1(kLocalDataDirKey)).toString().trimmed();
     const QString initialDataDir =
-        savedDataDir.isEmpty() ? sovereign::net::ServerLauncher::defaultDataDir() : savedDataDir;
+        savedDataDir.isEmpty() ? zshell::net::ServerLauncher::defaultDataDir() : savedDataDir;
 
     auto* dataDirRow = new QHBoxLayout();
     dataDirRow->setSpacing(6);
     m_dataDirEdit = new QLineEdit(initialDataDir, localTab);
-    m_dataDirEdit->setPlaceholderText(sovereign::net::ServerLauncher::defaultDataDir());
+    m_dataDirEdit->setPlaceholderText(zshell::net::ServerLauncher::defaultDataDir());
     m_dataDirEdit->setToolTip(
-        tr("将自动复用此目录下的 config.yaml 与 data/db/sovereign.db；如受安全软件限制可切换到其他可写目录"));
+        tr("将自动复用此目录下的 config.yaml 与 data/db/zshell.db；如受安全软件限制可切换到其他可写目录"));
     m_browseDataDirBtn = new QPushButton(tr("浏览..."), localTab);
     dataDirRow->addWidget(m_dataDirEdit, 1);
     dataDirRow->addWidget(m_browseDataDirBtn);
@@ -217,8 +218,8 @@ void ConnectDialog::setupUi() {
 
     auto* exeRow = new QHBoxLayout();
     exeRow->setSpacing(6);
-    m_serverExeEdit = new QLineEdit(sovereign::net::ServerLauncher::defaultServerExePath(), localTab);
-    m_serverExeEdit->setPlaceholderText(tr("自动检测同目录下的 sovereign-server.exe"));
+    m_serverExeEdit = new QLineEdit(zshell::net::ServerLauncher::defaultServerExePath(), localTab);
+    m_serverExeEdit->setPlaceholderText(tr("自动检测同目录下的 zshell-server.exe"));
     m_browseExeBtn = new QPushButton(tr("浏览..."), localTab);
     exeRow->addWidget(m_serverExeEdit, 1);
     exeRow->addWidget(m_browseExeBtn);
@@ -257,7 +258,7 @@ void ConnectDialog::setupUi() {
         row->setSpacing(8);
         auto* tick = new QLabel(featureCard);
         tick->setPixmap(
-            sovereign::theme::svgIcon(QStringLiteral("check"), sovereign::theme::Tokens::success, 14)
+            zshell::theme::svgIcon(QStringLiteral("check"), zshell::theme::Tokens::success, 14)
                 .pixmap(14, 14));
         row->addWidget(tick, 0, Qt::AlignTop);
         auto* lbl = new QLabel(text, featureCard);
@@ -395,7 +396,7 @@ void ConnectDialog::refreshProfileCombo(const QString& selectName) {
     m_deleteProfileBtn->setEnabled(selectIdx > 0);
 }
 
-void ConnectDialog::applyProfileToForm(const sovereign::core::ConnectionProfile& profile) {
+void ConnectDialog::applyProfileToForm(const zshell::core::ConnectionProfile& profile) {
     m_profileNameEdit->setText(profile.name);
     {
         const QSignalBlocker blocker(m_urlEdit);
@@ -445,7 +446,7 @@ void ConnectDialog::setBusy(bool busy, const QString& statusText, bool isError) 
 void ConnectDialog::onBrowseDataDir() {
     const QString selected = QFileDialog::getExistingDirectory(
         this,
-        tr("选择 Sovereign 本地数据目录"),
+        tr("选择 Zshell 本地数据目录"),
         m_dataDirEdit->text().trimmed());
     if (!selected.isEmpty()) {
         m_dataDirEdit->setText(selected);
@@ -455,7 +456,7 @@ void ConnectDialog::onBrowseDataDir() {
 void ConnectDialog::onBrowseServerExe() {
     const QString selected = QFileDialog::getOpenFileName(
         this,
-        tr("选择 sovereign-server 可执行文件"),
+        tr("选择 zshell-server 可执行文件"),
         m_serverExeEdit->text(),
         tr("Executable (*.exe);;All Files (*)"));
     if (!selected.isEmpty()) {
@@ -466,7 +467,7 @@ void ConnectDialog::onBrowseServerExe() {
 void ConnectDialog::onStartLocalClicked() {
     const QString exePath = m_serverExeEdit->text().trimmed();
     if (exePath.isEmpty()) {
-        setBusy(false, tr("请先选择或指定 sovereign-server.exe 路径。"), true);
+        setBusy(false, tr("请先选择或指定 zshell-server.exe 路径。"), true);
         return;
     }
 
@@ -753,7 +754,7 @@ void ConnectDialog::onTlsCertificateMismatch(const QString& host,
 }
 
 void ConnectDialog::upsertCurrentRemoteProfile() {
-    sovereign::core::ConnectionProfile profile;
+    zshell::core::ConnectionProfile profile;
     const QString enteredName = m_profileNameEdit->text().trimmed();
     profile.name = enteredName.isEmpty() ? m_pendingRemoteUrl.host() : enteredName;
     profile.url = m_pendingRemoteUrl.toString();
@@ -780,4 +781,4 @@ void ConnectDialog::upsertCurrentRemoteProfile() {
     refreshProfileCombo(profile.name);
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 // moduleForm builds a minimal valid binary generation form (DNS path, no
@@ -98,6 +98,26 @@ func TestHandleAgentModulesListsCatalogue(t *testing.T) {
 	for _, want := range []string{"transports_advanced", "screen", "p2p"} {
 		if !names[want] {
 			t.Fatalf("catalogue missing %q", want)
+		}
+	}
+}
+
+// TestBuildImplantConfigCarriesModuleHostWatchDir pins the optional
+// plugin_host directory hot-loader path from the binary generation form into
+// the payload config blob. Empty stays disabled; control characters and
+// oversized paths are rejected before any build work.
+func TestBuildImplantConfigCarriesModuleHostWatchDir(t *testing.T) {
+	s := mustTenantServer(t)
+	cfg, err := s.buildImplantConfig(&binaryGenForm{Architecture: "amd64", ModuleHostWatchDir: "  OtherPlugins  "})
+	if err != nil {
+		t.Fatalf("buildImplantConfig: %v", err)
+	}
+	if cfg.ModuleHostWatchDir != "OtherPlugins" {
+		t.Fatalf("ModuleHostWatchDir = %q, want OtherPlugins", cfg.ModuleHostWatchDir)
+	}
+	for _, bad := range []string{"bad\npath", "bad\rpath", "bad\x00path", strings.Repeat("x", 261)} {
+		if _, err := s.buildImplantConfig(&binaryGenForm{Architecture: "amd64", ModuleHostWatchDir: bad}); err == nil {
+			t.Errorf("invalid module_host_watch_dir %q accepted", bad)
 		}
 	}
 }

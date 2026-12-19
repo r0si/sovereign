@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func tenantFanoutServer(t *testing.T) (*Server, map[string]chan []byte) {

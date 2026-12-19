@@ -11,8 +11,8 @@ import (
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // TestTaskDurationStatsCache covers the short-TTL cache added for the endpoint's polling path.

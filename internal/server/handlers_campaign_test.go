@@ -10,10 +10,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 func newCampaignSeedTestServer(t *testing.T) *Server {

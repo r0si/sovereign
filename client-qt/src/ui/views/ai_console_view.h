@@ -18,15 +18,15 @@ class QPlainTextEdit;
 class QPushButton;
 class QTextBrowser;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class AiConsoleView : public QWidget {
     Q_OBJECT
@@ -131,4 +131,4 @@ private:
     QList<PendingApproval> m_approvalQueue;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

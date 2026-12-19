@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
-	"github.com/r0si/sovereign/pkg/encoding"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
+	"github.com/r0si/zshell/pkg/encoding"
 )
 
 func udpTestAddr() net.Addr {

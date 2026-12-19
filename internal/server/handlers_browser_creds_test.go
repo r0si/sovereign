@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // collectorCtx mirrors the operator context the browser-credential handlers

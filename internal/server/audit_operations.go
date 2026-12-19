@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -112,8 +112,10 @@ var auditCategoryRules = []auditCategoryRule{
 			"audit_chain_clear", "audit_chain_set", "db_backup",
 			"db_maintenance_unsupported", "report_export", "handover_export",
 			"migrate", "config_reload", "config_self_audit",
+			"release_register", "release_revoke", "rollout_create", "rollout_pause",
+			"rollout_resume", "rollout_cancel", "rollout_rollback", "rollout_dispatch",
 		},
-		Prefixes: []string{"config_", "setting", "backup_", "maintenance_", "export_", "purge_", "audit_", "engagement_", "consent_", "device_code_", "observability_"},
+		Prefixes: []string{"config_", "setting", "backup_", "maintenance_", "export_", "purge_", "audit_", "engagement_", "consent_", "device_code_", "observability_", "release_", "rollout_"},
 	},
 	{
 		ID: "system",

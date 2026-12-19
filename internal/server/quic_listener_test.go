@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/quic-go/quic-go"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func testQUICTLS(t *testing.T) *tls.Config {

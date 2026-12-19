@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/crypto"
 )
 
 // ensureExportCrypto initialises loot encryption for tests that need credential rows to

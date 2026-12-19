@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/crypto"
 )
 
 // The agent's file-chain key derivation and chunk MAC MUST mirror the server's

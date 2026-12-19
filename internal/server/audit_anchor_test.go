@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // anchorTestServer is a tenant server whose data directory is a temp dir, so the

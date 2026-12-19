@@ -6,7 +6,7 @@ import (
 	"time"
 
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // stubBusySleep replaces the retry backoff with a no-op so tests don't wait

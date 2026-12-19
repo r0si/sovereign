@@ -1,6 +1,10 @@
 #include <QtTest/QtTest>
 
 #include <QApplication>
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFrame>
@@ -9,6 +13,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -17,6 +23,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTimer>
 #include <QUrl>
 #include <memory>
 
@@ -24,11 +31,12 @@
 #include "core/models.h"
 #include "models/beacon_table_model.h"
 #include "net/transport_iface.h"
+#include "ui/beacon_interaction_actions.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
 #include "ui/theme/pill_delegate.h"
-#include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
+#include "ui/workspaces/workspace_window.h"
 
 namespace {
 
@@ -37,7 +45,7 @@ struct RecordedPost {
     QJsonValue body;
 };
 
-class RecordingTransport : public sovereign::net::TransportIface {
+class RecordingTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit RecordingTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -45,14 +53,14 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
-    void get(const QString& path, sovereign::net::ApiCallback cb) override {
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
+    void get(const QString& path, zshell::net::ApiCallback cb) override {
         getPaths.append(path);
         if (cb) {
             cb(nextGetBody, nextGetStatus, nextGetError);
         }
     }
-    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void postJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         posts.append({path, body});
         if (deferPosts) {
             pendingPostCallbacks.append(std::move(cb));
@@ -71,9 +79,9 @@ public:
             }
         }
     }
-    void putJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void deleteReq(const QString&, sovereign::net::ApiCallback) override {}
-    void postRaw(const QString&, const QByteArray&, const QString&, sovereign::net::ApiCallback) override {}
+    void putJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void deleteReq(const QString&, zshell::net::ApiCallback) override {}
+    void postRaw(const QString&, const QByteArray&, const QString&, zshell::net::ApiCallback) override {}
 
     QStringList getPaths;
     QByteArray nextGetBody = QByteArrayLiteral("[]");
@@ -82,14 +90,14 @@ public:
     bool deferPosts = false;
     int nextPostStatus = 200;
     QString nextPostError;
-    QList<sovereign::net::ApiCallback> pendingPostCallbacks;
+    QList<zshell::net::ApiCallback> pendingPostCallbacks;
     QList<RecordedPost> posts;
 
 private:
     QUrl m_baseUrl;
 };
 
-sovereign::core::Beacon makeBeacon(const QString& id,
+zshell::core::Beacon makeBeacon(const QString& id,
                                    const QString& hostname,
                                    const QString& internalIp,
                                    const QString& externalIp,
@@ -98,7 +106,7 @@ sovereign::core::Beacon makeBeacon(const QString& id,
                                    const QString& status,
                                    const QString& note = {},
                                    const QStringList& tags = {}) {
-    sovereign::core::Beacon b;
+    zshell::core::Beacon b;
     b.id = id;
     b.hostname = hostname;
     b.internalIp = internalIp;
@@ -110,12 +118,44 @@ sovereign::core::Beacon makeBeacon(const QString& id,
     b.processName = QStringLiteral("svchost.exe");
     b.integrity = integrity;
     b.status = status;
+    b.activeWindow = QStringLiteral("Notepad - notes.txt");
     b.sleepSec = 10;
     b.jitterPct = 15;
     b.lastSeen = QStringLiteral("2026-12-17T03:00:00Z");
     b.note = note;
     b.tags = tags;
     return b;
+}
+
+// Fills and accepts the next modal QDialog opened by the action under test.
+template <typename Fill>
+QSharedPointer<QTimer> answerModalDialog(Fill fill, bool* answered) {
+    auto poll = QSharedPointer<QTimer>::create();
+    poll->setInterval(20);
+    // Capture the raw pointer only: capturing the shared pointer would keep
+    // the timer alive (and polling) after the caller's QSharedPointer is gone,
+    // letting a stale filler answer the next dialog.
+    QTimer* rawPoll = poll.data();
+    QObject::connect(rawPoll, &QTimer::timeout, rawPoll, [rawPoll, fill, answered]() {
+        QDialog* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dlg) {
+            for (QWidget* w : QApplication::topLevelWidgets()) {
+                if (auto* d = qobject_cast<QDialog*>(w); d && d->isVisible()) {
+                    dlg = d;
+                    break;
+                }
+            }
+        }
+        if (!dlg) {
+            return;
+        }
+        rawPoll->stop();
+        fill(dlg);
+        *answered = true;
+        dlg->accept();
+    });
+    poll->start();
+    return poll;
 }
 
 } // namespace
@@ -135,7 +175,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -144,11 +184,11 @@ private slots:
     }
 
     void virtualModelHandles10000BeaconsFast() {
-        sovereign::models::BeaconTableModel model;
-        sovereign::models::BeaconFilterProxyModel proxy;
+        zshell::models::BeaconTableModel model;
+        zshell::models::BeaconFilterProxyModel proxy;
         proxy.setSourceModel(&model);
 
-        QList<sovereign::core::Beacon> beacons;
+        QList<zshell::core::Beacon> beacons;
         beacons.reserve(10000);
         for (int i = 0; i < 10000; ++i) {
             const QString status = (i % 3 == 0) ? QStringLiteral("online")
@@ -172,30 +212,30 @@ private slots:
         QCOMPARE(proxy.rowCount(), 10000);
 
         // Verify ColStatus DisplayRole + PillKind in Qt::UserRole + 1.
-        const QModelIndex statusOnline = model.index(0, sovereign::models::BeaconTableModel::ColStatus);
+        const QModelIndex statusOnline = model.index(0, zshell::models::BeaconTableModel::ColStatus);
         QCOMPARE(statusOnline.data(Qt::DisplayRole).toString(), QStringLiteral("在线"));
-        QCOMPARE(statusOnline.data(Qt::UserRole + 1).value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Online);
+        QCOMPARE(statusOnline.data(Qt::UserRole + 1).value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Online);
 
-        const QModelIndex statusSleep = model.index(1, sovereign::models::BeaconTableModel::ColStatus);
+        const QModelIndex statusSleep = model.index(1, zshell::models::BeaconTableModel::ColStatus);
         QCOMPARE(statusSleep.data(Qt::DisplayRole).toString(), QStringLiteral("休眠"));
-        QCOMPARE(statusSleep.data(Qt::UserRole + 1).value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Sleep);
+        QCOMPARE(statusSleep.data(Qt::UserRole + 1).value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Sleep);
 
-        const QModelIndex statusOffline = model.index(2, sovereign::models::BeaconTableModel::ColStatus);
+        const QModelIndex statusOffline = model.index(2, zshell::models::BeaconTableModel::ColStatus);
         QCOMPARE(statusOffline.data(Qt::DisplayRole).toString(), QStringLiteral("离线"));
-        QCOMPARE(statusOffline.data(Qt::UserRole + 1).value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Offline);
+        QCOMPARE(statusOffline.data(Qt::UserRole + 1).value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Offline);
 
         // Verify ColUser integrity badge in Qt::UserRole + 1.
-        const QModelIndex userHigh = model.index(0, sovereign::models::BeaconTableModel::ColUser);
+        const QModelIndex userHigh = model.index(0, zshell::models::BeaconTableModel::ColUser);
         QCOMPARE(userHigh.data(Qt::DisplayRole).toString(), QStringLiteral("user0"));
-        QCOMPARE(userHigh.data(Qt::UserRole + 1).value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Elevated);
+        QCOMPARE(userHigh.data(Qt::UserRole + 1).value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Elevated);
 
-        const QModelIndex userMed = model.index(1, sovereign::models::BeaconTableModel::ColUser);
-        QCOMPARE(userMed.data(Qt::UserRole + 1).value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Neutral);
+        const QModelIndex userMed = model.index(1, zshell::models::BeaconTableModel::ColUser);
+        QCOMPARE(userMed.data(Qt::UserRole + 1).value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Neutral);
 
         QElapsedTimer timer;
         timer.start();
@@ -216,8 +256,8 @@ private slots:
     }
 
     void filterProxyMatchesStatusAndSearchText() {
-        sovereign::models::BeaconTableModel model;
-        sovereign::models::BeaconFilterProxyModel proxy;
+        zshell::models::BeaconTableModel model;
+        zshell::models::BeaconFilterProxyModel proxy;
         proxy.setSourceModel(&model);
 
         model.setBeacons({
@@ -242,12 +282,12 @@ private slots:
 
         proxy.setStatusFilter(QStringLiteral("online"));
         QCOMPARE(proxy.rowCount(), 1);
-        QCOMPARE(proxy.index(0, sovereign::models::BeaconTableModel::ColHostname).data().toString(),
+        QCOMPARE(proxy.index(0, zshell::models::BeaconTableModel::ColHostname).data().toString(),
                  QStringLiteral("DC-01"));
 
         proxy.setStatusFilter(QStringLiteral("sleep"));
         QCOMPARE(proxy.rowCount(), 1);
-        QCOMPARE(proxy.index(0, sovereign::models::BeaconTableModel::ColHostname).data().toString(),
+        QCOMPARE(proxy.index(0, zshell::models::BeaconTableModel::ColHostname).data().toString(),
                  QStringLiteral("WS-02"));
 
         proxy.setStatusFilter(QString());
@@ -256,18 +296,18 @@ private slots:
 
         proxy.setSearchText(QStringLiteral("198.51.100.3"));
         QCOMPARE(proxy.rowCount(), 1);
-        QCOMPARE(proxy.index(0, sovereign::models::BeaconTableModel::ColHostname).data().toString(),
+        QCOMPARE(proxy.index(0, zshell::models::BeaconTableModel::ColHostname).data().toString(),
                  QStringLiteral("SRV-03"));
 
         proxy.setTagFilter(QString());
         proxy.setSearchText(QStringLiteral("finance"));
         QCOMPARE(proxy.rowCount(), 1);
-        QCOMPARE(proxy.index(0, sovereign::models::BeaconTableModel::ColHostname).data().toString(),
+        QCOMPARE(proxy.index(0, zshell::models::BeaconTableModel::ColHostname).data().toString(),
                  QStringLiteral("WS-02"));
     }
 
     void coalescedUpsertUpdatesExistingRowWithoutDuplicates() {
-        sovereign::models::BeaconTableModel model;
+        zshell::models::BeaconTableModel model;
         QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
 
         auto beacon = makeBeacon(QStringLiteral("b-dup"), QStringLiteral("WIN-10"),
@@ -310,63 +350,40 @@ private slots:
         QCOMPARE(model.rowForId(QStringLiteral("b-dup")), -1);
     }
 
-    void inspectorDrawerSubmitsSleepAndNoteAndEmitsWorkspaceSignals() {
-        RecordingTransport transport;
-        sovereign::ui::BeaconInspectorDrawer drawer(&transport);
+    void tableExposesActiveWindowColumnWithFallbackTooltipAndSearch() {
+        zshell::models::BeaconTableModel model;
+        zshell::models::BeaconFilterProxyModel proxy;
+        proxy.setSourceModel(&model);
 
-        const auto beacon = makeBeacon(QStringLiteral("b-42"), QStringLiteral("APP-01"),
-                                       QStringLiteral("10.0.0.42"), QStringLiteral("198.51.100.42"),
-                                       QStringLiteral("SYSTEM"), QStringLiteral("system"),
-                                       QStringLiteral("online"), QStringLiteral("old note"),
-                                       {QStringLiteral("prod")});
-        drawer.setBeacon(beacon);
+        auto withWindow = makeBeacon(QStringLiteral("aw-1"), QStringLiteral("WS-01"),
+                                     QStringLiteral("10.0.0.1"), QString(), QStringLiteral("alice"),
+                                     QStringLiteral("medium"), QStringLiteral("online"));
+        withWindow.activeWindow = QStringLiteral("Quarterly Report - Word");
+        auto withoutWindow = makeBeacon(QStringLiteral("aw-2"), QStringLiteral("WS-02"),
+                                        QStringLiteral("10.0.0.2"), QString(), QStringLiteral("bob"),
+                                        QStringLiteral("medium"), QStringLiteral("online"));
+        withoutWindow.activeWindow.clear();
+        model.setBeacons({withWindow, withoutWindow});
 
-        auto* sleepSpin = drawer.findChild<QSpinBox*>(QStringLiteral("sleepSecSpin"));
-        auto* jitterSpin = drawer.findChild<QSpinBox*>(QStringLiteral("jitterPctSpin"));
-        auto* saveSleepBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveSleepBtn"));
-        QVERIFY(sleepSpin != nullptr);
-        QVERIFY(jitterSpin != nullptr);
-        QVERIFY(saveSleepBtn != nullptr);
+        const int col = zshell::models::BeaconTableModel::ColActiveWindow;
+        QCOMPARE(model.headerData(col, Qt::Horizontal, Qt::DisplayRole).toString(), QStringLiteral("当前窗口"));
+        QCOMPARE(model.index(0, col).data(Qt::DisplayRole).toString(), QStringLiteral("Quarterly Report - Word"));
+        QCOMPARE(model.index(0, col).data(Qt::ToolTipRole).toString(), QStringLiteral("Quarterly Report - Word"));
+        QCOMPARE(model.index(1, col).data(Qt::DisplayRole).toString(), QStringLiteral("-"));
+        QVERIFY(!model.index(1, col).data(Qt::ToolTipRole).isValid());
 
-        sleepSpin->setValue(30);
-        jitterSpin->setValue(20);
-        saveSleepBtn->click();
+        proxy.setSearchText(QStringLiteral("quarterly report"));
+        QCOMPARE(proxy.rowCount(), 1);
+        QCOMPARE(proxy.index(0, col).data(Qt::DisplayRole).toString(), QStringLiteral("Quarterly Report - Word"));
 
-        QCOMPARE(transport.posts.size(), 1);
-        QCOMPARE(transport.posts.at(0).path, QStringLiteral("/agents/b-42/set_sleep"));
-        const QJsonObject sleepObj = transport.posts.at(0).body.toObject();
-        QCOMPARE(sleepObj.value(QStringLiteral("interval")).toInt(), 30);
-        QCOMPARE(sleepObj.value(QStringLiteral("jitter")).toInt(), 20);
-
-        auto* noteEdit = drawer.findChild<QLineEdit*>(QStringLiteral("noteEdit"));
-        auto* saveNoteBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveNoteBtn"));
-        QVERIFY(noteEdit != nullptr);
-        QVERIFY(saveNoteBtn != nullptr);
-
-        noteEdit->setText(QStringLiteral("updated note"));
-        saveNoteBtn->click();
-
-        QCOMPARE(transport.posts.size(), 2);
-        QCOMPARE(transport.posts.at(1).path, QStringLiteral("/agents/b-42/note"));
-        QCOMPARE(transport.posts.at(1).body.toObject().value(QStringLiteral("notes")).toString(),
-                 QStringLiteral("updated note"));
-
-        QSignalSpy termSpy(&drawer, &sovereign::ui::BeaconInspectorDrawer::openTerminalRequested);
-        QSignalSpy filesSpy(&drawer, &sovereign::ui::BeaconInspectorDrawer::openFilesRequested);
-        auto* termBtn = drawer.findChild<QPushButton*>(QStringLiteral("openTerminalBtn"));
-        auto* filesBtn = drawer.findChild<QPushButton*>(QStringLiteral("openFilesBtn"));
-        QVERIFY(termBtn != nullptr);
-        QVERIFY(filesBtn != nullptr);
-        termBtn->click();
-        filesBtn->click();
-        QCOMPARE(termSpy.count(), 1);
-        QCOMPARE(termSpy.at(0).at(0).toString(), QStringLiteral("b-42"));
-        QCOMPARE(filesSpy.count(), 1);
-        QCOMPARE(filesSpy.at(0).at(0).toString(), QStringLiteral("b-42"));
+        withWindow.activeWindow = QStringLiteral("Outlook - Inbox");
+        model.upsertBeacon(withWindow);
+        model.flushPendingUpdates();
+        QCOMPARE(model.beaconAt(0)->activeWindow, QStringLiteral("Outlook - Inbox"));
     }
 
     void sessionsViewRendersAndFiltersAndSwitchesTopology() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         state.setBeacons({
             makeBeacon(QStringLiteral("s1"), QStringLiteral("WEB-01"), QStringLiteral("10.1.1.10"),
@@ -377,7 +394,7 @@ private slots:
                        QStringLiteral("sleep")),
         });
 
-        sovereign::ui::SessionsView view(&state, &transport);
+        zshell::ui::SessionsView view(&state, &transport);
         QTableView* table = view.tableView();
         QVERIFY(table != nullptr);
         QCOMPARE(table->verticalHeader()->defaultSectionSize(), 34);
@@ -409,8 +426,8 @@ private slots:
         QVERIFY(topoPlaceholder->isVisibleTo(&view));
     }
 
-    void mainWindowWiresSessionsViewAndInspectorDrawer() {
-        sovereign::core::AppState state;
+    void sessionsTableHasNoDetailInspectorAndOpensWorkspacesOnlyFromContextMenu() {
+        zshell::core::AppState state;
         RecordingTransport transport;
         state.setBeacons({
             makeBeacon(QStringLiteral("b-mw"), QStringLiteral("MW-HOST"), QStringLiteral("10.2.3.4"),
@@ -418,111 +435,72 @@ private slots:
                        QStringLiteral("online")),
         });
 
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
         QVERIFY(win.sessionsView() != nullptr);
-        QVERIFY(win.beaconInspector() != nullptr);
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer")) == nullptr);
+        QVERIFY(win.findChild<QPushButton*>(QStringLiteral("openTerminalBtn")) == nullptr);
 
-        auto* inspectorDock = win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer"));
-        QVERIFY(inspectorDock != nullptr);
-        QVERIFY(inspectorDock->isHidden());
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        win.switchDomain(zshell::ui::WorkDomain::Sessions);
+        auto* table = win.sessionsView()->tableView();
+        QVERIFY(table != nullptr);
+        QCOMPARE(table->model()->rowCount(), 1);
+        const QPoint rowCenter = table->visualRect(table->model()->index(0, 0)).center();
 
-        win.sessionsView()->selectBeaconById(QStringLiteral("b-mw"));
-        QVERIFY(!inspectorDock->isHidden());
-        QCOMPARE(win.beaconInspector()->currentBeacon().id, QStringLiteral("b-mw"));
+        // Single-click selection no longer opens a side inspector.
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, rowCenter);
+        QCOMPARE(win.workspaceWindowCount(), 0);
 
-        auto* termBtn = win.beaconInspector()->findChild<QPushButton*>(QStringLiteral("openTerminalBtn"));
-        QVERIFY(termBtn != nullptr);
-        termBtn->click();
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b-mw")));
-    }
+        // Double-clicking a row no longer opens the terminal implicitly.
+        QTest::mouseDClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, rowCenter);
+        QTest::qWait(150);
+        QCOMPARE(win.workspaceWindowCount(), 0);
 
-    void refreshBeaconPreservesInProgressEdits() {
-        RecordingTransport transport;
-        sovereign::ui::BeaconInspectorDrawer drawer(&transport);
-
-        auto b1 = makeBeacon(QStringLiteral("b-edit"), QStringLiteral("EDIT-HOST"),
-                             QStringLiteral("10.0.0.5"), QString(),
-                             QStringLiteral("alice"), QStringLiteral("medium"),
-                             QStringLiteral("online"), QStringLiteral("initial"));
-        b1.sleepSec = 10;
-        b1.jitterPct = 15;
-        drawer.setBeacon(b1);
-
-        auto* sleepSpin = drawer.findChild<QSpinBox*>(QStringLiteral("sleepSecSpin"));
-        auto* jitterSpin = drawer.findChild<QSpinBox*>(QStringLiteral("jitterPctSpin"));
-        auto* noteEdit = drawer.findChild<QLineEdit*>(QStringLiteral("noteEdit"));
-        auto* saveSleepBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveSleepBtn"));
-        QVERIFY(sleepSpin && jitterSpin && noteEdit && saveSleepBtn);
-
-        // Save once so a feedback label is visible, then start editing again.
-        saveSleepBtn->click();
-        sleepSpin->setValue(45);
-        jitterSpin->setValue(33);
-        noteEdit->clear();
-        QTest::keyClicks(noteEdit, QStringLiteral("unsaved draft"));
-
-        auto updated = b1;
-        updated.status = QStringLiteral("sleep");
-        updated.lastSeen = QStringLiteral("2026-12-17T04:00:00Z");
-        updated.sleepSec = 99;
-        updated.jitterPct = 50;
-        updated.note = QStringLiteral("server-overwrite");
-        drawer.refreshBeacon(updated);
-
-        QCOMPARE(drawer.currentBeacon().status, QStringLiteral("sleep"));
-        QCOMPARE(drawer.currentBeacon().lastSeen, QStringLiteral("2026-12-17T04:00:00Z"));
-        QCOMPARE(sleepSpin->value(), 45);
-        QCOMPARE(jitterSpin->value(), 33);
-        QCOMPARE(noteEdit->text(), QStringLiteral("unsaved draft"));
-    }
-
-    void inspectorDrawerGuardsStaleSelectionCallback() {
-        RecordingTransport transport;
-        transport.deferPosts = true;
-        sovereign::ui::BeaconInspectorDrawer drawer(&transport);
-
-        auto b1 = makeBeacon(QStringLiteral("b-1"), QStringLiteral("H1"), QStringLiteral("10.0.0.1"),
-                             QString(), QStringLiteral("u1"), QStringLiteral("low"),
-                             QStringLiteral("online"), QStringLiteral("note-1"));
-        b1.sleepSec = 10;
-        b1.jitterPct = 5;
-        auto b2 = makeBeacon(QStringLiteral("b-2"), QStringLiteral("H2"), QStringLiteral("10.0.0.2"),
-                             QString(), QStringLiteral("u2"), QStringLiteral("high"),
-                             QStringLiteral("sleep"), QStringLiteral("note-2"));
-        b2.sleepSec = 60;
-        b2.jitterPct = 25;
-
-        drawer.setBeacon(b1);
-        auto* sleepSpin = drawer.findChild<QSpinBox*>(QStringLiteral("sleepSecSpin"));
-        auto* noteEdit = drawer.findChild<QLineEdit*>(QStringLiteral("noteEdit"));
-        auto* saveSleepBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveSleepBtn"));
-        auto* saveNoteBtn = drawer.findChild<QPushButton*>(QStringLiteral("saveNoteBtn"));
-        QVERIFY(sleepSpin && noteEdit && saveSleepBtn && saveNoteBtn);
-
-        sleepSpin->setValue(30);
-        noteEdit->setText(QStringLiteral("stale-note"));
-        saveSleepBtn->click();
-        saveNoteBtn->click();
-        QCOMPARE(transport.pendingPostCallbacks.size(), 2);
-
-        // Operator switches to b2 before b1 responses return.
-        drawer.setBeacon(b2);
-        QVERIFY(saveSleepBtn->isEnabled());
-        QVERIFY(saveNoteBtn->isEnabled());
-
-        transport.flushDeferredPosts(500, QStringLiteral("timeout"));
-
-        QCOMPARE(drawer.currentBeacon().id, QStringLiteral("b-2"));
-        QCOMPARE(drawer.currentBeacon().sleepSec, 60);
-        QCOMPARE(drawer.currentBeacon().note, QStringLiteral("note-2"));
-        QCOMPARE(sleepSpin->value(), 60);
-        QCOMPARE(noteEdit->text(), QStringLiteral("note-2"));
+        // The right-click menu is the beacon action entry point.
+        QSignalSpy openSpy(win.sessionsView(), &zshell::ui::SessionsView::openWorkspaceRequested);
+        bool sawTerminalAction = false;
+        QTimer::singleShot(250, [&]() {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) {
+                for (QWidget* w : QApplication::topLevelWidgets()) {
+                    if (auto* m = qobject_cast<QMenu*>(w); m && m->isVisible()) {
+                        menu = m;
+                        break;
+                    }
+                }
+            }
+            if (!menu) {
+                return;
+            }
+            for (QAction* act : menu->actions()) {
+                if (act->text() == QStringLiteral("交互终端")) {
+                    sawTerminalAction = true;
+                    menu->setActiveAction(act);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                    break;
+                }
+            }
+        });
+        // QTest cannot synthesize the platform context-menu event, so deliver
+        // the same customContextMenuRequested signal the viewport emits.
+        QMetaObject::invokeMethod(table, "customContextMenuRequested", Qt::QueuedConnection,
+                                  Q_ARG(QPoint, rowCenter));
+        QTRY_VERIFY_WITH_TIMEOUT(sawTerminalAction, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(openSpy.count(), 1, 1000);
+        QCOMPARE(openSpy.at(0).at(0).toString(), QStringLiteral("terminal"));
+        QCOMPARE(openSpy.at(0).at(1).value<zshell::core::Beacon>().id, QStringLiteral("b-mw"));
+        QTRY_VERIFY_WITH_TIMEOUT(win.hasWorkspaceWindow(QStringLiteral("terminal:b-mw")), 1000);
+        auto* terminalWindow = win.workspaceWindow(QStringLiteral("terminal:b-mw"));
+        QVERIFY(terminalWindow != nullptr);
+        QVERIFY(terminalWindow->isWindow());
+        QVERIFY(terminalWindow->isVisible());
     }
 
     void sessionsViewSurfacesHttpAndNetworkErrors() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
-        sovereign::ui::SessionsView view(&state, &transport);
+        zshell::ui::SessionsView view(&state, &transport);
 
         auto* refreshBtn = view.findChild<QPushButton*>(QStringLiteral("sessionsRefreshBtn"));
         auto* errorBanner = view.findChild<QFrame*>(QStringLiteral("sessionsErrorBanner"));
@@ -541,6 +519,237 @@ private slots:
         transport.nextGetError.clear();
         refreshBtn->click();
         QVERIFY(errorBanner->isHidden());
+    }
+
+    void interactionActionsAreDirectLeavesOnTheBeaconContextMenu() {
+        QMenu menu;
+        const auto acts = zshell::ui::addInteractionActions(menu);
+        QVERIFY(acts.chatOpen && acts.chatSend && acts.chatClose);
+        QVERIFY(acts.recordStart && acts.recordStop);
+        QVERIFY(acts.hiddenDesktopStart && acts.hiddenDesktopStop);
+        QVERIFY(acts.browserStart && acts.browserCmd && acts.browserStop);
+
+        // A section header is present, and all ten actions are leaf entries
+        // directly on the beacon right-click menu (no nested submenus, no
+        // workspace window, no tab switch).
+        QStringList texts;
+        bool sawSection = false;
+        for (QAction* act : menu.actions()) {
+            if (act->isSeparator() && act->text() == QStringLiteral("互动与媒体")) {
+                sawSection = true;
+                continue;
+            }
+            if (act->isSeparator()) {
+                continue;
+            }
+            QVERIFY2(act->menu() == nullptr, qPrintable(act->text()));
+            texts.append(act->text());
+        }
+        QVERIFY(sawSection);
+        QCOMPARE(texts.size(), 10);
+        for (const QString& expected : {
+                 QStringLiteral("打开远程交谈窗口…"),
+                 QStringLiteral("发送交谈消息…"),
+                 QStringLiteral("关闭交谈窗口并取回记录…"),
+                 QStringLiteral("开始屏幕录制…"),
+                 QStringLiteral("停止屏幕录制"),
+                 QStringLiteral("启动隐藏桌面…"),
+                 QStringLiteral("停止隐藏桌面…"),
+                 QStringLiteral("启动浏览器自动化…"),
+                 QStringLiteral("执行 CDP 命令…"),
+                 QStringLiteral("停止浏览器自动化并清理 Profile…"),
+             }) {
+            QVERIFY2(texts.contains(expected), qPrintable(expected));
+        }
+    }
+
+    void interactionActionsPostAllTenOpsDirectly() {
+        zshell::core::AppState state;
+        RecordingTransport api;
+        const auto beacon = makeBeacon(QStringLiteral("b-int"), QStringLiteral("INT-HOST"), QStringLiteral("10.9.8.7"),
+                                       QString(), QStringLiteral("CORP\\ops"), QStringLiteral("high"),
+                                       QStringLiteral("online"));
+        QMenu menu;
+        const auto acts = zshell::ui::addInteractionActions(menu);
+        QStringList notices;
+        QStringList errors;
+        auto onOk = [&notices](const QString& m) { notices.append(m); };
+        auto onErr = [&errors](const QString& m) { errors.append(m); };
+        auto run = [&](QAction* act, bool* answered, auto fill) {
+            auto timer = answerModalDialog(fill, answered);
+            return zshell::ui::runInteractionMenuAction(act, acts, nullptr, &api, beacon, onOk, onErr);
+        };
+        auto postFor = [&](const QString& suffix) -> QJsonObject {
+            for (int i = api.posts.size() - 1; i >= 0; --i) {
+                if (api.posts.at(i).path == QStringLiteral("/agents/b-int") + suffix) {
+                    return api.posts.at(i).body.toObject();
+                }
+            }
+            return {};
+        };
+
+        bool answered = false;
+        QVERIFY(run(acts.chatOpen, &answered, [](QDialog* d) {
+            auto* lock = d->findChild<QCheckBox*>(QStringLiteral("interactionChatLockCheck"));
+            QVERIFY(lock);
+            lock->setChecked(true);
+        }));
+        QVERIFY(answered);
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("op")).toString(), QStringLiteral("open"));
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("lock")).toBool(), true);
+
+        answered = false;
+        QVERIFY(run(acts.chatSend, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionChatSessionEdit"))->setText(QStringLiteral("chat-0123456789abcdef"));
+            d->findChild<QLineEdit*>(QStringLiteral("interactionChatTextEdit"))->setText(QStringLiteral("hello there"));
+        }));
+        QVERIFY(answered);
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("op")).toString(), QStringLiteral("send"));
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("session_id")).toString(), QStringLiteral("chat-0123456789abcdef"));
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("text")).toString(), QStringLiteral("hello there"));
+
+        answered = false;
+        QVERIFY(run(acts.chatClose, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionChatSessionEdit"))->setText(QStringLiteral("chat-0123456789abcdef"));
+        }));
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("op")).toString(), QStringLiteral("close"));
+        QCOMPARE(postFor(QStringLiteral("/remote_chat")).value(QStringLiteral("session_id")).toString(), QStringLiteral("chat-0123456789abcdef"));
+
+        answered = false;
+        QVERIFY(run(acts.recordStart, &answered, [](QDialog* d) {
+            d->findChild<QSpinBox*>(QStringLiteral("interactionRecordFpsSpin"))->setValue(10);
+            d->findChild<QSpinBox*>(QStringLiteral("interactionRecordMaxSecondsSpin"))->setValue(120);
+        }));
+        QCOMPARE(postFor(QStringLiteral("/screen_record")).value(QStringLiteral("op")).toString(), QStringLiteral("start"));
+        QCOMPARE(postFor(QStringLiteral("/screen_record")).value(QStringLiteral("fps")).toInt(), 10);
+        QCOMPARE(postFor(QStringLiteral("/screen_record")).value(QStringLiteral("max_seconds")).toInt(), 120);
+        QCOMPARE(postFor(QStringLiteral("/screen_record")).value(QStringLiteral("format")).toString(), QStringLiteral("mp4"));
+
+        answered = false;
+        QVERIFY(run(acts.recordStop, &answered, [](QDialog*) {}));
+        QVERIFY(!answered);
+        QCOMPARE(postFor(QStringLiteral("/screen_record")).value(QStringLiteral("op")).toString(), QStringLiteral("stop"));
+
+        answered = false;
+        QVERIFY(run(acts.hiddenDesktopStart, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionHiddenProgramEdit"))->setText(QStringLiteral("explorer.exe"));
+            d->findChild<QLineEdit*>(QStringLiteral("interactionHiddenArgsEdit"))->setText(QStringLiteral("--test"));
+        }));
+        QVERIFY(answered);
+        QCOMPARE(postFor(QStringLiteral("/hidden_desktop")).value(QStringLiteral("op")).toString(), QStringLiteral("start"));
+        QCOMPARE(postFor(QStringLiteral("/hidden_desktop")).value(QStringLiteral("program")).toString(), QStringLiteral("explorer.exe"));
+        QCOMPARE(postFor(QStringLiteral("/hidden_desktop")).value(QStringLiteral("args")).toString(), QStringLiteral("--test"));
+
+        answered = false;
+        QVERIFY(run(acts.hiddenDesktopStop, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionHiddenDesktopIdEdit"))->setText(QStringLiteral("hd-3"));
+        }));
+        QCOMPARE(postFor(QStringLiteral("/hidden_desktop")).value(QStringLiteral("op")).toString(), QStringLiteral("stop"));
+        QCOMPARE(postFor(QStringLiteral("/hidden_desktop")).value(QStringLiteral("desktop_id")).toString(), QStringLiteral("hd-3"));
+
+        answered = false;
+        QVERIFY(run(acts.browserStart, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionBrowserExecutableEdit"))->setText(QStringLiteral("chrome.exe"));
+            d->findChild<QCheckBox*>(QStringLiteral("interactionBrowserHeadlessCheck"))->setChecked(true);
+            d->findChild<QLineEdit*>(QStringLiteral("interactionBrowserProxyEdit"))->setText(QStringLiteral("127.0.0.1:8080"));
+        }));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("op")).toString(), QStringLiteral("start"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("executable")).toString(), QStringLiteral("chrome.exe"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("headless")).toBool(), true);
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("proxy")).toString(), QStringLiteral("127.0.0.1:8080"));
+
+        answered = false;
+        QVERIFY(run(acts.browserCmd, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionBrowserSessionEdit"))->setText(QStringLiteral("br-0123456789abcdef"));
+            auto* combo = d->findChild<QComboBox*>(QStringLiteral("interactionBrowserMethodCombo"));
+            QVERIFY(combo);
+            QCOMPARE(combo->currentText(), QStringLiteral("Page.navigate"));
+            d->findChild<QPlainTextEdit*>(QStringLiteral("interactionBrowserParamsEdit"))->setPlainText(QStringLiteral("{\"url\":\"https://example.test/\"}"));
+        }));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("op")).toString(), QStringLiteral("cmd"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("session_id")).toString(), QStringLiteral("br-0123456789abcdef"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("method")).toString(), QStringLiteral("Page.navigate"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("params")).toObject().value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://example.test/"));
+
+        answered = false;
+        QVERIFY(run(acts.browserStop, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionBrowserSessionEdit"))->setText(QStringLiteral("br-0123456789abcdef"));
+        }));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("op")).toString(), QStringLiteral("stop"));
+        QCOMPARE(postFor(QStringLiteral("/browser_automation")).value(QStringLiteral("session_id")).toString(), QStringLiteral("br-0123456789abcdef"));
+
+        QCOMPARE(api.posts.size(), 10);
+        QVERIFY(errors.isEmpty());
+        QCOMPARE(notices.size(), 10);
+        QVERIFY(api.posts.last().body.toObject().contains(QStringLiteral("op")));
+        Q_UNUSED(api.getPaths);
+
+        // Client-side validation: invalid chat session id never reaches the API.
+        answered = false;
+        const int beforeInvalid = api.posts.size();
+        QVERIFY(run(acts.chatSend, &answered, [](QDialog* d) {
+            d->findChild<QLineEdit*>(QStringLiteral("interactionChatSessionEdit"))->setText(QStringLiteral("bad id|pipe"));
+            d->findChild<QLineEdit*>(QStringLiteral("interactionChatTextEdit"))->setText(QStringLiteral("hello"));
+        }));
+        QCOMPARE(api.posts.size(), beforeInvalid);
+        QCOMPARE(errors.size(), 1);
+    }
+
+    void sessionsRightClickMenuRunsInteractionActionWithoutWorkspace() {
+        zshell::core::AppState state;
+        RecordingTransport api;
+        state.setBeacons({
+            makeBeacon(QStringLiteral("b-ip"), QStringLiteral("MW-HOST"), QStringLiteral("10.2.3.4"),
+                       QString(), QStringLiteral("CORP\\ops"), QStringLiteral("high"),
+                       QStringLiteral("online")),
+        });
+        zshell::ui::MainWindow win(&state, &api);
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        win.switchDomain(zshell::ui::WorkDomain::Sessions);
+        auto* table = win.sessionsView()->tableView();
+        QVERIFY(table != nullptr);
+        QCOMPARE(table->model()->rowCount(), 1);
+        const QPoint rowCenter = table->visualRect(table->model()->index(0, 0)).center();
+
+        bool sawStopRecord = false;
+        QTimer::singleShot(250, [&]() {
+            QMenu* menu = nullptr;
+            if (auto* m = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                menu = m;
+            } else {
+                for (QWidget* w : QApplication::topLevelWidgets()) {
+                    if (auto* m = qobject_cast<QMenu*>(w); m && m->isVisible()) {
+                        menu = m;
+                        break;
+                    }
+                }
+            }
+            if (!menu) {
+                return;
+            }
+            for (QAction* act : menu->actions()) {
+                if (act->text() == QStringLiteral("停止屏幕录制")) {
+                    sawStopRecord = true;
+                    QVERIFY2(act->menu() == nullptr, "interaction action must be a direct menu leaf");
+                    menu->setActiveAction(act);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                    break;
+                }
+            }
+        });
+        QMetaObject::invokeMethod(table, "customContextMenuRequested", Qt::QueuedConnection,
+                                  Q_ARG(QPoint, rowCenter));
+        QTRY_VERIFY_WITH_TIMEOUT(sawStopRecord, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(!api.posts.isEmpty(), 1500);
+        QCOMPARE(api.posts.last().path, QStringLiteral("/agents/b-ip/screen_record"));
+        QCOMPARE(api.posts.last().body.toObject().value(QStringLiteral("op")).toString(), QStringLiteral("stop"));
+        // No workspace window was opened; feedback is shown inline on the sessions page.
+        QCOMPARE(win.workspaceWindowCount(), 0);
+        auto* notice = win.sessionsView()->findChild<QLabel*>(QStringLiteral("sessionsActionNoticeLabel"));
+        QVERIFY(notice != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(notice->text().contains(QStringLiteral("已下发")), 1000);
     }
 };
 

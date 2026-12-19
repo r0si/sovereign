@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestEngagementWindowWarnings covers the engagement-level reminders, which the per-implant warning

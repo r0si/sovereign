@@ -4,7 +4,7 @@
 #include <QMetaType>
 #include <QStyledItemDelegate>
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 enum class PillKind {
     Online,
@@ -33,6 +33,6 @@ public:
                    const QModelIndex& index) const override;
 };
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme
 
-Q_DECLARE_METATYPE(sovereign::theme::PillKind)
+Q_DECLARE_METATYPE(zshell::theme::PillKind)

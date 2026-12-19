@@ -10,14 +10,14 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in Sovereign, please report it responsibly.
+If you discover a security vulnerability in Zshell, please report it responsibly.
 
 **Do not** open public GitHub issues for security vulnerabilities.
 
 Use GitHub's private advisory form:
-<https://github.com/r0si/sovereign/security/advisories/new>
+<https://github.com/r0si/zshell/security/advisories/new>
 
-Alternatively, email security details to: **security@sovereign.dev** (or the maintainer's private contact).
+Alternatively, email security details to: **security@zshell.dev** (or the maintainer's private contact).
 
 ### What to include
 
@@ -34,13 +34,13 @@ Alternatively, email security details to: **security@sovereign.dev** (or the mai
 
 ## Security Features
 
-Sovereign includes the following built-in security measures:
+Zshell includes the following built-in security measures:
 
 ### Authentication & Authorization
 
 - JWT + bcrypt password hashing
-- Session cookie `sovereign_session` is HttpOnly + Secure (when TLS enabled) + `SameSite=Lax`
-- CSRF double-submit cookie protection (`sovereign_csrf` + `X-CSRF-Token` header, HMAC-SHA256 of the session bound with independent `crypto.csrf_key`). Note: `sovereign_csrf` is intentionally readable by JS (`HttpOnly=false`) so the frontend can echo it; the session cookie itself stays HttpOnly.
+- Session cookie `zshell_session` is HttpOnly + Secure (when TLS enabled) + `SameSite=Lax`
+- CSRF double-submit cookie protection (`zshell_csrf` + `X-CSRF-Token` header, HMAC-SHA256 of the session bound with independent `crypto.csrf_key`). Note: `zshell_csrf` is intentionally readable by JS (`HttpOnly=false`) so the frontend can echo it; the session cookie itself stays HttpOnly.
 - Per-route RBAC permission system (agents, listeners, settings, plugins, etc.)
 - IP-based login lockout with progressive delay
 

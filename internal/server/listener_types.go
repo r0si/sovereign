@@ -124,6 +124,15 @@ var listenerTypes = []ListenerTypeSpec{
 		Fields:      []string{"server.ssh_host_key", "server.ssh_user", "server.ssh_key_auth"},
 		Note:        "Configured through server.ssh_*; the listener row only supplies host/port.",
 	},
+	{
+		Scheme:      "mqtt",
+		Label:       "MQTT",
+		Description: "MQTT beacon channel: an embedded broker (or an external broker URL placed in Host) carrying encrypted envelopes on <prefix>/<agent>/up and /down topics.",
+		DefaultPort: 1883,
+		Transports:  []string{"mqtt"},
+		Fields:      []string{"host", "port"},
+		Note:        "Embedded mode binds host:port; put an external broker URL (tcp://host:port) in Host to connect out instead.",
+	},
 }
 
 // serverLevelTransports are agent transports that do NOT ride a listener row: they are

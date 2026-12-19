@@ -36,9 +36,9 @@ const ALLOWLIST = new Map([
   // decrypt hot path; the handlers reject unsigned envelopes.
   ["POST /beacon", "implant beacon endpoint; authenticated by the beacon key, rate limited"],
   ["POST /screen_frame", "implant screen frame; same beacon-key auth as /beacon"],
-  ["POST /generate_204", "malleable-profile beacon URI; beacon-key auth, rate limited"],
-  ["POST /th", "malleable-profile beacon URI; beacon-key auth, rate limited"],
-  ["POST /collect", "malleable-profile beacon URI; beacon-key auth, rate limited"],
+  ["POST /generate_204", "legacy beacon URI; beacon-key auth, rate limited"],
+  ["POST /th", "legacy beacon URI; beacon-key auth, rate limited"],
+  ["POST /collect", "default beacon URI; beacon-key auth, rate limited"],
   ["POST /receive", "External C2 receive channel; ExtC2 token, not an operator session"],
   ["POST /send", "External C2 send channel; ExtC2 token, not an operator session"],
 ]);

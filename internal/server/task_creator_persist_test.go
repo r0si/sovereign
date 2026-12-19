@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestPersistTaskCreatorReportsFailure covers the attribution write that used to be fire-and-forget.

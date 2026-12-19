@@ -1,4 +1,4 @@
-# Sovereign Component Library
+# Zshell Component Library
 
 > Auto-generated from `frontend/src/components/`
 

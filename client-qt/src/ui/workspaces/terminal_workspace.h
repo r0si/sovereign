@@ -10,26 +10,26 @@
 #include <QStringList>
 #include <QWidget>
 
-class QCompleter;
 class QEvent;
 class QFrame;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QKeyEvent;
 class QShortcut;
 class QTimer;
 class QToolButton;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 enum class TerminalTheme {
     PaperLight,
@@ -78,12 +78,12 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
-    void onTaskUpdated(const sovereign::core::Task& task);
+    void onTaskUpdated(const zshell::core::Task& task);
     void onBeaconOutputChunk(const QString& beaconId,
                              const QString& taskId,
                              const QString& chunk,
                              const QString& streamKind);
-    void onBeaconUpserted(const sovereign::core::Beacon& beacon);
+    void onBeaconUpserted(const zshell::core::Beacon& beacon);
     void findNext();
     void findPrevious();
 
@@ -104,6 +104,13 @@ private:
     void setupUi();
     void applyTheme();
     void updateBeaconBadge();
+    void removeInputLine();
+    void renderInputLine();
+    void syncConsoleCursor();
+    void setInputBuffer(const QString& text);
+    void insertInputText(const QString& text);
+    bool handleConsoleKeyPress(QKeyEvent* event);
+    void handleInlineTab(bool backward);
     QColor colorForKind(ChunkKind kind) const;
     static ChunkKind parseChunkKind(const QString& kind);
     void findText(bool backward);
@@ -130,10 +137,14 @@ private:
 
     QPlainTextEdit* m_outputView = nullptr;
 
-    QLabel* m_promptLabel = nullptr;
-    QLineEdit* m_inputEdit = nullptr;
-    QPushButton* m_sendBtn = nullptr;
-    QCompleter* m_completer = nullptr;
+    // Inline console editing state. The prompt and the text being typed live
+    // in the last block of the console document itself; there is no separate
+    // bottom input field.
+    QString m_promptText;
+    QString m_inputBuffer;
+    int m_inputCursor = 0;
+    QString m_tabPrefix;
+    int m_tabIndex = -1;
 
     QTimer* m_flushTimer = nullptr;
     QList<PendingChunk> m_pendingChunks;
@@ -148,4 +159,4 @@ private:
     QSet<QString> m_streamedTaskIds;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

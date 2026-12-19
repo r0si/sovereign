@@ -19,7 +19,7 @@ test("legacy postgres is rejected", () => {
 });
 
 test("sqlite passes", () => {
-  assert.deepEqual(analyzeSource("t.yaml", "database:\n  driver: sqlite\n  path: data/db/sovereign.db\n"), []);
+  assert.deepEqual(analyzeSource("t.yaml", "database:\n  driver: sqlite\n  path: data/db/zshell.db\n"), []);
 });
 
 test("a commented-out legacy example is not an active declaration", () => {

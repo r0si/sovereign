@@ -12,7 +12,7 @@
 #include <QSslError>
 #include <QSslKey>
 
-namespace sovereign::net {
+namespace zshell::net {
 
 class ApiClient : public TransportIface {
     Q_OBJECT
@@ -96,4 +96,4 @@ private:
     QSslKey m_clientKey;
 };
 
-} // namespace sovereign::net
+} // namespace zshell::net

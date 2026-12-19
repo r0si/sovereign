@@ -3,14 +3,13 @@
 #include <QApplication>
 #include <QDockWidget>
 #include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QSettings>
-#include <QSignalSpy>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QUrl>
 #include <QWidget>
 #include <memory>
@@ -18,14 +17,13 @@
 #include "core/app_state.h"
 #include "core/models.h"
 #include "net/transport_iface.h"
-#include "ui/dialogs/command_palette.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
-#include "ui/views/beacon_inspector_drawer.h"
+#include "ui/workspaces/workspace_window.h"
 
 namespace {
 
-class DummyTransport : public sovereign::net::TransportIface {
+class DummyTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit DummyTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -33,12 +31,12 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
-    void get(const QString&, sovereign::net::ApiCallback) override {}
-    void postJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void putJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void deleteReq(const QString&, sovereign::net::ApiCallback) override {}
-    void postRaw(const QString&, const QByteArray&, const QString&, sovereign::net::ApiCallback) override {}
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
+    void get(const QString&, zshell::net::ApiCallback) override {}
+    void postJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void putJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void deleteReq(const QString&, zshell::net::ApiCallback) override {}
+    void postRaw(const QString&, const QByteArray&, const QString&, zshell::net::ApiCallback) override {}
 
 private:
     QUrl m_baseUrl;
@@ -61,7 +59,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -70,9 +68,9 @@ private slots:
     }
 
     void closeEventHidesToTrayUntilForceQuit() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
         int shutdownCalls = 0;
         win.setShutdownCallback([&]() { ++shutdownCalls; });
@@ -82,175 +80,249 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&win));
         QVERIFY(win.isVisible());
 
-        // Closing the window while tray is active must hide to tray and NOT shut down.
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"),
+                                new QLabel(QStringLiteral("Terminal")));
+        auto* workspace = win.workspaceWindow(QStringLiteral("terminal:b1"));
+        QVERIFY(workspace != nullptr);
+        QVERIFY(workspace->isVisible());
+
+        // Closing the window while tray is active must hide to tray (and hide
+        // its independent workspaces) and NOT shut down.
         win.close();
         QVERIFY(!win.isVisible());
+        QVERIFY(!workspace->isVisible());
         QCOMPARE(shutdownCalls, 0);
 
-        // Force-quitting via quitApplication() must run shutdown callback once.
+        // Force-quitting via quitApplication() must close workspaces and run
+        // the shutdown callback once.
         win.quitApplication();
         QCOMPARE(shutdownCalls, 1);
+        QCOMPARE(win.workspaceWindowCount(), 0);
     }
 
-    void commandPaletteFiltersBeaconsAndDomains() {
-        sovereign::ui::CommandPalette palette;
-        palette.setEntries({
-            {QStringLiteral("beacon:b1"),
-             QStringLiteral("WIN-DC01"),
-             QStringLiteral("CORP\\Administrator @ 10.10.0.10"),
-             QStringLiteral("Beacon")},
-            {QStringLiteral("domain:ai"),
-             QStringLiteral("AI 控制台"),
-             QStringLiteral("切换到 AI 与设置工作域"),
-             QStringLiteral("工作域")},
-            {QStringLiteral("domain:overview"),
-             QStringLiteral("总览"),
-             QStringLiteral("态势总览仪表盘"),
-             QStringLiteral("工作域")},
-        });
-
-        const auto dcMatches = palette.filterEntries(QStringLiteral("dc01"));
-        QCOMPARE(dcMatches.size(), 1);
-        QCOMPARE(dcMatches.first().id, QStringLiteral("beacon:b1"));
-        QCOMPARE(dcMatches.first().title, QStringLiteral("WIN-DC01"));
-
-        const auto aiMatches = palette.filterEntries(QStringLiteral("ai"));
-        QCOMPARE(aiMatches.size(), 1);
-        QCOMPARE(aiMatches.first().id, QStringLiteral("domain:ai"));
-        QCOMPARE(aiMatches.first().title, QStringLiteral("AI 控制台"));
-
-        // Verify live search input + activation emits entryActivated(id).
-        QSignalSpy activatedSpy(&palette, &sovereign::ui::CommandPalette::entryActivated);
-        auto* searchEdit = palette.findChild<QLineEdit*>();
-        auto* listWidget = palette.findChild<QListWidget*>();
-        QVERIFY(searchEdit != nullptr);
-        QVERIFY(listWidget != nullptr);
-
-        searchEdit->setText(QStringLiteral("dc01"));
-        QCOMPARE(listWidget->count(), 1);
-        QTest::keyClick(searchEdit, Qt::Key_Return);
-        QCOMPARE(activatedSpy.count(), 1);
-        QCOMPARE(activatedSpy.at(0).at(0).toString(), QStringLiteral("beacon:b1"));
-    }
-
-    void openWorkspaceTabDeduplicatesByKey() {
-        sovereign::core::AppState state;
+    void openWorkspaceWindowDeduplicatesByKeyAndUsesIndependentWindows() {
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
-        auto* dock = win.findChild<QDockWidget*>(QStringLiteral("workspaceDock"));
-        QVERIFY(dock != nullptr);
-        QVERIFY(dock->isHidden());
+        // The old bottom dock / tab strip must be gone: workspaces are real
+        // top-level windows now.
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("workspaceDock")) == nullptr);
+        QVERIFY(win.findChild<QTabWidget*>(QStringLiteral("workspaceTabs")) == nullptr);
 
         auto* tab1 = new QLabel(QStringLiteral("Terminal B1"));
         auto* tab2 = new QLabel(QStringLiteral("Terminal B1 Duplicate"));
 
-        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab1);
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b1")));
-        QCOMPARE(win.workspaceTabCount(), 1);
-        QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("terminal:b1"));
-        QVERIFY(!dock->isHidden());
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab1);
+        QVERIFY(win.hasWorkspaceWindow(QStringLiteral("terminal:b1")));
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("terminal:b1"));
 
-        // Re-opening the same key must deduplicate and keep workspaceTabCount() == 1.
-        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab2);
-        QCOMPARE(win.workspaceTabCount(), 1);
-        QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("terminal:b1"));
+        auto* first = win.workspaceWindow(QStringLiteral("terminal:b1"));
+        QVERIFY(first != nullptr);
+        QVERIFY(first->isWindow());
+        QVERIFY(first->isVisible());
+        QCOMPARE(first->parentWidget(), nullptr);
+        QCOMPARE(first->content(), tab1);
+        QVERIFY(first->windowTitle().contains(QStringLiteral("WIN-DC01 终端")));
+        QCOMPARE(first->findChild<QLabel*>(QStringLiteral("workspaceTitleLabel"))->text(),
+                 QStringLiteral("WIN-DC01 终端"));
 
-        // Opening another tab changes active tab, then re-opening terminal:b1 focuses existing tab.
-        auto* tabFiles = new QLabel(QStringLiteral("Files B1"));
-        win.openWorkspaceTab(QStringLiteral("files:b1"), QStringLiteral("WIN-DC01 文件"), tabFiles);
-        QCOMPARE(win.workspaceTabCount(), 2);
-        QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("files:b1"));
-
-        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab2);
-        QCOMPARE(win.workspaceTabCount(), 2);
-        QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("terminal:b1"));
-
+        // Re-opening the same key must focus the existing window and keep the
+        // workspace count at one; the duplicate widget is not adopted.
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab2);
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("terminal:b1"));
+        QCOMPARE(win.workspaceWindow(QStringLiteral("terminal:b1")), first);
+        QCOMPARE(first->content(), tab1);
         delete tab2;
 
-        // Closing all tabs hides workspaceDock and allows re-opening the closed key later.
-        auto* tabs = dock->findChild<QTabWidget*>(QStringLiteral("workspaceTabs"));
-        QVERIFY(tabs != nullptr);
-        QMetaObject::invokeMethod(tabs, "tabCloseRequested", Q_ARG(int, 0));
-        QCOMPARE(win.workspaceTabCount(), 1);
-        QMetaObject::invokeMethod(tabs, "tabCloseRequested", Q_ARG(int, 0));
-        QCOMPARE(win.workspaceTabCount(), 0);
-        QVERIFY(!win.hasWorkspaceTab(QStringLiteral("terminal:b1")));
-        QVERIFY(dock->isHidden());
+        // Opening another workspace creates a second independent window and
+        // makes it the active one.
+        auto* tabFiles = new QLabel(QStringLiteral("Files B1"));
+        win.openWorkspaceWindow(QStringLiteral("files:b1"), QStringLiteral("WIN-DC01 文件"), tabFiles);
+        QCOMPARE(win.workspaceWindowCount(), 2);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("files:b1"));
+        auto* filesWindow = win.workspaceWindow(QStringLiteral("files:b1"));
+        QVERIFY(filesWindow != nullptr);
+        QVERIFY(filesWindow->isWindow());
+        QVERIFY(filesWindow->isVisible());
+        QVERIFY(filesWindow != first);
+
+        // Re-opening terminal:b1 focuses the existing terminal window.
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tab2);
+        QCOMPARE(win.workspaceWindowCount(), 2);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("terminal:b1"));
+
+        // Closing an independent window removes it from the registry and
+        // allows the same key to be opened again later.
+        filesWindow->close();
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        QVERIFY(!win.hasWorkspaceWindow(QStringLiteral("files:b1")));
+        QVERIFY(win.workspaceWindow(QStringLiteral("files:b1")) == nullptr);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("terminal:b1"));
+
+        first->close();
+        QCOMPARE(win.workspaceWindowCount(), 0);
+        QVERIFY(!win.hasWorkspaceWindow(QStringLiteral("terminal:b1")));
+        QCOMPARE(win.activeWorkspaceWindowKey(), QString());
 
         auto* tabReopened = new QLabel(QStringLiteral("Terminal B1 Reopened"));
-        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tabReopened);
-        QCOMPARE(win.workspaceTabCount(), 1);
-        QCOMPARE(win.activeWorkspaceTabKey(), QStringLiteral("terminal:b1"));
-        QVERIFY(!dock->isHidden());
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("WIN-DC01 终端"), tabReopened);
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        QCOMPARE(win.activeWorkspaceWindowKey(), QStringLiteral("terminal:b1"));
+        QVERIFY(win.workspaceWindow(QStringLiteral("terminal:b1")) != nullptr);
     }
 
-    void navRailToggleAndCtrlKCommandPalette() {
-        sovereign::core::AppState state;
+    void workspaceWindowRendersChromeFromSpec() {
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
+
+        zshell::ui::WorkspaceChrome chrome;
+        chrome.subtitle = QStringLiteral("ops @ 10.0.0.5  ·  windows / amd64");
+        chrome.iconName = QStringLiteral("terminal");
+        chrome.statusText = QStringLiteral("在线");
+        chrome.statusTone = QStringLiteral("online");
+        chrome.preferredSize = QSize(900, 600);
+
+        win.openWorkspaceWindow(QStringLiteral("terminal:b2"), QStringLiteral("WIN-DC02 终端"),
+                                new QLabel(QStringLiteral("Terminal B2")), chrome);
+        auto* window = win.workspaceWindow(QStringLiteral("terminal:b2"));
+        QVERIFY(window != nullptr);
+        QVERIFY(window->isWindow());
+        QCOMPARE(window->size(), QSize(900, 600));
+
+        auto* title = window->findChild<QLabel*>(QStringLiteral("workspaceTitleLabel"));
+        auto* subtitle = window->findChild<QLabel*>(QStringLiteral("workspaceSubtitleLabel"));
+        auto* pill = window->findChild<QLabel*>(QStringLiteral("workspaceStatusPill"));
+        auto* iconTile = window->findChild<QLabel*>(QStringLiteral("workspaceIconTile"));
+        QVERIFY(title && subtitle && pill && iconTile);
+        QCOMPARE(title->text(), QStringLiteral("WIN-DC02 终端"));
+        QCOMPARE(subtitle->text(), chrome.subtitle);
+        QVERIFY(!subtitle->isHidden());
+        QCOMPARE(pill->text(), QStringLiteral("在线"));
+        QCOMPARE(pill->property("tone").toString(), QStringLiteral("online"));
+        QVERIFY(!pill->isHidden());
+        QVERIFY(!iconTile->pixmap().isNull());
+        QVERIFY(window->findChild<QWidget*>(QStringLiteral("workspaceHeader")) != nullptr);
+    }
+
+    void navRailToggleAndDomainSwitching() {
+        zshell::core::AppState state;
+        DummyTransport transport;
+        zshell::ui::MainWindow win(&state, &transport);
 
         auto* navRail = win.findChild<QWidget*>(QStringLiteral("navRail"));
         QVERIFY(navRail != nullptr);
         QCOMPARE(navRail->width(), 56);
 
+        // Every independent feature is a first-class entry on the left rail.
+        QList<QToolButton*> navItems;
+        for (QToolButton* btn : navRail->findChildren<QToolButton*>()) {
+            if (btn->property("navItem").toBool()) {
+                navItems.append(btn);
+            }
+        }
+        // 11 destinations + expand/collapse toggle.
+        QCOMPARE(navItems.size(), zshell::ui::kWorkDomainCount + 1);
+        const QStringList expectedIds{
+            QStringLiteral("domain:sessions"),
+            QStringLiteral("domain:listeners"),
+            QStringLiteral("domain:payloads"),
+            QStringLiteral("domain:credentials"),
+            QStringLiteral("domain:loot"),
+            QStringLiteral("domain:bof"),
+            QStringLiteral("domain:pivoting"),
+            QStringLiteral("domain:opsec"),
+            QStringLiteral("domain:wall"),
+            QStringLiteral("domain:ai"),
+            QStringLiteral("domain:settings"),
+        };
+        for (const QString& id : expectedIds) {
+            const QString objectName = QStringLiteral("navItem_%1").arg(id);
+            QToolButton* btn = navRail->findChild<QToolButton*>(objectName);
+            QVERIFY2(btn != nullptr, qPrintable(QStringLiteral("missing left-rail entry %1").arg(id)));
+            // The window is not shown yet at this point in the test: assert the
+            // button is not hidden within the rail rather than on-screen.
+            QVERIFY(btn->isVisibleTo(navRail));
+            QVERIFY(!btn->isHidden());
+        }
+        // Settings and AI Console are separate rail items with distinct glyphs.
+        auto* aiBtn = navRail->findChild<QToolButton*>(QStringLiteral("navItem_domain:ai"));
+        auto* settingsBtn = navRail->findChild<QToolButton*>(QStringLiteral("navItem_domain:settings"));
+        QVERIFY(aiBtn && settingsBtn);
+        QVERIFY(aiBtn != settingsBtn);
+        QVERIFY(!aiBtn->icon().pixmap(18, 18).isNull());
+        QVERIFY(!settingsBtn->icon().pixmap(18, 18).isNull());
+        aiBtn->click();
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::AiConsole);
+        QVERIFY(aiBtn->isChecked());
+        settingsBtn->click();
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Settings);
+        QVERIFY(settingsBtn->isChecked());
+        QVERIFY(!aiBtn->isChecked());
+
         win.toggleNavExpanded();
         QCOMPARE(navRail->width(), 184);
         win.toggleNavExpanded();
         QCOMPARE(navRail->width(), 56);
-
-        sovereign::core::Beacon b;
-        b.id = QStringLiteral("b1");
-        b.hostname = QStringLiteral("WIN-DC01");
-        b.status = QStringLiteral("online");
-        state.setBeacons({b});
-
-        win.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&win));
-        win.openCommandPalette();
-
-        auto* palette = win.findChild<sovereign::ui::CommandPalette*>();
-        QVERIFY(palette != nullptr);
-        QVERIFY(palette->isVisible());
-
-        auto* searchEdit = palette->findChild<QLineEdit*>();
-        QVERIFY(searchEdit != nullptr);
-        searchEdit->setText(QStringLiteral("dc01"));
-
-        QSignalSpy beaconSpy(&win, &sovereign::ui::MainWindow::beaconSelected);
-        QTest::keyClick(searchEdit, Qt::Key_Return);
-        QCOMPARE(win.currentDomain(), sovereign::ui::WorkDomain::Sessions);
-        QCOMPARE(beaconSpy.count(), 1);
-        QCOMPARE(beaconSpy.at(0).at(0).toString(), QStringLiteral("b1"));
     }
 
-    void domainSwitchingAndInspectorAndStatusBar() {
-        sovereign::core::AppState state;
+    void domainSwitchingAndStatusBar() {
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
+
+        // Sessions is the landing domain now that Overview is removed.
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Sessions);
+        auto* stack = win.findChild<QStackedWidget*>(QStringLiteral("domainStack"));
+        QVERIFY(stack != nullptr);
+        // The stack holds unique host pages only (Sessions, infra host, ops
+        // host, AI console, settings, screen wall); each of the 11 left-rail
+        // destinations maps onto one of them.
+        QCOMPARE(stack->count(), 6);
+        QCOMPARE(static_cast<int>(win.currentDomain()), 0);
+        QCOMPARE(stack->currentIndex(), 0);
+
+        const QList<zshell::ui::WorkDomain> everyDestination{
+            zshell::ui::WorkDomain::Listeners,
+            zshell::ui::WorkDomain::Payloads,
+            zshell::ui::WorkDomain::Credentials,
+            zshell::ui::WorkDomain::Loot,
+            zshell::ui::WorkDomain::Bof,
+            zshell::ui::WorkDomain::Pivoting,
+            zshell::ui::WorkDomain::Opsec,
+            zshell::ui::WorkDomain::ScreenWall,
+            zshell::ui::WorkDomain::AiConsole,
+            zshell::ui::WorkDomain::Settings,
+            zshell::ui::WorkDomain::Sessions,
+        };
+        for (zshell::ui::WorkDomain d : everyDestination) {
+            win.switchDomain(d);
+            QCOMPARE(win.currentDomain(), d);
+            static_cast<void>(d);
+        }
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Sessions);
+        QCOMPARE(stack->currentIndex(), 0);
+        auto* sessionsBtn = win.findChild<QToolButton*>(QStringLiteral("navItem_domain:sessions"));
+        QVERIFY(sessionsBtn && sessionsBtn->isChecked());
 
         auto* customSessions = new QLabel(QStringLiteral("Sessions View"));
-        win.setDomainWidget(sovereign::ui::WorkDomain::Sessions, customSessions);
-        win.switchDomain(sovereign::ui::WorkDomain::Sessions);
-        QCOMPARE(win.currentDomain(), sovereign::ui::WorkDomain::Sessions);
+        win.setDomainWidget(zshell::ui::WorkDomain::Sessions, customSessions);
+        win.switchDomain(zshell::ui::WorkDomain::Sessions);
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Sessions);
 
-        auto* inspectorDock = win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer"));
-        QVERIFY(inspectorDock != nullptr);
-        QVERIFY(inspectorDock->isHidden());
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer")) == nullptr);
+        QVERIFY(win.findChild<QDockWidget*>() == nullptr);
 
-        auto* inspectorBody = new QLabel(QStringLiteral("Beacon Details"));
-        win.setInspectorWidget(inspectorBody);
-        QVERIFY(!inspectorDock->isHidden());
-        win.setInspectorVisible(false);
-        QVERIFY(inspectorDock->isHidden());
-
-        sovereign::core::Beacon onlineBeacon;
+        zshell::core::Beacon onlineBeacon;
         onlineBeacon.id = QStringLiteral("b-online");
         onlineBeacon.hostname = QStringLiteral("SRV01");
         onlineBeacon.status = QStringLiteral("online");
         state.setBeacons({onlineBeacon});
 
-        sovereign::core::Listener activeListener;
+        zshell::core::Listener activeListener;
         activeListener.id = QStringLiteral("l-1");
         activeListener.name = QStringLiteral("https-main");
         activeListener.status = QStringLiteral("running");
@@ -262,34 +334,22 @@ private slots:
         QCOMPARE(win.statusBar()->height(), 28);
     }
 
-    void resetForServerSwitchClosesTabsClearsInspectorAndResetsDomains() {
-        sovereign::core::AppState state;
+    void resetForServerSwitchClosesWorkspaceWindowsAndResetsDomains() {
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
-        auto* workspaceDock = win.findChild<QDockWidget*>(QStringLiteral("workspaceDock"));
-        auto* inspectorDock = win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer"));
-        QVERIFY(workspaceDock != nullptr);
-        QVERIFY(inspectorDock != nullptr);
-
-        win.openWorkspaceTab(QStringLiteral("terminal:b1"), QStringLiteral("B1 Terminal"),
-                             new QLabel(QStringLiteral("Terminal")));
-        QCOMPARE(win.workspaceTabCount(), 1);
-        QVERIFY(!workspaceDock->isHidden());
-
-        sovereign::core::Beacon b;
-        b.id = QStringLiteral("b1");
-        b.hostname = QStringLiteral("DC01");
-        win.beaconInspector()->setBeacon(b);
-        win.setInspectorVisible(true);
-        QVERIFY(win.beaconInspector()->hasBeacon());
-        QVERIFY(!inspectorDock->isHidden());
+        win.openWorkspaceWindow(QStringLiteral("terminal:b1"), QStringLiteral("B1 Terminal"),
+                                new QLabel(QStringLiteral("Terminal")));
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        auto* workspace = win.workspaceWindow(QStringLiteral("terminal:b1"));
+        QVERIFY(workspace != nullptr);
+        QVERIFY(workspace->isVisible());
 
         win.resetForServerSwitch();
-        QCOMPARE(win.workspaceTabCount(), 0);
-        QVERIFY(workspaceDock->isHidden());
-        QVERIFY(!win.beaconInspector()->hasBeacon());
-        QVERIFY(inspectorDock->isHidden());
+        QCOMPARE(win.workspaceWindowCount(), 0);
+        QVERIFY(!win.hasWorkspaceWindow(QStringLiteral("terminal:b1")));
+        QVERIFY(win.workspaceWindow(QStringLiteral("terminal:b1")) == nullptr);
     }
 };
 

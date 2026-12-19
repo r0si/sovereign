@@ -3,11 +3,11 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // TestBuildNetworkConfigDeliveredDecryptable verifies the config-over-wire path

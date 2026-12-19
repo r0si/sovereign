@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 func TestFitDatagramTunnelFramesDropsOversizedSocksWithoutWedging(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func seedTimelineTask(t *testing.T, s *Server, id uint, agentID, command string, tenantID uint) {

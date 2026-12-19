@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QJsonValue>
 
-namespace sovereign::core {
+namespace zshell::core {
 namespace {
 
 QJsonObject unwrapObject(const QJsonObject& payload, std::initializer_list<const char*> nestedKeys) {
@@ -47,6 +47,10 @@ void mergeBeaconFields(Beacon& target, const Beacon& incoming, const QJsonObject
     if (!incoming.processName.isEmpty()) target.processName = incoming.processName;
     if (!incoming.integrity.isEmpty()) target.integrity = incoming.integrity;
     if (!incoming.status.isEmpty()) target.status = incoming.status;
+    if (!incoming.activeWindow.isEmpty() || srcObj.contains(QStringLiteral("active_window")) ||
+        srcObj.contains(QStringLiteral("activeWindow"))) {
+        target.activeWindow = incoming.activeWindow;
+    }
     if (incoming.sleepSec != 0 || srcObj.contains(QStringLiteral("sleepSec")) ||
         srcObj.contains(QStringLiteral("sleep_sec")) ||
         srcObj.contains(QStringLiteral("current_interval"))) {
@@ -350,4 +354,4 @@ void AppState::appendEventFromJson(const QString& frameType, const QJsonObject& 
     emit eventAppended(item);
 }
 
-} // namespace sovereign::core
+} // namespace zshell::core

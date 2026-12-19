@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // taskSummary is the only task shape exposed to operators without tasks.read.

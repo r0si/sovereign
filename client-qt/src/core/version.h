@@ -2,8 +2,8 @@
 
 #include <QString>
 
-namespace sovereign {
+namespace zshell {
 
 QString appVersion();
 
-} // namespace sovereign
+} // namespace zshell

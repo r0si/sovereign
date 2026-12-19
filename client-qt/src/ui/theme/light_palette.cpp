@@ -10,7 +10,7 @@ static void ensureLightThemeResources() {
     Q_INIT_RESOURCE(resources);
 }
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 QPalette buildLightPalette() {
     QPalette pal;
@@ -58,4 +58,4 @@ void applyLightTheme(QApplication& app) {
     }
 }
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme

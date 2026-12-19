@@ -40,7 +40,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/peimage"
+	"github.com/r0si/zshell/pkg/peimage"
 )
 
 const (

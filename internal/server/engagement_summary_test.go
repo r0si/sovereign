@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // TestEngagementSummary covers GET /api/engagements/:id/summary: "what did this exercise actually do".

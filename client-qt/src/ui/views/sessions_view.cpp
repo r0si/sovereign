@@ -3,6 +3,7 @@
 #include "core/app_state.h"
 #include "models/beacon_table_model.h"
 #include "net/transport_iface.h"
+#include "ui/theme/page_header.h"
 #include "ui/theme/pill_delegate.h"
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
@@ -29,10 +30,11 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 QToolButton* makeFilterChip(const QString& text, const QString& objectName, QWidget* parent) {
@@ -73,6 +75,18 @@ void SessionsView::setupUi() {
     auto* rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(16, 14, 16, 14);
     rootLayout->setSpacing(10);
+
+    auto* pageHeader = new PageHeader(
+        QStringLiteral("SESSIONS"),
+        tr("会话管理"),
+        tr("管理在线 Beacon、查看当前窗口，并通过右键菜单打开独立工作区"),
+        this);
+    auto* workspaceHint = new QLabel(tr("右键会话 · 独立窗口工作区"), pageHeader);
+    workspaceHint->setObjectName(QStringLiteral("sessionsWorkspaceHint"));
+    workspaceHint->setProperty("role", QStringLiteral("hintPill"));
+    workspaceHint->setAlignment(Qt::AlignCenter);
+    pageHeader->addAction(workspaceHint);
+    rootLayout->addWidget(pageHeader);
 
     // Top toolbar bar
     auto* toolbarFrame = new QFrame(this);
@@ -119,7 +133,7 @@ void SessionsView::setupUi() {
     // Search input
     m_searchEdit = new QLineEdit(toolbarFrame);
     m_searchEdit->setObjectName(QStringLiteral("sessionsSearchEdit"));
-    m_searchEdit->setPlaceholderText(tr("搜索主机名、IP、用户、备注或标签..."));
+    m_searchEdit->setPlaceholderText(tr("搜索主机名、IP、用户、当前窗口、备注或标签..."));
     m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->setMinimumWidth(220);
     m_searchEdit->setMaximumWidth(340);
@@ -192,6 +206,24 @@ void SessionsView::setupUi() {
     m_errorBanner->hide();
     rootLayout->addWidget(m_errorBanner);
 
+    // Direct action feedback for the right-click interaction actions: results
+    // are shown on the sessions page itself, without opening a workspace.
+    m_actionNoticeBanner = new QFrame(this);
+    m_actionNoticeBanner->setObjectName(QStringLiteral("sessionsActionNotice"));
+    m_actionNoticeBanner->setProperty("role", QStringLiteral("infoBanner"));
+    auto* noticeLayout = new QHBoxLayout(m_actionNoticeBanner);
+    noticeLayout->setContentsMargins(12, 6, 12, 6);
+    noticeLayout->setSpacing(8);
+    m_actionNoticeLabel = new QLabel(m_actionNoticeBanner);
+    m_actionNoticeLabel->setObjectName(QStringLiteral("sessionsActionNoticeLabel"));
+    m_actionNoticeLabel->setWordWrap(true);
+    noticeLayout->addWidget(m_actionNoticeLabel, 1);
+    m_actionNoticeTimer = new QTimer(this);
+    m_actionNoticeTimer->setSingleShot(true);
+    connect(m_actionNoticeTimer, &QTimer::timeout, this, &SessionsView::clearActionNotice);
+    m_actionNoticeBanner->hide();
+    rootLayout->addWidget(m_actionNoticeBanner);
+
     // Stacked main area (0: Table, 1: Topology)
     m_stack = new QStackedWidget(this);
 
@@ -215,20 +247,26 @@ void SessionsView::setupUi() {
     header->setStretchLastSection(true);
     header->setHighlightSections(false);
     header->setSectionResizeMode(QHeaderView::Interactive);
+    header->setMinimumSectionSize(60);
     header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
     auto* pillDelegate = new theme::PillDelegate(m_tableView);
     m_tableView->setItemDelegateForColumn(models::BeaconTableModel::ColStatus, pillDelegate);
     m_tableView->setItemDelegateForColumn(models::BeaconTableModel::ColUser, pillDelegate);
 
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColStatus, 84);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColHostname, 150);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColIp, 190);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColUser, 150);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColOsArch, 130);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColProcess, 150);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColSleep, 110);
-    m_tableView->setColumnWidth(models::BeaconTableModel::ColLastSeen, 165);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColStatus, 72);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColHostname, 90);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColIp, 125);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColUser, 85);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColOsArch, 105);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColProcess, 170);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColSleep, 100);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColActiveWindow, 260);
+    m_tableView->setColumnWidth(models::BeaconTableModel::ColLastSeen, 140);
+    // 备注 is the trailing elastic column; 当前窗口 keeps a generous fixed
+    // width so the operator's foreground window stays readable.
+    m_tableView->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_tableView->setMouseTracking(true);
 
     m_stack->addWidget(m_tableView);
 
@@ -252,8 +290,6 @@ void SessionsView::setupUi() {
     });
     connect(m_tableView->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &SessionsView::onSelectionChanged);
-    connect(m_tableView, &QTableView::doubleClicked,
-            this, &SessionsView::onTableDoubleClicked);
     connect(m_tableView, &QTableView::customContextMenuRequested,
             this, &SessionsView::onTableContextMenuRequested);
 }
@@ -365,12 +401,6 @@ void SessionsView::onSelectionChanged(const QItemSelection& selected, const QIte
     }
 }
 
-void SessionsView::onTableDoubleClicked(const QModelIndex& proxyIndex) {
-    if (const core::Beacon* b = beaconForProxyIndex(proxyIndex)) {
-        emit openWorkspaceRequested(QStringLiteral("terminal"), *b);
-    }
-}
-
 void SessionsView::onTableContextMenuRequested(const QPoint& pos) {
     const QModelIndex clicked = m_tableView->indexAt(pos);
     if (clicked.isValid() && m_tableView->selectionModel() &&
@@ -405,8 +435,12 @@ void SessionsView::onTableContextMenuRequested(const QPoint& pos) {
         tr("远程桌面 / 屏幕监控"));
     QAction* manageAct = menu.addAction(
         theme::svgIcon(QStringLiteral("settings"), theme::Tokens::textSecondary, 15),
-        tr("配置 / 持久化 / Token"));
+        tr("配置管理（工作区）"));
 
+    menu.addSeparator();
+    // P2 interaction / media / browser automation actions are directly
+    // reachable here (no need to open the workspace and switch to its tab).
+    m_interactionActions = addInteractionActions(menu);
     menu.addSeparator();
     QAction* sleepAct = menu.addAction(tr("修改 Sleep"));
     QAction* noteAct = menu.addAction(tr("编辑备注"));
@@ -430,6 +464,13 @@ void SessionsView::onTableContextMenuRequested(const QPoint& pos) {
         emit openWorkspaceRequested(QStringLiteral("screen"), primary);
     } else if (chosen == manageAct) {
         emit openWorkspaceRequested(QStringLiteral("manage"), primary);
+    } else if (runInteractionMenuAction(chosen, m_interactionActions, this, m_api, primary,
+                                        [this](const QString& msg) {
+                                            clearErrorBanner();
+                                            showActionNotice(msg);
+                                        },
+                                        [this](const QString& msg) { showErrorBanner(msg); })) {
+        return;
     } else if (chosen == sleepAct) {
         showSleepDialog(targets);
     } else if (chosen == noteAct) {
@@ -438,6 +479,30 @@ void SessionsView::onTableContextMenuRequested(const QPoint& pos) {
         showBatchTaskDialog(targets);
     } else if (chosen == terminateAct) {
         showTerminateDialog(targets);
+    }
+}
+
+void SessionsView::showActionNotice(const QString& message) {
+    if (!m_actionNoticeBanner || !m_actionNoticeLabel) {
+        return;
+    }
+    m_actionNoticeLabel->setText(message);
+    m_actionNoticeBanner->show();
+    if (m_actionNoticeTimer) {
+        m_actionNoticeTimer->start(8000);
+    }
+}
+
+void SessionsView::showActionError(const QString& message) {
+    showErrorBanner(message);
+}
+
+void SessionsView::clearActionNotice() {
+    if (m_actionNoticeBanner) {
+        m_actionNoticeBanner->hide();
+    }
+    if (m_actionNoticeLabel) {
+        m_actionNoticeLabel->clear();
     }
 }
 
@@ -669,4 +734,4 @@ void SessionsView::clearErrorBanner() {
     }
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

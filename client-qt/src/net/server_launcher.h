@@ -9,7 +9,7 @@
 
 class QNetworkAccessManager;
 
-namespace sovereign::net {
+namespace zshell::net {
 
 class ServerLauncher : public QObject {
     Q_OBJECT
@@ -65,4 +65,4 @@ private:
     bool m_probeInFlight = false;
 };
 
-} // namespace sovereign::net
+} // namespace zshell::net

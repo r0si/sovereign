@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 func TestRequireHotUpdateSnapshotFailsClosed(t *testing.T) {

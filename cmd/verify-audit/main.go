@@ -27,7 +27,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/r0si/sovereign/internal/auditchain"
+	"github.com/r0si/zshell/internal/auditchain"
 )
 
 func main() {

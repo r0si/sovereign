@@ -39,7 +39,7 @@ func NewACMEClient(cfg ACMEConfig) *ACMEClient {
 		config: cfg,
 		client: &acme.Client{
 			DirectoryURL: dirURL,
-			UserAgent:    "sovereign-acme/1.0",
+			UserAgent:    "zshell-acme/1.0",
 		},
 		domain: cfg.Domain,
 	}

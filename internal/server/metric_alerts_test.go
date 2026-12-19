@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func metricAlertTestServer(t *testing.T) (*Server, *metricAlertEngine, *time.Time) {

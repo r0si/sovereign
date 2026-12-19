@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // severityRank orders severities so a route with min_severity=warning only
@@ -407,7 +407,7 @@ func (s *Server) handleTestNotificationRoute(c *gin.Context) {
 	}
 	test := &db.Notification{
 		Type:     "test",
-		Title:    "Sovereign test notification",
+		Title:    "Zshell test notification",
 		Message:  "If you can read this, the \"" + route.Name + "\" route works.",
 		Severity: "info",
 	}

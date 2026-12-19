@@ -6,7 +6,7 @@
 #include <QStringDecoder>
 #include <QStringList>
 
-namespace sovereign::net {
+namespace zshell::net {
 
 struct SseEvent {
     QString event;
@@ -38,4 +38,4 @@ private:
     bool m_atStreamStart = true;
 };
 
-} // namespace sovereign::net
+} // namespace zshell::net

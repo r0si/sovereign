@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // ── Operator WebSocket hub + broadcast fan-out ────────────────────────────
@@ -527,12 +527,13 @@ func (s *Server) broadcastAgentOnline(agent db.Implant, isNew bool) {
 		return
 	}
 	payload := map[string]interface{}{
-		"type":     "agent_online",
-		"agent_id": agent.ID,
-		"hostname": agent.Hostname,
-		"username": agent.Username,
-		"ip":       agent.IP,
-		"new":      isNew,
+		"type":          "agent_online",
+		"agent_id":      agent.ID,
+		"hostname":      agent.Hostname,
+		"username":      agent.Username,
+		"ip":            agent.IP,
+		"active_window": agent.ActiveWindow,
+		"new":           isNew,
 	}
 	notification, err := json.Marshal(payload)
 	if err != nil {

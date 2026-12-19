@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // TestUDPBeaconFragmentation is a real datagram round trip: a request larger
@@ -162,10 +162,7 @@ func TestUDPBeaconFragmentation(t *testing.T) {
 	}
 }
 
-func TestUDPBeaconStripsMalleableResponse(t *testing.T) {
-	oldPrepend, oldAppend := MalleablePrepend, MalleableAppend
-	MalleablePrepend, MalleableAppend = "<udp-cover>", "</udp-cover>"
-	t.Cleanup(func() { MalleablePrepend, MalleableAppend = oldPrepend, oldAppend })
+func TestUDPBeaconReadsPlainAndFragmentedResponse(t *testing.T) {
 	oldTimeout := udpAttemptTimeout
 	udpAttemptTimeout = time.Second
 	t.Cleanup(func() { udpAttemptTimeout = oldTimeout })
@@ -211,11 +208,9 @@ func TestUDPBeaconStripsMalleableResponse(t *testing.T) {
 					serverErr <- err
 					return
 				}
-				wrapped := append([]byte(MalleablePrepend), tc.response...)
-				wrapped = append(wrapped, []byte(MalleableAppend)...)
-				parts := [][]byte{wrapped}
+				parts := [][]byte{tc.response}
 				if tc.fragmented {
-					parts = protocol.DatagramFragSplit(wrapped)
+					parts = protocol.DatagramFragSplit(tc.response)
 				}
 				for i := len(parts) - 1; i >= 0; i-- {
 					if _, err := pc.WriteTo(parts[i], addr); err != nil {

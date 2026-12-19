@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // TestBeaconCompressionNegotiation pins both halves of the transport change:

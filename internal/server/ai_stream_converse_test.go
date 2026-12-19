@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // fakeSSEProvider serves one canned SSE body per request, cycling through the

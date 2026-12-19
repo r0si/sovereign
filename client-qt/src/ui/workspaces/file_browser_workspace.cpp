@@ -38,7 +38,7 @@
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 QByteArray encodeFormUrlParams(const QList<QPair<QString, QString>>& fields) {
@@ -313,15 +313,15 @@ QList<core::FileEntry> FileBrowserWorkspace::parseLsText(const QString& text, co
 
 void FileBrowserWorkspace::setupUi() {
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(10, 8, 10, 8);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(16, 12, 16, 14);
+    rootLayout->setSpacing(10);
 
     // Navigation & drive toolbar
     auto* navBar = new QFrame(this);
     navBar->setProperty("panel", QStringLiteral("surface"));
     auto* navLayout = new QHBoxLayout(navBar);
-    navLayout->setContentsMargins(8, 6, 8, 6);
-    navLayout->setSpacing(6);
+    navLayout->setContentsMargins(10, 8, 10, 8);
+    navLayout->setSpacing(8);
 
     m_driveCombo = new QComboBox(navBar);
     m_driveCombo->setObjectName(QStringLiteral("fileDriveCombo"));
@@ -344,13 +344,13 @@ void FileBrowserWorkspace::setupUi() {
     m_drivesRefreshBtn->setObjectName(QStringLiteral("fileDrivesRefreshBtn"));
     m_drivesRefreshBtn->setText(tr("驱动器"));
     m_drivesRefreshBtn->setToolTip(tr("刷新驱动器 / 挂载点列表"));
-    m_drivesRefreshBtn->setFixedHeight(26);
+    m_drivesRefreshBtn->setFixedHeight(30);
     connect(m_drivesRefreshBtn, &QToolButton::clicked, this, &FileBrowserWorkspace::refreshDrives);
     navLayout->addWidget(m_drivesRefreshBtn);
 
     m_upBtn = new QPushButton(tr("上级"), navBar);
     m_upBtn->setObjectName(QStringLiteral("fileUpBtn"));
-    m_upBtn->setFixedHeight(26);
+    m_upBtn->setFixedHeight(30);
     connect(m_upBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::navigateUp);
     navLayout->addWidget(m_upBtn);
 
@@ -366,7 +366,7 @@ void FileBrowserWorkspace::setupUi() {
     m_goBtn = new QPushButton(tr("前往"), navBar);
     m_goBtn->setObjectName(QStringLiteral("fileGoBtn"));
     m_goBtn->setProperty("variant", QStringLiteral("primary"));
-    m_goBtn->setFixedHeight(26);
+    m_goBtn->setFixedHeight(30);
     connect(m_goBtn, &QPushButton::clicked, this, [this]() {
         navigateTo(m_pathEdit->text());
     });
@@ -374,19 +374,19 @@ void FileBrowserWorkspace::setupUi() {
 
     m_refreshBtn = new QPushButton(tr("刷新"), navBar);
     m_refreshBtn->setObjectName(QStringLiteral("fileRefreshBtn"));
-    m_refreshBtn->setFixedHeight(26);
+    m_refreshBtn->setFixedHeight(30);
     connect(m_refreshBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::refreshDirectory);
     navLayout->addWidget(m_refreshBtn);
 
     auto* uploadBtn = new QPushButton(tr("上传"), navBar);
     uploadBtn->setObjectName(QStringLiteral("fileUploadBtn"));
-    uploadBtn->setFixedHeight(26);
+    uploadBtn->setFixedHeight(30);
     connect(uploadBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::promptAndUploadToCurrentDir);
     navLayout->addWidget(uploadBtn);
 
     auto* mkdirBtn = new QPushButton(tr("新建目录"), navBar);
     mkdirBtn->setObjectName(QStringLiteral("fileMkdirBtn"));
-    mkdirBtn->setFixedHeight(26);
+    mkdirBtn->setFixedHeight(30);
     connect(mkdirBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::promptAndMkdir);
     navLayout->addWidget(mkdirBtn);
 
@@ -417,7 +417,7 @@ void FileBrowserWorkspace::setupUi() {
     m_transferBar->setObjectName(QStringLiteral("fileTransferBar"));
     m_transferBar->setProperty("panel", QStringLiteral("surface"));
     auto* tfLayout = new QHBoxLayout(m_transferBar);
-    tfLayout->setContentsMargins(10, 5, 10, 5);
+    tfLayout->setContentsMargins(12, 8, 12, 8);
     tfLayout->setSpacing(8);
     m_transferLabel = new QLabel(m_transferBar);
     m_transferLabel->setObjectName(QStringLiteral("fileTransferLabel"));
@@ -430,7 +430,7 @@ void FileBrowserWorkspace::setupUi() {
     tfLayout->addWidget(m_transferProgress, 1);
     m_transferCancelBtn = new QPushButton(tr("取消传输"), m_transferBar);
     m_transferCancelBtn->setObjectName(QStringLiteral("fileTransferCancelBtn"));
-    m_transferCancelBtn->setFixedHeight(24);
+    m_transferCancelBtn->setFixedHeight(28);
     connect(m_transferCancelBtn, &QPushButton::clicked, this, &FileBrowserWorkspace::cancelActiveTransfer);
     tfLayout->addWidget(m_transferCancelBtn);
     m_transferBar->hide();
@@ -1563,4 +1563,4 @@ void FileBrowserWorkspace::onTaskUpdated(const core::Task& task) {
     }
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
-const csrfCookieName = "sovereign_csrf"
+const csrfCookieName = "zshell_csrf"
 const csrfHeaderName = "X-CSRF-Token"
 
 // csrfSecret holds the dedicated CSRF binding key (crypto.csrf_key). It is
@@ -79,7 +79,7 @@ func CSRFProtect() gin.HandlerFunc {
 			}
 			headerToken := c.GetHeader(csrfHeaderName)
 			cookieToken, _ := c.Cookie(csrfCookieName)
-			sessionToken, err := c.Cookie("sovereign_session")
+			sessionToken, err := c.Cookie("zshell_session")
 			if sessionToken == "" || err != nil {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 					"success": false,
@@ -109,7 +109,7 @@ func CSRFProtect() gin.HandlerFunc {
 
 		// On every GET/HEAD, rotate the CSRF token to prevent stale cookie injection
 		if method == "GET" || method == "HEAD" {
-			sessionToken, err := c.Cookie("sovereign_session")
+			sessionToken, err := c.Cookie("zshell_session")
 			if err == nil && sessionToken != "" {
 				if secret, ok := csrfSecret.Load().([]byte); ok && len(secret) == 32 {
 					token := DeriveCSRFToken(sessionToken, secret)

@@ -3,14 +3,13 @@
 #include <QDialog>
 #include <QJsonObject>
 #include <QString>
-#include <QStringList>
 
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class ListenerDialog : public QDialog {
     Q_OBJECT
@@ -18,8 +17,6 @@ class ListenerDialog : public QDialog {
 public:
     explicit ListenerDialog(QWidget* parent = nullptr);
     ~ListenerDialog() override = default;
-
-    void setAvailableProfiles(const QStringList& profiles);
 
     static bool validateListenerInput(const QString& name,
                                       const QString& host,
@@ -30,7 +27,6 @@ public:
     QString protocol() const;
     QString host() const;
     int port() const;
-    QString profile() const;
 
     QJsonObject requestPayload() const;
 
@@ -44,8 +40,7 @@ private:
     QComboBox* m_protocolCombo = nullptr;
     QLineEdit* m_hostEdit = nullptr;
     QSpinBox* m_portSpin = nullptr;
-    QComboBox* m_profileCombo = nullptr;
     QLabel* m_errorLabel = nullptr;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

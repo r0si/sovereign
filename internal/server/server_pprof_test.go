@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 // TestValidatePprofAddrRefusesNonLoopback locks the security property the

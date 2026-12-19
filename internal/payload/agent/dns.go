@@ -79,7 +79,7 @@ func sendDNSBeacon(body []byte) []byte {
 // transform without a pre-shared side channel.
 func dnsObfuscateKey(agentID string) []byte {
 	if agentID == "" {
-		return []byte("sovereign")
+		return []byte("zshell")
 	}
 	return []byte(agentID)
 }

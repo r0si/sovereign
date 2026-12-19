@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 // buildSignatureInfo is the small, lock-safe subset of a signature report

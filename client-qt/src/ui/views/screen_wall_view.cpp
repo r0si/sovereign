@@ -1,0 +1,470 @@
+#include "ui/views/screen_wall_view.h"
+
+#include "core/app_state.h"
+#include "net/transport_iface.h"
+#include "ui/theme/page_header.h"
+#include "ui/theme/theme_tokens.h"
+
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QLabel>
+#include <QPixmap>
+#include <QPointer>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSet>
+#include <QStyle>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
+
+namespace zshell::ui {
+namespace {
+
+QJsonObject unwrapWallData(const QByteArray& body, bool* ok = nullptr) {
+    QJsonParseError pe{};
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (ok) *ok = false;
+        return {};
+    }
+    if (ok) *ok = true;
+    const QJsonObject root = doc.object();
+    const QJsonValue data = root.value(QStringLiteral("data"));
+    return data.isObject() ? data.toObject() : root;
+}
+
+QByteArray decodeWallImage(const QString& rawValue) {
+    QString raw = rawValue.trimmed();
+    if (raw.isEmpty()) return {};
+    const qsizetype marker = raw.indexOf(QStringLiteral("base64,"));
+    if (marker >= 0) raw = raw.mid(marker + 7);
+    return QByteArray::fromBase64(raw.toLatin1());
+}
+
+constexpr int kThumbWidth = 236;
+constexpr int kThumbHeight = 132;
+constexpr int kWallColumns = 3;
+// Server maximum for GET /api/screens/latest?limit= — ask for as many beacons
+// as the endpoint will give in one read; anything beyond it falls back to the
+// per-beacon request.
+constexpr int kWallAggregateLimit = 64;
+
+} // namespace
+
+ScreenWallView::ScreenWallView(core::AppState* state,
+                               net::TransportIface* api,
+                               QWidget* parent)
+    : QWidget(parent),
+      m_state(state),
+      m_api(api) {
+    setProperty("surface", QStringLiteral("canvas"));
+    setupUi();
+
+    if (m_state) {
+        connect(m_state, &core::AppState::screenFrameReceived,
+                this, &ScreenWallView::onScreenFrame);
+        connect(m_state, &core::AppState::beaconsReset, this, &ScreenWallView::onBeaconsReset);
+        connect(m_state, &core::AppState::beaconUpserted, this, &ScreenWallView::onBeaconUpserted);
+        connect(m_state, &core::AppState::beaconRemoved, this, &ScreenWallView::onBeaconRemoved);
+    }
+    reconcileTiles();
+}
+
+ScreenWallView::~ScreenWallView() = default;
+
+void ScreenWallView::setupUi() {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
+
+    m_header = new PageHeader(tr("POST-EXPLOIT"), tr("屏幕墙"),
+                              tr("按 Beacon 平铺最新截屏缩略图；来自 WebSocket 实时广播与按需拉取。"), this);
+    auto* refreshBtn = new QPushButton(tr("刷新全部"), this);
+    refreshBtn->setObjectName(QStringLiteral("screenWallRefreshBtn"));
+    refreshBtn->setFixedHeight(28);
+    connect(refreshBtn, &QPushButton::clicked, this, &ScreenWallView::refreshAll);
+    m_header->addAction(refreshBtn);
+    root->addWidget(m_header);
+
+    m_errorBanner = new QFrame(this);
+    m_errorBanner->setObjectName(QStringLiteral("screenWallErrorBanner"));
+    m_errorBanner->setProperty("role", QStringLiteral("errorBanner"));
+    auto* errLayout = new QHBoxLayout(m_errorBanner);
+    errLayout->setContentsMargins(12, 8, 10, 8);
+    errLayout->setSpacing(8);
+    m_errorLabel = new QLabel(m_errorBanner);
+    m_errorLabel->setProperty("role", QStringLiteral("error"));
+    m_errorLabel->setWordWrap(true);
+    errLayout->addWidget(m_errorLabel, 1);
+    auto* errClose = new QToolButton(m_errorBanner);
+    errClose->setText(tr("关闭"));
+    errClose->setProperty("role", QStringLiteral("errorLink"));
+    connect(errClose, &QToolButton::clicked, this, &ScreenWallView::clearErrorBanner);
+    errLayout->addWidget(errClose);
+    m_errorBanner->hide();
+    root->addWidget(m_errorBanner);
+
+    m_statusLabel = new QLabel(this);
+    m_statusLabel->setObjectName(QStringLiteral("screenWallStatus"));
+    m_statusLabel->setProperty("role", QStringLiteral("secondary"));
+    m_statusLabel->setWordWrap(true);
+    root->addWidget(m_statusLabel);
+
+    auto* scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("screenWallScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto* host = new QWidget(scroll);
+    host->setObjectName(QStringLiteral("screenWallGrid"));
+    host->setProperty("surface", QStringLiteral("canvas"));
+    m_grid = new QGridLayout(host);
+    m_grid->setContentsMargins(0, 0, 0, 0);
+    m_grid->setHorizontalSpacing(10);
+    m_grid->setVerticalSpacing(10);
+    m_grid->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    scroll->setWidget(host);
+    root->addWidget(scroll, 1);
+
+    m_emptyHint = new QLabel(tr("暂无 Beacon。Beacon 上线后这里会自动出现缩略图卡片。"), this);
+    m_emptyHint->setObjectName(QStringLiteral("screenWallEmptyHint"));
+    m_emptyHint->setProperty("role", QStringLiteral("muted"));
+    m_emptyHint->setAlignment(Qt::AlignCenter);
+    m_emptyHint->setMinimumHeight(120);
+    m_emptyHint->setVisible(false);
+    m_grid->addWidget(m_emptyHint, 0, 0);
+}
+
+QString ScreenWallView::agentPath(const QString& beaconId, const QString& suffix) {
+    return QStringLiteral("/agents/%1%2").arg(QString::fromLatin1(QUrl::toPercentEncoding(beaconId)), suffix);
+}
+
+QString ScreenWallView::statusText() const {
+    return m_statusLabel ? m_statusLabel->text() : QString();
+}
+
+void ScreenWallView::setStatus(const QString& text) {
+    if (m_statusLabel) m_statusLabel->setText(text);
+}
+
+bool ScreenWallView::hasThumbnail(const QString& beaconId) const {
+    return m_pix.contains(beaconId) && !m_pix.value(beaconId).isNull();
+}
+
+QPixmap ScreenWallView::thumbnail(const QString& beaconId) const {
+    return m_pix.value(beaconId);
+}
+
+void ScreenWallView::showErrorBanner(const QString& message) {
+    if (m_errorLabel) m_errorLabel->setText(message);
+    if (m_errorBanner) m_errorBanner->show();
+}
+
+void ScreenWallView::clearErrorBanner() {
+    if (m_errorBanner) m_errorBanner->hide();
+    if (m_errorLabel) m_errorLabel->clear();
+}
+
+void ScreenWallView::refreshAll() {
+    clearErrorBanner();
+    reconcileTiles();
+    requestAggregate(true);
+}
+
+void ScreenWallView::refreshMissing() {
+    if (!m_api || !m_state) return;
+    requestAggregate(false);
+}
+
+// requestAggregate reads the screen wall in one request. Entries in the
+// response that decode to an image fill their tile; an explicit "no image"
+// entry shows the placeholder without a second request; any beacon the
+// aggregate did not cover (server truncated at its limit, older server, or an
+// error status) falls back to the existing per-beacon GET. An aggregate
+// failure alone never shows the error banner: the per-tile fallback reports
+// real failures the way it always did.
+void ScreenWallView::requestAggregate(bool forceAll) {
+    if (!m_api) {
+        refreshPerBeaconFallback(forceAll);
+        return;
+    }
+    const QString path = QStringLiteral("/api/screens/latest?limit=%1").arg(kWallAggregateLimit);
+    QPointer<ScreenWallView> self(this);
+    m_api->get(path, [self, forceAll](const QByteArray& body, int status, const QString& err) {
+        if (!self) return;
+        QJsonArray screens;
+        bool parsed = false;
+        if (status >= 200 && status < 300 && err.isEmpty()) {
+            bool ok = false;
+            const QJsonObject obj = unwrapWallData(body, &ok);
+            if (ok) {
+                const QJsonValue value = obj.value(QStringLiteral("screens"));
+                if (value.isArray()) {
+                    screens = value.toArray();
+                    parsed = true;
+                }
+            }
+        }
+        if (!parsed) {
+            self->refreshPerBeaconFallback(forceAll);
+            return;
+        }
+        QSet<QString> covered;
+        for (const QJsonValue& value : screens) {
+            if (!value.isObject()) continue;
+            const QJsonObject entry = value.toObject();
+            QString beaconId = entry.value(QStringLiteral("agent_id")).toString();
+            if (beaconId.isEmpty()) beaconId = entry.value(QStringLiteral("id")).toString();
+            if (beaconId.isEmpty()) continue;
+            bool known = false;
+            for (const Tile& t : self->m_tiles) {
+                if (t.beaconId == beaconId) { known = true; break; }
+            }
+            if (!known) continue;
+            covered.insert(beaconId);
+            const QString rawImage = entry.value(QStringLiteral("image")).toString();
+            const QByteArray decoded = decodeWallImage(rawImage);
+            QPixmap pix;
+            if (!decoded.isEmpty() && pix.loadFromData(decoded)) {
+                self->onThumbnail(beaconId, pix);
+            } else if (rawImage.isEmpty() || entry.value(QStringLiteral("has_image")).toBool(false) == false) {
+                self->markTileFailed(beaconId, tr("暂无截屏"));
+            } else {
+                self->markTileFailed(beaconId, tr("图像无法解码"));
+            }
+        }
+        // Any beacon the aggregate response did not include gets the old
+        // per-beacon request so the wall never stays blank because of a
+        // truncation or an older server.
+        for (const Tile& t : self->m_tiles) {
+            if (!covered.contains(t.beaconId)) self->requestThumbnail(t.beaconId);
+        }
+    });
+}
+
+void ScreenWallView::refreshPerBeaconFallback(bool forceAll) {
+    if (!m_api || !m_state) return;
+    for (const Tile& t : m_tiles) {
+        if (forceAll || !hasThumbnail(t.beaconId)) requestThumbnail(t.beaconId);
+    }
+}
+
+void ScreenWallView::reconcileTiles() {
+    if (!m_grid || !m_state) return;
+    const QList<core::Beacon>& beacons = m_state->beacons();
+    QStringList want;
+    for (const core::Beacon& b : beacons) {
+        if (!b.id.isEmpty()) want.append(b.id);
+    }
+    // Drop tiles whose beacon disappeared.
+    for (int i = m_tiles.size() - 1; i >= 0; --i) {
+        if (!want.contains(m_tiles.at(i).beaconId)) {
+            const QString gone = m_tiles.at(i).beaconId;
+            if (m_tiles.at(i).image && m_tiles.at(i).image->parentWidget()) {
+                QWidget* card = m_tiles.at(i).image->parentWidget();
+                m_grid->removeWidget(card);
+                card->hide();
+                card->deleteLater();
+            }
+            m_pix.remove(gone);
+            m_errorText.remove(gone);
+            m_failed.remove(gone);
+            m_tiles.removeAt(i);
+        }
+    }
+    // Add tiles for new beacons.
+    for (const core::Beacon& b : beacons) {
+        if (b.id.isEmpty()) continue;
+        bool found = false;
+        for (const Tile& t : m_tiles) {
+            if (t.beaconId == b.id) { found = true; break; }
+        }
+        if (!found) {
+            auto* card = new QFrame();
+            card->setObjectName(QStringLiteral("screenWallTile_%1").arg(b.id));
+            card->setProperty("panel", QStringLiteral("surface"));
+            card->setFixedWidth(kThumbWidth + 20);
+            auto* layout = new QVBoxLayout(card);
+            layout->setContentsMargins(10, 8, 10, 8);
+            layout->setSpacing(4);
+            auto* head = new QHBoxLayout();
+            head->setContentsMargins(0, 0, 0, 0);
+            head->setSpacing(6);
+            Tile t;
+            t.beaconId = b.id;
+            t.caption = new QLabel(card);
+            t.caption->setObjectName(QStringLiteral("screenWallTileCaption_%1").arg(b.id));
+            t.caption->setProperty("role", QStringLiteral("sectionTitle"));
+            t.caption->setText(b.hostname.isEmpty() ? b.id : b.hostname);
+            t.caption->setToolTip(b.id);
+            head->addWidget(t.caption, 1);
+            t.refresh = new QToolButton(card);
+            t.refresh->setObjectName(QStringLiteral("screenWallTileRefresh_%1").arg(b.id));
+            t.refresh->setText(tr("刷新"));
+            t.refresh->setProperty("role", QStringLiteral("errorLink"));
+            t.refresh->setFixedHeight(22);
+            const QString id = b.id;
+            connect(t.refresh, &QToolButton::clicked, this, [this, id]() { requestThumbnail(id); });
+            head->addWidget(t.refresh);
+            layout->addLayout(head);
+            t.image = new QLabel(card);
+            t.image->setObjectName(QStringLiteral("screenWallTileImage_%1").arg(b.id));
+            t.image->setFixedSize(kThumbWidth, kThumbHeight);
+            t.image->setAlignment(Qt::AlignCenter);
+            t.image->setStyleSheet(QStringLiteral("background-color: %1; border: 1px solid %2; border-radius: 4px;")
+                                       .arg(theme::Tokens::bgSubtle.name(), theme::Tokens::borderSubtle.name()));
+            t.image->setText(tr("无画面"));
+            t.image->setProperty("role", QStringLiteral("muted"));
+            layout->addWidget(t.image);
+            t.meta = new QLabel(card);
+            t.meta->setObjectName(QStringLiteral("screenWallTileMeta_%1").arg(b.id));
+            t.meta->setProperty("role", QStringLiteral("secondary"));
+            t.meta->setText(QStringLiteral("%1 · %2").arg(b.os.isEmpty() ? QStringLiteral("?") : b.os,
+                                                          b.status.isEmpty() ? QStringLiteral("?") : b.status));
+            layout->addWidget(t.meta);
+            t.state = new QLabel(card);
+            t.state->setObjectName(QStringLiteral("screenWallTileState_%1").arg(b.id));
+            t.state->setProperty("role", QStringLiteral("muted"));
+            layout->addWidget(t.state);
+            m_tiles.append(t);
+        }
+    }
+    m_order = want;
+    // Re-flow every tile into the grid.
+    for (int i = m_grid->count() - 1; i >= 0; --i) {
+        QLayoutItem* item = m_grid->takeAt(i);
+        if (item) delete item;
+    }
+    if (m_emptyHint) {
+        m_emptyHint->setVisible(want.isEmpty());
+        if (want.isEmpty()) m_grid->addWidget(m_emptyHint, 0, 0);
+    }
+    for (int i = 0; i < m_tiles.size(); ++i) {
+        Tile& t = m_tiles[i];
+        QWidget* card = t.image ? t.image->parentWidget() : nullptr;
+        if (!card) continue;
+        m_grid->addWidget(card, i / kWallColumns, i % kWallColumns);
+        updateTile(t);
+    }
+    setStatus(want.isEmpty() ? tr("屏幕墙为空")
+                             : tr("%1 个 Beacon · %2 个已有缩略图").arg(want.size()).arg(m_pix.size()));
+}
+
+void ScreenWallView::updateTile(Tile& tile) {
+    if (!tile.image || !tile.state) return;
+    if (hasThumbnail(tile.beaconId)) {
+        tile.image->setPixmap(m_pix.value(tile.beaconId).scaled(kThumbWidth, kThumbHeight, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        tile.state->setText(tr("已更新"));
+        tile.state->setProperty("role", QStringLiteral("success"));
+    } else if (m_failed.value(tile.beaconId, false)) {
+        tile.image->setText(tr("暂无截屏"));
+        tile.state->setText(m_errorText.value(tile.beaconId));
+        tile.state->setProperty("role", QStringLiteral("muted"));
+    } else if (tile.loading) {
+        tile.image->setText(tr("加载中..."));
+        tile.state->setText(tr("正在请求截屏"));
+        tile.state->setProperty("role", QStringLiteral("muted"));
+    } else {
+        tile.image->setText(tr("无画面"));
+        tile.state->setText(tr("尚未拉取"));
+        tile.state->setProperty("role", QStringLiteral("muted"));
+    }
+    tile.state->style()->unpolish(tile.state);
+    tile.state->style()->polish(tile.state);
+}
+
+void ScreenWallView::requestThumbnail(const QString& beaconId) {
+    if (!m_api || beaconId.isEmpty()) return;
+    bool known = false;
+    for (Tile& t : m_tiles) {
+        if (t.beaconId != beaconId) continue;
+        known = true;
+        if (t.loading) return;
+        t.loading = true;
+        updateTile(t);
+        break;
+    }
+    if (!known) return;
+    QPointer<ScreenWallView> self(this);
+    m_api->get(agentPath(beaconId, QStringLiteral("/screenshot?format=json")),
+               [self, beaconId](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   for (Tile& t : self->m_tiles) {
+                       if (t.beaconId == beaconId) { t.loading = false; break; }
+                   }
+                   if (status == 404) {
+                       // No screenshot captured yet: not an error for the wall.
+                       self->markTileFailed(beaconId, tr("暂无截屏"));
+                       return;
+                   }
+                   if (status < 200 || status >= 300 || !err.isEmpty()) {
+                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                       self->markTileFailed(beaconId, tr("获取失败：%1").arg(detail));
+                       return;
+                   }
+                   bool ok = false;
+                   const QJsonObject obj = unwrapWallData(body, &ok);
+                   if (!ok) return;
+                   QByteArray decoded = decodeWallImage(obj.value(QStringLiteral("image")).toString());
+                   if (decoded.isEmpty()) decoded = decodeWallImage(obj.value(QStringLiteral("data")).toString());
+                   QPixmap pix;
+                   if (!pix.loadFromData(decoded)) {
+                       self->markTileFailed(beaconId, tr("图像无法解码"));
+                       return;
+                   }
+                   self->onThumbnail(beaconId, pix);
+               });
+}
+
+void ScreenWallView::onThumbnail(const QString& beaconId, const QPixmap& pixmap) {
+    if (pixmap.isNull()) return;
+    m_pix.insert(beaconId, pixmap);
+    m_failed.remove(beaconId);
+    m_errorText.remove(beaconId);
+    for (Tile& t : m_tiles) {
+        if (t.beaconId == beaconId) updateTile(t);
+    }
+    setStatus(tr("%1 个 Beacon · %2 个已有缩略图").arg(m_tiles.size()).arg(m_pix.size()));
+}
+
+void ScreenWallView::markTileFailed(const QString& beaconId, const QString& error) {
+    m_failed.insert(beaconId, true);
+    m_errorText.insert(beaconId, error);
+    for (Tile& t : m_tiles) {
+        if (t.beaconId != beaconId) continue;
+        t.loading = false;
+        if (!hasThumbnail(beaconId)) updateTile(t);
+    }
+}
+
+void ScreenWallView::onScreenFrame(const QString& beaconId, const QByteArray& imageBytes, const QString& rect) {
+    Q_UNUSED(rect);
+    if (beaconId.isEmpty() || imageBytes.isEmpty()) return;
+    if (!m_state || m_state->beaconById(beaconId) == std::nullopt) return;
+    QPixmap pix;
+    if (!pix.loadFromData(imageBytes)) return;
+    onThumbnail(beaconId, pix);
+}
+
+void ScreenWallView::onBeaconsReset() {
+    reconcileTiles();
+    refreshMissing();
+}
+
+void ScreenWallView::onBeaconUpserted(const core::Beacon& beacon) {
+    Q_UNUSED(beacon);
+    reconcileTiles();
+    refreshMissing();
+}
+
+void ScreenWallView::onBeaconRemoved(const QString& beaconId) {
+    Q_UNUSED(beaconId);
+    reconcileTiles();
+}
+
+} // namespace zshell::ui

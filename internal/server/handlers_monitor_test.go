@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // newMonitorTestServer builds a bare Server whose agent-offline broadcast

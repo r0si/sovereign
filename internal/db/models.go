@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/crypto"
 	"gorm.io/gorm"
 )
 
@@ -165,7 +165,7 @@ type Implant struct {
 	TaskTypes       string `gorm:"type:text" json:"task_types,omitempty"` // comma-separated agent-advertised dispatchable task types
 	ProtocolVersion uint   `json:"protocol_version"`                      // wire protocol version
 	PID             int    `gorm:"column:pid" json:"pid"`                 // agent process ID
-	ProcessName     string `json:"process_name"`                          // e.g. sovereign.exe
+	ProcessName     string `json:"process_name"`                          // e.g. zshell.exe
 	Integrity       string `json:"integrity"`                             // Low / Medium / High / System
 	Elevated        bool   `json:"elevated"`                              // running as admin/root
 	Domain          string `json:"domain"`                                // AD domain or workgroup
@@ -588,13 +588,6 @@ type Listener struct {
 	RequireClientCert bool   `json:"require_client_cert"`
 	MinTLSVersion     string `gorm:"size:16" json:"min_tls_version"`
 
-	// MalleableProfile is the profile file name (data/profiles/<name>.json)
-	// behind this listener. Empty inherits the server-wide
-	// malleable.profile_name, so a fleet can carry one profile and a single
-	// listener can deviate without a rebuild. Beacon requests routed to this
-	// listener resolve the profile per request (see listenerProfileName).
-	MalleableProfile string `gorm:"size:128" json:"malleable_profile"`
-
 	TenantID uint `gorm:"index" json:"tenant_id"`
 
 	CreatedAt time.Time `gorm:"index" json:"created_at"`
@@ -823,7 +816,7 @@ type SocksSession struct {
 }
 
 // User represents an authenticated operator
-// Sovereign multi-user support with role-based access control
+// Zshell multi-user support with role-based access control
 // Roles: "admin" (full control), "user" (standard operator)
 type User struct {
 	ID                  uint      `gorm:"primaryKey" json:"id"`
@@ -844,7 +837,7 @@ type User struct {
 
 // Tenant is a self-contained operator organization. Every operator (User) and
 // the implants/tasks they own are scoped to a Tenant so that multiple
-// independent teams can share one Sovereign deployment without seeing each
+// independent teams can share one Zshell deployment without seeing each
 // other's assets (P2: multi-tenant isolation).
 type Tenant struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`

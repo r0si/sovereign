@@ -131,9 +131,9 @@ func TestPersistenceNamesCoverBothInstallSchemes(t *testing.T) {
 		prefix string
 		want   []string
 	}{
-		{"registry_run", "Sovereign", []string{"WindowsUpdate", "Sovereign"}},
-		{"scheduled_task", "Sovereign", []string{"AdobeUpdateTask", "SovereignUpdate"}},
-		{"startup_file", "Sovereign", []string{"svchost.exe", "Sovereign.exe"}},
+		{"registry_run", "Zshell", []string{"WindowsUpdate", "Zshell"}},
+		{"scheduled_task", "Zshell", []string{"AdobeUpdateTask", "ZshellUpdate"}},
+		{"startup_file", "Zshell", []string{"svchost.exe", "Zshell.exe"}},
 	}
 	for _, c := range cases {
 		got := persistenceNames(c.kind, c.prefix)
@@ -146,7 +146,7 @@ func TestPersistenceNamesCoverBothInstallSchemes(t *testing.T) {
 	if got := persistenceNames("registry_run", "WindowsUpdate"); !reflect.DeepEqual(got, []string{"WindowsUpdate"}) {
 		t.Fatalf("dedup: %#v", got)
 	}
-	if got := persistenceNames("unknown", "Sovereign"); got != nil {
+	if got := persistenceNames("unknown", "Zshell"); got != nil {
 		t.Fatalf("unknown kind: %#v", got)
 	}
 }

@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/util"
-	"github.com/r0si/sovereign/pkg/encoding"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/util"
+	"github.com/r0si/zshell/pkg/encoding"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // beaconWarnf rate-limits warnings from unauthenticated beacon paths. A prober

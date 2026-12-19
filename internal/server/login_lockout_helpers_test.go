@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 // TestServerAccountLockoutHelpers covers the thin wrappers the login path uses:

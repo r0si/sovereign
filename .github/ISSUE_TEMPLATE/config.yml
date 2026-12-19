@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and open-ended ideas
-    url: https://github.com/r0si/sovereign/discussions
+    url: https://github.com/r0si/zshell/discussions
     about: Ask for help, share a setup or discuss a half-formed idea.
   - name: Security vulnerability
-    url: https://github.com/r0si/sovereign/security/advisories/new
+    url: https://github.com/r0si/zshell/security/advisories/new
     about: Report privately. Never open a public issue for a vulnerability.
   - name: Plugin manifest schema
-    url: https://github.com/r0si/sovereign/blob/main/docs/schemas/plugin-manifest.schema.json
+    url: https://github.com/r0si/zshell/blob/main/docs/schemas/plugin-manifest.schema.json
     about: The manifest contract. Validate a package locally with `go run ./cmd/plugin-check <dir> -run`.

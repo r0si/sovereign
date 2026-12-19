@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // BenchmarkRegKeyDerivation measures the two shapes of v3 registration-key

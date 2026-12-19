@@ -3,9 +3,9 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func TestOperatorResultInjectionRoutesAndSpecAreRemoved(t *testing.T) {

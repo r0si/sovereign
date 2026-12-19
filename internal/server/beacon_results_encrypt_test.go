@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestEncryptTaskFieldsOrBlank pins the fail-closed contract for task output:

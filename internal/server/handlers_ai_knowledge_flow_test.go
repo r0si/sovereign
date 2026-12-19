@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // knowledgeTestServer is the run-storage harness plus an admin operator (user 1,

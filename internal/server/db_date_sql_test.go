@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/testutil"
 	"gorm.io/gorm"
 )
 

@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func globalAdminTestContext(tenantID uint, scoped bool) (*gin.Context, *httptest.ResponseRecorder) {

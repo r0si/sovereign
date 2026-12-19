@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -180,6 +180,7 @@ func (s *Server) processAgentRegistration(req beaconRequest, publicIP string, no
 		if agent.Status == "offline" || agent.Status == "stale" {
 			prevStatus = agent.Status
 		}
+		var activeWindowUpdates map[string]interface{}
 
 		updates := map[string]interface{}{
 			"last_seen": now,
@@ -230,8 +231,19 @@ func (s *Server) processAgentRegistration(req beaconRequest, publicIP string, no
 			updates["current_jitter"] = jitter
 		}
 		if req.Info != nil {
+			// Whether this check-in moved the foreground window. Only the column's
+			// value is pushed on a steady-state beacon: the rest of a regular
+			// check-in stays quiet, but an operator watching the fleet list should
+			// see the window title change without pressing refresh first.
+			activeWindowChanged := false
 			if v, ok := req.Info["active_window"]; ok {
+				if v != agent.ActiveWindow {
+					activeWindowChanged = true
+				}
 				updates["active_window"] = v
+			}
+			if activeWindowChanged {
+				activeWindowUpdates = map[string]interface{}{"active_window": req.Info["active_window"]}
 			}
 			// The fingerprint is a build fact, so refresh it only when the agent reports one: never overwrite a populated value
 			// with an empty string, or a beacon that stops sending it would erase the only record of what it was built with.
@@ -338,6 +350,9 @@ func (s *Server) processAgentRegistration(req beaconRequest, publicIP string, no
 			// actually read. The audit/event rows above still record it.
 			slog.Info("Beacon processed", "agent_id", req.UUID, "last_seen", now, "status", "online", "prev_status", prevStatus)
 		} else {
+			if activeWindowUpdates != nil {
+				s.broadcastAgentDataUpdate(agent.ID, activeWindowUpdates)
+			}
 			slog.Debug("Beacon processed", "agent_id", req.UUID, "last_seen", now, "status", "online", "prev_status", prevStatus)
 		}
 	}

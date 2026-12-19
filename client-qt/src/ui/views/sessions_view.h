@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/models.h"
+#include "ui/beacon_interaction_actions.h"
 
 #include <QList>
 #include <QString>
@@ -14,22 +15,23 @@ class QLineEdit;
 class QPushButton;
 class QStackedWidget;
 class QTableView;
+class QTimer;
 class QToolButton;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::models {
+namespace zshell::models {
 class BeaconFilterProxyModel;
 class BeaconTableModel;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class SessionsView : public QWidget {
     Q_OBJECT
@@ -50,14 +52,16 @@ public:
 
 public slots:
     void refreshBeacons();
+    void showActionNotice(const QString& message);
+    void showActionError(const QString& message);
+    void clearActionNotice();
 
 signals:
-    void beaconSelected(sovereign::core::Beacon beacon);
-    void openWorkspaceRequested(QString kind, sovereign::core::Beacon beacon);
+    void beaconSelected(zshell::core::Beacon beacon);
+    void openWorkspaceRequested(QString kind, zshell::core::Beacon beacon);
 
 private slots:
     void onSelectionChanged(const QItemSelection& selected, const QItemSelection& deselected);
-    void onTableDoubleClicked(const QModelIndex& proxyIndex);
     void onTableContextMenuRequested(const QPoint& pos);
 
 private:
@@ -89,9 +93,14 @@ private:
     QFrame* m_errorBanner = nullptr;
     QLabel* m_errorLabel = nullptr;
 
+    QFrame* m_actionNoticeBanner = nullptr;
+    QLabel* m_actionNoticeLabel = nullptr;
+    QTimer* m_actionNoticeTimer = nullptr;
+    InteractionMenuActions m_interactionActions;
+
     QStackedWidget* m_stack = nullptr;
     QTableView* m_tableView = nullptr;
     QWidget* m_topologyWidget = nullptr;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

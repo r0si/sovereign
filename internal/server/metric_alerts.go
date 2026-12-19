@@ -8,8 +8,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // Metric alert bridge: threshold checks over the teamserver's Prometheus

@@ -52,8 +52,8 @@ func TestDocumentedEndpointPathsExist(t *testing.T) {
 
 	// Paths a document may legitimately name without the router registering them.
 	allow := map[string]string{
-		// The beacon URI is a protocol URI, not an operator route: with a malleable profile
-		// active it is whatever the profile says.
+		// The beacon URI is a protocol URI, not an operator route: older implants may
+		// still address /beacon directly.
 		"/beacon": "implant beacon URI shape, not a registered operator route",
 		// A group prefix named in prose ("/api/v1 接入 operator guard"), not a call target.
 		"/api/v1": "route-group prefix reference, not an endpoint",

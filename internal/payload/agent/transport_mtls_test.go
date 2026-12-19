@@ -53,7 +53,7 @@ func newTestCA(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey, []byte) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "sovereign-mtls-test-ca"},
+		Subject:               pkix.Name{CommonName: "zshell-mtls-test-ca"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(time.Hour),
 		IsCA:                  true,

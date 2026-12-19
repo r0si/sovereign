@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // procCtx builds an operator-authenticated form POST pointed at :id = agentID.

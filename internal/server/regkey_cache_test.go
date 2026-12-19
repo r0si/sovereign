@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestDeriveRegKeyUsesMemo proves the production derivation path (not just the

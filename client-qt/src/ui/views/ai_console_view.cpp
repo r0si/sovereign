@@ -2,6 +2,7 @@
 
 #include "core/app_state.h"
 #include "net/transport_iface.h"
+#include "ui/theme/page_header.h"
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
@@ -24,7 +25,7 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 QJsonObject unwrapDataObject(const QByteArray& body, bool* ok = nullptr) {
@@ -90,8 +91,14 @@ AiConsoleView::~AiConsoleView() {
 
 void AiConsoleView::setupUi() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 12, 16, 12);
+    root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
+
+    root->addWidget(new PageHeader(
+        QStringLiteral("AI · CONSOLE"),
+        tr("AI 控制台"),
+        tr("与 AI 助手协作分析战况、审批工具调用并查看实时回复"),
+        this));
 
     // Error banner
     m_errorBanner = new QFrame(this);
@@ -486,7 +493,7 @@ void AiConsoleView::selectSession(const QString& sessionId) {
                        if (!v.isObject()) continue;
                        const QJsonObject msgObj = v.toObject();
                        const QString toolName = msgObj.value(QStringLiteral("tool_name")).toString();
-                       if (toolName == QLatin1String("__sovereign_trace__")) {
+                       if (toolName == QLatin1String("__zshell_trace__")) {
                            continue;
                        }
                        self->m_messages.append(core::AiMessage::fromJson(msgObj));
@@ -1153,7 +1160,7 @@ void AiConsoleView::renderConversation() {
             blocks.append(QStringLiteral("> %1: `%2`")
                               .arg(tr("工具结果"), escapeMarkdownHeading(m.content)));
         } else {
-            blocks.append(QStringLiteral("**Sovereign AI**\n\n%1")
+            blocks.append(QStringLiteral("**Zshell AI**\n\n%1")
                               .arg(escapeMarkdownHeading(m.content)));
         }
     }
@@ -1163,13 +1170,13 @@ void AiConsoleView::renderConversation() {
                           .arg(tr("推理中…"), escapeMarkdownHeading(m_streamingReasoning)));
     }
     if (!m_streamingAssistant.isEmpty()) {
-        blocks.append(QStringLiteral("**Sovereign AI**\n\n%1")
+        blocks.append(QStringLiteral("**Zshell AI**\n\n%1")
                           .arg(escapeMarkdownHeading(m_streamingAssistant)));
     }
 
     if (blocks.isEmpty()) {
         m_conversationView->setMarkdown(
-            tr("### Sovereign AI 控制台\n\n选择上下文 Beacon 或直接输入指令开始协作分析。"));
+            tr("### Zshell AI 控制台\n\n选择上下文 Beacon 或直接输入指令开始协作分析。"));
     } else {
         m_conversationView->setMarkdown(blocks.join(QStringLiteral("\n\n---\n\n")));
     }
@@ -1229,4 +1236,4 @@ QString AiConsoleView::formatJsonText(const QString& raw) {
     return raw;
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

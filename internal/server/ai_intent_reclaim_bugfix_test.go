@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestStaleExecutingIntentIsReclaimed: only "pending" intents were swept, so an

@@ -11,22 +11,18 @@ func TestNetworkConfigEncryptRoundTrip(t *testing.T) {
 		secret[i] = byte(i)
 	}
 	nc := &NetworkConfig{
-		C2URL:            "https://c2.example.com/http",
-		Protocol:         "http",
-		BeaconTransport:  "http",
-		Interval:         60,
-		Jitter:           15,
-		UserAgent:        "Mozilla/5.0",
-		Proxy:            "http://proxy:8080",
-		SkipTLSVerify:    true,
-		DNSDomain:        "c2.example.com",
-		DNSServer:        "1.2.3.4",
-		DomainFront:      "cdn.example.com",
-		MalleablePrepend: "<html>",
-		MalleableAppend:  "</html>",
-		BeaconURI:        "/api/v1/beacon",
-		BeaconURIs:       "/collect,/batch",
-		UserAgents:       "Mozilla/5.0\nCustomAgent/2.0",
+		C2URL:           "https://c2.example.com/http",
+		Protocol:        "http",
+		BeaconTransport: "http",
+		Interval:        60,
+		Jitter:          15,
+		UserAgent:       "Mozilla/5.0",
+		Proxy:           "http://proxy:8080",
+		SkipTLSVerify:   true,
+		DNSDomain:       "c2.example.com",
+		DNSServer:       "1.2.3.4",
+		DomainFront:     "cdn.example.com",
+		BeaconURI:       "/collect",
 	}
 	b64, err := EncryptNetworkConfig(secret, nc)
 	if err != nil {
@@ -42,11 +38,8 @@ func TestNetworkConfigEncryptRoundTrip(t *testing.T) {
 	if got.Interval != nc.Interval || got.Jitter != nc.Jitter {
 		t.Errorf("sleep mismatch: %+v != %+v", got, nc)
 	}
-	if got.MalleablePrepend != nc.MalleablePrepend || got.MalleableAppend != nc.MalleableAppend {
-		t.Errorf("malleable mismatch: %+v", got)
-	}
-	if got.BeaconURIs != nc.BeaconURIs || got.UserAgents != nc.UserAgents {
-		t.Errorf("rotation pools mismatch: %+v", got)
+	if got.DomainFront != nc.DomainFront || got.BeaconURI != nc.BeaconURI {
+		t.Errorf("front/beacon uri mismatch: %+v", got)
 	}
 	if got.SkipTLSVerify != nc.SkipTLSVerify || got.Proxy != nc.Proxy {
 		t.Errorf("proxy/tls mismatch: %+v", got)

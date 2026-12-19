@@ -41,6 +41,10 @@ func getSystemInfo() map[string]string {
 	// Platform-specific enrichment (integrity, elevated, domain)
 	integrity, elevated, domain := getPlatformSecurityInfo()
 
+	version := AgentVersion
+	if buildVersionOverride != "" {
+		version = buildVersionOverride
+	}
 	info := map[string]string{
 		"hostname":      hostnameB64,
 		"username":      usernameB64,
@@ -49,7 +53,7 @@ func getSystemInfo() map[string]string {
 		"ip":            ipB64,
 		"encoding":      "base64",
 		"listener_id":   fmt.Sprintf("%d", ListenerID),
-		"version":       AgentVersion,
+		"version":       version,
 		"pid":           strconv.Itoa(os.Getpid()),
 		"process_name":  procName,
 		"integrity":     integrity,

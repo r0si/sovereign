@@ -1,6 +1,6 @@
-# Contributing to Sovereign
+# Contributing to Zshell
 
-Thank you for your interest in contributing to Sovereign. This document outlines the guidelines for contributing to this project.
+Thank you for your interest in contributing to Zshell. This document outlines the guidelines for contributing to this project.
 
 ## Prerequisites
 
@@ -14,8 +14,8 @@ Thank you for your interest in contributing to Sovereign. This document outlines
 1. Fork and clone the repository:
 
 ```bash
-git clone https://github.com/your-username/sovereign.git
-cd sovereign
+git clone https://github.com/your-username/zshell.git
+cd zshell
 ```
 
 2. Install Go dependencies:
@@ -37,8 +37,8 @@ cd frontend && npm install
 powershell -File scripts/dev-backend.ps1
 
 # Linux/macOS
-go build -o sovereign-server ./cmd/server
-./sovereign-server -config config.yaml
+go build -o zshell-server ./cmd/server
+./zshell-server -config config.yaml
 ```
 
 ## Code Style
@@ -127,7 +127,6 @@ internal/
   payload/               — Agent payload generation (DO NOT refactor)
   plugin/                — Plugin runtime and marketplace
   scripting/             — JavaScript scripting engine
-  malleable/             — C2 profile compiler and presets
   infrastructure/        — Redirector config generation
   testutil/              — Test helpers (SetupTestDB, NewGinTestServer)
 frontend/

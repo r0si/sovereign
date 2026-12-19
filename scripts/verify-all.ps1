@@ -1,4 +1,4 @@
-﻿# verify-all.ps1 — One-line comprehensive optimize/verify/build/deploy for Sovereign
+# verify-all.ps1 — One-line comprehensive optimize/verify/build/deploy for Zshell
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/verify-all.ps1
 #   powershell -File scripts/verify-all.ps1 -SkipGolangci -SkipVulnCheck -SkipE2E   # default
@@ -65,7 +65,7 @@ try {
     # go vet (filtered)
     Step " go vet (filtered payload/agent)"
     $prevEAP2 = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    $vetOut = & go vet ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... ./cmd/... 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
+$vetOut = & go vet ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/obfuscation/... ./internal/server/... ./pkg/... ./cmd/... 2>&1 | Out-String; $ErrorActionPreference = $prevEAP2
     $vetFiltered = $vetOut -split "`n" | Where-Object { $_ -notmatch "warning:" -and $_.Trim() -ne "" }
     if ($vetFiltered -join "" -match "\S") { $vetFiltered | ForEach-Object { Write-Host $_ }; throw "go vet failed" } else { Ok "go vet" }
 
@@ -86,8 +86,8 @@ try {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $root "scripts/build-qt-client.ps1")
     if ($LASTEXITCODE -ne 0) { throw "Qt client build failed" } else { Ok "Qt client build + ctest + packaging" }
 
-    Step " go build -o sovereign-server.exe ./cmd/server"
-    & go build -o sovereign-server.exe ./cmd/server 2>&1 | ForEach-Object { Write-Host $_ }
+    Step " go build -o zshell-server.exe ./cmd/server"
+    & go build -o zshell-server.exe ./cmd/server 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "go build failed" } else { Ok "go build" }
 
     # 4. Deploy + smoke
@@ -95,9 +95,9 @@ try {
         Warn "deploy skipped (-NoDeploy)"
     } else {
         Step "4/5 Deploy — restart + health + smoke"
-        cmd /c "taskkill /f /im sovereign-server.exe >nul 2>&1"
+        cmd /c "taskkill /f /im zshell-server.exe >nul 2>&1"
         Start-Sleep -Seconds 1
-        $p = Start-Process -WindowStyle Hidden -FilePath ".\sovereign-server.exe" -ArgumentList "-config config.yaml" -PassThru
+        $p = Start-Process -WindowStyle Hidden -FilePath ".\zshell-server.exe" -ArgumentList "-config config.yaml" -PassThru
         Start-Sleep -Seconds 3
         $healthPort = if ($env:FORGEC2_PORT) { $env:FORGEC2_PORT } else { "8000" }
         $tries = 0; $health = $null

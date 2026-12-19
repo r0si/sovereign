@@ -374,6 +374,173 @@ func init() {
 		{Type: TaskTypeETWNtraceBypass, Name: "ETWNtrace Bypass", Category: "other"},
 		{Type: TaskTypeAMSISessionByp, Name: "AMSISession Byp", Category: "other"},
 		{Type: TaskTypeRev2Self, Name: "Rev2 Self", Category: "other"},
+		{Type: TaskTypeExecModule, Name: "Execute Memory Module", Description: "The operator explicitly approved this dispatch: map the module attached to this task inside the agent process and call its export. Payload arrives in the task data field (base64 PE), command is export|args.", Category: "execution", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "export|args — exported function name and optional argument string"},
+				{Name: "data", Type: "string", Required: true, Description: "Base64-encoded PE module image attached by the server"},
+			}},
+		{Type: TaskTypeServiceManage, Name: "Service Manage", Description: "Start, stop, restart, pause, resume, reconfigure or delete a system service. Windows uses the Service Control Manager; Linux uses systemctl. Approval-gated.", Category: "execution", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "action|service_name[|start_type|binary_path]; action: start, stop, restart, pause, resume, config, delete"},
+			}},
+		{Type: TaskTypeProxySet, Name: "Set System Proxy", Description: "Write the WinINET proxy configuration (ProxyEnable/ProxyServer/ProxyOverride) and refresh the settings. Windows only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "host:port (e.g. 10.0.0.5:8080)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional ProxyOverride string (e.g. <local>;*.corp.local)"},
+			}},
+		{Type: TaskTypeProxyClear, Name: "Clear System Proxy", Description: "Disable the WinINET proxy (ProxyEnable=0) and refresh the settings. Windows only, approval-gated.", Category: "defense-evasion", RequiresApproval: true},
+		{Type: TaskTypeHostsGet, Name: "Read Hosts File", Description: "Read the system hosts file. Read-only.", Category: "discovery"},
+		{Type: TaskTypeHostsAdd, Name: "Add Hosts Entry", Description: "Append an IP-to-hostname mapping to the system hosts file. Rejects newlines and malformed addresses. Approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "ip|hostname (e.g. 10.0.0.9 intranet.corp.local)"},
+			}},
+		{Type: TaskTypeHostsRemove, Name: "Remove Hosts Entry", Description: "Remove matching hostname mappings (optionally narrowed by IP) from the system hosts file. Approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "hostname[|ip] — remove lines mapping the hostname, or only those also matching the IP"},
+			}},
+		{Type: TaskTypeRegList, Name: "Registry List", Description: "Read-only enumeration of a registry key's subkeys and values (bounded depth and count). Windows only.", Category: "discovery",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "HKCU\\... or HKLM\\... key path (HKU/HKCR/HKCC accepted as well)"},
+				{Name: "data", Type: "string", Required: false, Description: "JSON or comma options: depth (default 0, max 3), max_entries (default 200, max 1000), values (default true)"},
+			}},
+		{Type: TaskTypeLockScreen, Name: "Lock Screen", Description: "Lock the interactive desktop session (LockWorkStation on Windows; loginctl on Linux).", Category: "impact"},
+		{Type: TaskTypeLogoff, Name: "Log Off", Description: "Log off the interactive user (Windows). Approval-gated.", Category: "impact", RequiresApproval: true},
+		{Type: TaskTypeSleep, Name: "Sleep (Suspend)", Description: "Suspend the host to low-power sleep. Approval-gated.", Category: "impact", RequiresApproval: true},
+		{Type: TaskTypeHibernate, Name: "Hibernate", Description: "Hibernate the host (save the session to disk and power off). Approval-gated.", Category: "impact", RequiresApproval: true},
+		{Type: TaskTypeRemoteMessage, Name: "Send Operator Message", Description: "Display a one-way notice dialog to the target user. Text is validated and shown, never executed. Works without a WebRTC session.", Category: "collection",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Message body (max 1024 bytes after sanitisation)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional dialog title (max 128 bytes)"},
+			}},
+		{Type: TaskTypeRemoteChatOpen, Name: "Open Remote Chat", Description: "Open a topmost two-way chat window on the target desktop (Windows; optional lock=true opens a full-screen popup). Returns a chat session id and does not block the task worker.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional option: lock=true|false"},
+			}},
+		{Type: TaskTypeRemoteChatSend, Name: "Send Remote Chat Message", Description: "Append an operator message to an open chat session and return the target user's replies received since the previous call. The text is displayed, never executed.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "session_id|text (text max 1024 bytes after sanitisation)"},
+			}},
+		{Type: TaskTypeRemoteChatClose, Name: "Close Remote Chat", Description: "Close a chat session window and return the full bounded transcript.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Chat session id returned by remote_chat_open"},
+			}},
+		{Type: TaskTypeScreenRecordStart, Name: "Start Screen Recording", Description: "Start an ffmpeg H.264 screen recording to a temporary MP4 file (one active recording per agent; requires ffmpeg on the target). The file stays on the target for download.", Category: "collection",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional display=N (0 = whole virtual desktop)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional fps=15,max_seconds=600,fmt=mp4 (fps 1-30, max_seconds 1-3600)"},
+			}},
+		{Type: TaskTypeScreenRecordStop, Name: "Stop Screen Recording", Description: "Stop the active screen recording, wait for the MP4 trailer to be written and return the path, size and duration.", Category: "collection"},
+		{Type: TaskTypeHiddenDesktopStart, Name: "Start Hidden Desktop", Description: "Create a Windows desktop that is not shown on any monitor and launch an executable on it (default explorer.exe). Returns a desktop id; Windows only.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional executable to launch on the hidden desktop (default explorer.exe)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional arguments appended to the command line (never passed through a shell)"},
+			}},
+		{Type: TaskTypeHiddenDesktopStop, Name: "Stop Hidden Desktop", Description: "Terminate the process started on the hidden desktop and release the desktop handle. Windows only.", Category: "remote"},
+		{Type: TaskTypeBrowserAutomationStart, Name: "Start Browser Automation", Description: "Launch a separate Chrome/Chromium/Edge instance with a fresh temporary profile and remote debugging, and connect to its first page target over the DevTools WebSocket. Returns a browser session id.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional browser executable path or name (auto-detected when empty)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional options: headless=true|false,proxy=host:port"},
+			}},
+		{Type: TaskTypeBrowserAutomationCmd, Name: "Browser Automation Command", Description: "Issue one whitelisted Chrome DevTools Protocol command on an automation session and return the bounded JSON result.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Browser automation session id"},
+				{Name: "data", Type: "string", Required: true, Description: "JSON {\"method\":\"Page.navigate\",\"params\":{...}} (method whitelist, params max 64 KiB)"},
+			}},
+		{Type: TaskTypeBrowserAutomationStop, Name: "Stop Browser Automation", Description: "Close the DevTools connection, terminate the browser and delete its temporary profile.", Category: "remote",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Browser automation session id"},
+			}},
+		{Type: TaskTypeFileFastSearch, Name: "Fast File Search (NTFS USN)", Description: "Enumerate NTFS USN journal records for a volume via FSCTL_ENUM_USN_DATA, reconstruct parent paths and match a glob/extension pattern. Read-only, bounded; falls back to file_search on non-NTFS or when the journal is unreadable. Windows-only.", Category: "discovery",
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Glob pattern (e.g. *.docx or report*)"},
+				{Name: "path", Type: "string", Required: false, Description: "Volume root such as C:\\ (defaults to the system drive)"},
+				{Name: "data", Type: "string", Required: false, Description: "Optional max_results=1..5000,timeout=1..60"},
+			}},
+		{Type: TaskTypeDefenderExcludeList, Name: "Defender Exclusions (List)", Description: "Read the Windows Defender exclusion paths and processes (Get-MpPreference). Read-only, Windows-only.", Category: "discovery"},
+		{Type: TaskTypeDefenderExcludeAdd, Name: "Defender Exclusion (Add)", Description: "Add a path or process to the Windows Defender exclusion lists via Add-MpPreference. Tamper Protection or policy may refuse; the real error is returned. Approval-gated, Windows-only.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "path|value or process|value (e.g. path|C:\\ProgramData\\tmp or process|tool.exe); a bare value is treated as a path"},
+			}},
+		{Type: TaskTypeDefenderExcludeRemove, Name: "Defender Exclusion (Remove)", Description: "Remove a path or process from the Windows Defender exclusion lists via Remove-MpPreference. Approval-gated, Windows-only.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "path|value or process|value; a bare value is treated as a path"},
+			}},
+		{Type: TaskTypeCredentialPurge, Name: "Purge Saved Client Credentials", Description: "Delete credentials saved by listed client applications (360, chrome, ie, qq, skype, sogou, telegram or all). Reports per-target before/after counts and never touches cookies or chat history. Approval-gated, Windows-only.", Category: "collection", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "360, chrome, ie, qq, skype, sogou, telegram or all"},
+			}},
+		{Type: TaskTypeTelegramPack, Name: "Pack Telegram tdata", Description: "Locate the Telegram Desktop tdata directory, confirm the client is not holding its locks, and archive it into a zip on the target for upload/download. Reports path, size and entry count. Approval-gated.", Category: "collection", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional explicit tdata path or profile (default auto-detect under %APPDATA%\\Telegram Desktop)"},
+			}},
+		{Type: TaskTypeQQKeyExtract, Name: "Extract QQKey", Description: "Locate the logged-in QQ/NTQQ process and read its session ticket material from process memory. Requires a matching architecture. Approval-gated, Windows-only.", Category: "credential-access", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional pid or image name such as QQ.exe"},
+			}},
+		{Type: TaskTypeQQDecrypt, Name: "Decrypt QQ Databases", Description: "Decrypt local QQ NTQQ message databases with a key or session ticket obtained from qq_key_extract and export conversations (bounded). Approval-gated, Windows-only.", Category: "collection", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "key:<hex/base64 key>|dir:<profile dir>|max:<1..50>"},
+			}},
+		{Type: TaskTypeDriverIoctl, Name: "Driver IOCTL", Description: "Issue one IOCTL to a loaded driver device: command=device|ioctl_code|input_hex, data=output buffer size. Returns the output as hex plus the real Win32 error code on failure. Download/IOCTL control plane for byovd_load. Windows-only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: `device|\ioctl_code|input_hex (e.g. \\\\.\\SovereignDrv|0x222004|00)`},
+				{Name: "data", Type: "string", Required: false, Description: "Optional output buffer size in bytes (1..4096; default 1024)"},
+			}},
+		{Type: TaskTypeDriverUnload, Name: "Unload BYOVD Driver", Description: "Stop and delete a kernel service created by byovd_load. command=service_name. Reports the real SCM errors when the service does not exist or needs elevation. Windows-only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Service name previously passed to byovd_load (or the default sovereigndrv)"},
+			}},
+		{Type: TaskTypeRootkitLoad, Name: "Load Rootkit Driver", Description: "Install and start the operator-supplied rootkit driver (minifilter + registry callback), open its device and return the status, version and current hide/protect list counts. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "<driver_path>[|<service_name>] — the .sys bytes are operator-supplied, never bundled"},
+			}},
+		{Type: TaskTypeRootkitUnload, Name: "Unload Rootkit Driver", Description: "Clear hide/protect lists, close the device, stop and delete the rootkit driver service. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true},
+		{Type: TaskTypeRootkitStatus, Name: "Rootkit Status", Description: "Read-only query of the rootkit driver: device present, version, hide/protect list counts and driver service state. Windows x64 only.", Category: "discovery"},
+		{Type: TaskTypeRootkitHide, Name: "Rootkit Hide", Description: "Add a target to the rootkit driver's hide list. command=<file|dir|regkey|regvalue|process>|<target>. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "kind|target — kind is file, dir, regkey, regvalue or process"},
+			}},
+		{Type: TaskTypeRootkitUnhide, Name: "Rootkit Unhide", Description: "Remove a target from the rootkit driver's hide list. command=<kind>|<target>. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "kind|target — kind is file, dir, regkey, regvalue or process"},
+			}},
+		{Type: TaskTypeRootkitProtect, Name: "Rootkit Protect Process", Description: "Add a process image name to the rootkit driver's protection list (block termination/opens). command=<process_image>. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Process image name (e.g. zshell-agent.exe)"},
+			}},
+		{Type: TaskTypeRootkitUnprotect, Name: "Rootkit Unprotect Process", Description: "Remove a process image name from the rootkit driver's protection list. command=<process_image>. Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Process image name"},
+			}},
+		{Type: TaskTypeRootkitInject, Name: "Rootkit Inject", Description: "Ask the rootkit driver to inject bounded shellcode into a user-mode process via an APC. command=<pid>, data=<base64 shellcode> (max 1 MiB). Windows x64 only, approval-gated.", Category: "defense-evasion", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "Target process id (decimal)"},
+				{Name: "data", Type: "string", Required: true, Description: "Base64 shellcode (x64), max 1 MiB"},
+			}},
+		{Type: TaskTypeModuleLoad, Name: "Load Resident Module", Description: "Map an operator-approved PE DLL inside the agent process and keep it resident: data=base64 PE, command=<export>[|args]. Returns a module_id usable by module_call/module_unload. Windows only, approval-gated.", Category: "execution", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "Optional entry export name and args: export[|args] (default export Run)"},
+				{Name: "data", Type: "string", Required: true, Description: "Base64-encoded PE module image (max 32 MiB)"},
+			}},
+		{Type: TaskTypeModuleCall, Name: "Call Resident Module", Description: "Call an export of a resident module previously loaded with module_load and return its result. command=<module_id>|<export>[|args]. Windows only, approval-gated.", Category: "execution", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "module_id|export[|args]"},
+			}},
+		{Type: TaskTypeModuleList, Name: "List Resident Modules", Description: "Read-only list of modules currently held resident in the agent process: id, name, base address, exports loaded and load time. Windows/Linux(memfd).", Category: "discovery"},
+		{Type: TaskTypeModuleUnload, Name: "Unload Resident Module", Description: "Release a resident module loaded by module_load: call its optional release export (DLL_PROCESS_DETACH) and free its image. command=<module_id>. Approval-gated.", Category: "execution", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "module_id returned by module_load"},
+			}},
+		{Type: TaskTypeStressTestStart, Name: "Start Stress Test", Description: "Operator-driven bounded load test against one named host. command=<mode>|<host>|<port>; mode: tcp, udp, http, https, icmp or rawip; data: duration=1..300,workers=1..256,rate=0..65536. icmp/rawip require an elevated agent. Stops at duration, stress_test_stop, abort or agent shutdown. Approval-gated.", Category: "impact", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: true, Description: "mode|host|port (e.g. tcp|10.0.0.9|8080)"},
+				{Name: "data", Type: "string", Required: false, Description: "duration=<1..300 sec>,workers=<1..256>,rate=<0..65536 pps; 0 = unlimited"},
+			}},
+		{Type: TaskTypeStressTestStop, Name: "Stop Stress Test", Description: "Cancel one running stress test by id or all tests when command is empty, then report final sent/byte/error counters. Approval-gated.", Category: "impact", RequiresApproval: true,
+			Parameters: []TaskParam{
+				{Name: "command", Type: "string", Required: false, Description: "st-… test id returned by stress_test_start, or empty for all"},
+			}},
+		{Type: TaskTypeStressTestStatus, Name: "Stress Test Status", Description: "Read-only list of running stress tests: id, mode, host, port, sent packets/datagrams/requests, bytes, errors, remaining seconds.", Category: "discovery"},
 	} {
 		RegisterTaskSpec(s)
 	}

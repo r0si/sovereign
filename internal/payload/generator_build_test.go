@@ -137,12 +137,12 @@ func TestValidateELF(t *testing.T) {
 }
 
 func TestUniqueBuildName(t *testing.T) {
-	a := uniqueBuildName("sovereign_agent", ".exe")
-	b := uniqueBuildName("sovereign_agent", ".exe")
+	a := uniqueBuildName("zshell_agent", ".exe")
+	b := uniqueBuildName("zshell_agent", ".exe")
 	if a == b {
 		t.Fatalf("uniqueBuildName produced duplicate %q", a)
 	}
-	if !strings.HasSuffix(a, ".exe") || !strings.HasPrefix(a, "sovereign_agent_") {
+	if !strings.HasSuffix(a, ".exe") || !strings.HasPrefix(a, "zshell_agent_") {
 		t.Fatalf("unexpected default name %q", a)
 	}
 }
@@ -199,7 +199,7 @@ func TestCommitBuildOutputPublishesAtomically(t *testing.T) {
 }
 
 func TestReplaceModuleDirective(t *testing.T) {
-	in := "module github.com/r0si/sovereign\n\ngo 1.26.0\n"
+	in := "module github.com/r0si/zshell\n\ngo 1.26.0\n"
 	got := replaceModuleDirective(in, "agent")
 	if !strings.HasPrefix(got, "module agent\n") {
 		t.Fatalf("module directive not replaced:\n%s", got)
@@ -226,7 +226,7 @@ func TestStageRootAgentModule(t *testing.T) {
 	if !strings.HasPrefix(text, "module agent\n") {
 		t.Fatalf("staged module has wrong name:\n%s", text)
 	}
-	if !strings.Contains(text, "replace github.com/r0si/sovereign =>") {
+	if !strings.Contains(text, "replace github.com/r0si/zshell =>") {
 		t.Fatalf("staged module missing local replace:\n%s", text)
 	}
 	sum, err := os.ReadFile(filepath.Join(dir, "go.sum"))

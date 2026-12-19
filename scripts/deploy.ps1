@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build, deploy and verify a Sovereign server instance.
+    Build, deploy and verify a Zshell server instance.
 
 .DESCRIPTION
     One command that takes the working tree to a running, verified server:
@@ -8,7 +8,7 @@
         preflight -> build (Go binary) -> stop the old instance -> start the
         new one -> health/ready/API smoke -> rollback
 
-    The previous binary is kept as sovereign-server.exe.prev. A new instance
+    The previous binary is kept as zshell-server.exe.prev. A new instance
     that does not come up healthy is rolled back to that binary and started
     again, so a bad build never leaves the box down.
 
@@ -96,13 +96,13 @@ function Invoke-DeploymentProbe {
             Add-Type @"
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
-public class SovereignDeployCertPolicy : ICertificatePolicy {
+public class ZshellDeployCertPolicy : ICertificatePolicy {
     public bool CheckValidationResult(ServicePoint srvPoint, X509Certificate certificate, WebRequest request, int certificateProblem) {
         return true;
     }
 }
 "@ -ErrorAction SilentlyContinue
-            [System.Net.ServicePointManager]::CertificatePolicy = New-Object SovereignDeployCertPolicy
+            [System.Net.ServicePointManager]::CertificatePolicy = New-Object ZshellDeployCertPolicy
         }
     }
     return Invoke-WebRequest @parameters
@@ -198,9 +198,9 @@ try {
 
     # ------------------------------------------------------------------ 1. build
     Step "Build headless teamserver"
-    $binary = Join-Path $root "sovereign-server.exe"
-    $candidate = Join-Path $root "sovereign-server.new.exe"
-    $previous = Join-Path $root "sovereign-server.exe.prev"
+    $binary = Join-Path $root "zshell-server.exe"
+    $candidate = Join-Path $root "zshell-server.new.exe"
+    $previous = Join-Path $root "zshell-server.exe.prev"
     Push-Location $root
     try {
         & go build -o $candidate ./cmd/server
@@ -219,12 +219,12 @@ try {
     # ------------------------------------------------- 2. keep the last good build
     if (Test-Path -LiteralPath $binary) {
         Copy-Item -LiteralPath $binary -Destination $previous -Force
-        Ok "previous binary kept as sovereign-server.exe.prev"
+        Ok "previous binary kept as zshell-server.exe.prev"
     }
 
     # ------------------------------------------------------------ 3. stop the old one
     Step "Stop the running instance"
-    $running = Get-Process -Name "sovereign-server" -ErrorAction SilentlyContinue
+    $running = Get-Process -Name "zshell-server" -ErrorAction SilentlyContinue
     if ($running) {
         foreach ($proc in $running) {
             Write-Host "  stopping PID $($proc.Id)"
@@ -234,10 +234,10 @@ try {
         # the old one still holds it.
         for ($i = 0; $i -lt 20; $i++) {
             Start-Sleep -Milliseconds 500
-            $stillUp = Get-Process -Name "sovereign-server" -ErrorAction SilentlyContinue
+            $stillUp = Get-Process -Name "zshell-server" -ErrorAction SilentlyContinue
             if (-not $stillUp) { break }
         }
-        if (Get-Process -Name "sovereign-server" -ErrorAction SilentlyContinue) {
+        if (Get-Process -Name "zshell-server" -ErrorAction SilentlyContinue) {
             Fail "the old instance is still running - aborting before the port fight"
             exit 1
         }
@@ -253,7 +253,7 @@ try {
         Remove-Item -LiteralPath $binary -Force
     }
     Move-Item -LiteralPath $candidate -Destination $binary
-    Ok "candidate promoted to sovereign-server.exe"
+    Ok "candidate promoted to zshell-server.exe"
 
     # --------------------------------------------------------------- 4. start it up
     Step "Start the new instance"
@@ -304,7 +304,7 @@ try {
         if (Wait-ForDeployment -Process $rollback -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds) {
             Ok "rolled back to the previous build (PID $($rollback.Id)) - the operator API is ready again"
         } else {
-            Fail "the rollback did not become ready either ($script:ProbeError) - check logs/sovereign.log"
+            Fail "the rollback did not become ready either ($script:ProbeError) - check logs/zshell.log"
         }
         exit 1
     } finally {
@@ -319,9 +319,9 @@ try {
     $healthy = Wait-ForDeployment -Process $proc -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds
     if (-not $healthy) {
         Fail "the new instance did not pass health + ready + API within ${HealthTimeoutSeconds}s: $script:ProbeError"
-        if (Test-Path "logs/sovereign.log") {
-            Write-Host "--- logs/sovereign.log (tail) ---" -ForegroundColor Yellow
-            Get-Content "logs/sovereign.log" -Tail 30
+        if (Test-Path "logs/zshell.log") {
+            Write-Host "--- logs/zshell.log (tail) ---" -ForegroundColor Yellow
+            Get-Content "logs/zshell.log" -Tail 30
         }
         if ($NoRollback) { exit 1 }
         if (-not (Test-Path $previous)) {
@@ -342,7 +342,7 @@ try {
         if (Wait-ForDeployment -Process $rollback -Port $Port -Scheme $probeScheme -TimeoutSeconds $HealthTimeoutSeconds) {
             Ok "rolled back to the previous build (PID $($rollback.Id)) - health, readiness and API are ok"
         } else {
-            Fail "the rollback did not become ready either ($script:ProbeError) - check logs/sovereign.log"
+            Fail "the rollback did not become ready either ($script:ProbeError) - check logs/zshell.log"
         }
         exit 1
     }
@@ -354,7 +354,7 @@ try {
     Write-Host "    API     : $probeBase/api/  (bound to $bindHost)"
     Write-Host "    health  : $probeBase/health"
     Write-Host "    ready   : $probeBase/ready"
-    Write-Host "    logs    : logs/sovereign.log, logs/stdout.log, logs/stderr.log"
+    Write-Host "    logs    : logs/zshell.log, logs/stdout.log, logs/stderr.log"
 }
 finally {
     Pop-Location

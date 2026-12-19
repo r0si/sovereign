@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -52,6 +52,7 @@ func SetupTestDB(t testing.TB) *gorm.DB {
 		&db.SIEMRule{}, &db.CommandMacro{}, &db.MacroRun{},
 		&db.Engagement{}, &db.PlaybookRun{}, &db.LoginGeo{},
 		&db.FileTransfer{}, &db.FileTransferChunk{},
+		&db.AgentRelease{}, &db.AgentRollout{}, &db.AgentRolloutAssignment{},
 	)
 	if err != nil {
 		t.Fatalf("migrate: %v", err)

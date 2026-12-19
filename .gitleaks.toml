@@ -1,4 +1,4 @@
-# Sovereign gitleaks config — extends default rules with project-specific key names.
+# Zshell gitleaks config — extends default rules with project-specific key names.
 # Usage: gitleaks detect --config .gitleaks.toml
 # See scripts/gitleaks-pre-commit.sh for the pre-commit hook.
 #
@@ -11,26 +11,26 @@
 [extend]
 useDefault = true
 
-# 64-hex-char key material assigned to Sovereign crypto fields
+# 64-hex-char key material assigned to Zshell crypto fields
 [[rules]]
-id = "sovereign-crypto-key"
-description = "Sovereign crypto key (loot/extc2/backup/totp/csrf/beacon/jwt)"
+id = "zshell-crypto-key"
+description = "Zshell crypto key (loot/extc2/backup/totp/csrf/beacon/jwt)"
 regex = '''(?i)(loot_key|extc2_key|backup_key|totp_key|csrf_key|beacon_key|jwt_secret)\s*[:=]\s*["']?[0-9a-f]{32,}["']?'''
-tags = ["sovereign", "key"]
+tags = ["zshell", "key"]
 
 # OpenRouter / AI provider keys in config or env
 [[rules]]
-id = "sovereign-ai-key"
-description = "Sovereign AI provider API key"
+id = "zshell-ai-key"
+description = "Zshell AI provider API key"
 regex = '''(?i)(ai\.?api_key|FORGEC2_AI_API_KEY)\s*[:=]\s*["']?sk-(or-v1-)?[A-Za-z0-9\-_]{16,}["']?'''
-tags = ["sovereign", "api-key"]
+tags = ["zshell", "api-key"]
 
 # ExtC2 API tokens
 [[rules]]
-id = "sovereign-extc2-token"
-description = "Sovereign ExtC2 API token"
+id = "zshell-extc2-token"
+description = "Zshell ExtC2 API token"
 regex = '''(?i)(extc2.*api_token|FORGEC2_EXTC2.*TOKEN)\s*[:=]\s*["']?\S{16,}["']?'''
-tags = ["sovereign", "token"]
+tags = ["zshell", "token"]
 
 [allowlist]
 description = "Allow example/placeholder values and adjudicated historical false positives"
@@ -51,7 +51,7 @@ regexes = [
   '''^test-jwt-secret''',
   '''^valid-api-key-12345$''',
   # localStorage keys and i18n ids that the generic rule reads as credentials.
-  '''^sovereign_(?:density|ui_prefs_v1|nav_collapsed|notifications|ai_pending)$''',
+  '''^zshell_(?:density|ui_prefs_v1|nav_collapsed|notifications|ai_pending)$''',
   # A field expression, not a value.
   '''^s\.cfg\.Crypto\.ExtC2Key$''',
 ]

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestEngagementWarnings covers the deadline reminder: without it, the first sign of an expiring

@@ -10,7 +10,7 @@ static void ensureIconResources() {
     Q_INIT_RESOURCE(resources);
 }
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 QIcon svgIcon(const QString& name, const QColor& color, int sizePx) {
     ensureIconResources();
@@ -64,4 +64,4 @@ QIcon svgIcon(const QString& name, const QColor& color, int sizePx) {
     return icon;
 }
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme

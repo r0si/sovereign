@@ -174,8 +174,8 @@ private slots:
                     "OK",
                     R"({"success":true})",
                     {
-                        "Set-Cookie: sovereign_session=sess1; Path=/; HttpOnly",
-                        "Set-Cookie: sovereign_csrf=tok1; Path=/",
+                        "Set-Cookie: zshell_session=sess1; Path=/; HttpOnly",
+                        "Set-Cookie: zshell_csrf=tok1; Path=/",
                     });
             }
             if (req.method == "GET" && req.path == "/api/me") {
@@ -184,7 +184,7 @@ private slots:
                     "OK",
                     R"({"success":true,"data":{"username":"operator"}})",
                     {
-                        "Set-Cookie: sovereign_csrf=tok2; Path=/",
+                        "Set-Cookie: zshell_csrf=tok2; Path=/",
                     });
             }
             if (req.method == "POST" && req.path == "/api/tasks") {
@@ -193,7 +193,7 @@ private slots:
                     "OK",
                     R"({"success":true})",
                     {
-                        "Set-Cookie: sovereign_csrf=tok3; Path=/",
+                        "Set-Cookie: zshell_csrf=tok3; Path=/",
                     });
             }
             if ((req.method == "PUT" || req.method == "PATCH" || req.method == "DELETE") &&
@@ -209,7 +209,7 @@ private slots:
             return httpResponse(404, "Not Found", R"({"error":"not found"})");
         });
 
-        sovereign::net::ApiClient api;
+        zshell::net::ApiClient api;
         api.setBaseUrl(server.baseUrl());
 
         bool loginDone = false;
@@ -241,7 +241,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(putDone, 3000);
 
         bool patchDone = false;
-        sovereign::net::TransportIface* iface = &api;
+        zshell::net::TransportIface* iface = &api;
         iface->patchJson(QStringLiteral("/api/agents/a1"),
                          QJsonObject{{QStringLiteral("note"), QStringLiteral("patched")}},
                          [&](const QByteArray&, int status, const QString&) {
@@ -329,10 +329,10 @@ private slots:
             return httpResponse(401, "Unauthorized", R"({"error":"session expired"})");
         });
 
-        sovereign::net::ApiClient api;
+        zshell::net::ApiClient api;
         api.setBaseUrl(server.baseUrl());
 
-        QSignalSpy expiredSpy(&api, &sovereign::net::TransportIface::sessionExpired);
+        QSignalSpy expiredSpy(&api, &zshell::net::TransportIface::sessionExpired);
 
         int completed = 0;
         api.get(QStringLiteral("/api/agents"), [&](const QByteArray&, int status, const QString&) {
@@ -392,9 +392,9 @@ private slots:
     }
 
     void tofuRejectsChangedCertFingerprint() {
-        using sovereign::net::TlsTrustDecision;
-        using sovereign::net::formatCertSha256;
-        using sovereign::net::verifyTlsFingerprint;
+        using zshell::net::TlsTrustDecision;
+        using zshell::net::formatCertSha256;
+        using zshell::net::verifyTlsFingerprint;
 
         QHash<QString, QString> trusted;
         QCOMPARE(verifyTlsFingerprint(QStringLiteral("c2.example.local"),
@@ -426,8 +426,8 @@ private slots:
     }
 
     void wsBackoffAndOutboxCap() {
-        using sovereign::net::WsClient;
-        using sovereign::net::computeReconnectDelayMs;
+        using zshell::net::WsClient;
+        using zshell::net::computeReconnectDelayMs;
 
         QCOMPARE(computeReconnectDelayMs(-1), 1000);
         QCOMPARE(computeReconnectDelayMs(0), 1000);
@@ -485,8 +485,8 @@ private slots:
     }
 
     void beaconJsonRoundTrip() {
-        using sovereign::core::Beacon;
-        using sovereign::core::parseBeaconsResponse;
+        using zshell::core::Beacon;
+        using zshell::core::parseBeaconsResponse;
 
         Beacon b;
         b.id = QStringLiteral("agent-001");
@@ -500,6 +500,7 @@ private slots:
         b.processName = QStringLiteral("svchost.exe");
         b.integrity = QStringLiteral("System");
         b.status = QStringLiteral("online");
+        b.activeWindow = QStringLiteral("Quarterly Report - Word");
         b.sleepSec = 5;
         b.jitterPct = 15;
         b.lastSeen = QStringLiteral("2026-12-17T02:00:00Z");
@@ -529,6 +530,7 @@ private slots:
                         "status": "online",
                         "current_interval": 10,
                         "current_jitter": 20,
+                        "active_window": "Outlook - Inbox",
                         "last_seen": "2026-12-17T01:00:00Z",
                         "notes": "workstation",
                         "tags": "corp,fin",
@@ -546,6 +548,7 @@ private slots:
         QCOMPARE(fromDataAgents[0].externalIp, QStringLiteral("203.0.113.9"));
         QCOMPARE(fromDataAgents[0].sleepSec, 10);
         QCOMPARE(fromDataAgents[0].jitterPct, 20);
+        QCOMPARE(fromDataAgents[0].activeWindow, QStringLiteral("Outlook - Inbox"));
         QCOMPARE(fromDataAgents[0].tags, QStringList({QStringLiteral("corp"), QStringLiteral("fin")}));
         QCOMPARE(fromDataAgents[0].listenerId, QStringLiteral("2"));
 
@@ -562,7 +565,7 @@ private slots:
         QCOMPARE(parseBeaconsResponse(envRawArray)[0].id, QStringLiteral("ag-4"));
 
         // Verify all remaining domain structs round-trip cleanly.
-        using namespace sovereign::core;
+        using namespace zshell::core;
         const Task task{"t1", "ag-1", "shell", "whoami", "completed", "corp\\user", "c1", "u1"};
         QCOMPARE(Task::fromJson(task.toJson()), task);
 

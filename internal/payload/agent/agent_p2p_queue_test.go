@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 func TestP2PRequeueRestoresDrainedChildFrames(t *testing.T) {

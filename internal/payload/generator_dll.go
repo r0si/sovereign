@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 // checkCgoCrossCompiler returns an error if CGO cross-compilation for
@@ -94,7 +94,7 @@ func GenerateWindowsDLL(ctx context.Context, cfg ImplantConfig, outputDir string
 		return "", err
 	}
 	dataDir := filepath.Dir(outputDir)
-	profile := NormalizeImplantConfig(&cfg, dataDir)
+	NormalizeImplantConfig(&cfg, dataDir)
 	if err := ValidateImplantBuild("windows", "dll", &cfg); err != nil {
 		return "", err
 	}
@@ -103,7 +103,7 @@ func GenerateWindowsDLL(ctx context.Context, cfg ImplantConfig, outputDir string
 		return "", err
 	}
 
-	tmpDir, err := os.MkdirTemp("", "sovereign-agent-dll-*")
+	tmpDir, err := os.MkdirTemp("", "zshell-agent-dll-*")
 	if err != nil {
 		return "", err
 	}
@@ -127,11 +127,11 @@ func GenerateWindowsDLL(ctx context.Context, cfg ImplantConfig, outputDir string
 		return "", err
 	}
 
-	ldflags, blob, sKey := buildLdflags(cfg, profile, "windows")
+	ldflags, blob, sKey := buildLdflags(cfg, "windows")
 
 	outName := cfg.Filename
 	if outName == "" {
-		outName = uniqueBuildName("sovereign_agent", ".dll")
+		outName = uniqueBuildName("zshell_agent", ".dll")
 	}
 	if !strings.HasSuffix(strings.ToLower(outName), ".dll") {
 		outName += ".dll"
@@ -177,6 +177,12 @@ func GenerateWindowsDLL(ctx context.Context, cfg ImplantConfig, outputDir string
 	// pe_timestamp / pe_sections / pe_imports instead of silently ignoring the
 	// operator's selections.
 	if err := finalizePE(ctx, buildPath, cfg, goarch); err != nil {
+		return "", err
+	}
+
+	// Static footprint scrub: same length-preserving Go build-info / version
+	// erasure as the EXE path, before signing and validation.
+	if _, err := hardenStaticFootprint(buildPath); err != nil {
 		return "", err
 	}
 

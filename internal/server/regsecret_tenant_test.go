@@ -4,9 +4,9 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
-	"github.com/r0si/sovereign/pkg/encoding"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
+	"github.com/r0si/zshell/pkg/encoding"
 )
 
 // v3 registration secrets carry the minting tenant: the implant an operator

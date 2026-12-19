@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 type ListenerHealth int

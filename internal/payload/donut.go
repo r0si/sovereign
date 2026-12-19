@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 // DonutConfig holds parameters for Donut shellcode generation.

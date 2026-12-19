@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 const csrfTestKeyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 
 func sessionCookie(sessionToken string) *http.Cookie {
-	return &http.Cookie{Name: "sovereign_session", Value: sessionToken}
+	return &http.Cookie{Name: "zshell_session", Value: sessionToken}
 }
 
 func validCSRFToken(sessionToken, keyHex string) string {

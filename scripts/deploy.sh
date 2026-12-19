@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# deploy.sh — build, deploy and verify a Sovereign server instance.
+# deploy.sh — build, deploy and verify a Zshell server instance.
 #
 # One command that takes the working tree to a running, verified server:
 #
 #   preflight -> build (Go binary) -> stop the old instance
 #   -> start the new one -> health/ready/API smoke -> rollback
 #
-# The previous binary is kept as sovereign-server.prev. A new instance that
+# The previous binary is kept as zshell-server.prev. A new instance that
 # does not come up healthy is rolled back to that binary and started again,
 # so a bad build never leaves the box down.
 #
@@ -96,15 +96,15 @@ fi
 
 # Preserve the last good binary BEFORE the build overwrites it. Otherwise a
 # failed readiness/API probe would roll back to the same failing candidate.
-BINARY="$ROOT_DIR/sovereign-server"
-PREVIOUS="$ROOT_DIR/sovereign-server.prev"
+BINARY="$ROOT_DIR/zshell-server"
+PREVIOUS="$ROOT_DIR/zshell-server.prev"
 if [ "$NO_START" -eq 0 ] && [ -f "$BINARY" ]; then
-  cp -f "$BINARY" "$PREVIOUS" && ok "previous binary kept as sovereign-server.prev"
+  cp -f "$BINARY" "$PREVIOUS" && ok "previous binary kept as zshell-server.prev"
 fi
 
 # -------------------------------------------------------------------- 1. build
 step "Build headless teamserver"
-go build -o sovereign-server ./cmd/server
+go build -o zshell-server ./cmd/server
 ok "build finished"
 
 if [ "$NO_START" -eq 1 ]; then
@@ -167,7 +167,7 @@ wait_for_deployment() {
       continue
     fi
 
-    if ! code="$(curl "${PROBE_CURL[@]}" -o /tmp/sovereign-deploy-me.json -w '%{http_code}' \
+    if ! code="$(curl "${PROBE_CURL[@]}" -o /tmp/zshell-deploy-me.json -w '%{http_code}' \
       -H 'Accept: application/json' "$PROBE_BASE/api/me" 2>/dev/null)"; then
       PROBE_ERROR="/api/me did not answer"
       sleep 1
@@ -178,7 +178,7 @@ wait_for_deployment() {
       sleep 1
       continue
     fi
-    rm -f /tmp/sovereign-deploy-me.json
+    rm -f /tmp/zshell-deploy-me.json
     return 0
   done
   return 1
@@ -208,7 +208,7 @@ if ! start_instance "$BINARY"; then
     ok "rolled back to the previous build (PID $START_PID) - the operator API is ready again"
     exit 1
   fi
-  fail "the rollback did not become ready either - check logs/sovereign.log"
+  fail "the rollback did not become ready either - check logs/zshell.log"
   exit 1
 fi
 NEW_PID="$START_PID"
@@ -227,13 +227,13 @@ rollback() {
   if start_instance "$BINARY" && wait_for_deployment "$START_PID"; then
     ok "rolled back to the previous build (PID $START_PID) - health, readiness and API are ok"
   else
-    fail "the rollback did not become ready either ($PROBE_ERROR) - check logs/sovereign.log"
+    fail "the rollback did not become ready either ($PROBE_ERROR) - check logs/zshell.log"
   fi
 }
 
 if ! wait_for_deployment "$NEW_PID"; then
   fail "the new instance did not pass health + ready + API within ${HEALTH_TIMEOUT}s: $PROBE_ERROR"
-  [ -f logs/sovereign.log ] && tail -n 30 logs/sovereign.log
+  [ -f logs/zshell.log ] && tail -n 30 logs/zshell.log
   if [ "$NO_ROLLBACK" -eq 1 ]; then exit 1; fi
   if [ ! -f "$PREVIOUS" ]; then
     fail "no previous binary to roll back to - the box stays down until the build is fixed"
@@ -251,4 +251,4 @@ printf '\033[32m==> Deployed (PID %s)\033[0m\n' "$NEW_PID"
 echo "    API     : $PROBE_BASE/api/  (bound to $BIND_HOST)"
 echo "    health  : $PROBE_BASE/health"
 echo "    ready   : $PROBE_BASE/ready"
-echo "    logs    : logs/sovereign.log, logs/stdout.log, logs/stderr.log"
+echo "    logs    : logs/zshell.log, logs/stdout.log, logs/stderr.log"

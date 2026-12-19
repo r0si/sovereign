@@ -68,6 +68,7 @@ var agentModuleCatalog = []AgentModule{
 			"transport_grpc.go",
 			"transport_quic.go",
 			"transport_wss.go",
+			"transport_mqtt.go",
 		},
 	},
 	{
@@ -77,13 +78,18 @@ var agentModuleCatalog = []AgentModule{
 		Tasks: []string{
 			"screenshot", "screenshot_window", "screen_stream_start", "screen_stream_stop",
 			"screen_trigger_start", "screen_trigger_stop", "remote_input",
-			"window_list", "window_close",
+			"window_list", "window_close", "screen_record_start", "screen_record_stop",
+			"hidden_desktop_start", "hidden_desktop_stop",
 		},
 		RegistryFiles: []string{"task_registry_screen.go"},
 		ExclusiveFiles: []string{
 			"task_screen_trigger.go",
 			"task_window.go",
 			"window_windows.go",
+			"task_screen_record.go",
+			"task_hidden_desktop.go",
+			"hidden_desktop_windows.go",
+			"hidden_desktop_other.go",
 		},
 	},
 	{
@@ -115,6 +121,7 @@ var agentModuleCatalog = []AgentModule{
 		Tasks: []string{
 			"clipboard_get", "clipboard_set", "keylogger_start", "keylogger_stop", "keylogger_dump",
 			"webcam", "mic", "browser_history", "browser_steal", "wallet_collect", "messaging_token_collect", "client_exposure_collect", "cookie_export", "wechat_history", "qq_contacts",
+			"credential_purge", "telegram_pack", "qq_key_extract", "qq_decrypt",
 		},
 		RegistryFiles: []string{"task_registry_collection.go"},
 		ExclusiveFiles: []string{
@@ -130,6 +137,13 @@ var agentModuleCatalog = []AgentModule{
 			"qq_contacts.go",
 			"browser_history.go",
 			"wechat_history.go",
+			"task_purge_creds.go",
+			"purge_creds_windows.go",
+			"purge_creds_other.go",
+			"task_telegram_pack.go",
+			"task_qq_key.go",
+			"qq_key_windows.go",
+			"qq_key_other.go",
 		},
 	},
 	{
@@ -221,6 +235,7 @@ var agentModuleCatalog = []AgentModule{
 			"kernel_callback", "etwti", "enum_callbacks", "objcb", "imgload",
 			"edr_blind", "edr_kill", "byovd_load", "ppl_check",
 			"ghost_mode_status", "ghost_mode_exit", "sandbox_detect", "sandbox_detect_advanced", "sandbox_noise",
+			"defender_exclude_list", "defender_exclude_add", "defender_exclude_remove",
 		},
 		RegistryFiles: []string{"task_registry_evasion.go"},
 		ExclusiveFiles: []string{
@@ -232,6 +247,12 @@ var agentModuleCatalog = []AgentModule{
 			"edr_pack.go",
 			"edr_pack_stub.go",
 			"edr_pack_windows.go",
+			"task_defender_exclude.go",
+			"defender_exclude_windows.go",
+			"defender_exclude_other.go",
+			"task_driver_control.go",
+			"driver_control_windows.go",
+			"driver_control_other.go",
 		},
 	},
 	{
@@ -335,6 +356,118 @@ var agentModuleCatalog = []AgentModule{
 			"gossip_discover",
 		},
 		RegistryFiles: []string{"task_registry_p2p.go"},
+	},
+	{
+		Name:        "runtime_modules",
+		Title:       "Runtime memory modules",
+		Description: "exec_module: map an operator-approved PE module inside the agent process on demand",
+		Tasks: []string{
+			"exec_module",
+		},
+		RegistryFiles: []string{"task_registry_runtime.go"},
+		ExclusiveFiles: []string{
+			"exec_module_windows.go",
+			"exec_module_other.go",
+		},
+	},
+	{
+		Name:        "sysadmin",
+		Title:       "System administration",
+		Description: "service control, system proxy and hosts-file management, bounded registry listing, desktop lock/logoff/sleep/hibernate",
+		Tasks: []string{
+			"service_manage", "proxy_set", "proxy_clear", "hosts_get", "hosts_add", "hosts_remove",
+			"reg_list", "lock_screen", "logoff", "sleep", "hibernate",
+		},
+		RegistryFiles: []string{"task_registry_sysadmin.go"},
+		ExclusiveFiles: []string{
+			"sysadmin.go",
+			"sysadmin_windows.go",
+			"sysadmin_other.go",
+			"sysadmin_test.go",
+		},
+	},
+	{
+		Name:        "interaction",
+		Title:       "Two-way operator chat",
+		Description: "a topmost desktop chat window: operator messages are displayed, target user replies are returned by the next send (Windows; explicit Windows-only error elsewhere)",
+		Tasks: []string{
+			"remote_chat_open", "remote_chat_send", "remote_chat_close",
+		},
+		RegistryFiles: []string{"task_registry_interaction.go"},
+		ExclusiveFiles: []string{
+			"interaction.go",
+			"interaction_windows.go",
+			"interaction_other.go",
+		},
+	},
+	{
+		Name:        "browser_automation",
+		Title:       "Browser automation",
+		Description: "launch Chrome/Chromium/Edge with a dedicated temporary profile and run whitelisted Chrome DevTools Protocol commands over a loopback websocket",
+		Tasks: []string{
+			"browser_automation_start", "browser_automation_cmd", "browser_automation_stop",
+		},
+		RegistryFiles: []string{"task_registry_browser_automation.go"},
+		ExclusiveFiles: []string{
+			"browser_automation.go",
+		},
+	},
+	{
+		Name:        "fast_search",
+		Title:       "Fast NTFS file search",
+		Description: "file_fast_search: enumerate NTFS USN journal records and reconstruct paths for a glob query, falling back to file_search when the journal cannot be read",
+		Tasks: []string{
+			"file_fast_search",
+		},
+		RegistryFiles: []string{"task_registry_fast_search.go"},
+		ExclusiveFiles: []string{
+			"task_fast_search.go",
+			"fast_search_windows.go",
+			"fast_search_other.go",
+		},
+	},
+	{
+		Name:        "kernel_rootkit",
+		Title:       "Kernel rootkit driver plugin",
+		Description: "rootkit_* tasks driving an operator-supplied signed kernel driver (driver/rootkit): hide files/dirs/registry/processes, protect process images, driver-triggered injection; Windows x64 only",
+		Tasks: []string{
+			"rootkit_load", "rootkit_unload", "rootkit_status", "rootkit_hide", "rootkit_unhide",
+			"rootkit_protect", "rootkit_unprotect", "rootkit_inject",
+		},
+		RegistryFiles: []string{"task_registry_rootkit.go"},
+		ExclusiveFiles: []string{
+			"task_rootkit.go",
+			"rootkit_control_windows.go",
+			"rootkit_control_other.go",
+		},
+	},
+	{
+		Name:        "plugin_host",
+		Title:       "Resident plugin host",
+		Description: "module_load/call/list/unload: keep operator-approved PE modules resident inside the agent process and call their exports on demand (Windows-only; exec_module remains the one-shot form)",
+		Tasks: []string{
+			"module_load", "module_call", "module_list", "module_unload",
+		},
+		RegistryFiles: []string{"task_registry_plugin_host.go"},
+		ExclusiveFiles: []string{
+			"task_module_host.go",
+			"module_host_windows.go",
+			"module_host_other.go",
+			"mapped_exports_windows.go",
+		},
+	},
+	{
+		Name:        "stress",
+		Title:       "Bounded stress testing",
+		Description: "stress_test_start/stop/status: operator-driven load tests (tcp, udp, http, https, icmp, rawip) with a 300 s duration, 256 worker and 65536 pps cap; raw modes need an elevated agent",
+		Tasks: []string{
+			"stress_test_start", "stress_test_stop", "stress_test_status",
+		},
+		RegistryFiles: []string{"task_registry_stress.go"},
+		ExclusiveFiles: []string{
+			"task_stress.go",
+			"task_stress_test.go",
+		},
 	},
 }
 

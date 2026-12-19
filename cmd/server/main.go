@@ -11,11 +11,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
-	"github.com/r0si/sovereign/internal/server"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/payload"
+	"github.com/r0si/zshell/internal/server"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 func main() {
@@ -56,7 +56,7 @@ func main() {
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
 
-	slog.Info("Starting Sovereign Professional C2 Framework")
+	slog.Info("Starting Zshell Professional C2 Framework")
 
 	// Load configuration
 	cfg, err := config.Load(*configPath)
@@ -142,7 +142,7 @@ func main() {
 	// Generate deployment manifest
 	server.GenerateDeployManifest(*configPath)
 
-	slog.Info("Sovereign headless teamserver ready", "api_addr", fmt.Sprintf("http://%s:%d", cfg.Server.Host, cfg.Server.Port))
+	slog.Info("Zshell headless teamserver ready", "api_addr", fmt.Sprintf("http://%s:%d", cfg.Server.Host, cfg.Server.Port))
 
 	// Signal handling for graceful shutdown
 	sigCh := make(chan os.Signal, 2)

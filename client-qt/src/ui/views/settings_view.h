@@ -10,15 +10,15 @@ class QLineEdit;
 class QPushButton;
 class QSpinBox;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class SettingsView : public QWidget {
     Q_OBJECT
@@ -90,4 +90,4 @@ private:
     QString m_aiEngagementNotes;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

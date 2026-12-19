@@ -5,7 +5,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 	"io"
 	"net"
 	"reflect"

@@ -14,18 +14,18 @@ class QLineEdit;
 class QPushButton;
 class QTabWidget;
 
-namespace sovereign::net {
+namespace zshell::net {
 class ServerLauncher;
-} // namespace sovereign::net
+} // namespace zshell::net
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class ConnectDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit ConnectDialog(sovereign::net::ApiClient* apiClient,
-                           sovereign::net::ServerLauncher* launcher,
+    explicit ConnectDialog(zshell::net::ApiClient* apiClient,
+                           zshell::net::ServerLauncher* launcher,
                            QWidget* parent = nullptr);
     ~ConnectDialog() override;
 
@@ -33,8 +33,8 @@ public:
     bool isLocalManaged() const { return m_isLocalManaged; }
     QString connectedProfileName() const { return m_connectedProfileName; }
 
-    static QList<sovereign::core::ConnectionProfile> loadSavedProfiles();
-    static void saveProfiles(const QList<sovereign::core::ConnectionProfile>& profiles);
+    static QList<zshell::core::ConnectionProfile> loadSavedProfiles();
+    static void saveProfiles(const QList<zshell::core::ConnectionProfile>& profiles);
 
 public slots:
     void reject() override;
@@ -62,14 +62,14 @@ private slots:
 private:
     void setupUi();
     void refreshProfileCombo(const QString& selectName = {});
-    void applyProfileToForm(const sovereign::core::ConnectionProfile& profile);
+    void applyProfileToForm(const zshell::core::ConnectionProfile& profile);
     void setBusy(bool busy, const QString& statusText = {}, bool isError = false);
     void startRemoteLogin();
     void upsertCurrentRemoteProfile();
 
-    sovereign::net::ApiClient* m_apiClient = nullptr;
-    sovereign::net::ServerLauncher* m_launcher = nullptr;
-    sovereign::net::ApiClient::ConnectionSnapshot m_prevApiSnapshot;
+    zshell::net::ApiClient* m_apiClient = nullptr;
+    zshell::net::ServerLauncher* m_launcher = nullptr;
+    zshell::net::ApiClient::ConnectionSnapshot m_prevApiSnapshot;
     bool m_ownsApiClient = false;
     bool m_ownsLauncher = false;
 
@@ -97,7 +97,7 @@ private:
     QLineEdit* m_certPassEdit = nullptr;
     QPushButton* m_connectRemoteBtn = nullptr;
 
-    QList<sovereign::core::ConnectionProfile> m_profiles;
+    QList<zshell::core::ConnectionProfile> m_profiles;
 
     bool m_localLaunchInFlight = false;
     bool m_remoteLoginInFlight = false;
@@ -119,4 +119,4 @@ private:
     QString m_connectedProfileName;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

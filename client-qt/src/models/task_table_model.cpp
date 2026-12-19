@@ -3,7 +3,7 @@
 #include "ui/theme/pill_delegate.h"
 #include "ui/theme/theme_tokens.h"
 
-namespace sovereign::models {
+namespace zshell::models {
 namespace {
 
 theme::PillKind taskStatusPillKind(const QString& status) {
@@ -223,4 +223,4 @@ bool TaskFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& so
     return true;
 }
 
-} // namespace sovereign::models
+} // namespace zshell::models

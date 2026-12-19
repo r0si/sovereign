@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // listenerReadinessFailure is additive detail for checks.listener_failures.
@@ -386,6 +386,9 @@ func (s *Server) startExtraListener(l *db.Listener, key, scheme string) error {
 		return err
 	case "ssh":
 		err = s.startExtraSSHListener(key)
+		return err
+	case "mqtt":
+		err = s.startExtraMQTTListener(key)
 		return err
 	default:
 		// Unknown schemes must fail loudly: silently returning nil used to

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // Listener self-check heartbeat: periodically probes every enabled listener
@@ -450,7 +450,7 @@ func probeDNS(ctx context.Context, host string, port int, zone string) (bool, er
 	if err != nil {
 		return false, err
 	}
-	// The Sovereign handler answers every query (even unknown UUIDs) — any
+	// The Zshell handler answers every query (even unknown UUIDs) — any
 	// response proves the UDP socket is being served.
 	return true, nil
 }

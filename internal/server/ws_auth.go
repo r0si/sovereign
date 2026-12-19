@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // loopbackPeer reports whether a request's direct peer is loopback. Only the
@@ -40,12 +40,12 @@ func (s *Server) localOperatorClaims() (*middleware.Claims, bool) {
 // this, AuthRequired rejections on HTTP never reach an already-upgraded socket.
 const wsAuthInterval = 30 * time.Second
 
-// authenticateOperatorWS validates the sovereign_session cookie for operator
+// authenticateOperatorWS validates the zshell_session cookie for operator
 // WebSocket endpoints with the same checks as AuthRequired: parseable token,
 // live (non-revoked) session row, user still active, and force-logout not
 // after token IssuedAt. On failure it writes the JSON error and returns false.
 func (s *Server) authenticateOperatorWS(c *gin.Context) (*middleware.Claims, string, bool) {
-	tokenStr, err := c.Cookie("sovereign_session")
+	tokenStr, err := c.Cookie("zshell_session")
 	if err != nil || tokenStr == "" {
 		// No-account desktop console: the teamserver runs in the desktop
 		// process and the operator plane is loopback-only, so the loopback

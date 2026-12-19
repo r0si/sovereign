@@ -1,6 +1,6 @@
 #include "net/sse_parser.h"
 
-namespace sovereign::net {
+namespace zshell::net {
 
 SseParser::SseParser()
     : m_decoder(QStringDecoder::Utf8) {}
@@ -138,4 +138,4 @@ void SseParser::dispatchEvent(QList<SseEvent>& out) {
     m_hasFields = false;
 }
 
-} // namespace sovereign::net
+} // namespace zshell::net

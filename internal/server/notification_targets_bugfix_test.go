@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func webhookSettingsCtx(t *testing.T, s *Server, body string) (*gin.Context, *httptest.ResponseRecorder) {

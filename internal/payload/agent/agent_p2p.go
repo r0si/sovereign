@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // p2pCleanupStaleChildren prunes child UUIDs/results/tasks not seen in 10 minutes.
@@ -427,10 +427,6 @@ func p2pHandleChild(conn net.Conn) {
 	for time.Now().Before(deadline) {
 		if reply := p2pTakeChildReply(childID); reply != nil {
 			conn.SetDeadline(time.Now().Add(10 * time.Second))
-			// Same malleable cover as the HTTP transport so the raw P2P link
-			// is not distinguishable by an un-wrapped envelope (I2). The child
-			// strips these bytes on read.
-			reply = wrapMalleableResponse(reply)
 			if err := writeBeaconFrame(conn, reply); err != nil && Debug {
 				fmt.Printf("[!] p2p: reply write failed: %v\n", err)
 			}
@@ -474,8 +470,7 @@ func sendP2PTCPBeacon(body []byte) []byte {
 	if err != nil {
 		return nil
 	}
-	// Strip any malleable cover the parent wrapped around the raw frame.
-	return stripMalleableWrapping(rbuf)
+	return rbuf
 }
 
 // p2pParentListen accepts child agent connections in a loop

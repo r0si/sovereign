@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/obfuscation"
+	"github.com/r0si/zshell/internal/obfuscation"
 )
 
 func TestClampIntervalJitter_Defaults(t *testing.T) {

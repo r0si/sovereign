@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // partialTestServer builds a minimal Server able to run processTaskResults.

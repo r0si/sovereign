@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func TestAgentAdvertisedTaskTypesGateDispatch(t *testing.T) {

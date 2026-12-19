@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // TestSyncRateLimiters verifies quota changes apply without dropping state.

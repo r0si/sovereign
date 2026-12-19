@@ -4,36 +4,39 @@
 #include "net/transport_iface.h"
 #include "ui/dialogs/listener_dialog.h"
 #include "ui/dialogs/payload_dialog.h"
+#include "ui/theme/page_header.h"
 #include "ui/theme/pill_delegate.h"
+#include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
 #include <QAbstractItemView>
+#include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QLabel>
-#include <QListWidget>
+#include <QLineEdit>
 #include <QMessageBox>
-#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
-#include <QSplitter>
+#include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QStandardItem>
 #include <QStandardItemModel>
-#include <QTabWidget>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 constexpr int kPillKindRole = Qt::UserRole + 1;
@@ -81,14 +84,34 @@ InfraPayloadsView::InfraPayloadsView(core::AppState* state,
 
     if (m_state) {
         connect(m_state, &core::AppState::listenersChanged, this, &InfraPayloadsView::syncListenersFromState);
+        connect(m_state, &core::AppState::listenersChanged, this, &InfraPayloadsView::syncQuickListeners);
         syncListenersFromState();
+        syncQuickListeners();
     }
+}
+
+void InfraPayloadsView::syncQuickListeners() {
+    if (!m_quickListenerCombo || !m_state) return;
+    const QString previous = m_quickListenerCombo->currentData().toString();
+    QSignalBlocker blocker(m_quickListenerCombo);
+    m_quickListenerCombo->clear();
+    for (const core::Listener& l : m_state->listeners()) {
+        QString title = l.name.isEmpty() ? l.id : l.name;
+        if (!l.protocol.isEmpty()) title += QStringLiteral(" · %1").arg(l.protocol);
+        if (l.port > 0) title += QStringLiteral(":%1").arg(l.port);
+        m_quickListenerCombo->addItem(title, l.id);
+    }
+    const int idx = m_quickListenerCombo->findData(previous);
+    if (idx >= 0) m_quickListenerCombo->setCurrentIndex(idx);
 }
 
 void InfraPayloadsView::setupUi() {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
+
+    m_header = new PageHeader(QString(), QString(), QString(), this);
+    root->addWidget(m_header);
 
     m_errorBanner = new QFrame(this);
     m_errorBanner->setObjectName(QStringLiteral("infraErrorBanner"));
@@ -109,18 +132,41 @@ void InfraPayloadsView::setupUi() {
     m_errorBanner->hide();
     root->addWidget(m_errorBanner);
 
-    m_tabs = new QTabWidget(this);
-    m_tabs->setObjectName(QStringLiteral("infraTabs"));
-    m_tabs->addTab(createListenersTab(), tr("监听器 (Listeners)"));
-    m_tabs->addTab(createPayloadsTab(), tr("载荷生成 (Payloads)"));
-    m_tabs->addTab(createProfilesTab(), tr("Malleable Profiles"));
-    root->addWidget(m_tabs, 1);
+    m_pages = new QStackedWidget(this);
+    m_pages->setObjectName(QStringLiteral("infraPages"));
+    m_pages->addWidget(createListenersPage());
+    m_pages->addWidget(createPayloadsPage());
+    root->addWidget(m_pages, 1);
+    setActiveSection(Section::Listeners);
 }
 
-QWidget* InfraPayloadsView::createListenersTab() {
+void InfraPayloadsView::setActiveSection(Section section) {
+    const int idx = static_cast<int>(section);
+    if (!m_pages || idx < 0 || idx >= m_pages->count()) {
+        return;
+    }
+    m_activeSection = section;
+    m_pages->setCurrentIndex(idx);
+    switch (section) {
+    case Section::Listeners:
+        m_header->setTexts(QStringLiteral("INFRASTRUCTURE · LISTENERS"),
+                           tr("监听器"),
+                           tr("管理 HTTP/HTTPS/TCP/MQTT 等监听器，启停并监控运行状态"));
+        break;
+    case Section::Payloads:
+        m_header->setTexts(QStringLiteral("INFRASTRUCTURE · PAYLOADS"),
+                           tr("载荷生成"),
+                           tr("按监听器与目标平台生成载荷，跟踪构建历史并下载构建产物"));
+        break;
+    }
+    clearErrorBanner();
+}
+
+QWidget* InfraPayloadsView::createListenersPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("infraListenersPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
@@ -128,6 +174,8 @@ QWidget* InfraPayloadsView::createListenersTab() {
     auto* newBtn = new QPushButton(tr("新建监听器"), page);
     newBtn->setObjectName(QStringLiteral("listenerNewBtn"));
     newBtn->setProperty("variant", QStringLiteral("primary"));
+    newBtn->setIcon(theme::svgIcon(QStringLiteral("plus"), QColor(QStringLiteral("#FFFFFF")), 14));
+    newBtn->setIconSize(QSize(14, 14));
     connect(newBtn, &QPushButton::clicked, this, &InfraPayloadsView::onCreateListenerClicked);
     bar->addWidget(newBtn);
 
@@ -146,6 +194,8 @@ QWidget* InfraPayloadsView::createListenersTab() {
     bar->addStretch(1);
 
     auto* refreshBtn = new QPushButton(tr("刷新"), page);
+    refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    refreshBtn->setIconSize(QSize(14, 14));
     connect(refreshBtn, &QPushButton::clicked, this, &InfraPayloadsView::refreshListeners);
     bar->addWidget(refreshBtn);
     layout->addLayout(bar);
@@ -165,16 +215,22 @@ QWidget* InfraPayloadsView::createListenersTab() {
     m_listenersTable->verticalHeader()->setVisible(false);
     m_listenersTable->verticalHeader()->setDefaultSectionSize(32);
     m_listenersTable->horizontalHeader()->setStretchLastSection(true);
+    m_listenersTable->setColumnWidth(0, 60);
+    m_listenersTable->setColumnWidth(1, 180);
+    m_listenersTable->setColumnWidth(2, 100);
+    m_listenersTable->setColumnWidth(3, 160);
+    m_listenersTable->setColumnWidth(4, 80);
     m_listenersTable->setItemDelegateForColumn(5, new theme::PillDelegate(m_listenersTable));
     layout->addWidget(m_listenersTable, 1);
 
     return page;
 }
 
-QWidget* InfraPayloadsView::createPayloadsTab() {
+QWidget* InfraPayloadsView::createPayloadsPage() {
     auto* page = new QWidget(this);
+    page->setObjectName(QStringLiteral("infraPayloadsPage"));
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(0, 10, 0, 0);
     layout->setSpacing(10);
 
     auto* bar = new QHBoxLayout();
@@ -182,19 +238,82 @@ QWidget* InfraPayloadsView::createPayloadsTab() {
     auto* genBtn = new QPushButton(tr("生成新载荷"), page);
     genBtn->setObjectName(QStringLiteral("payloadOpenDialogBtn"));
     genBtn->setProperty("variant", QStringLiteral("primary"));
+    genBtn->setIcon(theme::svgIcon(QStringLiteral("plus"), QColor(QStringLiteral("#FFFFFF")), 14));
+    genBtn->setIconSize(QSize(14, 14));
     connect(genBtn, &QPushButton::clicked, this, &InfraPayloadsView::onGeneratePayloadClicked);
     bar->addWidget(genBtn);
 
     auto* downloadBtn = new QPushButton(tr("下载选中载荷"), page);
+    downloadBtn->setIcon(theme::svgIcon(QStringLiteral("folder"), theme::Tokens::textSecondary, 14));
+    downloadBtn->setIconSize(QSize(14, 14));
     connect(downloadBtn, &QPushButton::clicked, this, &InfraPayloadsView::onDownloadBuildClicked);
     bar->addWidget(downloadBtn);
 
     bar->addStretch(1);
 
     auto* refreshBtn = new QPushButton(tr("刷新构建历史"), page);
+    refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
+    refreshBtn->setIconSize(QSize(14, 14));
     connect(refreshBtn, &QPushButton::clicked, this, &InfraPayloadsView::refreshBuilds);
     bar->addWidget(refreshBtn);
     layout->addLayout(bar);
+
+    // Quick build bar: one-shot POST /generate/<format> without opening the
+    // full dialog, then poll GET /generate/builds/<id> and download on success.
+    auto* quickBar = new QHBoxLayout();
+    quickBar->setSpacing(8);
+    m_quickListenerCombo = new QComboBox(page);
+    m_quickListenerCombo->setObjectName(QStringLiteral("infraQuickListenerCombo"));
+    m_quickListenerCombo->setMinimumWidth(160);
+    m_quickListenerCombo->setToolTip(tr("监听器（来自 /api/listeners 与 AppState::listeners）"));
+    quickBar->addWidget(m_quickListenerCombo);
+
+    m_quickFormatCombo = new QComboBox(page);
+    m_quickFormatCombo->setObjectName(QStringLiteral("infraQuickFormatCombo"));
+    m_quickFormatCombo->addItems({
+        QStringLiteral("exe"), QStringLiteral("dll"), QStringLiteral("shellcode"),
+        QStringLiteral("ps1"), QStringLiteral("linux"),
+    });
+    m_quickFormatCombo->setToolTip(tr("输出格式：exe/dll/shellcode/ps1 → POST /generate/<格式>；linux → POST /generate/linux"));
+    quickBar->addWidget(m_quickFormatCombo);
+
+    m_quickArchCombo = new QComboBox(page);
+    m_quickArchCombo->setObjectName(QStringLiteral("infraQuickArchCombo"));
+    m_quickArchCombo->addItems({QStringLiteral("amd64"), QStringLiteral("386"), QStringLiteral("arm64")});
+    quickBar->addWidget(m_quickArchCombo);
+
+    m_quickFilenameEdit = new QLineEdit(page);
+    m_quickFilenameEdit->setObjectName(QStringLiteral("infraQuickFilenameEdit"));
+    m_quickFilenameEdit->setPlaceholderText(tr("文件名（可选），如 beacon.exe"));
+    quickBar->addWidget(m_quickFilenameEdit, 1);
+
+    m_quickBuildVersionEdit = new QLineEdit(page);
+    m_quickBuildVersionEdit->setObjectName(QStringLiteral("infraQuickBuildVersionEdit"));
+    m_quickBuildVersionEdit->setPlaceholderText(tr("构建版本（可选）"));
+    m_quickBuildVersionEdit->setMaximumWidth(130);
+    quickBar->addWidget(m_quickBuildVersionEdit);
+
+    m_quickBuildBtn = new QPushButton(tr("快速构建"), page);
+    m_quickBuildBtn->setObjectName(QStringLiteral("infraQuickBuildBtn"));
+    m_quickBuildBtn->setProperty("variant", QStringLiteral("primary"));
+    connect(m_quickBuildBtn, &QPushButton::clicked, this, &InfraPayloadsView::quickBuild);
+    quickBar->addWidget(m_quickBuildBtn);
+
+    m_quickSaveBtn = new QPushButton(tr("保存产物"), page);
+    m_quickSaveBtn->setObjectName(QStringLiteral("infraQuickSaveBtn"));
+    m_quickSaveBtn->setEnabled(false);
+    connect(m_quickSaveBtn, &QPushButton::clicked, this, &InfraPayloadsView::saveQuickBuild);
+    quickBar->addWidget(m_quickSaveBtn);
+    layout->addLayout(quickBar);
+
+    m_quickStatusLabel = new QLabel(tr("快速构建：就绪"), page);
+    m_quickStatusLabel->setObjectName(QStringLiteral("infraQuickStatus"));
+    m_quickStatusLabel->setProperty("role", QStringLiteral("secondary"));
+    layout->addWidget(m_quickStatusLabel);
+
+    m_quickPollTimer = new QTimer(this);
+    m_quickPollTimer->setInterval(1200);
+    connect(m_quickPollTimer, &QTimer::timeout, this, &InfraPayloadsView::pollQuickBuild);
 
     m_buildsModel = new QStandardItemModel(0, 6, page);
     m_buildsModel->setHorizontalHeaderLabels({
@@ -211,55 +330,13 @@ QWidget* InfraPayloadsView::createPayloadsTab() {
     m_buildsTable->verticalHeader()->setVisible(false);
     m_buildsTable->verticalHeader()->setDefaultSectionSize(32);
     m_buildsTable->horizontalHeader()->setStretchLastSection(true);
+    m_buildsTable->setColumnWidth(0, 100);
+    m_buildsTable->setColumnWidth(1, 100);
+    m_buildsTable->setColumnWidth(2, 100);
+    m_buildsTable->setColumnWidth(3, 240);
+    m_buildsTable->setColumnWidth(4, 100);
     m_buildsTable->setItemDelegateForColumn(4, new theme::PillDelegate(m_buildsTable));
     layout->addWidget(m_buildsTable, 1);
-
-    return page;
-}
-
-QWidget* InfraPayloadsView::createProfilesTab() {
-    auto* page = new QWidget(this);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(10);
-
-    auto* bar = new QHBoxLayout();
-    auto* refreshBtn = new QPushButton(tr("刷新列表"), page);
-    connect(refreshBtn, &QPushButton::clicked, this, &InfraPayloadsView::refreshProfiles);
-    bar->addWidget(refreshBtn);
-
-    auto* validateBtn = new QPushButton(tr("校验语法"), page);
-    connect(validateBtn, &QPushButton::clicked, this, &InfraPayloadsView::onValidateProfileClicked);
-    bar->addWidget(validateBtn);
-
-    auto* saveBtn = new QPushButton(tr("保存 Profile"), page);
-    saveBtn->setProperty("variant", QStringLiteral("primary"));
-    connect(saveBtn, &QPushButton::clicked, this, &InfraPayloadsView::onSaveProfileClicked);
-    bar->addWidget(saveBtn);
-
-    auto* delBtn = new QPushButton(tr("删除"), page);
-    connect(delBtn, &QPushButton::clicked, this, &InfraPayloadsView::onDeleteProfileClicked);
-    bar->addWidget(delBtn);
-
-    bar->addStretch(1);
-    m_profileStatusLabel = new QLabel(page);
-    m_profileStatusLabel->setProperty("role", QStringLiteral("muted"));
-    bar->addWidget(m_profileStatusLabel);
-    layout->addLayout(bar);
-
-    auto* splitter = new QSplitter(Qt::Horizontal, page);
-    m_profilesList = new QListWidget(splitter);
-    connect(m_profilesList, &QListWidget::currentRowChanged, this, &InfraPayloadsView::onProfileSelectionChanged);
-
-    m_profileEditor = new QPlainTextEdit(splitter);
-    m_profileEditor->setFont(theme::Tokens::monoFont(9.5));
-    m_profileEditor->setPlaceholderText(tr("选择左侧 Malleable Profile 查看或编辑 JSON / CS 配置..."));
-
-    splitter->addWidget(m_profilesList);
-    splitter->addWidget(m_profileEditor);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 3);
-    layout->addWidget(splitter, 1);
 
     return page;
 }
@@ -364,36 +441,6 @@ void InfraPayloadsView::refreshBuilds() {
                });
 }
 
-void InfraPayloadsView::refreshProfiles() {
-    if (!m_api) return;
-    QPointer<InfraPayloadsView> self(this);
-    m_api->get(QStringLiteral("/api/generate/profiles"),
-               [self](const QByteArray& body, int status, const QString& err) {
-                   if (!self) return;
-                   if (status < 200 || status >= 300 || !err.isEmpty()) {
-                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                       self->showErrorBanner(tr("加载 Profiles 失败：%1").arg(detail));
-                       return;
-                   }
-                   bool ok = false;
-                   const QJsonObject obj = unwrapObject(body, &ok);
-                   if (!ok) {
-                       self->showErrorBanner(tr("解析 Profiles 响应失败"));
-                       return;
-                   }
-                   self->clearErrorBanner();
-                   self->m_profilesData = obj.value(QStringLiteral("profiles")).toArray();
-                   self->m_profilesList->clear();
-                   for (const QJsonValue& val : self->m_profilesData) {
-                       if (!val.isObject()) continue;
-                       const QJsonObject p = val.toObject();
-                       const QString name = p.value(QStringLiteral("name")).toString();
-                       const bool builtin = p.value(QStringLiteral("builtin")).toBool();
-                       self->m_profilesList->addItem(builtin ? tr("%1 (内置)").arg(name) : name);
-                   }
-               });
-}
-
 QString InfraPayloadsView::selectedListenerId() const {
     const auto rows = m_listenersTable->selectionModel()->selectedRows();
     if (rows.isEmpty()) return {};
@@ -407,16 +454,14 @@ QString InfraPayloadsView::selectedBuildId() const {
 }
 
 void InfraPayloadsView::onCreateListenerClicked() {
+    if (!m_api) return;
+    openCreateListenerDialog();
+}
+
+void InfraPayloadsView::openCreateListenerDialog() {
+    if (!m_api) return;
     ListenerDialog dlg(this);
-    QStringList profNames;
-    for (const QJsonValue& val : m_profilesData) {
-        if (val.isObject()) {
-            const QString n = val.toObject().value(QStringLiteral("name")).toString();
-            if (!n.isEmpty()) profNames.append(n);
-        }
-    }
-    dlg.setAvailableProfiles(profNames);
-    if (dlg.exec() != QDialog::Accepted || !m_api) return;
+    if (dlg.exec() != QDialog::Accepted) return;
 
     QPointer<InfraPayloadsView> self(this);
     m_api->postJson(QStringLiteral("/api/listeners"), dlg.requestPayload(),
@@ -487,11 +532,34 @@ void InfraPayloadsView::onDeleteListenerClicked() {
 }
 
 void InfraPayloadsView::onGeneratePayloadClicked() {
-    PayloadDialog dlg(m_state, m_api, this);
-    connect(&dlg, &PayloadDialog::buildSubmitted, this, [this](const QString&) {
-        refreshBuilds();
-    });
-    dlg.exec();
+    if (!m_api) return;
+    QPointer<InfraPayloadsView> self(this);
+    // The Payloads destination only loads build history; listeners are needed
+    // only by the payload dialog, so refresh them on demand right before it.
+    m_api->get(QStringLiteral("/api/listeners"),
+               [self](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   if (err.isEmpty() && status >= 200 && status < 300) {
+                       bool ok = false;
+                       const QJsonObject obj = unwrapObject(body, &ok);
+                       if (ok && self->m_state) {
+                           const QJsonArray arr = obj.value(QStringLiteral("listeners")).toArray();
+                           QList<core::Listener> list;
+                           list.reserve(arr.size());
+                           for (const QJsonValue& val : arr) {
+                               if (val.isObject()) {
+                                   list.append(core::Listener::fromJson(val.toObject()));
+                               }
+                           }
+                           self->m_state->setListeners(list);
+                       }
+                   }
+                   PayloadDialog dlg(self->m_state, self->m_api, self);
+                   connect(&dlg, &PayloadDialog::buildSubmitted, self, [self](const QString&) {
+                       if (self) self->refreshBuilds();
+                   });
+                   dlg.exec();
+               });
 }
 
 void InfraPayloadsView::onDownloadBuildClicked() {
@@ -519,133 +587,155 @@ void InfraPayloadsView::onDownloadBuildClicked() {
                });
 }
 
-void InfraPayloadsView::onProfileSelectionChanged() {
-    const int idx = m_profilesList->currentRow();
-    if (idx < 0 || idx >= m_profilesData.size()) {
-        m_profileEditor->clear();
+QString InfraPayloadsView::quickBuildStatusText() const {
+    return m_quickStatusLabel ? m_quickStatusLabel->text() : QString{};
+}
+
+void InfraPayloadsView::quickBuild() {
+    if (!m_api || !m_quickListenerCombo) return;
+    const QString listenerId = m_quickListenerCombo->currentData().toString();
+    if (listenerId.isEmpty()) {
+        showErrorBanner(tr("快速构建需要先选择监听器（列表为空时先创建或刷新监听器）"));
         return;
     }
-    const QJsonObject p = m_profilesData.at(idx).toObject();
-    const QString src = p.value(QStringLiteral("source")).toString();
-    if (!src.isEmpty()) {
-        m_profileEditor->setPlainText(src);
+    const QString fmt = m_quickFormatCombo->currentText().toLower();
+    const QString arch = m_quickArchCombo->currentText();
+    const QString filename = m_quickFilenameEdit->text().trimmed();
+    const QString version = m_quickBuildVersionEdit->text().trimmed();
+    QString endpoint = QStringLiteral("/generate/%1").arg(fmt);
+    QUrlQuery form;
+    form.addQueryItem(QStringLiteral("listener_id"), listenerId);
+    form.addQueryItem(QStringLiteral("architecture"), arch);
+    if (fmt == QLatin1String("linux")) {
+        // /generate/linux builds a linux executable; payload_type is implied.
+        endpoint = QStringLiteral("/generate/linux");
     } else {
-        m_profileEditor->setPlainText(QString::fromUtf8(QJsonDocument(p).toJson(QJsonDocument::Indented)));
+        form.addQueryItem(QStringLiteral("payload_type"), fmt);
     }
-    m_profileStatusLabel->setText(p.value(QStringLiteral("name")).toString());
-}
+    if (!filename.isEmpty()) form.addQueryItem(QStringLiteral("filename"), filename);
+    if (!version.isEmpty()) form.addQueryItem(QStringLiteral("build_version"), version);
 
-void InfraPayloadsView::onValidateProfileClicked() {
-    if (!m_api) return;
-    const QString content = m_profileEditor->toPlainText();
-    QString profileName;
-    const int idx = m_profilesList->currentRow();
-    if (idx >= 0 && idx < m_profilesData.size()) {
-        profileName = m_profilesData.at(idx).toObject().value(QStringLiteral("name")).toString();
-    }
-    const QJsonObject payload{
-        {QStringLiteral("name"), profileName},
-        {QStringLiteral("format"), QStringLiteral("auto")},
-        {QStringLiteral("content"), content},
-    };
+    clearErrorBanner();
+    m_quickBuildBtn->setEnabled(false);
+    m_quickSaveBtn->setEnabled(false);
+    m_quickBuildId.clear();
+    m_quickFilename = filename;
+    setQuickStatus(tr("快速构建：正在提交 %1/%2...").arg(fmt, arch));
+
     QPointer<InfraPayloadsView> self(this);
-    m_api->postJson(QStringLiteral("/api/generate/profile/validate"),
-                    payload,
-                    [self](const QByteArray& body, int status, const QString& err) {
-                        if (!self) return;
-                        if (status < 200 || status >= 300 || !err.isEmpty()) {
-                            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                            self->showErrorBanner(tr("Profile 校验失败：%1").arg(detail));
-                            self->m_profileStatusLabel->setText(tr("校验未通过"));
-                            return;
-                        }
-                        bool ok = false;
-                        const QJsonObject obj = unwrapObject(body, &ok);
-                        if (!ok) {
-                            self->showErrorBanner(tr("解析 Profile 校验结果失败"));
-                            self->m_profileStatusLabel->setText(tr("校验未通过"));
-                            return;
-                        }
-                        const bool valid = obj.value(QStringLiteral("valid")).toBool(true);
-                        if (!valid) {
-                            QStringList diagMsgs;
-                            const QJsonArray diags = obj.value(QStringLiteral("diagnostics")).toArray();
-                            for (const QJsonValue& dv : diags) {
-                                if (dv.isObject()) {
-                                    const QJsonObject d = dv.toObject();
-                                    const QString msg = d.value(QStringLiteral("message")).toString();
-                                    const int line = d.value(QStringLiteral("line")).toInt();
-                                    if (!msg.isEmpty()) {
-                                        diagMsgs.append(line > 0
-                                                            ? QStringLiteral("L%1: %2").arg(line).arg(msg)
-                                                            : msg);
-                                    }
-                                } else if (dv.isString() && !dv.toString().isEmpty()) {
-                                    diagMsgs.append(dv.toString());
-                                }
-                            }
-                            const QString detail = diagMsgs.isEmpty()
-                                ? obj.value(QStringLiteral("error")).toString(tr("存在语法或语义错误"))
-                                : diagMsgs.join(QStringLiteral("; "));
-                            self->showErrorBanner(tr("Profile 校验未通过：%1").arg(detail));
-                            self->m_profileStatusLabel->setText(tr("校验未通过"));
-                            return;
-                        }
-                        self->clearErrorBanner();
-                        self->m_profileStatusLabel->setText(tr("校验通过"));
-                    });
-}
-
-void InfraPayloadsView::onSaveProfileClicked() {
-    if (!m_api) return;
-    const int idx = m_profilesList->currentRow();
-    QString defaultName;
-    if (idx >= 0 && idx < m_profilesData.size()) {
-        defaultName = m_profilesData.at(idx).toObject().value(QStringLiteral("name")).toString();
-    }
-    bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("保存 Profile"), tr("Profile 名称："),
-                                               QLineEdit::Normal, defaultName, &ok).trimmed();
-    if (!ok || name.isEmpty()) return;
-
-    const QString encodedName = QString::fromUtf8(QUrl::toPercentEncoding(name));
-    QPointer<InfraPayloadsView> self(this);
-    m_api->postRaw(QStringLiteral("/api/generate/profile?name=%1").arg(encodedName),
-                   m_profileEditor->toPlainText().toUtf8(),
-                   QStringLiteral("text/plain"),
-                   [self, name](const QByteArray&, int status, const QString& err) {
+    m_api->postRaw(endpoint,
+                   form.toString(QUrl::FullyEncoded).toUtf8(),
+                   QStringLiteral("application/x-www-form-urlencoded"),
+                   [self, fmt](const QByteArray& body, int status, const QString& err) {
                        if (!self) return;
+                       self->m_quickBuildBtn->setEnabled(true);
                        if (status < 200 || status >= 300 || !err.isEmpty()) {
                            const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                           self->showErrorBanner(tr("保存 Profile 失败：%1").arg(detail));
+                           self->setQuickStatus(tr("快速构建：失败（%1）").arg(detail));
+                           self->showErrorBanner(tr("快速构建失败：%1").arg(detail));
                            return;
                        }
-                       self->clearErrorBanner();
-                       self->m_profileStatusLabel->setText(tr("已保存 %1").arg(name));
-                       self->refreshProfiles();
+                       bool ok = false;
+                       const QJsonObject obj = unwrapObject(body, &ok);
+                       if (!ok) {
+                           self->setQuickStatus(tr("快速构建：解析响应失败"));
+                           return;
+                       }
+                       QString bid;
+                       const QJsonValue bidVal = obj.value(QStringLiteral("build_id"));
+                       if (bidVal.isString()) bid = bidVal.toString();
+                       else if (bidVal.isDouble()) bid = QString::number(bidVal.toInteger());
+                       if (bid.isEmpty()) {
+                           const QJsonValue idVal = obj.value(QStringLiteral("id"));
+                           if (idVal.isString()) bid = idVal.toString();
+                           else if (idVal.isDouble()) bid = QString::number(idVal.toInteger());
+                       }
+                       if (bid.isEmpty() || bid == QLatin1String("0")) {
+                           self->setQuickStatus(tr("快速构建：响应中没有 build_id（%1）").arg(fmt));
+                           return;
+                       }
+                       self->m_quickBuildId = bid;
+                       const QString st = obj.value(QStringLiteral("status")).toString().toLower();
+                       if (st == QLatin1String("completed") || st == QLatin1String("ready") ||
+                           st == QLatin1String("success")) {
+                           self->setQuickStatus(tr("快速构建：完成（ID %1）").arg(bid));
+                           self->m_quickSaveBtn->setEnabled(true);
+                       } else {
+                           self->setQuickStatus(tr("快速构建：构建中（ID %1）...").arg(bid));
+                           self->m_quickPollTimer->start();
+                       }
+                       self->refreshBuilds();
                    });
 }
 
-void InfraPayloadsView::onDeleteProfileClicked() {
-    if (!m_api) return;
-    const int idx = m_profilesList->currentRow();
-    if (idx < 0 || idx >= m_profilesData.size()) return;
-    const QString name = m_profilesData.at(idx).toObject().value(QStringLiteral("name")).toString();
-    if (name.isEmpty()) return;
-
-    const QString encodedName = QString::fromUtf8(QUrl::toPercentEncoding(name));
+void InfraPayloadsView::pollQuickBuild() {
+    if (!m_api || m_quickBuildId.isEmpty()) {
+        m_quickPollTimer->stop();
+        return;
+    }
+    const QString bid = m_quickBuildId;
     QPointer<InfraPayloadsView> self(this);
-    m_api->deleteReq(QStringLiteral("/api/generate/profile/%1").arg(encodedName),
-                     [self](const QByteArray&, int status, const QString& err) {
-                         if (!self) return;
-                         if (status < 200 || status >= 300 || !err.isEmpty()) {
-                             const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
-                             self->showErrorBanner(tr("删除 Profile 失败：%1").arg(detail));
-                             return;
-                         }
-                         self->clearErrorBanner();
-                         self->refreshProfiles();
-                     });
+    m_api->get(QStringLiteral("/generate/builds/%1").arg(bid),
+               [self, bid](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   if (status < 200 || status >= 300 || !err.isEmpty()) {
+                       self->m_quickPollTimer->stop();
+                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                       self->setQuickStatus(tr("快速构建：状态查询失败（%1）").arg(detail));
+                       self->showErrorBanner(tr("查询构建进度失败：%1").arg(detail));
+                       return;
+                   }
+                   bool ok = false;
+                   const QJsonObject obj = unwrapObject(body, &ok);
+                   if (!ok) return;
+                   const QString st = obj.value(QStringLiteral("status")).toString().toLower();
+                   if (st == QLatin1String("success") || st == QLatin1String("completed") ||
+                       st == QLatin1String("ready")) {
+                       self->m_quickPollTimer->stop();
+                       self->setQuickStatus(tr("快速构建：完成（ID %1）").arg(bid));
+                       self->m_quickSaveBtn->setEnabled(true);
+                       self->refreshBuilds();
+                   } else if (st == QLatin1String("failed") || st == QLatin1String("error")) {
+                       self->m_quickPollTimer->stop();
+                       const QString bErr = obj.value(QStringLiteral("error")).toString();
+                       self->setQuickStatus(tr("快速构建：失败（ID %1）").arg(bid));
+                       self->showErrorBanner(bErr.isEmpty() ? tr("构建失败") : bErr);
+                   }
+               });
+}
+
+void InfraPayloadsView::saveQuickBuild() {
+    if (!m_api || m_quickBuildId.isEmpty()) return;
+    const QString defaultName = m_quickFilename.isEmpty()
+        ? QStringLiteral("build-%1.bin").arg(m_quickBuildId)
+        : m_quickFilename;
+    const QString savePath = QFileDialog::getSaveFileName(this, tr("保存构建产物"), defaultName);
+    if (savePath.isEmpty()) return;
+    saveQuickBuildTo(savePath);
+}
+
+void InfraPayloadsView::saveQuickBuildTo(const QString& savePath) {
+    if (!m_api || m_quickBuildId.isEmpty() || savePath.isEmpty()) return;
+    const QString bid = m_quickBuildId;
+    QPointer<InfraPayloadsView> self(this);
+    m_api->get(QStringLiteral("/generate/builds/%1/download").arg(bid),
+               [self, savePath, bid](const QByteArray& body, int status, const QString& err) {
+                   if (!self) return;
+                   if (status < 200 || status >= 300 || !err.isEmpty()) {
+                       const QString detail = err.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : err;
+                       self->showErrorBanner(tr("下载构建产物失败：%1").arg(detail));
+                       return;
+                   }
+                   QFile file(savePath);
+                   if (!file.open(QIODevice::WriteOnly)) {
+                       self->showErrorBanner(tr("保存文件失败：%1").arg(file.errorString()));
+                       return;
+                   }
+                   file.write(body);
+                   self->clearErrorBanner();
+                   self->setQuickStatus(tr("快速构建：已保存 %1（%2 字节，ID %3）")
+                                            .arg(savePath).arg(body.size()).arg(bid));
+               });
 }
 
 void InfraPayloadsView::showErrorBanner(const QString& message) {
@@ -654,10 +744,14 @@ void InfraPayloadsView::showErrorBanner(const QString& message) {
     m_errorBanner->show();
 }
 
+void InfraPayloadsView::setQuickStatus(const QString& text) {
+    if (m_quickStatusLabel) m_quickStatusLabel->setText(text);
+}
+
 void InfraPayloadsView::clearErrorBanner() {
     if (!m_errorBanner) return;
     m_errorBanner->hide();
     if (m_errorLabel) m_errorLabel->clear();
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // 鈹€鈹€ Screenshots, path/IP/geo helpers, ls normalize 鈹€鈹€鈹€
@@ -326,7 +326,7 @@ func (s *Server) executeTaskCallback(task db.Task, agentID string) {
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Sovereign-Callback/1.0")
+	req.Header.Set("User-Agent", "Zshell-Callback/1.0")
 
 	// ssrfSafeClient re-validates every redirect hop (P1-2): the plain
 	// httpClient silently follows up to 10 redirects with no per-hop check,

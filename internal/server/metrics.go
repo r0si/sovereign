@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 type MetricsCollector struct {
@@ -33,7 +33,6 @@ type MetricsCollector struct {
 	FileChainEventsTotal *prometheus.CounterVec
 	AgentResultGapsTotal prometheus.Counter
 	DBBusyRetriesTotal   *prometheus.CounterVec
-	MalleableEventsTotal *prometheus.CounterVec
 
 	BackupAgeSeconds           prometheus.Gauge
 	BackupFailuresTotal        prometheus.Counter
@@ -79,164 +78,160 @@ type MetricsCollector struct {
 func NewMetricsCollector(s *Server) *MetricsCollector {
 	mc := &MetricsCollector{
 		AgentsTotal: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_agents_total",
+			Name: "zshell_agents_total",
 			Help: "Total number of agents ever registered.",
 		}),
 		AgentsOnline: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_agents_online",
+			Name: "zshell_agents_online",
 			Help: "Current number of online agents.",
 		}),
 		TasksTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_tasks_total",
+			Name: "zshell_tasks_total",
 			Help: "Total number of tasks created.",
 		}),
 		TasksPending: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_tasks_pending",
+			Name: "zshell_tasks_pending",
 			Help: "Current number of pending tasks.",
 		}),
 		ListenersTotal: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_listeners_total",
+			Name: "zshell_listeners_total",
 			Help: "Current number of enabled listeners.",
 		}),
 		CredsTotal: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_credentials_total",
+			Name: "zshell_credentials_total",
 			Help: "Total number of stored credentials.",
 		}),
 		UptimeSeconds: prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Name: "sovereign_uptime_seconds",
+			Name: "zshell_uptime_seconds",
 			Help: "Server uptime in seconds.",
 		}, func() float64 {
 			return time.Since(s.startTime).Seconds()
 		}),
 		SessionRekeysTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_session_rekeys_total",
+			Name: "zshell_session_rekeys_total",
 			Help: "Total number of crypto session rekeys, per agent.",
 		}, []string{"agent_id"}),
 		RequestDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "sovereign_request_duration_seconds",
+			Name:    "zshell_request_duration_seconds",
 			Help:    "Histogram of API request durations.",
 			Buckets: prometheus.DefBuckets,
 		}, []string{"method", "path", "status"}),
 		BeaconDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "sovereign_beacon_duration_seconds",
+			Name:    "zshell_beacon_duration_seconds",
 			Help:    "Histogram of beacon processing durations.",
 			Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
 		}, []string{"transport"}),
 		TaskExecuteDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "sovereign_task_execute_duration_seconds",
+			Name:    "zshell_task_execute_duration_seconds",
 			Help:    "Histogram of task execution durations (time between creation and completion).",
 			Buckets: []float64{0.1, 0.5, 1, 5, 10, 30, 60, 120, 300, 600},
 		}, []string{"type"}),
 		AuditDroppedTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_audit_dropped_total",
+			Name: "zshell_audit_dropped_total",
 			Help: "Total number of audit log entries dropped (queue full or persist failure).",
 		}),
 		EventDroppedTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_event_dropped_total",
+			Name: "zshell_event_dropped_total",
 			Help: "Total number of internal bus events dropped, by reason.",
 		}, []string{"reason"}),
 		VaultErrorsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_vault_errors_total",
+			Name: "zshell_vault_errors_total",
 			Help: "Total number of vault crypto failures, by operation. An encrypt failure means output was dropped rather than stored as plaintext.",
 		}, []string{"op"}),
 		TasksPendingByAgent: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "sovereign_tasks_pending_by_agent",
+			Name: "zshell_tasks_pending_by_agent",
 			Help: "Pending (undelivered) tasks per agent.",
 		}, []string{"agent_id"}),
 		OldestPendingSeconds: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "sovereign_oldest_pending_seconds",
+			Name: "zshell_oldest_pending_seconds",
 			Help: "Age of the oldest pending task per agent, in seconds.",
 		}, []string{"agent_id"}),
 		SocksDroppedTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_socks_dropped_total",
+			Name: "zshell_socks_dropped_total",
 			Help: "Total number of SOCKS relay frames dropped, by reason.",
 		}, []string{"reason"}),
 		FileChainEventsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_filechain_events_total",
+			Name: "zshell_filechain_events_total",
 			Help: "File-transfer chain integrity events, by outcome (legacy_bypass, downgrade_rejected, mismatch).",
 		}, []string{"outcome"}),
 		AgentResultGapsTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_agent_result_gaps_total",
+			Name: "zshell_agent_result_gaps_total",
 			Help: "Total task results the agent discarded before delivery (queue-full/oversized); per-task detail is in the agent_result_gap audit record.",
 		}),
 		DBBusyRetriesTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_db_busy_retries_total",
+			Name: "zshell_db_busy_retries_total",
 			Help: "SQLite lock-contention retries on the beacon hot path, by operation.",
 		}, []string{"op"}),
-		MalleableEventsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_malleable_events_total",
-			Help: "Malleable profile failures (encode_fail, profile_load_fail) that leave traffic uncovered, by outcome and profile.",
-		}, []string{"outcome", "profile"}),
 		BackupAgeSeconds: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_age_seconds",
+			Name: "zshell_backup_age_seconds",
 			Help: "Seconds since the last successful encrypted database backup; +Inf when no backup has succeeded or backups are unavailable.",
 		}),
 		BackupFailuresTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_backup_failures_total",
+			Name: "zshell_backup_failures_total",
 			Help: "Total failed encrypted backup attempts (scheduled or manual), counted once per attempt.",
 		}),
 		BackupLastSuccessTimestamp: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_last_success_timestamp_seconds",
+			Name: "zshell_backup_last_success_timestamp_seconds",
 			Help: "Unix timestamp of the last successful encrypted database backup; zero when none has succeeded.",
 		}),
 		BackupNeverSucceeded: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_never_succeeded",
+			Name: "zshell_backup_never_succeeded",
 			Help: "One when no encrypted database backup has succeeded in this process, otherwise zero.",
 		}),
 		BackupManagerUp: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_manager_up",
+			Name: "zshell_backup_manager_up",
 			Help: "One when the backup manager initialized and its schedule is running, otherwise zero.",
 		}),
 		BackupReadyStatus: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_ready_status",
+			Name: "zshell_backup_ready_status",
 			Help: "One when backup freshness and required restore verification are healthy, otherwise zero.",
 		}),
 		BackupReadyWarnings: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_ready_warnings",
+			Name: "zshell_backup_ready_warnings",
 			Help: "Number of current backup readiness warnings.",
 		}),
 		BackupProbeTimestamp: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "sovereign_backup_probe_timestamp_seconds",
+			Name: "zshell_backup_probe_timestamp_seconds",
 			Help: "Unix timestamp of the last backup health probe exported to metrics.",
 		}),
 		BackupManagerFailuresTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_backup_manager_failures_total",
+			Name: "zshell_backup_manager_failures_total",
 			Help: "Total backup manager initialization or schedule startup failures.",
 		}),
 		StatsCacheHitsTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_stats_cache_hits_total",
+			Name: "zshell_stats_cache_hits_total",
 			Help: "Statistics reads served from the short-TTL cache instead of the database.",
 		}),
 		StatsCacheMissesTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_stats_cache_misses_total",
+			Name: "zshell_stats_cache_misses_total",
 			Help: "Statistics reads that had to query the database.",
 		}),
 		StatsCacheEvictionsTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_stats_cache_evictions_total",
+			Name: "zshell_stats_cache_evictions_total",
 			Help: "Times the statistics cache hit its entry cap and was emptied.",
 		}),
 		BackupSuccessTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_backup_success_total",
+			Name: "zshell_backup_success_total",
 			Help: "Total successful encrypted database backups.",
 		}),
 		BeaconRateLimitedTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_beacon_rate_limited_total",
+			Name: "zshell_beacon_rate_limited_total",
 			Help: "Total beacon requests rejected with 429 by the per-IP beacon rate limiter.",
 		}),
 		BeaconShedTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_beacon_shed_total",
+			Name: "zshell_beacon_shed_total",
 			Help: "Total beacon requests answered 503 because the in-flight cap was full.",
 		}),
 		BeaconCloakedTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_beacon_cloaked_total",
+			Name: "zshell_beacon_cloaked_total",
 			Help: "Total unauthenticated beacon failures answered with the cloaking redirect, by stage.",
 		}, []string{"reason"}),
 		BeaconProtocolRejectedTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "sovereign_beacon_protocol_rejected_total",
+			Name: "zshell_beacon_protocol_rejected_total",
 			Help: "Total beacons refused because the agent's protocol version is not served, by reason (too_old, too_new).",
 		}, []string{"reason"}),
 		BeaconProtocolDeprecatedTotal: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "sovereign_beacon_protocol_deprecated_total",
+			Name: "zshell_beacon_protocol_deprecated_total",
 			Help: "Total beacons served on a protocol version inside the compatibility window (the agents still need a rebuild).",
 		}),
 	}
@@ -270,7 +265,6 @@ func (mc *MetricsCollector) Register(reg prometheus.Registerer) {
 		mc.FileChainEventsTotal,
 		mc.AgentResultGapsTotal,
 		mc.DBBusyRetriesTotal,
-		mc.MalleableEventsTotal,
 		mc.BackupAgeSeconds,
 		mc.BackupFailuresTotal,
 		mc.BackupSuccessTotal,

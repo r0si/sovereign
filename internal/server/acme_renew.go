@@ -10,7 +10,7 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/r0si/sovereign/internal/infrastructure"
+	"github.com/r0si/zshell/internal/infrastructure"
 )
 
 // ── ACME renewal ───────────────────────────────────────────────────────────

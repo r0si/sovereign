@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // newSMBListener is a package-level var so Windows can override via init()
@@ -67,8 +67,7 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 		if kind == frameRejected {
 			// Length-prefixed resync instead of a bare close, mirroring TCP.
 			if body, ok := s.resyncResponseFor(env); ok {
-				syncBytes := s.applyMalleableWrapping(body, "")
-				if err := protocol.WriteFrame(conn, syncBytes, protocol.MaxBeaconFrameSize); err != nil {
+				if err := protocol.WriteFrame(conn, body, protocol.MaxBeaconFrameSize); err != nil {
 					return
 				}
 			} else {
@@ -101,8 +100,6 @@ func (s *Server) handleSMBConnection(conn net.Conn) {
 				return
 			}
 		}
-		respBytes = s.applyMalleableWrapping(respBytes, "")
-		s.jitterBeaconResponse()
 		if err := protocol.WriteFrame(conn, respBytes, protocol.MaxBeaconFrameSize); err != nil {
 			return
 		}

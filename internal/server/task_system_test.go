@@ -3,8 +3,8 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // TestCreateSystemTaskParity proves system-path creation carries the same

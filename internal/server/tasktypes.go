@@ -2,7 +2,7 @@ package server
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // TaskTypeParam describes a single parameter for a task type.
@@ -136,6 +136,56 @@ var dangerousTaskTypes = map[string]bool{
 	protocol.TaskTypeEDRBlind:  true,
 	protocol.TaskTypeEDRKill:   true,
 	protocol.TaskTypeBYOVDLoad: true,
+
+	// Replacing the implant binary remotely is high-impact: under the two-man
+	// rule it waits for a second operator just like other fleet-wide changes.
+	protocol.TaskTypeSelfUpdate: true,
+
+	// System-administration state changes: service control, WinINET proxy,
+	// hosts-file writes, logoff and power transitions inherit the two-man
+	// rule. The read-only queries (hosts_get, reg_list, lock_screen,
+	// remote_message) stay ungated.
+	protocol.TaskTypeServiceManage: true,
+	protocol.TaskTypeProxySet:      true,
+	protocol.TaskTypeProxyClear:    true,
+	protocol.TaskTypeHostsAdd:      true,
+	protocol.TaskTypeHostsRemove:   true,
+	protocol.TaskTypeLogoff:        true,
+	protocol.TaskTypeSleep:         true,
+	protocol.TaskTypeHibernate:     true,
+
+	// P3 parity: Defender exclusion changes, saved-credential purge, Telegram
+	// tdata packing, QQ key extraction and QQ database decryption all change
+	// host/client state or read secret material and inherit the two-man rule.
+	// file_fast_search and defender_exclude_list are read-only and stay ungated.
+	protocol.TaskTypeDefenderExcludeAdd:    true,
+	protocol.TaskTypeDefenderExcludeRemove: true,
+	protocol.TaskTypeCredentialPurge:       true,
+	protocol.TaskTypeTelegramPack:          true,
+	protocol.TaskTypeQQKeyExtract:          true,
+	protocol.TaskTypeQQDecrypt:             true,
+
+	// P4 parity: BYOVD IOCTL/unload, the rootkit driver tasks and the resident
+	// plugin host all change kernel/process state or execute code; every one
+	// inherits the two-man rule. rootkit_status and module_list are read-only
+	// and stay ungated.
+	protocol.TaskTypeDriverIoctl:      true,
+	protocol.TaskTypeDriverUnload:     true,
+	protocol.TaskTypeRootkitLoad:      true,
+	protocol.TaskTypeRootkitUnload:    true,
+	protocol.TaskTypeRootkitHide:      true,
+	protocol.TaskTypeRootkitUnhide:    true,
+	protocol.TaskTypeRootkitProtect:   true,
+	protocol.TaskTypeRootkitUnprotect: true,
+	protocol.TaskTypeRootkitInject:    true,
+	protocol.TaskTypeModuleLoad:       true,
+	protocol.TaskTypeModuleCall:       true,
+	protocol.TaskTypeModuleUnload:     true,
+
+	// P5 parity: stress tests generate traffic at volume and inherit the
+	// two-man rule; stress_test_status is read-only.
+	protocol.TaskTypeStressTestStart: true,
+	protocol.TaskTypeStressTestStop:  true,
 }
 
 // GetRegisteredTaskTypes returns a copy of the registered task type list.

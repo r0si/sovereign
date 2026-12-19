@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 // Build preflight: what the SERVER would need in order to build, checked from the server's own process.
@@ -136,7 +136,7 @@ func directoryWritable(dir string) (bool, string) {
 	if !info.IsDir() {
 		return false, "is a file, not a directory"
 	}
-	probe, err := os.CreateTemp(dir, "sovereign-cache-probe-*")
+	probe, err := os.CreateTemp(dir, "zshell-cache-probe-*")
 	if err != nil {
 		return false, "the account cannot create files here"
 	}

@@ -10,9 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // registerAndSession registers a test agent and establishes the session so

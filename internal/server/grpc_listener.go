@@ -12,8 +12,8 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/r0si/sovereign/internal/util"
-	"github.com/r0si/sovereign/pkg/c2pb"
+	"github.com/r0si/zshell/internal/util"
+	"github.com/r0si/zshell/pkg/c2pb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"

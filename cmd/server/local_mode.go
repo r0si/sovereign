@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 // validateLoopbackConsoleListen enforces the local-noauth security invariant:

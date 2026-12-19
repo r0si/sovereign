@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Build and package the Windows Sovereign Qt 6 Widgets client and local Teamserver into dist/sovereign-qt/.
+  Build and package the Windows Zshell Qt 6 Widgets client and local Teamserver into dist/zshell-qt/.
 .DESCRIPTION
-  1. Builds sovereign-server.exe into dist/sovereign-qt/sovereign-server.exe.
+  1. Builds zshell-server.exe into dist/zshell-qt/zshell-server.exe.
   2. Configures and builds client-qt/ with CMake preset windows-mingw-release (Qt 6.8.3 + MinGW 13.1).
   3. Runs ctest --preset windows-mingw-release --output-on-failure (unless -SkipTests is passed).
-  4. Copies sovereign-qt.exe into dist/sovereign-qt/, runs windeployqt, and ensures MinGW runtime DLLs are beside the binary.
+  4. Copies zshell-qt.exe into dist/zshell-qt/, runs windeployqt, and ensures MinGW runtime DLLs are beside the binary.
 #>
 param(
     [switch]$SkipTests,
@@ -19,7 +19,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $clientDir = Join-Path $root "client-qt"
 if (-not $OutDir) {
-    $OutDir = Join-Path $root "dist\sovereign-qt"
+    $OutDir = Join-Path $root "dist\zshell-qt"
 }
 
 $windeployqt = Join-Path $QtDir "bin\windeployqt.exe"
@@ -36,8 +36,8 @@ if (-not (Test-Path -LiteralPath $mingwBin)) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 if (-not $SkipServer) {
-    Write-Host "==> Building sovereign-server.exe..." -ForegroundColor Cyan
-    $serverOut = Join-Path $OutDir "sovereign-server.exe"
+    Write-Host "==> Building zshell-server.exe..." -ForegroundColor Cyan
+    $serverOut = Join-Path $OutDir "zshell-server.exe"
     $savedGoos = $env:GOOS
     $savedGoarch = $env:GOARCH
     $savedCgo = $env:CGO_ENABLED
@@ -47,7 +47,7 @@ if (-not $SkipServer) {
         $env:GOARCH = "amd64"
         $env:CGO_ENABLED = "0"
         & go build "-ldflags=-s -w" -o $serverOut ./cmd/server
-        if ($LASTEXITCODE -ne 0) { throw "go build sovereign-server.exe failed" }
+        if ($LASTEXITCODE -ne 0) { throw "go build zshell-server.exe failed" }
     } finally {
         if ($null -eq $savedGoos) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $savedGoos }
         if ($null -eq $savedGoarch) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $savedGoarch }
@@ -81,12 +81,12 @@ try {
         Pop-Location
     }
 
-    $builtExe = Join-Path $clientDir "build\windows-mingw-release\sovereign-qt.exe"
+    $builtExe = Join-Path $clientDir "build\windows-mingw-release\zshell-qt.exe"
     if (-not (Test-Path -LiteralPath $builtExe)) {
-        throw "built sovereign-qt.exe not found at $builtExe"
+        throw "built zshell-qt.exe not found at $builtExe"
     }
 
-    $qtOut = Join-Path $OutDir "sovereign-qt.exe"
+    $qtOut = Join-Path $OutDir "zshell-qt.exe"
     Copy-Item -Force -LiteralPath $builtExe -Destination $qtOut
 
     Write-Host "==> Deploying Qt runtime via windeployqt..." -ForegroundColor Cyan
@@ -119,12 +119,12 @@ function Get-PeSubsystem([string]$Path) {
     return [System.BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
 }
 
-$subsystem = Get-PeSubsystem (Resolve-Path -LiteralPath (Join-Path $OutDir "sovereign-qt.exe")).Path
+$subsystem = Get-PeSubsystem (Resolve-Path -LiteralPath (Join-Path $OutDir "zshell-qt.exe")).Path
 if ($subsystem -ne 2) {
-    throw "sovereign-qt.exe is not Windows GUI subsystem (got $subsystem; need 2)."
+    throw "zshell-qt.exe is not Windows GUI subsystem (got $subsystem; need 2)."
 }
 
 $files = Get-ChildItem -Recurse -File -LiteralPath $OutDir
 $totalMB = [math]::Round((($files | Measure-Object -Property Length -Sum).Sum) / 1MB, 2)
-$qtSizeMB = [math]::Round((Get-Item -LiteralPath (Join-Path $OutDir "sovereign-qt.exe")).Length / 1MB, 2)
-Write-Host "==> Done: $OutDir (sovereign-qt.exe $qtSizeMB MB, $($files.Count) files, $totalMB MB total)" -ForegroundColor Green
+$qtSizeMB = [math]::Round((Get-Item -LiteralPath (Join-Path $OutDir "zshell-qt.exe")).Length / 1MB, 2)
+Write-Host "==> Done: $OutDir (zshell-qt.exe $qtSizeMB MB, $($files.Count) files, $totalMB MB total)" -ForegroundColor Green

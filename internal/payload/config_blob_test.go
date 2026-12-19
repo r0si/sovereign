@@ -72,14 +72,14 @@ func decodeBlobForTestKeyed(blob, keyHex string) ([]byte, bool) {
 	return plain, true
 }
 
-func TestBuildConfigBlobCarriesMalleableWrapping(t *testing.T) {
+func TestBuildConfigBlobCarriesBeaconURIAndMethod(t *testing.T) {
 	cfg := ImplantConfig{
-		C2URL:            "http://10.0.0.9:9999",
-		Protocol:         "http",
-		MalleablePrepend: "<html><body>",
-		MalleableAppend:  "</body></html>",
+		C2URL:     "http://10.0.0.9:9999",
+		Protocol:  "http",
+		BeaconURI: "/custom/beacon",
+		Method:    "GET",
 	}
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, defaultMalleableProfile())
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	keyHex, ok := recoverBlobKeyHex(sConfigKey)
 	if !ok {
 		t.Fatal("failed to recover per-build key")
@@ -92,16 +92,15 @@ func TestBuildConfigBlobCarriesMalleableWrapping(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("blob json: %v", err)
 	}
-	if got.MalleablePrepend != "<html><body>" {
-		t.Errorf("MalleablePrepend not carried: %q", got.MalleablePrepend)
+	if got.BeaconURI != "/custom/beacon" {
+		t.Errorf("BeaconURI not carried: %q", got.BeaconURI)
 	}
-	if got.MalleableAppend != "</body></html>" {
-		t.Errorf("MalleableAppend not carried: %q", got.MalleableAppend)
+	if got.BeaconMethod != "GET" {
+		t.Errorf("BeaconMethod not carried: %q", got.BeaconMethod)
 	}
 }
 
 func TestBuildConfigBlobRoundTrip(t *testing.T) {
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:         "http://10.0.0.9:9999",
 		Protocol:      "http",
@@ -115,7 +114,7 @@ func TestBuildConfigBlobRoundTrip(t *testing.T) {
 		DNSDomain:     "dns.evil.test",
 	}
 
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	if blob == "" || sConfigKey == "" {
 		t.Fatal("buildConfigBlobKeyed returned empty")
 	}
@@ -178,18 +177,18 @@ func indexOf(s, sub string) int {
 }
 
 func TestBuildLdflagsUsesSingleConfigBlob(t *testing.T) {
-	profile := defaultMalleableProfile()
-	profile.BeaconURI = "/api/v1/beacon"
 	cfg := ImplantConfig{
 		C2URL:     "http://10.1.1.5:8080",
 		Protocol:  "http",
 		Interval:  10,
 		Jitter:    20,
+		BeaconURI: "/collect",
+		Method:    "POST",
 		BeaconKey: "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899",
 		SelfCheck: true,
 	}
 
-	ldflags, blob, sConfigKey := buildLdflags(cfg, profile, "windows")
+	ldflags, blob, sConfigKey := buildLdflags(cfg, "windows")
 
 	// The config blob and its key are delivered via a generated temp source
 	// file (writeConfigInjectFile), NOT the go build argv (B2), so they must
@@ -220,7 +219,7 @@ func TestBuildLdflagsUsesSingleConfigBlob(t *testing.T) {
 		t.Errorf("windowsgui flag missing: %s", ldflags)
 	}
 	// Linux must NOT include windowsgui.
-	ldflagsLinux, _, _ := buildLdflags(cfg, profile, "linux")
+	ldflagsLinux, _, _ := buildLdflags(cfg, "linux")
 	if containsString(ldflagsLinux, "-H=windowsgui") {
 		t.Errorf("linux build should not include -H=windowsgui")
 	}
@@ -295,7 +294,6 @@ func TestWriteConfigInjectFile(t *testing.T) {
 // blob produced by buildConfigBlobKeyed decrypts with the AES key recovered from
 // the strxor-encoded sConfigKey exactly as the agent does (mustDecrypt + AES-GCM).
 func TestBuildConfigBlobKeyedRoundTrip(t *testing.T) {
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:     "http://10.2.2.7:8443",
 		Protocol:  "http",
@@ -303,7 +301,7 @@ func TestBuildConfigBlobKeyedRoundTrip(t *testing.T) {
 		Jitter:    9,
 		BeaconKey: "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899",
 	}
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	if blob == "" || sConfigKey == "" {
 		t.Fatal("buildConfigBlobKeyed returned empty")
 	}
@@ -371,7 +369,7 @@ func TestBuildConfigBlobKeyedRoundTrip(t *testing.T) {
 	}
 
 	// Distinct builds must use distinct keys (no fleet-wide constant remains).
-	_, sConfigKey2 := buildConfigBlobKeyed(cfg, profile)
+	_, sConfigKey2 := buildConfigBlobKeyed(cfg)
 	if sConfigKey2 == sConfigKey {
 		t.Errorf("per-build keys must differ between builds")
 	}
@@ -383,7 +381,6 @@ func TestBuildConfigBlobKeyedRoundTrip(t *testing.T) {
 // depend on these exact JSON keys, so a dropped field would silently revert
 // every implant to plain linear jitter.
 func TestConfigBlobCarriesBeaconRandomization(t *testing.T) {
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:               "https://c2.example",
 		Interval:            30,
@@ -391,7 +388,7 @@ func TestConfigBlobCarriesBeaconRandomization(t *testing.T) {
 		BeaconRandomization: "gaussian",
 		MaxRandomIntervalMs: 5000,
 	}
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	if blob == "" || sConfigKey == "" {
 		t.Fatal("buildConfigBlobKeyed returned empty")
 	}
@@ -428,5 +425,37 @@ func TestConfigBlobCarriesBeaconRandomization(t *testing.T) {
 	}
 	if got.MaxRandomIntervalMs != "5000" {
 		t.Errorf("MaxRandomIntervalMs = %q, want 5000", got.MaxRandomIntervalMs)
+	}
+}
+
+// TestConfigBlobCarriesModuleHostWatchDir pins that the optional plugin_host
+// directory hot-loader path survives the AES-GCM config blob round-trip. The
+// agent reads the exact JSON key module_host_watch_dir; dropping it would
+// silently leave the watcher disabled on every generated implant.
+func TestConfigBlobCarriesModuleHostWatchDir(t *testing.T) {
+	cfg := ImplantConfig{
+		C2URL:              "https://c2.example",
+		Interval:           30,
+		Jitter:             25,
+		ModuleHostWatchDir: "OtherPlugins",
+	}
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
+	if blob == "" || sConfigKey == "" {
+		t.Fatal("buildConfigBlobKeyed returned empty")
+	}
+	keyHex, ok := recoverBlobKeyHex(sConfigKey)
+	if !ok {
+		t.Fatal("sConfigKey decode failed")
+	}
+	raw, ok := decodeBlobForTestKeyed(blob, keyHex)
+	if !ok {
+		t.Fatal("blob did not decode")
+	}
+	var got agentConfigJSON
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("blob json: %v", err)
+	}
+	if got.ModuleHostWatchDir != "OtherPlugins" {
+		t.Errorf("ModuleHostWatchDir = %q, want OtherPlugins", got.ModuleHostWatchDir)
 	}
 }

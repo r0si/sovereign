@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 func (c *ttlCache) get() string {
@@ -180,10 +180,10 @@ func resolveGarbleCmd() string {
 	return ""
 }
 
-// sovereignModuleRoot walks upward from the working directory to find the
+// zshellModuleRoot walks upward from the working directory to find the
 // root go.mod (handles the server running from the project root AND go test
 // runs, where the working directory is a subpackage).
-func sovereignModuleRoot() (string, error) {
+func zshellModuleRoot() (string, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		wd = "."
@@ -199,19 +199,19 @@ func sovereignModuleRoot() (string, error) {
 		}
 		dir = parent
 	}
-	return "", fmt.Errorf("could not locate sovereign module root from %s", wd)
+	return "", fmt.Errorf("could not locate zshell module root from %s", wd)
 }
 
-// sovereignModuleReplace returns a `replace` directive for the local
-// github.com/r0si/sovereign module, so the temp agent build can
+// zshellModuleReplace returns a `replace` directive for the local
+// github.com/r0si/zshell module, so the temp agent build can
 // find it without requiring a remote git repository.
-func sovereignModuleReplace() string {
-	dir, err := sovereignModuleRoot()
+func zshellModuleReplace() string {
+	dir, err := zshellModuleRoot()
 	if err != nil {
 		return ""
 	}
 	// go.mod replace targets must use forward slashes even on Windows.
-	return "\nreplace github.com/r0si/sovereign => " + filepath.ToSlash(dir) + "\n"
+	return "\nreplace github.com/r0si/zshell => " + filepath.ToSlash(dir) + "\n"
 }
 
 // stageRootAgentModule seeds a temp agent module from the repository's own
@@ -226,7 +226,7 @@ func sovereignModuleReplace() string {
 // deployment that ships only the binary), in which case the caller falls back
 // to the generated module plus `go mod tidy`.
 func stageRootAgentModule(workDir string) (ok bool, err error) {
-	root, err := sovereignModuleRoot()
+	root, err := zshellModuleRoot()
 	if err != nil {
 		return false, nil
 	}
@@ -239,7 +239,7 @@ func stageRootAgentModule(workDir string) (ok bool, err error) {
 		return false, nil
 	}
 	staged := replaceModuleDirective(string(goMod), "agent")
-	staged = strings.TrimRight(staged, "\r\n") + "\n\nreplace github.com/r0si/sovereign => " + filepath.ToSlash(root) + "\n"
+	staged = strings.TrimRight(staged, "\r\n") + "\n\nreplace github.com/r0si/zshell => " + filepath.ToSlash(root) + "\n"
 	if err := os.WriteFile(filepath.Join(workDir, "go.mod"), []byte(staged), 0600); err != nil {
 		return false, err
 	}
@@ -284,7 +284,8 @@ func prepareAgentModule(ctx context.Context, goCmd, workDir, goos string, isDLL 
 	} else if ok {
 		return ctx.Err()
 	}
-	goMod := buildGoMod(goos, isDLL, plan.TransportsExcluded, false, plan.includes("webrtc"))
+	goMod := buildGoMod(goos, isDLL, plan.TransportsExcluded, false,
+		plan.includes("webrtc"), plan.includes("browser_automation"))
 	if err := os.WriteFile(filepath.Join(workDir, "go.mod"), []byte(goMod), 0600); err != nil {
 		return err
 	}

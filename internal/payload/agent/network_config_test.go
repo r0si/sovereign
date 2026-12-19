@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // TestApplyServerNetworkConfig verifies that a server-delivered, secret-bound
@@ -22,17 +22,17 @@ func TestApplyServerNetworkConfig(t *testing.T) {
 
 	// Preserve globals mutated by the apply path so other tests are unaffected.
 	defer func(
-		c2, ua, px, mp, ma, df, dnsDom, dnsSrv, bt, bu, proto string,
+		c2, ua, px, df, dnsDom, dnsSrv, bt, proto string,
 		iv, jit int, stv bool, lid uint, cidx int32, c2s []string,
 	) func() {
 		return func() {
-			C2URL, UserAgent, ProxyStr, MalleablePrepend, MalleableAppend = c2, ua, px, mp, ma
+			C2URL, UserAgent, ProxyStr = c2, ua, px
 			DomainFront, DNSDomain, DNSServer, BeaconTransport, C2URL, Protocol = df, dnsDom, dnsSrv, bt, c2, proto
 			Interval, Jitter, SkipTLSVerify, ListenerID = iv, jit, stv, lid
 			c2URLsStore(c2s, cidx)
 		}
-	}(C2URL, UserAgent, ProxyStr, MalleablePrepend, MalleableAppend,
-		DomainFront, DNSDomain, DNSServer, BeaconTransport, C2URL, Protocol,
+	}(C2URL, UserAgent, ProxyStr,
+		DomainFront, DNSDomain, DNSServer, BeaconTransport, Protocol,
 		Interval, Jitter, SkipTLSVerify, ListenerID, currentC2Idx.Load(), c2URLsSnapshot())()
 
 	// Build-time chain: the delivered primary must replace this first entry
@@ -42,19 +42,18 @@ func TestApplyServerNetworkConfig(t *testing.T) {
 	c2URLsStore(splitC2URLList(C2URL), 0)
 
 	nc := &protocol.NetworkConfig{
-		C2URL:            "https://delivered.example.com/http",
-		Protocol:         "http",
-		BeaconTransport:  "http",
-		Interval:         90,
-		Jitter:           12,
-		UserAgent:        "CustomUA/1.0",
-		Proxy:            "http://proxy:8080",
-		SkipTLSVerify:    true,
-		DomainFront:      "front.example.com",
-		MalleablePrepend: "<x>",
-		MalleableAppend:  "</x>",
-		DNSDomain:        "dns.example.com",
-		DNSServer:        "9.9.9.9",
+		C2URL:           "https://delivered.example.com/http",
+		Protocol:        "http",
+		BeaconTransport: "http",
+		Interval:        90,
+		Jitter:          12,
+		UserAgent:       "CustomUA/1.0",
+		Proxy:           "http://proxy:8080",
+		SkipTLSVerify:   true,
+		DomainFront:     "front.example.com",
+		BeaconURI:       "/delivered-beacon",
+		DNSDomain:       "dns.example.com",
+		DNSServer:       "9.9.9.9",
 	}
 	b64, err := protocol.EncryptNetworkConfig(secret, nc)
 	if err != nil {
@@ -66,8 +65,8 @@ func TestApplyServerNetworkConfig(t *testing.T) {
 	if ProxyStr != nc.Proxy {
 		t.Errorf("ProxyStr = %q, want %q", ProxyStr, nc.Proxy)
 	}
-	if MalleablePrepend != nc.MalleablePrepend || MalleableAppend != nc.MalleableAppend {
-		t.Errorf("malleable = %q/%q, want %q/%q", MalleablePrepend, MalleableAppend, nc.MalleablePrepend, nc.MalleableAppend)
+	if BeaconURI != nc.BeaconURI {
+		t.Errorf("BeaconURI = %q, want %q", BeaconURI, nc.BeaconURI)
 	}
 	if Interval != nc.Interval {
 		t.Errorf("Interval = %d, want %d", Interval, nc.Interval)

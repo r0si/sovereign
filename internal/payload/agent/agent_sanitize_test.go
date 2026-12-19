@@ -10,7 +10,7 @@ func TestSanitizeLabel(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"Sovereign", "Sovereign"},
+		{"Zshell", "Zshell"},
 		{"my agent", "my.agent"},
 		{"bad/name:with*chars", "bad.name.with.chars"},
 		{"---leading", "---leading"},

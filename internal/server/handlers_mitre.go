@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // attackTechnique is the MITRE ATT&CK technique mapping used by the coverage page.
@@ -19,7 +19,7 @@ type attackTechnique struct {
 }
 
 // attackTacticMap maps each MITRE tactic to representative techniques and the
-// Sovereign task types that satisfy them.
+// Zshell task types that satisfy them.
 //
 // IMPORTANT (batch-5 honesty): every entry in TaskTypes MUST be a task type the
 // Go implant actually executes (see internal/payload/agent/task_registry.go).
@@ -37,7 +37,7 @@ var attackTacticMap = []struct {
 		Techniques: []attackTechnique{
 			{ID: "T1059", Name: "Command and Scripting Interpreter", Tactic: "Execution", TaskTypes: []string{"shell", "powerpick", "execute_assembly", "clr_powershell", "bof"}},
 			{ID: "T1053", Name: "Scheduled Task/Job", Tactic: "Execution", TaskTypes: []string{}},
-			{ID: "T1569", Name: "System Services", Tactic: "Execution", TaskTypes: []string{"services", "killproc"}},
+			{ID: "T1569", Name: "System Services", Tactic: "Execution", TaskTypes: []string{"services", "killproc", "service_manage"}},
 		},
 	},
 	{
@@ -59,16 +59,19 @@ var attackTacticMap = []struct {
 	{
 		Tactic: "Defense Evasion",
 		Techniques: []attackTechnique{
-			{ID: "T1562", Name: "Impair Defenses", Tactic: "Defense Evasion", TaskTypes: []string{"kill_av", "killproc", "amsi_bypass", "etw_bypass", "unhook_ntdll", "blockdlls"}},
-			{ID: "T1070", Name: "Indicator Removal", Tactic: "Defense Evasion", TaskTypes: []string{"log_wipe", "track_wipe"}},
+			{ID: "T1562", Name: "Impair Defenses", Tactic: "Defense Evasion", TaskTypes: []string{"kill_av", "killproc", "amsi_bypass", "etw_bypass", "unhook_ntdll", "blockdlls", "proxy_set", "proxy_clear", "hosts_add", "hosts_remove", "defender_exclude_list", "defender_exclude_add", "defender_exclude_remove", "driver_ioctl", "driver_unload"}},
+			{ID: "T1070", Name: "Indicator Removal", Tactic: "Defense Evasion", TaskTypes: []string{"log_wipe", "track_wipe", "credential_purge", "rootkit_hide", "rootkit_unhide", "rootkit_load", "rootkit_unload"}},
+			{ID: "T1564", Name: "Hide Artifacts", Tactic: "Defense Evasion", TaskTypes: []string{"rootkit_hide", "rootkit_unhide", "rootkit_protect", "rootkit_unprotect"}},
+			{ID: "T1140", Name: "Deobfuscate/Decode Files or Information", Tactic: "Defense Evasion", TaskTypes: []string{"module_load", "module_call", "module_unload", "rootkit_inject"}},
 			{ID: "T1055", Name: "Process Injection", Tactic: "Defense Evasion", TaskTypes: []string{"inject", "spawn", "shinject", "shspawn", "migrate", "reflectdll_inject"}},
 			{ID: "T1547", Name: "Masquerading", Tactic: "Defense Evasion", TaskTypes: []string{}},
+			{ID: "T1564.003", Name: "Hidden Window", Tactic: "Defense Evasion", TaskTypes: []string{"hidden_desktop_start", "hidden_desktop_stop"}},
 		},
 	},
 	{
 		Tactic: "Credential Access",
 		Techniques: []attackTechnique{
-			{ID: "T1003", Name: "OS Credential Dumping", Tactic: "Credential Access", TaskTypes: []string{"mimikatz", "creds", "cert_store_list", "browser_steal", "vpn_creds", "wifi_creds"}},
+			{ID: "T1003", Name: "OS Credential Dumping", Tactic: "Credential Access", TaskTypes: []string{"mimikatz", "creds", "cert_store_list", "browser_steal", "vpn_creds", "wifi_creds", "qq_key_extract"}},
 			{ID: "T1056", Name: "Input Capture", Tactic: "Credential Access", TaskTypes: []string{"keylogger_start", "clipboard_get", "webcam", "mic"}},
 			{ID: "T1110", Name: "Brute Force", Tactic: "Credential Access", TaskTypes: []string{"password_spray", "cred_check"}},
 		},
@@ -77,8 +80,9 @@ var attackTacticMap = []struct {
 		Tactic: "Discovery",
 		Techniques: []attackTechnique{
 			{ID: "T1057", Name: "Process Discovery", Tactic: "Discovery", TaskTypes: []string{"ps", "process_tree"}},
-			{ID: "T1083", Name: "File and Directory Discovery", Tactic: "Discovery", TaskTypes: []string{"ls", "find", "file_hunt", "drives", "usb_enum"}},
-			{ID: "T1016", Name: "System Network Configuration Discovery", Tactic: "Discovery", TaskTypes: []string{"net", "netstat", "run_egress"}},
+			{ID: "T1083", Name: "File and Directory Discovery", Tactic: "Discovery", TaskTypes: []string{"ls", "find", "file_hunt", "drives", "usb_enum", "file_fast_search"}},
+			{ID: "T1016", Name: "System Network Configuration Discovery", Tactic: "Discovery", TaskTypes: []string{"net", "netstat", "run_egress", "hosts_get"}},
+			{ID: "T1012", Name: "Query Registry", Tactic: "Discovery", TaskTypes: []string{"reg_get", "reg_list"}},
 			{ID: "T1033", Name: "System Owner/User Discovery", Tactic: "Discovery", TaskTypes: []string{"users", "token_whoami", "ldap_users", "ldap_groups", "ldap_computers", "session_recon"}},
 			{ID: "T1120", Name: "Peripheral Device Discovery", Tactic: "Discovery", TaskTypes: []string{"usb_enum", "drives"}},
 			{ID: "T1217", Name: "Browser Information Discovery", Tactic: "Discovery", TaskTypes: []string{"browser_history", "wechat_history"}},
@@ -88,9 +92,9 @@ var attackTacticMap = []struct {
 	{
 		Tactic: "Collection",
 		Techniques: []attackTechnique{
-			{ID: "T1113", Name: "Screen Capture", Tactic: "Collection", TaskTypes: []string{"screenshot", "screenshot_window", "screen_stream_start", "screen_trigger_start", "webcam"}},
-			{ID: "T1056", Name: "Input Capture", Tactic: "Collection", TaskTypes: []string{"keylogger_start", "clipboard_get"}},
-			{ID: "T1005", Name: "Data from Local System", Tactic: "Collection", TaskTypes: []string{"wechat_history", "browser_history", "cookie_export"}},
+			{ID: "T1113", Name: "Screen Capture", Tactic: "Collection", TaskTypes: []string{"screenshot", "screenshot_window", "screen_stream_start", "screen_trigger_start", "webcam", "screen_record_start", "screen_record_stop"}},
+			{ID: "T1056", Name: "Input Capture", Tactic: "Collection", TaskTypes: []string{"keylogger_start", "clipboard_get", "browser_automation_cmd"}},
+			{ID: "T1005", Name: "Data from Local System", Tactic: "Collection", TaskTypes: []string{"wechat_history", "browser_history", "cookie_export", "telegram_pack", "qq_decrypt"}},
 		},
 	},
 	{
@@ -107,6 +111,13 @@ var attackTacticMap = []struct {
 			{ID: "T1071", Name: "Application Layer Protocol", Tactic: "Command and Control", TaskTypes: []string{"beacon_now", "set_sleep", "profile_rotate", "set_c2_mode", "set_sleep_mode"}},
 			{ID: "T1573", Name: "Encrypted Channel", Tactic: "Command and Control", TaskTypes: []string{}},
 			{ID: "T1095", Name: "Non-Application Layer Protocol", Tactic: "Command and Control", TaskTypes: []string{"gossip_discover"}},
+		},
+	},
+	{
+		Tactic: "Impact",
+		Techniques: []attackTechnique{
+			{ID: "T1529", Name: "System Shutdown/Reboot", Tactic: "Impact", TaskTypes: []string{"reboot", "shutdown", "sleep", "hibernate", "logoff", "lock_screen"}},
+			{ID: "T1498", Name: "Network Denial of Service", Tactic: "Impact", TaskTypes: []string{"stress_test_start", "stress_test_stop"}},
 		},
 	},
 }
@@ -274,10 +285,10 @@ func (s *Server) handleMitreNavigator(c *gin.Context) {
 	}
 
 	layer := map[string]interface{}{
-		"name":                          "Sovereign ATT&CK coverage",
+		"name":                          "Zshell ATT&CK coverage",
 		"versions":                      map[string]string{"attack": "14", "navigator": "4.5"},
 		"domain":                        "enterprise-attack",
-		"description":                   "Generated from the Sovereign dispatchable task catalogue and observed task types",
+		"description":                   "Generated from the Zshell dispatchable task catalogue and observed task types",
 		"showTacticRowBackground":       true,
 		"tacticRowBackground":           "#dddddd",
 		"selectTechniquesAcrossTactics": true,

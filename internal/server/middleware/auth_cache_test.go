@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -20,7 +20,7 @@ func authedRequest(t *testing.T, database *gorm.DB, token string) int {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequest("GET", "/dashboard", nil)
-	c.Request.AddCookie(&http.Cookie{Name: "sovereign_session", Value: token})
+	c.Request.AddCookie(&http.Cookie{Name: "zshell_session", Value: token})
 	AuthRequired(database)(c)
 	return w.Code
 }

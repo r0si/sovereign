@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // protocolNoticeTTL bounds how long a protocol notice is remembered per

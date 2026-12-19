@@ -29,7 +29,7 @@ func sendSMBBeacon(body []byte) []byte {
 	if err != nil {
 		return nil
 	}
-	return stripMalleableWrapping(resp)
+	return resp
 }
 
 // ConnectSMBChildPipe is a no-op on non-Windows platforms.

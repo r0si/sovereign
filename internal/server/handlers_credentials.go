@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 	"gorm.io/gorm"
 )
 
@@ -966,7 +966,7 @@ func (s *Server) handleCredentialsPage(c *gin.Context) {
 
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":           "Sovereign - Credential Center",
+		"Title":           "Zshell - Credential Center",
 		"ActiveNav":       "credentials",
 		"VaultEntries":    enriched,
 		"CredsTasks":      credsTasks,

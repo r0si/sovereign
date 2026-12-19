@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // seedPhraseRecallCorpus builds 200 chunks where relevance is decided by the

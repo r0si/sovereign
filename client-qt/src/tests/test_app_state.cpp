@@ -20,13 +20,13 @@ class AppStateTest : public QObject {
 
 private slots:
     void wsBeaconCheckinUpsertsAndNotifiesNewBeacon() {
-        sovereign::core::AppState state;
-        QSignalSpy newSpy(&state, &sovereign::core::AppState::newBeaconArrived);
-        QSignalSpy upsertSpy(&state, &sovereign::core::AppState::beaconUpserted);
-        QSignalSpy removeSpy(&state, &sovereign::core::AppState::beaconRemoved);
-        QSignalSpy taskSpy(&state, &sovereign::core::AppState::taskUpdated);
-        QSignalSpy listenerSpy(&state, &sovereign::core::AppState::listenersChanged);
-        QSignalSpy eventSpy(&state, &sovereign::core::AppState::eventAppended);
+        zshell::core::AppState state;
+        QSignalSpy newSpy(&state, &zshell::core::AppState::newBeaconArrived);
+        QSignalSpy upsertSpy(&state, &zshell::core::AppState::beaconUpserted);
+        QSignalSpy removeSpy(&state, &zshell::core::AppState::beaconRemoved);
+        QSignalSpy taskSpy(&state, &zshell::core::AppState::taskUpdated);
+        QSignalSpy listenerSpy(&state, &zshell::core::AppState::listenersChanged);
+        QSignalSpy eventSpy(&state, &zshell::core::AppState::eventAppended);
 
         const QJsonObject firstCheckin{
             {QStringLiteral("id"), QStringLiteral("beacon-01")},
@@ -60,6 +60,24 @@ private slots:
         QVERIFY(updated.has_value());
         QCOMPARE(updated->hostname, QStringLiteral("DC01"));
         QCOMPARE(updated->lastSeen, QStringLiteral("2026-12-17T03:00:00Z"));
+
+        // Foreground window titles arrive as active_window and must replace the
+        // stored title (including when the agent reports an empty desktop).
+        state.handleWsFrame(QStringLiteral("agent_data_update"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("beacon-01")},
+            {QStringLiteral("data"), QJsonObject{
+                {QStringLiteral("active_window"), QStringLiteral("Zshell Console 2.7.1")},
+            }},
+        });
+        QCOMPARE(state.beaconById(QStringLiteral("beacon-01"))->activeWindow,
+                 QStringLiteral("Zshell Console 2.7.1"));
+        state.handleWsFrame(QStringLiteral("agent_data_update"), QJsonObject{
+            {QStringLiteral("agent_id"), QStringLiteral("beacon-01")},
+            {QStringLiteral("data"), QJsonObject{
+                {QStringLiteral("active_window"), QString()},
+            }},
+        });
+        QVERIFY(state.beaconById(QStringLiteral("beacon-01"))->activeWindow.isEmpty());
 
         // Task, listener, event, and agent_removed handling.
         state.handleWsFrame(QStringLiteral("task_result"), QJsonObject{
@@ -103,7 +121,7 @@ private slots:
     }
 
     void serverLauncherStopsChildWithoutOrphan() {
-        sovereign::net::ServerLauncher launcher;
+        zshell::net::ServerLauncher launcher;
 #ifdef Q_OS_WIN
         launcher.startCustomProcess(
             QStringLiteral("powershell.exe"),
@@ -117,41 +135,41 @@ private slots:
         QVERIFY(!launcher.isRunning());
     }
 
-    void defaultDataDirTargetsAppDataSovereign() {
-        const QString dir = sovereign::net::ServerLauncher::defaultDataDir();
+    void defaultDataDirTargetsAppDataZshell() {
+        const QString dir = zshell::net::ServerLauncher::defaultDataDir();
         QVERIFY(!dir.isEmpty());
-        QVERIFY2(dir.endsWith(QStringLiteral("/Sovereign")) ||
-                     dir.endsWith(QStringLiteral("\\Sovereign")),
+        QVERIFY2(dir.endsWith(QStringLiteral("/Zshell")) ||
+                     dir.endsWith(QStringLiteral("\\Zshell")),
                  qPrintable(dir));
     }
 
     void parseConsoleListenLineExtractsUrl() {
-        const QUrl valid = sovereign::net::ServerLauncher::parseConsoleListenLine(
+        const QUrl valid = zshell::net::ServerLauncher::parseConsoleListenLine(
             QStringLiteral("CONSOLE_LISTEN=http://127.0.0.1:54321\r\n"));
         QVERIFY(valid.isValid());
         QCOMPARE(valid, QUrl(QStringLiteral("http://127.0.0.1:54321")));
 
-        const QUrl validHttps = sovereign::net::ServerLauncher::parseConsoleListenLine(
+        const QUrl validHttps = zshell::net::ServerLauncher::parseConsoleListenLine(
             QStringLiteral("  CONSOLE_LISTEN=https://127.0.0.1:8443  "));
         QVERIFY(validHttps.isValid());
         QCOMPARE(validHttps, QUrl(QStringLiteral("https://127.0.0.1:8443")));
 
-        const QUrl ignored = sovereign::net::ServerLauncher::parseConsoleListenLine(
+        const QUrl ignored = zshell::net::ServerLauncher::parseConsoleListenLine(
             QStringLiteral("time=2026-12-17 level=INFO msg=\"starting\""));
         QVERIFY(!ignored.isValid());
 
-        const QUrl malformed = sovereign::net::ServerLauncher::parseConsoleListenLine(
+        const QUrl malformed = zshell::net::ServerLauncher::parseConsoleListenLine(
             QStringLiteral("CONSOLE_LISTEN="));
         QVERIFY(!malformed.isValid());
     }
 
     void appStateSettersAndMetaSignals() {
-        sovereign::core::AppState state;
-        QSignalSpy resetSpy(&state, &sovereign::core::AppState::beaconsReset);
-        QSignalSpy listenersSpy(&state, &sovereign::core::AppState::listenersChanged);
-        QSignalSpy metaSpy(&state, &sovereign::core::AppState::connectionMetaChanged);
+        zshell::core::AppState state;
+        QSignalSpy resetSpy(&state, &zshell::core::AppState::beaconsReset);
+        QSignalSpy listenersSpy(&state, &zshell::core::AppState::listenersChanged);
+        QSignalSpy metaSpy(&state, &zshell::core::AppState::connectionMetaChanged);
 
-        sovereign::core::Beacon b;
+        zshell::core::Beacon b;
         b.id = QStringLiteral("ag-1");
         b.hostname = QStringLiteral("WEB01");
         b.status = QStringLiteral("online");
@@ -160,7 +178,7 @@ private slots:
         QCOMPARE(state.beacons().size(), 1);
         QVERIFY(state.beaconById(QStringLiteral("ag-1")).has_value());
 
-        sovereign::core::Listener l;
+        zshell::core::Listener l;
         l.id = QStringLiteral("l-1");
         l.name = QStringLiteral("http-local");
         state.setListeners({l});
@@ -179,9 +197,9 @@ private slots:
     }
 
     void serverLauncherEmitsFailedForMissingExecutable() {
-        sovereign::net::ServerLauncher launcher;
-        QSignalSpy failedSpy(&launcher, &sovereign::net::ServerLauncher::failed);
-        launcher.startLocalServer(QStringLiteral("C:/nonexistent/path/sovereign-server-missing.exe"));
+        zshell::net::ServerLauncher launcher;
+        QSignalSpy failedSpy(&launcher, &zshell::net::ServerLauncher::failed);
+        launcher.startLocalServer(QStringLiteral("C:/nonexistent/path/zshell-server-missing.exe"));
         QCOMPARE(failedSpy.count(), 1);
         QVERIFY(!launcher.isRunning());
     }
@@ -189,11 +207,11 @@ private slots:
     void connectDialogInitializesLightTabs() {
         auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
         QVERIFY(app != nullptr);
-        sovereign::theme::applyLightTheme(*app);
+        zshell::theme::applyLightTheme(*app);
 
-        sovereign::net::ApiClient api;
-        sovereign::net::ServerLauncher launcher;
-        sovereign::ui::ConnectDialog dlg(&api, &launcher);
+        zshell::net::ApiClient api;
+        zshell::net::ServerLauncher launcher;
+        zshell::ui::ConnectDialog dlg(&api, &launcher);
 
         auto* tabs = dlg.findChild<QTabWidget*>();
         QVERIFY(tabs != nullptr);
@@ -206,16 +224,16 @@ private slots:
     }
 
     void resetForServerSwitchClearsStateAndConnectDialogRestoresOnReject() {
-        sovereign::core::AppState state;
-        QSignalSpy beaconsSpy(&state, &sovereign::core::AppState::beaconsReset);
-        QSignalSpy listenersSpy(&state, &sovereign::core::AppState::listenersChanged);
-        QSignalSpy eventsSpy(&state, &sovereign::core::AppState::eventsReset);
-        QSignalSpy metaSpy(&state, &sovereign::core::AppState::connectionMetaChanged);
+        zshell::core::AppState state;
+        QSignalSpy beaconsSpy(&state, &zshell::core::AppState::beaconsReset);
+        QSignalSpy listenersSpy(&state, &zshell::core::AppState::listenersChanged);
+        QSignalSpy eventsSpy(&state, &zshell::core::AppState::eventsReset);
+        QSignalSpy metaSpy(&state, &zshell::core::AppState::connectionMetaChanged);
 
-        sovereign::core::Beacon b;
+        zshell::core::Beacon b;
         b.id = QStringLiteral("b-old");
         state.setBeacons({b});
-        sovereign::core::Listener l;
+        zshell::core::Listener l;
         l.id = QStringLiteral("l-old");
         state.setListeners({l});
         state.handleWsFrame(QStringLiteral("event"), QJsonObject{{QStringLiteral("message"), QStringLiteral("old")}});
@@ -238,12 +256,12 @@ private slots:
         QCOMPARE(metaSpy.count(), 1);
 
         // ConnectDialog must restore ApiClient state if rejected after a failed switch attempt.
-        sovereign::net::ApiClient api;
+        zshell::net::ApiClient api;
         api.setBaseUrl(QUrl(QStringLiteral("https://original.local:8443")));
         api.trustHostFingerprint(QStringLiteral("original.local"), QStringLiteral("AA:BB:CC:DD"));
 
-        sovereign::net::ServerLauncher launcher;
-        sovereign::ui::ConnectDialog dlg(&api, &launcher);
+        zshell::net::ServerLauncher launcher;
+        zshell::ui::ConnectDialog dlg(&api, &launcher);
 
         // Simulate failed attempt mutating ApiClient before user cancels.
         api.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:1")));

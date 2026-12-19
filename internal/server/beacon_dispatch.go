@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/pkg/protocol"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

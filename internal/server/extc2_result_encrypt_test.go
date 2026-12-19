@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	forgecrypto "github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	forgecrypto "github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 const extc2ResultTestKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"

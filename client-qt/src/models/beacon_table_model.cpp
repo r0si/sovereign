@@ -2,9 +2,10 @@
 
 #include "ui/theme/pill_delegate.h"
 
+#include <QDateTime>
 #include <algorithm>
 
-namespace sovereign::models {
+namespace zshell::models {
 namespace {
 
 theme::PillKind statusPillKind(const QString& status) {
@@ -61,6 +62,17 @@ QString formatProcess(const core::Beacon& b) {
         return b.processName;
     }
     return b.pid > 0 ? QString::number(b.pid) : QString();
+}
+
+QString formatLastSeen(const QString& raw) {
+    if (raw.isEmpty()) {
+        return {};
+    }
+    const QDateTime parsed = QDateTime::fromString(raw, Qt::ISODateWithMs);
+    if (!parsed.isValid()) {
+        return raw;
+    }
+    return parsed.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
 } // namespace
@@ -121,6 +133,18 @@ QVariant BeaconTableModel::data(const QModelIndex& index, int role) const {
         if (index.column() == ColHostname) {
             return QStringLiteral("%1 (%2)").arg(b.hostname.isEmpty() ? b.id : b.hostname, b.id);
         }
+        if (index.column() == ColIp) {
+            return formatIp(b);
+        }
+        if (index.column() == ColProcess) {
+            return formatProcess(b);
+        }
+        if (index.column() == ColLastSeen) {
+            return b.lastSeen;
+        }
+        if (index.column() == ColActiveWindow && !b.activeWindow.isEmpty()) {
+            return b.activeWindow;
+        }
         if (index.column() == ColNote && !b.tags.isEmpty()) {
             const QString tagsText = b.tags.join(QStringLiteral(", "));
             return b.note.isEmpty() ? tagsText : QStringLiteral("%1\n[%2]").arg(b.note, tagsText);
@@ -155,8 +179,10 @@ QVariant BeaconTableModel::data(const QModelIndex& index, int role) const {
         return formatProcess(b);
     case ColSleep:
         return QStringLiteral("%1s / %2%").arg(b.sleepSec).arg(b.jitterPct);
+    case ColActiveWindow:
+        return b.activeWindow.isEmpty() ? QStringLiteral("-") : b.activeWindow;
     case ColLastSeen:
-        return b.lastSeen;
+        return formatLastSeen(b.lastSeen);
     case ColNote:
         return b.note;
     default:
@@ -183,6 +209,8 @@ QVariant BeaconTableModel::headerData(int section, Qt::Orientation orientation, 
         return tr("进程");
     case ColSleep:
         return tr("Sleep / Jitter");
+    case ColActiveWindow:
+        return tr("当前窗口");
     case ColLastSeen:
         return tr("最近回连");
     case ColNote:
@@ -389,6 +417,7 @@ bool BeaconFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& 
             b->internalIp.contains(m_searchText, Qt::CaseInsensitive) ||
             b->externalIp.contains(m_searchText, Qt::CaseInsensitive) ||
             b->username.contains(m_searchText, Qt::CaseInsensitive) ||
+            b->activeWindow.contains(m_searchText, Qt::CaseInsensitive) ||
             b->note.contains(m_searchText, Qt::CaseInsensitive) ||
             std::any_of(b->tags.cbegin(), b->tags.cend(), [this](const QString& tag) {
                 return tag.contains(m_searchText, Qt::CaseInsensitive);
@@ -428,4 +457,4 @@ bool BeaconFilterProxyModel::lessThan(const QModelIndex& sourceLeft, const QMode
     return QSortFilterProxyModel::lessThan(sourceLeft, sourceRight);
 }
 
-} // namespace sovereign::models
+} // namespace zshell::models

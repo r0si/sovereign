@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/crypto"
+	"github.com/r0si/zshell/internal/crypto"
 )
 
 // TestTLSCertLoaderHotReload proves regenerate-style replacement takes

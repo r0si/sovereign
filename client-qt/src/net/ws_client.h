@@ -11,7 +11,7 @@
 #include <QUrl>
 #include <QWebSocket>
 
-namespace sovereign::net {
+namespace zshell::net {
 
 class ApiClient;
 
@@ -79,4 +79,4 @@ private:
     bool m_awaitingPong = false;
 };
 
-} // namespace sovereign::net
+} // namespace zshell::net

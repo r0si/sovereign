@@ -4,7 +4,9 @@
 
 #include <QString>
 #include <QWidget>
+#include <QJsonObject>
 
+class QCheckBox;
 class QComboBox;
 class QDateEdit;
 class QFrame;
@@ -18,15 +20,15 @@ class QStandardItemModel;
 class QTabWidget;
 class QTableView;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class BeaconManageWorkspace : public QWidget {
     Q_OBJECT
@@ -65,8 +67,8 @@ public slots:
     void clearErrorBanner();
 
 private slots:
-    void onTaskUpdated(const sovereign::core::Task& task);
-    void onBeaconUpserted(const sovereign::core::Beacon& beacon);
+    void onTaskUpdated(const zshell::core::Task& task);
+    void onBeaconUpserted(const zshell::core::Beacon& beacon);
     void onTokenContextMenuRequested(const QPoint& pos);
 
 private:
@@ -75,10 +77,12 @@ private:
     QWidget* buildPersistenceTab(QWidget* parent);
     QWidget* buildTokenTab(QWidget* parent);
     QWidget* buildTrafficTab(QWidget* parent);
+    QWidget* buildSysadminTab(QWidget* parent);
 
     void showErrorBanner(const QString& message);
     void setStatusNotice(const QString& message);
     void sendPersistenceAction(const QString& action);
+    void sendSysadminAction(const QString& path, const QJsonObject& payload, const QString& label);
     int selectedTokenId() const;
     QString agentPath(const QString& suffix) const;
     void updateHeaderAndTrafficMeta();
@@ -141,6 +145,33 @@ private:
     QPushButton* m_trafficRefreshBtn = nullptr;
     QTableView* m_trafficTable = nullptr;
     QStandardItemModel* m_trafficModel = nullptr;
+
+    // Tab 5: System administration (optional "sysadmin" agent module)
+    QComboBox* m_svcActionCombo = nullptr;
+    QLineEdit* m_svcNameEdit = nullptr;
+    QComboBox* m_svcStartTypeCombo = nullptr;
+    QLineEdit* m_svcBinaryPathEdit = nullptr;
+    QPushButton* m_svcManageBtn = nullptr;
+    QCheckBox* m_proxyEnableCheck = nullptr;
+    QLineEdit* m_proxyServerEdit = nullptr;
+    QLineEdit* m_proxyOverrideEdit = nullptr;
+    QPushButton* m_proxyApplyBtn = nullptr;
+    QComboBox* m_hostsOpCombo = nullptr;
+    QLineEdit* m_hostsIpEdit = nullptr;
+    QLineEdit* m_hostsNameEdit = nullptr;
+    QPushButton* m_hostsApplyBtn = nullptr;
+    QPushButton* m_lockScreenBtn = nullptr;
+    QPushButton* m_logoffBtn = nullptr;
+    QPushButton* m_sleepBtn = nullptr;
+    QPushButton* m_hibernateBtn = nullptr;
+    QLineEdit* m_regListPathEdit = nullptr;
+    QSpinBox* m_regListDepthSpin = nullptr;
+    QPushButton* m_regListBtn = nullptr;
+    QLineEdit* m_remoteMsgTitleEdit = nullptr;
+    QPlainTextEdit* m_remoteMsgEdit = nullptr;
+    QPushButton* m_remoteMsgSendBtn = nullptr;
+    QPlainTextEdit* m_sysadminOutput = nullptr;
+
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

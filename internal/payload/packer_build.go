@@ -158,7 +158,7 @@ func BuildArtifact(ctx context.Context, req BuildArtifactRequest, dataDir string
 		return nil, "", err
 	}
 
-	tmpDir, err := os.MkdirTemp("", "sovereign-pack-*")
+	tmpDir, err := os.MkdirTemp("", "zshell-pack-*")
 	if err != nil {
 		return nil, "", fmt.Errorf("temp dir: %w", err)
 	}

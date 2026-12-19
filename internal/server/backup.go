@@ -404,7 +404,7 @@ func (bm *BackupManager) createBackup() (string, int64, error) {
 	// Snapshot inside the backup dir (same filesystem for the later rename,
 	// 0600 from creation). os.TempDir() may live on another volume and with
 	// looser ACLs.
-	snapshotPath := filepath.Join(bm.backupDir, fmt.Sprintf(".sovereign-snapshot-%d.tmp", time.Now().UnixNano()))
+	snapshotPath := filepath.Join(bm.backupDir, fmt.Sprintf(".zshell-snapshot-%d.tmp", time.Now().UnixNano()))
 	defer os.Remove(snapshotPath)
 
 	// VACUUM INTO is the only snapshot path: the old BEGIN IMMEDIATE +
@@ -465,12 +465,12 @@ func (bm *BackupManager) createBackup() (string, int64, error) {
 
 func (bm *BackupManager) nextBackupPath() string {
 	timestamp := time.Now().Format(backupTimestamp)
-	backupFile := filepath.Join(bm.backupDir, fmt.Sprintf("sovereign_backup_%s.fbk", timestamp))
+	backupFile := filepath.Join(bm.backupDir, fmt.Sprintf("zshell_backup_%s.fbk", timestamp))
 	for i := 2; ; i++ {
 		if _, statErr := os.Stat(backupFile); os.IsNotExist(statErr) {
 			return backupFile
 		}
-		backupFile = filepath.Join(bm.backupDir, fmt.Sprintf("sovereign_backup_%s_%d.fbk", timestamp, i))
+		backupFile = filepath.Join(bm.backupDir, fmt.Sprintf("zshell_backup_%s_%d.fbk", timestamp, i))
 	}
 }
 
@@ -537,8 +537,8 @@ func (bm *BackupManager) removeStaleTempFiles(files []os.DirEntry) {
 			continue
 		}
 		name := file.Name()
-		if !strings.HasSuffix(name, ".fbk.tmp") && !strings.HasPrefix(name, ".sovereign-snapshot-") &&
-			!strings.HasPrefix(name, ".sovereign-pg-dump-") && !strings.HasPrefix(name, ".sovereign-restore-") {
+		if !strings.HasSuffix(name, ".fbk.tmp") && !strings.HasPrefix(name, ".zshell-snapshot-") &&
+			!strings.HasPrefix(name, ".zshell-pg-dump-") && !strings.HasPrefix(name, ".zshell-restore-") {
 			continue
 		}
 		info, err := file.Info()

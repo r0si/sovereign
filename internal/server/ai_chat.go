@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // ── AI Chat Page ──────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ func (s *Server) handleAIPage(c *gin.Context) {
 	aiEnabled, _ := publicConfig["enabled"].(bool)
 	aiHasAPIKey, _ := publicConfig["has_api_key"].(bool)
 	data := gin.H{
-		"Title":      "Sovereign - AI Assistant",
+		"Title":      "Zshell - AI Assistant",
 		"ActiveNav":  "ai",
 		"IsFullPage": true,
 		// Never embed the raw AIConfig: it carries the provider API key. Send a
@@ -207,7 +207,7 @@ const aiChatSuccessor = "/api/ai/runs"
 func (s *Server) markAIChatDeprecated(c *gin.Context) {
 	c.Header("Deprecation", "true")
 	c.Header("Link", "<"+aiChatSuccessor+">; rel=\"successor-version\"")
-	c.Header("X-Sovereign-Deprecated-Endpoint", aiChatSuccessor)
+	c.Header("X-Zshell-Deprecated-Endpoint", aiChatSuccessor)
 	username, _ := c.Get("user")
 	slog.Info("legacy AI chat endpoint used; prefer "+aiChatSuccessor,
 		"user", username,

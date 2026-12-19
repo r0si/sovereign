@@ -1,25 +1,33 @@
 #include <QtTest/QtTest>
 
 #include <QApplication>
+#include <QBuffer>
+#include <QClipboard>
 #include <QComboBox>
+#include <QFile>
 #include <QFrame>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QStackedWidget>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+#include <QUrlQuery>
 #include <memory>
 
 #include "core/app_state.h"
@@ -32,10 +40,9 @@
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
 #include "ui/theme/pill_delegate.h"
-#include "ui/views/events_audit_view.h"
 #include "ui/views/infra_payloads_view.h"
 #include "ui/views/ops_loot_view.h"
-#include "ui/views/overview_view.h"
+#include "ui/views/screen_wall_view.h"
 
 namespace {
 
@@ -46,7 +53,7 @@ struct RecordedRequest {
     QJsonValue jsonBody;
 };
 
-class MockTransport : public sovereign::net::TransportIface {
+class MockTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit MockTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -54,9 +61,9 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
 
-    void get(const QString& path, sovereign::net::ApiCallback cb) override {
+    void get(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("GET"), path, {}, {}});
         if (deferGets) {
             deferredGets.append({path, std::move(cb)});
@@ -84,7 +91,7 @@ public:
         }
     }
 
-    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void postJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST_JSON"), path, {}, body});
         if (cb) {
             if (routes.contains(path)) {
@@ -96,21 +103,21 @@ public:
         }
     }
 
-    void putJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void putJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("PUT_JSON"), path, {}, body});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), defaultPostStatus, defaultPostError);
         }
     }
 
-    void deleteReq(const QString& path, sovereign::net::ApiCallback cb) override {
+    void deleteReq(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("DELETE"), path, {}, {}});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), defaultPostStatus, defaultPostError);
         }
     }
 
-    void postRaw(const QString& path, const QByteArray& data, const QString&, sovereign::net::ApiCallback cb) override {
+    void postRaw(const QString& path, const QByteArray& data, const QString&, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST_RAW"), path, data, {}});
         if (cb) {
             if (routes.contains(path)) {
@@ -130,7 +137,7 @@ public:
 
     struct DeferredGet {
         QString path;
-        sovereign::net::ApiCallback cb;
+        zshell::net::ApiCallback cb;
     };
 
     QHash<QString, RouteReply> routes;
@@ -146,21 +153,6 @@ public:
 private:
     QUrl m_baseUrl{QStringLiteral("https://127.0.0.1:8000")};
 };
-
-sovereign::core::Beacon makeBeacon(const QString& id, const QString& hostname, const QString& status) {
-    sovereign::core::Beacon b;
-    b.id = id;
-    b.hostname = hostname;
-    b.internalIp = QStringLiteral("10.0.0.10");
-    b.username = QStringLiteral("CORP\\alice");
-    b.os = QStringLiteral("windows");
-    b.arch = QStringLiteral("amd64");
-    b.status = status;
-    b.sleepSec = 5;
-    b.jitterPct = 10;
-    b.lastSeen = QStringLiteral("2026-12-17T04:00:00Z");
-    return b;
-}
 
 } // namespace
 
@@ -179,7 +171,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -187,92 +179,33 @@ private slots:
         m_settingsDir.reset();
     }
 
-    void overviewKpiCountsReflectAppState() {
-        sovereign::core::AppState state;
-        MockTransport transport;
-        sovereign::ui::OverviewView view(&state, &transport);
-
-        QCOMPARE(view.onlineBeaconsCount(), 0);
-        QCOMPARE(view.activeListenersCount(), 0);
-        QCOMPARE(view.eventCount(), 0);
-
-        state.setBeacons({
-            makeBeacon(QStringLiteral("b1"), QStringLiteral("DC-01"), QStringLiteral("online")),
-            makeBeacon(QStringLiteral("b2"), QStringLiteral("WS-02"), QStringLiteral("sleep")),
-            makeBeacon(QStringLiteral("b3"), QStringLiteral("SRV-03"), QStringLiteral("online")),
-        });
-        QCOMPARE(view.onlineBeaconsCount(), 2);
-
-        sovereign::core::Listener l1;
-        l1.id = QStringLiteral("1");
-        l1.name = QStringLiteral("https-main");
-        l1.protocol = QStringLiteral("https");
-        l1.host = QStringLiteral("0.0.0.0");
-        l1.port = 443;
-        l1.status = QStringLiteral("running");
-
-        sovereign::core::Listener l2;
-        l2.id = QStringLiteral("2");
-        l2.name = QStringLiteral("http-backup");
-        l2.protocol = QStringLiteral("http");
-        l2.host = QStringLiteral("0.0.0.0");
-        l2.port = 8080;
-        l2.status = QStringLiteral("stopped");
-
-        state.setListeners({l1, l2});
-        QCOMPARE(view.activeListenersCount(), 1);
-
-        state.handleWsFrame(QStringLiteral("event"), QJsonObject{
-            {QStringLiteral("id"), QStringLiteral("e1")},
-            {QStringLiteral("level"), QStringLiteral("info")},
-            {QStringLiteral("category"), QStringLiteral("checkin")},
-            {QStringLiteral("message"), QStringLiteral("Beacon DC-01 checked in")},
-        });
-        state.handleWsFrame(QStringLiteral("event"), QJsonObject{
-            {QStringLiteral("id"), QStringLiteral("e2")},
-            {QStringLiteral("level"), QStringLiteral("error")},
-            {QStringLiteral("category"), QStringLiteral("listener")},
-            {QStringLiteral("message"), QStringLiteral("Bind failed on :80")},
-        });
-        QCOMPARE(view.eventCount(), 2);
-
-        // Verify error surfacing on failed dashboard refresh
-        transport.routes[QStringLiteral("/api/v1/dashboard")] = {
-            QByteArrayLiteral("{\"error\":\"server busy\"}"), 503, QStringLiteral("Service Unavailable")
-        };
-        view.refreshDashboard();
-        auto* errorBanner = view.findChild<QFrame*>(QStringLiteral("overviewErrorBanner"));
-        QVERIFY(errorBanner != nullptr);
-        QVERIFY(!errorBanner->isHidden());
-    }
-
     void listenerDialogValidatesPortAndBindAddress() {
         QString err;
-        QVERIFY(!sovereign::ui::ListenerDialog::validateListenerInput(
+        QVERIFY(!zshell::ui::ListenerDialog::validateListenerInput(
             QStringLiteral("http-main"), QStringLiteral("0.0.0.0"), 0, &err));
         QVERIFY(!err.isEmpty());
 
         err.clear();
-        QVERIFY(!sovereign::ui::ListenerDialog::validateListenerInput(
+        QVERIFY(!zshell::ui::ListenerDialog::validateListenerInput(
             QStringLiteral("http-main"), QStringLiteral("0.0.0.0"), 70000, &err));
         QVERIFY(!err.isEmpty());
 
         err.clear();
-        QVERIFY(!sovereign::ui::ListenerDialog::validateListenerInput(
+        QVERIFY(!zshell::ui::ListenerDialog::validateListenerInput(
             QStringLiteral("http-main"), QString(), 8080, &err));
         QVERIFY(!err.isEmpty());
 
         err.clear();
-        QVERIFY(!sovereign::ui::ListenerDialog::validateListenerInput(
+        QVERIFY(!zshell::ui::ListenerDialog::validateListenerInput(
             QString(), QStringLiteral("0.0.0.0"), 8080, &err));
         QVERIFY(!err.isEmpty());
 
         err.clear();
-        QVERIFY(sovereign::ui::ListenerDialog::validateListenerInput(
+        QVERIFY(zshell::ui::ListenerDialog::validateListenerInput(
             QStringLiteral("http-main"), QStringLiteral("0.0.0.0"), 8080, &err));
         QVERIFY(err.isEmpty());
 
-        sovereign::ui::ListenerDialog dlg;
+        zshell::ui::ListenerDialog dlg;
         auto* nameEdit = dlg.findChild<QLineEdit*>(QStringLiteral("listenerNameEdit"));
         auto* protoCombo = dlg.findChild<QComboBox*>(QStringLiteral("listenerProtocolCombo"));
         auto* hostEdit = dlg.findChild<QLineEdit*>(QStringLiteral("listenerHostEdit"));
@@ -296,12 +229,12 @@ private slots:
     }
 
     void eventListModelCapsHistoryAndFiltersBySeverity() {
-        sovereign::models::EventListModel model;
-        sovereign::models::EventFilterProxyModel proxy;
+        zshell::models::EventListModel model;
+        zshell::models::EventFilterProxyModel proxy;
         proxy.setSourceModel(&model);
 
         for (int i = 0; i < 2500; ++i) {
-            sovereign::core::EventItem item;
+            zshell::core::EventItem item;
             item.id = QStringLiteral("evt-%1").arg(i);
             item.level = (i % 10 == 0) ? QStringLiteral("error")
                        : (i % 5 == 0) ? QStringLiteral("warn")
@@ -313,7 +246,7 @@ private slots:
             model.appendEvent(item);
         }
 
-        QCOMPARE(model.rowCount(), sovereign::models::EventListModel::kMaxEvents);
+        QCOMPARE(model.rowCount(), zshell::models::EventListModel::kMaxEvents);
         QVERIFY(model.rowCount() <= 2000);
         // Oldest 500 should have been dropped, so row 0 is evt-500
         QCOMPARE(model.eventAt(0)->id, QStringLiteral("evt-500"));
@@ -321,18 +254,18 @@ private slots:
         proxy.setLevelFilter(QStringLiteral("error"));
         QCOMPARE(proxy.rowCount(), 200);
         for (int r = 0; r < proxy.rowCount(); ++r) {
-            const QModelIndex idx = proxy.index(r, sovereign::models::EventListModel::ColLevel);
-            QCOMPARE(idx.data(sovereign::models::EventListModel::PillKindRole).value<sovereign::theme::PillKind>(),
-                     sovereign::theme::PillKind::Offline);
+            const QModelIndex idx = proxy.index(r, zshell::models::EventListModel::ColLevel);
+            QCOMPARE(idx.data(zshell::models::EventListModel::PillKindRole).value<zshell::theme::PillKind>(),
+                     zshell::theme::PillKind::Offline);
         }
     }
 
     void taskTableModelCapsAt5000AndUpserts() {
-        sovereign::models::TaskTableModel model;
-        QList<sovereign::core::Task> tasks;
+        zshell::models::TaskTableModel model;
+        QList<zshell::core::Task> tasks;
         tasks.reserve(5100);
         for (int i = 0; i < 5100; ++i) {
-            sovereign::core::Task t;
+            zshell::core::Task t;
             t.id = QStringLiteral("t-%1").arg(i);
             t.beaconId = QStringLiteral("b1");
             t.type = QStringLiteral("shell");
@@ -342,9 +275,9 @@ private slots:
             tasks.append(t);
         }
         model.setTasks(tasks);
-        QCOMPARE(model.rowCount(), sovereign::models::TaskTableModel::kMaxTasks);
+        QCOMPARE(model.rowCount(), zshell::models::TaskTableModel::kMaxTasks);
 
-        sovereign::core::Task updated;
+        zshell::core::Task updated;
         updated.id = QStringLiteral("t-5099");
         updated.beaconId = QStringLiteral("b1");
         updated.type = QStringLiteral("shell");
@@ -352,35 +285,46 @@ private slots:
         updated.status = QStringLiteral("failed");
         updated.output = QStringLiteral("access denied");
         model.upsertTask(updated);
-        QCOMPARE(model.rowCount(), sovereign::models::TaskTableModel::kMaxTasks);
+        QCOMPARE(model.rowCount(), zshell::models::TaskTableModel::kMaxTasks);
         const int row = model.rowForId(QStringLiteral("t-5099"));
         QVERIFY(row >= 0);
         QCOMPARE(model.taskAt(row)->status, QStringLiteral("failed"));
-        QCOMPARE(model.index(row, sovereign::models::TaskTableModel::ColStatus)
-                     .data(sovereign::models::TaskTableModel::PillKindRole)
-                     .value<sovereign::theme::PillKind>(),
-                 sovereign::theme::PillKind::Offline);
+        QCOMPARE(model.index(row, zshell::models::TaskTableModel::ColStatus)
+                     .data(zshell::models::TaskTableModel::PillKindRole)
+                     .value<zshell::theme::PillKind>(),
+                 zshell::theme::PillKind::Offline);
     }
 
-    void mainWindowMountsAllFourDomainViewsAndSurfacesErrors() {
-        sovereign::core::AppState state;
+    void mainWindowMountsAllDomainViewsAndSurfacesErrors() {
+        zshell::core::AppState state;
         MockTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
-        win.switchDomain(sovereign::ui::WorkDomain::Overview);
-        QVERIFY(win.findChild<sovereign::ui::OverviewView*>() != nullptr);
+        // Sessions is the landing domain; the removed Overview and Events &
+        // Audit pages must not be mounted anywhere in the stack.
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Sessions);
+        QVERIFY(win.sessionsView() != nullptr);
 
-        win.switchDomain(sovereign::ui::WorkDomain::InfraPayloads);
-        auto* infra = win.findChild<sovereign::ui::InfraPayloadsView*>();
+        // Listeners is a standalone left-rail destination; it mounts the
+        // shared infrastructure host on its Listeners section and lazily
+        // loads only its own endpoint.
+        win.switchDomain(zshell::ui::WorkDomain::Listeners);
+        auto* infra = win.findChild<zshell::ui::InfraPayloadsView*>();
         QVERIFY(infra != nullptr);
+        QVERIFY(infra->isVisibleTo(&win));
+        QCOMPARE(infra->activeSection(), zshell::ui::InfraPayloadsView::Section::Listeners);
+        auto* stack = win.findChild<QStackedWidget*>(QStringLiteral("domainStack"));
+        QVERIFY(stack != nullptr);
+        QCOMPARE(stack->currentWidget(), infra);
 
-        win.switchDomain(sovereign::ui::WorkDomain::OpsLoot);
-        auto* ops = win.findChild<sovereign::ui::OpsLootView*>();
+        // Credentials is a standalone left-rail destination on the shared
+        // post-exploitation host.
+        win.switchDomain(zshell::ui::WorkDomain::Credentials);
+        auto* ops = win.findChild<zshell::ui::OpsLootView*>();
         QVERIFY(ops != nullptr);
-
-        win.switchDomain(sovereign::ui::WorkDomain::EventsAudit);
-        auto* eventsAudit = win.findChild<sovereign::ui::EventsAuditView*>();
-        QVERIFY(eventsAudit != nullptr);
+        QVERIFY(ops->isVisibleTo(&win));
+        QCOMPARE(ops->activeSection(), zshell::ui::OpsLootView::Section::Credentials);
+        QCOMPARE(stack->currentWidget(), ops);
 
         // Verify OpsLootView surfaces errors cleanly
         transport.routes[QStringLiteral("/credentials?format=json")] = {
@@ -391,20 +335,6 @@ private slots:
         QVERIFY(opsErr != nullptr);
         QVERIFY(!opsErr->isHidden());
 
-        // Verify EventsAuditView audit chain verify hits /audit/verify
-        transport.routes[QStringLiteral("/audit/verify")] = {
-            QByteArrayLiteral("{\"ok\":true,\"checked\":12,\"signature_kind\":\"ed25519\"}"), 200, {}
-        };
-        eventsAudit->verifyAuditChain();
-        bool sawVerify = false;
-        for (const auto& req : transport.requests) {
-            if (req.method == QLatin1String("GET") && req.path == QLatin1String("/audit/verify")) {
-                sawVerify = true;
-                break;
-            }
-        }
-        QVERIFY(sawVerify);
-
         // Verify lazy initial load fired once per domain switch
         auto countGets = [&](const QString& path) {
             int n = 0;
@@ -414,62 +344,16 @@ private slots:
             return n;
         };
         QCOMPARE(countGets(QStringLiteral("/api/listeners")), 1);
-        QCOMPARE(countGets(QStringLiteral("/api/v1/tasks")), 1);
-        win.switchDomain(sovereign::ui::WorkDomain::InfraPayloads);
+        win.switchDomain(zshell::ui::WorkDomain::Listeners);
         QCOMPARE(countGets(QStringLiteral("/api/listeners")), 1);
-    }
-
-    void profileValidateUsesJsonAndSurfacesDiagnostics() {
-        sovereign::core::AppState state;
-        MockTransport transport;
-        transport.routes[QStringLiteral("/api/generate/profile/validate")] = {
-            QByteArrayLiteral("{\"valid\":false,\"diagnostics\":[{\"line\":3,\"message\":\"invalid transform\"}]}"),
-            200,
-            {}
-        };
-
-        sovereign::ui::InfraPayloadsView view(&state, &transport);
-        auto* tabs = view.findChild<QTabWidget*>(QStringLiteral("infraTabs"));
-        QVERIFY(tabs != nullptr);
-        tabs->setCurrentIndex(2);
-
-        auto* editor = view.findChild<QPlainTextEdit*>();
-        QVERIFY(editor != nullptr);
-        editor->setPlainText(QStringLiteral("set sleeptime \"1000\";"));
-
-        QPushButton* validateBtn = nullptr;
-        for (auto* btn : view.findChildren<QPushButton*>()) {
-            if (btn->text().contains(QStringLiteral("校验语法"))) {
-                validateBtn = btn;
-                break;
-            }
-        }
-        QVERIFY(validateBtn != nullptr);
-        validateBtn->click();
-
-        bool sawPostJson = false;
-        for (const auto& req : transport.requests) {
-            if (req.method == QLatin1String("POST_JSON") &&
-                req.path == QLatin1String("/api/generate/profile/validate")) {
-                sawPostJson = true;
-                QCOMPARE(req.jsonBody.toObject().value(QStringLiteral("format")).toString(),
-                         QStringLiteral("auto"));
-                QCOMPARE(req.jsonBody.toObject().value(QStringLiteral("content")).toString(),
-                         QStringLiteral("set sleeptime \"1000\";"));
-            }
-        }
-        QVERIFY(sawPostJson);
-
-        auto* errBanner = view.findChild<QFrame*>(QStringLiteral("infraErrorBanner"));
-        auto* errLabel = view.findChild<QLabel*>(QStringLiteral("infraErrorLabel"));
-        QVERIFY(errBanner && errLabel);
-        QVERIFY(!errBanner->isHidden());
-        QVERIFY(errLabel->text().contains(QStringLiteral("invalid transform")));
+        // The infrastructure host page is reused rather than duplicated.
+        QCOMPARE(stack->currentWidget(), infra);
+        QCOMPARE(infra->activeSection(), zshell::ui::InfraPayloadsView::Section::Listeners);
     }
 
     void payloadDialogParsesTypesAndCodeAndGatesDownloadOnReady() {
-        sovereign::core::AppState state;
-        sovereign::core::Listener l;
+        zshell::core::AppState state;
+        zshell::core::Listener l;
         l.id = QStringLiteral("1");
         l.name = QStringLiteral("https-main");
         l.protocol = QStringLiteral("https");
@@ -502,7 +386,7 @@ private slots:
             {}
         };
 
-        sovereign::ui::PayloadDialog dlg(&state, &transport);
+        zshell::ui::PayloadDialog dlg(&state, &transport);
         auto* downloadBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadDownloadBtn"));
         auto* formatCombo = dlg.findChild<QComboBox*>(QStringLiteral("payloadFormatCombo"));
         QVERIFY(downloadBtn && formatCombo);
@@ -524,8 +408,1135 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(downloadBtn->isEnabled(), 2500);
     }
 
+    void payloadDialogBuildVersionModulesAndRolloutsTab() {
+        zshell::core::AppState state;
+        zshell::core::Listener l;
+        l.id = QStringLiteral("7");
+        l.name = QStringLiteral("http-main");
+        l.protocol = QStringLiteral("http");
+        l.host = QStringLiteral("0.0.0.0");
+        l.port = 80;
+        state.setListeners({l});
+
+        MockTransport transport;
+        transport.routes[QStringLiteral("/api/generate/modules")] = {
+            QByteArrayLiteral("{\"modules\":[{\"name\":\"sysadmin\",\"title\":\"System administration\",\"description\":\"svc\"},"
+                              "{\"name\":\"stress\",\"title\":\"Stress\",\"description\":\"load\"}]}"),
+            200,
+            {}
+        };
+        transport.routes[QStringLiteral("/generate/exe")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-456\",\"status\":\"completed\"}"),
+            200,
+            {}
+        };
+        transport.routes[QStringLiteral("/api/rollouts")] = {
+            QByteArrayLiteral("{\"rollouts\":[{\"id\":9,\"name\":\"canary\",\"status\":\"running\",\"current_wave\":1,"
+                              "\"max_failure_percent\":10,\"auto_rollback\":true,\"created_at\":\"2026-12-18T10:00:00Z\"}]}"),
+            200,
+            {}
+        };
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        // Module catalogue is fetched on construction and rendered as checkable items.
+        QTRY_COMPARE(dlg.findChild<QListWidget*>(QStringLiteral("payloadModuleList"))->count(), 2);
+        QCOMPARE(dlg.checkedModuleNames(), QStringList({QStringLiteral("sysadmin"), QStringLiteral("stress")}));
+        QCOMPARE(dlg.selectedModules(), QStringLiteral("sysadmin,stress"));
+
+        // Unticking every module becomes an explicit core-only build.
+        auto* moduleList = dlg.findChild<QListWidget*>(QStringLiteral("payloadModuleList"));
+        moduleList->item(0)->setCheckState(Qt::Unchecked);
+        moduleList->item(1)->setCheckState(Qt::Unchecked);
+        QCOMPARE(dlg.selectedModules(), QStringLiteral("core"));
+
+        auto* versionEdit = dlg.findChild<QLineEdit*>(QStringLiteral("payloadBuildVersionEdit"));
+        QVERIFY(versionEdit != nullptr);
+        versionEdit->setText(QStringLiteral("2026.12.18-a"));
+        QCOMPARE(dlg.buildVersion(), QStringLiteral("2026.12.18-a"));
+        auto* watchDirEdit = dlg.findChild<QLineEdit*>(QStringLiteral("payloadModuleHostWatchDirEdit"));
+        QVERIFY(watchDirEdit != nullptr);
+        watchDirEdit->setText(QStringLiteral("OtherPlugins"));
+        QCOMPARE(dlg.moduleHostWatchDir(), QStringLiteral("OtherPlugins"));
+
+        // Re-tick one module and submit: the form must carry build_version + modules + watch dir.
+        moduleList->item(0)->setCheckState(Qt::Checked);
+        dlg.generatePayload();
+        QString raw;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_RAW") && r.path == QStringLiteral("/generate/exe")) raw = QString::fromUtf8(r.rawBody);
+        }
+        QVERIFY2(!raw.isEmpty(), "no POST_RAW to /generate/exe recorded");
+        QVERIFY2(raw.contains(QStringLiteral("build_version=2026.12.18-a")), qPrintable(raw));
+        QVERIFY2(raw.contains(QStringLiteral("modules=sysadmin")), qPrintable(raw));
+        QVERIFY2(raw.contains(QStringLiteral("module_host_watch_dir=OtherPlugins")), qPrintable(raw));
+
+        // Rollouts tab: the table lives under the second tab and fills from /api/rollouts.
+        auto* tabs = dlg.findChild<QTabWidget*>(QStringLiteral("payloadTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Rollouts"));
+        QCOMPARE(tabs->tabText(2), QStringLiteral("投递素材包"));
+        QCOMPARE(tabs->tabText(3), QStringLiteral("白加黑"));
+        dlg.refreshRollouts();
+        auto* rolloutTable = dlg.findChild<QTableWidget*>(QStringLiteral("payloadRolloutsTable"));
+        QVERIFY(rolloutTable != nullptr);
+        QTRY_COMPARE(rolloutTable->rowCount(), 1);
+        QCOMPARE(rolloutTable->item(0, 1)->text(), QStringLiteral("canary"));
+        QCOMPARE(rolloutTable->item(0, 2)->text(), QStringLiteral("running"));
+        QCOMPARE(rolloutTable->item(0, 5)->text(), QStringLiteral("是"));
+        bool sawRolloutGet = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") && r.path == QStringLiteral("/api/rollouts")) sawRolloutGet = true;
+        }
+        QVERIFY(sawRolloutGet);
+    }
+
+    void payloadDialogDeliveryKitAndQR() {
+        zshell::core::AppState state;
+        zshell::core::Listener l;
+        l.id = QStringLiteral("7");
+        l.name = QStringLiteral("http-main");
+        l.protocol = QStringLiteral("http");
+        l.host = QStringLiteral("0.0.0.0");
+        l.port = 80;
+        state.setListeners({l});
+
+        MockTransport transport;
+        transport.routes[QStringLiteral("/api/generate/modules")] = {
+            QByteArrayLiteral("{\"modules\":[]}"), 200, {}
+        };
+        const QByteArray zipBytes = QByteArrayLiteral("PK\x03\x04-kit-bytes");
+        QJsonObject kitResp;
+        kitResp.insert(QStringLiteral("filename"), QStringLiteral("delivery-kit-invoice.zip"));
+        kitResp.insert(QStringLiteral("data"), QString::fromLatin1(zipBytes.toBase64()));
+        kitResp.insert(QStringLiteral("size"), zipBytes.size());
+        kitResp.insert(QStringLiteral("theme"), QStringLiteral("invoice"));
+        kitResp.insert(QStringLiteral("title"), QStringLiteral("Q3 发票确认"));
+        kitResp.insert(QStringLiteral("landing_url"), QStringLiteral("https://example.com/landing"));
+        kitResp.insert(QStringLiteral("members"), QJsonArray::fromStringList({QStringLiteral("payload/invoice-q3.pdf.exe")}));
+        kitResp.insert(QStringLiteral("qr_svg"),
+                       QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"264\" height=\"264\" viewBox=\"0 0 264 264\"><rect width=\"264\" height=\"264\" fill=\"#ffffff\"/><path d=\"M8 8h8v8h-8z\" fill=\"#000000\"/></svg>"));
+        QJsonObject envelope;
+        envelope.insert(QStringLiteral("success"), true);
+        envelope.insert(QStringLiteral("data"), kitResp);
+        transport.routes[QStringLiteral("/api/payloads/delivery-kit")] = {
+            QJsonDocument(envelope).toJson(QJsonDocument::Compact), 200, {}
+        };
+        const QByteArray chmBytes = QByteArrayLiteral("ITSF\x03\x00\x00\x00-chm-bytes");
+        QJsonObject chmResp;
+        chmResp.insert(QStringLiteral("filename"), QStringLiteral("help.chm"));
+        chmResp.insert(QStringLiteral("data"), QString::fromLatin1(chmBytes.toBase64()));
+        chmResp.insert(QStringLiteral("size"), chmBytes.size());
+        chmResp.insert(QStringLiteral("mime"), QStringLiteral("application/vnd.ms-htmlhelp"));
+        QJsonObject chmEnvelope;
+        chmEnvelope.insert(QStringLiteral("success"), true);
+        chmEnvelope.insert(QStringLiteral("data"), chmResp);
+        transport.routes[QStringLiteral("/generate/delivery")] = {
+            QJsonDocument(chmEnvelope).toJson(QJsonDocument::Compact), 200, {}
+        };
+        transport.defaultGetBody = QByteArrayLiteral(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"264\" height=\"264\" viewBox=\"0 0 264 264\">"
+            "<rect width=\"264\" height=\"264\" fill=\"#ffffff\"/><path d=\"M8 8h8v8h-8z\" fill=\"#000000\"/></svg>");
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        auto* tabs = dlg.findChild<QTabWidget*>(QStringLiteral("payloadTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(tabs->tabText(2), QStringLiteral("投递素材包"));
+
+        auto* theme = dlg.findChild<QComboBox*>(QStringLiteral("payloadKitThemeCombo"));
+        auto* title = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitTitleEdit"));
+        auto* payloadName = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitPayloadNameEdit"));
+        auto* landing = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitLandingEdit"));
+        auto* shortcut = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitShortcutEdit"));
+        auto* talk = dlg.findChild<QPlainTextEdit*>(QStringLiteral("payloadKitTalkEdit"));
+        auto* genBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitGenerateBtn"));
+        auto* saveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitSaveBtn"));
+        auto* qrBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitQrBtn"));
+        auto* formatCombo = dlg.findChild<QComboBox*>(QStringLiteral("payloadKitFormatCombo"));
+        auto* lnkCmd = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitLnkCommandEdit"));
+        auto* exportBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportBtn"));
+        auto* exportSaveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportSaveBtn"));
+        auto* qrPreview = dlg.findChild<QLabel*>(QStringLiteral("payloadKitQrPreview"));
+        QVERIFY(theme && title && payloadName && landing && shortcut && talk);
+        QVERIFY(genBtn && saveBtn && qrBtn && qrPreview && formatCombo && lnkCmd && exportBtn && exportSaveBtn);
+        QVERIFY(!saveBtn->isEnabled());
+        QVERIFY(!exportSaveBtn->isEnabled());
+        QCOMPARE(theme->count(), 6);
+        QCOMPARE(formatCombo->count(), 5);
+        QCOMPARE(formatCombo->itemText(0), QStringLiteral("chm"));
+        QCOMPARE(formatCombo->itemText(1), QStringLiteral("lnk"));
+        QCOMPARE(formatCombo->itemText(2), QStringLiteral("iso"));
+        QCOMPARE(formatCombo->itemText(3), QStringLiteral("iso_lnk"));
+        QCOMPARE(formatCombo->itemText(4), QStringLiteral("zip"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("chm"));
+
+        // Without payload bytes the dialog refuses locally and posts nothing.
+        dlg.generateDeliveryKit();
+        int kitPosts = 0;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/payloads/delivery-kit")) kitPosts++;
+        }
+        QCOMPARE(kitPosts, 0);
+
+        // With payload bytes: the POST_JSON body carries the base64 payload,
+        // chosen theme, names and landing URL.
+        const QByteArray payloadBytes = QByteArrayLiteral("MZ-fake-payload");
+        dlg.setDeliveryKitPayload(payloadBytes);
+        theme->setCurrentText(QStringLiteral("invoice"));
+        title->setText(QStringLiteral("Q3 发票确认"));
+        payloadName->setText(QStringLiteral("invoice-q3.pdf.exe"));
+        landing->setText(QStringLiteral("https://example.com/landing"));
+        shortcut->setText(QStringLiteral("Portal.url"));
+        talk->setPlainText(QStringLiteral("# my talk script"));
+        genBtn->click();
+
+        QJsonObject sent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/payloads/delivery-kit")) {
+                sent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(sent.value(QStringLiteral("payload_b64")).toString(), QString::fromLatin1(payloadBytes.toBase64()));
+        QCOMPARE(sent.value(QStringLiteral("theme")).toString(), QStringLiteral("invoice"));
+        QCOMPARE(sent.value(QStringLiteral("payload_name")).toString(), QStringLiteral("invoice-q3.pdf.exe"));
+        QCOMPARE(sent.value(QStringLiteral("landing_url")).toString(), QStringLiteral("https://example.com/landing"));
+        QCOMPARE(sent.value(QStringLiteral("talk_script")).toString(), QStringLiteral("# my talk script"));
+
+        // Response decoded: zip bytes kept, save button enabled, QR preview rendered.
+        QCOMPARE(dlg.deliveryKitZip(), zipBytes);
+        QTRY_VERIFY(saveBtn->isEnabled());
+        QVERIFY(dlg.deliveryKitQrSvg().contains(QStringLiteral("<svg")));
+        QTRY_VERIFY(!qrPreview->pixmap().isNull());
+
+        // Standalone QR refresh hits GET /api/payloads/qr with url + format=svg.
+        qrBtn->click();
+        bool sawQrGet = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") &&
+                r.path.startsWith(QStringLiteral("/api/payloads/qr")) &&
+                r.path.contains(QStringLiteral("format=svg")) &&
+                r.path.contains(QStringLiteral("example.com"))) {
+                sawQrGet = true;
+            }
+        }
+        QVERIFY(sawQrGet);
+        QVERIFY(dlg.deliveryKitQrSvg().contains(QStringLiteral("<svg")));
+
+        // The wrapper export defaults to CHM and reuses the same selected payload:
+        // POST /generate/delivery with format=chm + data_b64 + filename.
+        exportBtn->click();
+        QJsonObject chmSent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/generate/delivery")) {
+                chmSent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(chmSent.value(QStringLiteral("format")).toString(), QStringLiteral("chm"));
+        QCOMPARE(chmSent.value(QStringLiteral("data_b64")).toString(), QString::fromLatin1(payloadBytes.toBase64()));
+        QCOMPARE(chmSent.value(QStringLiteral("filename")).toString(), QStringLiteral("invoice-q3.pdf.exe"));
+        QCOMPARE(dlg.chmArchive(), chmBytes);
+        QCOMPARE(dlg.deliveryOutput(), chmBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("help.chm"));
+        QCOMPARE(dlg.deliveryOutputMime(), QStringLiteral("application/vnd.ms-htmlhelp"));
+        QTRY_VERIFY(exportSaveBtn->isEnabled());
+    }
+
+    // The delivery-kit and wrapper tabs reuse the most recent completed build
+    // artifact (GET /generate/builds/<id>/download) instead of forcing a manual
+    // file pick; a manual pick still wins, and a fresh build drops stale bytes.
+    void payloadDialogReusesRecentBuildArtifact() {
+        zshell::core::AppState state;
+        zshell::core::Listener l;
+        l.id = QStringLiteral("7");
+        l.name = QStringLiteral("http-main");
+        l.protocol = QStringLiteral("http");
+        l.host = QStringLiteral("0.0.0.0");
+        l.port = 80;
+        state.setListeners({l});
+
+        MockTransport transport;
+        transport.routes[QStringLiteral("/api/generate/modules")] = {
+            QByteArrayLiteral("{\"modules\":[]}"), 200, {}
+        };
+        const QByteArray artifact = QByteArrayLiteral("MZ-artifact-from-build-b501");
+        const QByteArray kitZip = QByteArrayLiteral("PK\x03\x04-kit-from-artifact");
+        const QByteArray isoBytes = QByteArrayLiteral("CD001-iso-from-artifact");
+        auto installKitReply = [&transport](const QByteArray& zip) {
+            QJsonObject kitResp;
+            kitResp.insert(QStringLiteral("filename"), QStringLiteral("delivery-kit-invoice.zip"));
+            kitResp.insert(QStringLiteral("data"), QString::fromLatin1(zip.toBase64()));
+            kitResp.insert(QStringLiteral("size"), zip.size());
+            kitResp.insert(QStringLiteral("theme"), QStringLiteral("invoice"));
+            QJsonObject env;
+            env.insert(QStringLiteral("success"), true);
+            env.insert(QStringLiteral("data"), kitResp);
+            transport.routes[QStringLiteral("/api/payloads/delivery-kit")] = {
+                QJsonDocument(env).toJson(QJsonDocument::Compact), 200, {}
+            };
+        };
+        auto installDeliveryReply = [&transport](const QByteArray& bytes, const QString& name, const QString& mime) {
+            QJsonObject obj;
+            obj.insert(QStringLiteral("filename"), name);
+            obj.insert(QStringLiteral("mime"), mime);
+            obj.insert(QStringLiteral("data"), QString::fromLatin1(bytes.toBase64()));
+            obj.insert(QStringLiteral("size"), bytes.size());
+            QJsonObject env;
+            env.insert(QStringLiteral("success"), true);
+            env.insert(QStringLiteral("data"), obj);
+            transport.routes[QStringLiteral("/generate/delivery")] = {
+                QJsonDocument(env).toJson(QJsonDocument::Compact), 200, {}
+            };
+        };
+        installKitReply(kitZip);
+        installDeliveryReply(isoBytes, QStringLiteral("drop.iso"), QStringLiteral("application/x-iso9660-image"));
+
+        auto countRequests = [&transport](const QString& method, const QString& path) {
+            int n = 0;
+            for (const auto& r : transport.requests) {
+                if (r.method == method && r.path == path) n++;
+            }
+            return n;
+        };
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        auto* banner = dlg.findChild<QFrame*>(QStringLiteral("payloadErrorBanner"));
+        auto* kitStatus = dlg.findChild<QLabel*>(QStringLiteral("payloadKitStatus"));
+        auto* kitGenerateBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitGenerateBtn"));
+        auto* kitSaveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitSaveBtn"));
+        auto* payloadName = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitPayloadNameEdit"));
+        auto* useBuildBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitUseBuildBtn"));
+        auto* exportBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportBtn"));
+        auto* exportSaveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportSaveBtn"));
+        auto* formatCombo = dlg.findChild<QComboBox*>(QStringLiteral("payloadKitFormatCombo"));
+        auto* downloadBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadDownloadBtn"));
+        auto* filenameEdit = dlg.findChild<QLineEdit*>(QStringLiteral("payloadFilenameEdit"));
+        QVERIFY(banner && kitStatus && kitGenerateBtn && kitSaveBtn && payloadName && useBuildBtn);
+        QVERIFY(exportBtn && exportSaveBtn && formatCombo && downloadBtn && filenameEdit);
+        QVERIFY(!dlg.lastBuildReady());
+        QVERIFY(!kitSaveBtn->isEnabled());
+        QVERIFY(!exportSaveBtn->isEnabled());
+
+        // No completed build yet: kit generation, wrapper export and the explicit
+        // reuse button all refuse locally without issuing any request.
+        const int baseline = transport.requests.size();
+        kitGenerateBtn->click();
+        QCOMPARE(transport.requests.size(), baseline);
+        QVERIFY(!banner->isHidden());
+        QVERIFY(kitStatus->text().contains(QStringLiteral("载荷文件")));
+        useBuildBtn->click();
+        QCOMPARE(transport.requests.size(), baseline);
+        QVERIFY(kitStatus->text().contains(QStringLiteral("尚无已完成的构建产物")));
+        formatCombo->setCurrentText(QStringLiteral("zip"));
+        exportBtn->click();
+        QCOMPARE(transport.requests.size(), baseline);
+        QVERIFY(!exportSaveBtn->isEnabled());
+
+        // Start a build: while it is still building, nothing is fetched and
+        // reuse is refused with an explicit "not finished" status.
+        filenameEdit->setText(QStringLiteral("invoice-q3.pdf.exe"));
+        transport.routes[QStringLiteral("/generate/exe")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-501\",\"status\":\"building\"}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/generate/builds/b-501")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-501\",\"status\":\"building\"}"), 200, {}
+        };
+        dlg.generatePayload();
+        QVERIFY(!dlg.lastBuildReady());
+        QVERIFY(!downloadBtn->isEnabled());
+        const int afterSubmit = transport.requests.size();
+        kitGenerateBtn->click();
+        QCOMPARE(transport.requests.size(), afterSubmit);
+        QVERIFY(kitStatus->text().contains(QStringLiteral("尚未完成")));
+        QVERIFY(kitGenerateBtn->isEnabled());
+        QVERIFY(dlg.deliveryKitPayload().isEmpty());
+
+        // Poll flips to completed: the artifact is now reusable.
+        transport.routes[QStringLiteral("/generate/builds/b-501")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-501\",\"status\":\"completed\"}"), 200, {}
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(dlg.lastBuildReady(), 3000);
+        QVERIFY(downloadBtn->isEnabled());
+
+        // Wrapper export without a manual payload pulls the artifact itself and
+        // then posts it with the auto-filled build file name.
+        const QString downloadPath = QStringLiteral("/generate/builds/b-501/download");
+        transport.routes[downloadPath] = {artifact, 200, {}};
+        formatCombo->setCurrentText(QStringLiteral("iso"));
+        exportBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 1);
+        QCOMPARE(countRequests(QStringLiteral("POST_JSON"), QStringLiteral("/generate/delivery")), 1);
+        QJsonObject isoSent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/generate/delivery")) {
+                isoSent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(isoSent.value(QStringLiteral("format")).toString(), QStringLiteral("iso"));
+        QCOMPARE(isoSent.value(QStringLiteral("filename")).toString(), QStringLiteral("invoice-q3.pdf.exe"));
+        QCOMPARE(isoSent.value(QStringLiteral("data_b64")).toString(), QString::fromLatin1(artifact.toBase64()));
+        QCOMPARE(dlg.deliveryOutput(), isoBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("drop.iso"));
+        QVERIFY(dlg.deliveryKitPayload() == artifact);
+        QCOMPARE(payloadName->text(), QStringLiteral("invoice-q3.pdf.exe"));
+        QTRY_VERIFY(exportSaveBtn->isEnabled());
+        QVERIFY(banner->isHidden());
+        // The export continuation overwrites the fetch status with its own progress line.
+        QCOMPARE(kitStatus->text(), QStringLiteral("已生成 drop.iso（%1 字节），点击“保存封装”写盘").arg(isoBytes.size()));
+
+        // Explicit reuse button re-fetches the artifact even when bytes are already queued.
+        useBuildBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 2);
+        QVERIFY(dlg.deliveryKitPayload() == artifact);
+        QVERIFY(kitStatus->text().contains(QStringLiteral("已复用构建产物 b-501")));
+
+        // Reset to "no payload" and clear the auto-filled name: kit generation now
+        // pulls the artifact on its own and fills the name again before posting.
+        dlg.setDeliveryKitPayload(QByteArray());
+        payloadName->clear();
+        useBuildBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 3);
+        QCOMPARE(payloadName->text(), QStringLiteral("invoice-q3.pdf.exe"));
+        dlg.setDeliveryKitPayload(QByteArray());
+        payloadName->clear();
+        kitGenerateBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 4);
+        QCOMPARE(countRequests(QStringLiteral("POST_JSON"), QStringLiteral("/api/payloads/delivery-kit")), 1);
+        QJsonObject kitSent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/payloads/delivery-kit")) {
+                kitSent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(kitSent.value(QStringLiteral("payload_b64")).toString(), QString::fromLatin1(artifact.toBase64()));
+        QCOMPARE(kitSent.value(QStringLiteral("payload_name")).toString(), QStringLiteral("invoice-q3.pdf.exe"));
+        QCOMPARE(dlg.deliveryKitZip(), kitZip);
+        QTRY_VERIFY(kitSaveBtn->isEnabled());
+
+        // A manual pick wins: no artifact GET is needed while bytes are queued.
+        const QByteArray manual = QByteArrayLiteral("MZ-manual-pick");
+        dlg.setDeliveryKitPayload(manual);
+        transport.routes[QStringLiteral("/generate/delivery")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"filename\":\"Report.zip\",\"mime\":\"application/zip\",\"data\":\"UEsFBg==\"}}"),
+            200, {}
+        };
+        formatCombo->setCurrentText(QStringLiteral("zip"));
+        exportBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 4);
+        QJsonObject zipSent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/generate/delivery")) {
+                zipSent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(zipSent.value(QStringLiteral("format")).toString(), QStringLiteral("zip"));
+        QCOMPARE(zipSent.value(QStringLiteral("data_b64")).toString(), QString::fromLatin1(manual.toBase64()));
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("Report.zip"));
+
+        // The explicit reuse button always re-reads the artifact, replacing the manual bytes.
+        useBuildBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 5);
+        QCOMPARE(dlg.deliveryKitPayload(), artifact);
+        // A failing download surfaces an error, leaves bytes untouched and never posts.
+        const QByteArray kept = dlg.deliveryKitPayload();
+        transport.routes[downloadPath] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"build output file not found\"}"),
+            404, QStringLiteral("Not Found")
+        };
+        useBuildBtn->click();
+        QCOMPARE(countRequests(QStringLiteral("GET"), downloadPath), 6);
+        QVERIFY(!banner->isHidden());
+        QVERIFY(kitStatus->text().contains(QStringLiteral("复用构建产物失败")));
+        QCOMPARE(dlg.deliveryKitPayload(), kept);
+        QCOMPARE(countRequests(QStringLiteral("POST_JSON"), QStringLiteral("/api/payloads/delivery-kit")), 1);
+        transport.routes[downloadPath] = {artifact, 200, {}};
+        // A new build drops build-derived bytes and the auto-filled name.
+        transport.routes[QStringLiteral("/generate/exe")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-502\",\"status\":\"building\"}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/generate/builds/b-502")] = {
+            QByteArrayLiteral("{\"status\":\"building\"}"), 200, {}
+        };
+        dlg.generatePayload();
+        QVERIFY(!dlg.lastBuildReady());
+        QVERIFY(dlg.deliveryKitPayload().isEmpty());
+        QVERIFY(payloadName->text().isEmpty());
+
+        // An artifact that arrives after a newer build was submitted is discarded.
+        payloadName->clear();
+        transport.deferGets = true;
+        kitGenerateBtn->click(); // b-502 is building: should refuse, not fetch
+        QCOMPARE(transport.deferredGets.size(), 0);
+        kitStatus->clear();
+        QVERIFY(!banner->isHidden());
+        transport.routes[QStringLiteral("/generate/builds/b-502")] = {
+            QByteArrayLiteral("{\"status\":\"completed\"}"), 200, {}
+        };
+        // generatePayload() restarted the poll timer; it fires again within 1.2 s
+        // and flips the build to ready.
+        transport.deferGets = false;
+        QTRY_VERIFY_WITH_TIMEOUT(dlg.lastBuildReady(), 3000);
+        transport.deferGets = true;
+        kitGenerateBtn->click(); // queues GET /generate/builds/b-502/download
+        QCOMPARE(transport.deferredGets.size(), 1);
+        QCOMPARE(transport.deferredGets.at(0).path, QStringLiteral("/generate/builds/b-502/download"));
+        QVERIFY(!kitGenerateBtn->isEnabled());
+        transport.routes[QStringLiteral("/generate/exe")] = {
+            QByteArrayLiteral("{\"build_id\":\"b-503\",\"status\":\"building\"}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/generate/builds/b-503")] = {
+            QByteArrayLiteral("{\"status\":\"building\"}"), 200, {}
+        };
+        dlg.generatePayload();
+        QCOMPARE(dlg.deliveryKitPayload(), QByteArray());
+        QVERIFY(!kitGenerateBtn->isEnabled()); // still draining the old download
+        // The stale b-502 download now completes; its bytes must not be adopted.
+        transport.routes[QStringLiteral("/generate/builds/b-502/download")] = {artifact, 200, {}};
+        transport.deferGets = false;
+        transport.flushDeferredGet(0);
+        QCOMPARE(dlg.deliveryKitPayload(), QByteArray());
+        QVERIFY(payloadName->text().isEmpty());
+        QVERIFY(kitGenerateBtn->isEnabled());
+        QCOMPARE(countRequests(QStringLiteral("POST_JSON"), QStringLiteral("/api/payloads/delivery-kit")), 1);
+    }
+
+    void payloadDialogDeliveryFormats() {
+        zshell::core::AppState state;
+        MockTransport transport;
+        transport.routes[QStringLiteral("/api/generate/modules")] = {
+            QByteArrayLiteral("{\"modules\":[]}"), 200, {}
+        };
+        auto installReply = [&transport](const QByteArray& bytes, const QString& name, const QString& mime) {
+            QJsonObject obj;
+            obj.insert(QStringLiteral("filename"), name);
+            obj.insert(QStringLiteral("mime"), mime);
+            obj.insert(QStringLiteral("data"), QString::fromLatin1(bytes.toBase64()));
+            obj.insert(QStringLiteral("size"), bytes.size());
+            QJsonObject env;
+            env.insert(QStringLiteral("success"), true);
+            env.insert(QStringLiteral("data"), obj);
+            transport.routes[QStringLiteral("/generate/delivery")] = {
+                QJsonDocument(env).toJson(QJsonDocument::Compact), 200, {}
+            };
+        };
+        const QByteArray payloadBytes = QByteArrayLiteral("MZ-wrapped-payload");
+        const QByteArray lnkBytes = QByteArrayLiteral("LNK-command-bytes");
+        const QByteArray isoBytes = QByteArrayLiteral("CD001-iso-bytes");
+        const QByteArray isoLnkBytes = QByteArrayLiteral("CD001-iso-lnk-bytes");
+        installReply(lnkBytes, QStringLiteral("shortcut.lnk"), QStringLiteral("application/x-ms-shortcut"));
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        auto* formatCombo = dlg.findChild<QComboBox*>(QStringLiteral("payloadKitFormatCombo"));
+        auto* lnkCmd = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitLnkCommandEdit"));
+        auto* payloadName = dlg.findChild<QLineEdit*>(QStringLiteral("payloadKitPayloadNameEdit"));
+        auto* exportBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportBtn"));
+        auto* saveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadKitExportSaveBtn"));
+        auto* banner = dlg.findChild<QFrame*>(QStringLiteral("payloadErrorBanner"));
+        QVERIFY(formatCombo && lnkCmd && payloadName && exportBtn && saveBtn && banner);
+        QVERIFY(!saveBtn->isEnabled());
+
+        auto deliveryPosts = [&transport]() {
+            int n = 0;
+            for (const auto& r : transport.requests) {
+                if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/generate/delivery")) n++;
+            }
+            return n;
+        };
+        auto lastDeliveryBody = [&transport]() {
+            QJsonObject sent;
+            for (const auto& r : transport.requests) {
+                if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/generate/delivery")) {
+                    sent = r.jsonBody.toObject();
+                }
+            }
+            return sent;
+        };
+
+        // lnk: needs a command, not payload bytes. Without one it refuses locally.
+        dlg.setDeliveryFormat(QStringLiteral("lnk"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("lnk"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 0);
+        QTRY_VERIFY(!banner->isHidden());
+        QVERIFY(!saveBtn->isEnabled());
+        // Unknown format names leave the combo unchanged.
+        dlg.setDeliveryFormat(QStringLiteral("msi"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("lnk"));
+
+        lnkCmd->setText(QStringLiteral("cmd.exe /c calc.exe"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 1);
+        QJsonObject sentLnk = lastDeliveryBody();
+        QCOMPARE(sentLnk.value(QStringLiteral("format")).toString(), QStringLiteral("lnk"));
+        QCOMPARE(sentLnk.value(QStringLiteral("command")).toString(), QStringLiteral("cmd.exe /c calc.exe"));
+        QVERIFY(!sentLnk.contains(QStringLiteral("data_b64")));
+        QVERIFY(!sentLnk.contains(QStringLiteral("filename")));
+        QCOMPARE(dlg.deliveryOutput(), lnkBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("shortcut.lnk"));
+        QCOMPARE(dlg.deliveryOutputMime(), QStringLiteral("application/x-ms-shortcut"));
+        QVERIFY(dlg.chmArchive().isEmpty());
+        QTRY_VERIFY(saveBtn->isEnabled());
+
+        // iso: needs payload bytes; without them it refuses and posts nothing.
+        dlg.setDeliveryFormat(QStringLiteral("ISO"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("iso"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 1);
+        QVERIFY(!banner->isHidden());
+
+        installReply(isoBytes, QStringLiteral("drop.iso"), QStringLiteral("application/x-iso9660-image"));
+        dlg.setDeliveryKitPayload(payloadBytes);
+        payloadName->setText(QStringLiteral("readme.txt"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 2);
+        QJsonObject sentIso = lastDeliveryBody();
+        QCOMPARE(sentIso.value(QStringLiteral("format")).toString(), QStringLiteral("iso"));
+        QCOMPARE(sentIso.value(QStringLiteral("filename")).toString(), QStringLiteral("readme.txt"));
+        QCOMPARE(sentIso.value(QStringLiteral("data_b64")).toString(), QString::fromLatin1(payloadBytes.toBase64()));
+        QVERIFY(!sentIso.contains(QStringLiteral("command")));
+        QCOMPARE(dlg.deliveryOutput(), isoBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("drop.iso"));
+        QVERIFY(dlg.chmArchive().isEmpty());
+
+        // iso_lnk: visible shortcut launching the hidden exe named by filename.
+        installReply(isoLnkBytes, QStringLiteral("Q3.iso"), QStringLiteral("application/x-iso9660-image"));
+        dlg.setDeliveryFormat(QStringLiteral("iso_lnk"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("iso_lnk"));
+        payloadName->setText(QStringLiteral("Report.pdf.exe"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 3);
+        QJsonObject sentIsoLnk = lastDeliveryBody();
+        QCOMPARE(sentIsoLnk.value(QStringLiteral("format")).toString(), QStringLiteral("iso_lnk"));
+        QCOMPARE(sentIsoLnk.value(QStringLiteral("filename")).toString(), QStringLiteral("Report.pdf.exe"));
+        QCOMPARE(dlg.deliveryOutput(), isoLnkBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("Q3.iso"));
+
+        // zip: ZIP-icon shortcut + hidden exe archive.
+        const QByteArray zipBytes = QByteArrayLiteral("PK\x03\x04-zip-wrapper-bytes");
+        installReply(zipBytes, QStringLiteral("Report.zip"), QStringLiteral("application/zip"));
+        dlg.setDeliveryFormat(QStringLiteral("zip"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("zip"));
+        payloadName->setText(QStringLiteral("Report.pdf.exe"));
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 4);
+        QJsonObject sentZip = lastDeliveryBody();
+        QCOMPARE(sentZip.value(QStringLiteral("format")).toString(), QStringLiteral("zip"));
+        QCOMPARE(sentZip.value(QStringLiteral("filename")).toString(), QStringLiteral("Report.pdf.exe"));
+        QCOMPARE(sentZip.value(QStringLiteral("data_b64")).toString(), QString::fromLatin1(payloadBytes.toBase64()));
+        QVERIFY(!sentZip.contains(QStringLiteral("command")));
+        QCOMPARE(dlg.deliveryOutput(), zipBytes);
+        QCOMPARE(dlg.deliveryOutputName(), QStringLiteral("Report.zip"));
+        QCOMPARE(dlg.deliveryOutputMime(), QStringLiteral("application/zip"));
+        QVERIFY(dlg.chmArchive().isEmpty());
+
+        // A server-side 400 surfaces the error banner and disables saving.
+        transport.routes[QStringLiteral("/generate/delivery")] = {
+            QByteArrayLiteral("{\"error\":\"name \\\"read me.txt\\\" must not contain a space, separator or semicolon\"}"),
+            400, QStringLiteral("Bad Request")
+        };
+        exportBtn->click();
+        QCOMPARE(deliveryPosts(), 5);
+        QTRY_VERIFY(!banner->isHidden());
+        QVERIFY(!saveBtn->isEnabled());
+
+        // exportChm() stays a CHM-only shortcut regardless of the current combo selection.
+        installReply(lnkBytes, QStringLiteral("help.chm"), QStringLiteral("application/vnd.ms-htmlhelp"));
+        payloadName->clear();
+        lnkCmd->clear();
+        dlg.exportChm();
+        QCOMPARE(deliveryPosts(), 6);
+        QCOMPARE(lastDeliveryBody().value(QStringLiteral("format")).toString(), QStringLiteral("chm"));
+        QCOMPARE(dlg.deliveryFormat(), QStringLiteral("chm"));
+        QCOMPARE(dlg.chmArchive(), lnkBytes);
+    }
+
+    void payloadDialogSideloadTab() {
+        zshell::core::AppState state;
+        MockTransport transport;
+        transport.routes[QStringLiteral("/api/generate/modules")] = {
+            QByteArrayLiteral("{\"modules\":[]}"), 200, {}
+        };
+        const QByteArray zipBytes = QByteArrayLiteral("PK\x03\x04-sideload-bundle");
+        QJsonObject info;
+        info.insert(QStringLiteral("host_arch"), QStringLiteral("amd64"));
+        info.insert(QStringLiteral("proxy_arch"), QStringLiteral("amd64"));
+        info.insert(QStringLiteral("host_imports"), QJsonArray::fromStringList({QStringLiteral("version.dll"), QStringLiteral("user32.dll")}));
+        info.insert(QStringLiteral("suggested_dll"), QStringLiteral("version.dll"));
+        info.insert(QStringLiteral("dll_name"), QStringLiteral("version.dll"));
+        info.insert(QStringLiteral("host_name"), QStringLiteral("host.exe"));
+        info.insert(QStringLiteral("bundle_name"), QStringLiteral("host-sideload.zip"));
+        info.insert(QStringLiteral("host_size"), 128);
+        info.insert(QStringLiteral("proxy_size"), 64);
+        QJsonObject okBody;
+        okBody.insert(QStringLiteral("bundle_name"), QStringLiteral("host-sideload.zip"));
+        okBody.insert(QStringLiteral("data"), QString::fromLatin1(zipBytes.toBase64()));
+        okBody.insert(QStringLiteral("size"), zipBytes.size());
+        okBody.insert(QStringLiteral("sideload"), info);
+        QJsonObject okEnvelope;
+        okEnvelope.insert(QStringLiteral("success"), true);
+        okEnvelope.insert(QStringLiteral("data"), okBody);
+        transport.routes[QStringLiteral("/api/payloads/sideload")] = {
+            QJsonDocument(okEnvelope).toJson(QJsonDocument::Compact), 200, {}
+        };
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        auto* tabs = dlg.findChild<QTabWidget*>(QStringLiteral("payloadTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(tabs->tabText(3), QStringLiteral("白加黑"));
+        auto* page = dlg.findChild<QWidget*>(QStringLiteral("payloadSideloadPage"));
+        QVERIFY(page != nullptr);
+        auto* hostBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadSideloadHostBtn"));
+        auto* proxyBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadSideloadProxyBtn"));
+        auto* genBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadSideloadGenerateBtn"));
+        auto* saveBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadSideloadSaveBtn"));
+        auto* dllNameEdit = dlg.findChild<QLineEdit*>(QStringLiteral("payloadSideloadDllNameEdit"));
+        auto* status = dlg.findChild<QLabel*>(QStringLiteral("payloadSideloadStatus"));
+        QVERIFY(hostBtn && proxyBtn && genBtn && saveBtn && dllNameEdit && status);
+        QVERIFY(!saveBtn->isEnabled());
+        QVERIFY(dlg.sideloadBundle().isEmpty());
+
+        // Without both halves the dialog refuses locally and posts nothing.
+        genBtn->click();
+        int posts = 0;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/payloads/sideload")) posts++;
+        }
+        QCOMPARE(posts, 0);
+
+        // Inject the operator-supplied pair, pick an explicit DLL name, and submit.
+        const QByteArray hostBytes = QByteArrayLiteral("MZ-signed-host");
+        const QByteArray proxyBytes = QByteArrayLiteral("MZ-proxy-dll");
+        dlg.setSideloadPair(hostBytes, proxyBytes);
+        dllNameEdit->setText(QStringLiteral("version.dll"));
+        genBtn->click();
+        QJsonObject sent;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/payloads/sideload")) {
+                sent = r.jsonBody.toObject();
+            }
+        }
+        QCOMPARE(sent.value(QStringLiteral("host_b64")).toString(), QString::fromLatin1(hostBytes.toBase64()));
+        QCOMPARE(sent.value(QStringLiteral("proxy_b64")).toString(), QString::fromLatin1(proxyBytes.toBase64()));
+        QCOMPARE(sent.value(QStringLiteral("dll_name")).toString(), QStringLiteral("version.dll"));
+        QCOMPARE(sent.value(QStringLiteral("host_name")).toString(), QStringLiteral("host.exe"));
+
+        // Response decoded: bundle bytes kept, metadata surfaced, save enabled.
+        QCOMPARE(dlg.sideloadBundle(), zipBytes);
+        QCOMPARE(dlg.sideloadBundleName(), QStringLiteral("host-sideload.zip"));
+        QCOMPARE(dlg.sideloadInfo().value(QStringLiteral("host_arch")).toString(), QStringLiteral("amd64"));
+        QCOMPARE(dlg.sideloadInfo().value(QStringLiteral("dll_name")).toString(), QStringLiteral("version.dll"));
+        QTRY_VERIFY(saveBtn->isEnabled());
+        QVERIFY(status->text().contains(QStringLiteral("host-sideload.zip")));
+
+        // A rejection from the server (e.g. 400 non-matching PE arch) surfaces
+        // the error banner and leaves the save button disabled.
+        transport.routes[QStringLiteral("/api/payloads/sideload")] = {
+            QByteArrayLiteral("{\"error\":\"host is amd64 (0x8664) but proxy DLL is 386 (0x014c); architectures must match\"}"),
+            400, QStringLiteral("Bad Request")
+        };
+        genBtn->click();
+        auto* banner = dlg.findChild<QFrame*>(QStringLiteral("payloadErrorBanner"));
+        QVERIFY(banner != nullptr);
+        QTRY_VERIFY(!banner->isHidden());
+        QVERIFY(!saveBtn->isEnabled());
+    }
+
+    void screenWallViewTilesBeaconsAndFetchesThumbnails() {
+        // Build a real PNG so the wall decodes actual image bytes.
+        QImage img(64, 48, QImage::Format_RGB32);
+        img.fill(QColor(0x25, 0x63, 0xEB));
+        QByteArray pngBytes;
+        {
+            QBuffer buf(&pngBytes);
+            buf.open(QIODevice::WriteOnly);
+            img.save(&buf, "PNG");
+        }
+        QVERIFY(!pngBytes.isEmpty());
+
+        zshell::core::AppState state;
+        MockTransport transport;
+        QJsonObject okBody;
+        okBody.insert(QStringLiteral("image"),
+                      QStringLiteral("data:image/png;base64,") + QString::fromLatin1(pngBytes.toBase64()));
+        okBody.insert(QStringLiteral("capture_id"), QStringLiteral("shot-1"));
+        QJsonObject okEnvelope;
+        okEnvelope.insert(QStringLiteral("success"), true);
+        okEnvelope.insert(QStringLiteral("data"), okBody);
+        transport.routes[QStringLiteral("/agents/b1/screenshot?format=json")] = {
+            QJsonDocument(okEnvelope).toJson(QJsonDocument::Compact), 200, {}
+        };
+        transport.routes[QStringLiteral("/agents/b2/screenshot?format=json")] = {
+            QByteArrayLiteral("{\"error\":\"no screenshot available\"}"), 404, QStringLiteral("Not Found")
+        };
+
+        zshell::ui::ScreenWallView wall(&state, &transport);
+        QCOMPARE(wall.tileCount(), 0);
+        QVERIFY(wall.statusText().contains(QStringLiteral("屏幕墙为空")));
+        QVERIFY(wall.findChild<QLabel*>(QStringLiteral("screenWallEmptyHint"))->isVisibleTo(&wall));
+
+        zshell::core::Beacon b1;
+        b1.id = QStringLiteral("b1");
+        b1.hostname = QStringLiteral("WIN-DC01");
+        b1.os = QStringLiteral("windows");
+        b1.status = QStringLiteral("online");
+        zshell::core::Beacon b2;
+        b2.id = QStringLiteral("b2");
+        b2.hostname = QStringLiteral("LINUX-WEB");
+        b2.os = QStringLiteral("linux");
+        b2.status = QStringLiteral("online");
+        state.setBeacons({b1, b2});
+
+        // One tile per beacon in state order; the tiles are labelled with hostnames.
+        QCOMPARE(wall.tileCount(), 2);
+        QCOMPARE(wall.wallBeaconIds(), QStringList({QStringLiteral("b1"), QStringLiteral("b2")}));
+        auto* cap1 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileCaption_b1"));
+        auto* cap2 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileCaption_b2"));
+        QVERIFY(cap1 && cap2);
+        QCOMPARE(cap1->text(), QStringLiteral("WIN-DC01"));
+        QCOMPARE(cap2->text(), QStringLiteral("LINUX-WEB"));
+
+        // b1 has a screenshot: thumbnail decoded from the data URL and shown.
+        QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b1")));
+        QVERIFY(!wall.thumbnail(QStringLiteral("b1")).isNull());
+        auto* img1 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileImage_b1"));
+        QVERIFY(img1 && !img1->pixmap().isNull());
+        auto* state1 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileState_b1"));
+        QCOMPARE(state1->text(), QStringLiteral("已更新"));
+        // b2 answered 404: a placeholder, not a thumbnail and not an error banner.
+        QVERIFY(!wall.hasThumbnail(QStringLiteral("b2")));
+        auto* img2 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileImage_b2"));
+        QTRY_COMPARE(img2->text(), QStringLiteral("暂无截屏"));
+        auto* errBanner = wall.findChild<QFrame*>(QStringLiteral("screenWallErrorBanner"));
+        QVERIFY(errBanner && errBanner->isHidden());
+        QVERIFY(wall.statusText().contains(QStringLiteral("2 个 Beacon")));
+
+        // A live WebSocket `screenshot` broadcast fills b2's tile without another GET.
+        int getsBefore = 0;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") && r.path.contains(QStringLiteral("/screenshot"))) getsBefore++;
+        }
+        QJsonObject wsFrame;
+        wsFrame.insert(QStringLiteral("agent_id"), QStringLiteral("b2"));
+        wsFrame.insert(QStringLiteral("image"), QStringLiteral("data:image/png;base64,") + QString::fromLatin1(pngBytes.toBase64()));
+        state.handleWsFrame(QStringLiteral("screenshot"), wsFrame);
+        QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b2")));
+        QCOMPARE(state1->text(), QStringLiteral("已更新"));
+        int getsAfter = 0;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") && r.path.contains(QStringLiteral("/screenshot"))) getsAfter++;
+        }
+        QCOMPARE(getsAfter, getsBefore);
+
+        // Per-tile refresh button re-fetches just that beacon.
+        auto* refresh2 = wall.findChild<QToolButton*>(QStringLiteral("screenWallTileRefresh_b2"));
+        QVERIFY(refresh2 != nullptr);
+        refresh2->click();
+        int b2Gets = 0;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") && r.path == QStringLiteral("/agents/b2/screenshot?format=json")) b2Gets++;
+        }
+        QCOMPARE(b2Gets, 2);
+
+        // Dropping a beacon from state removes its tile.
+        state.setBeacons({b1});
+        QTRY_COMPARE(wall.tileCount(), 1);
+        QCOMPARE(wall.wallBeaconIds(), QStringList({QStringLiteral("b1")}));
+        auto* removedCard = wall.findChild<QFrame*>(QStringLiteral("screenWallTile_b2"));
+        QVERIFY(removedCard == nullptr || removedCard->isHidden());
+        QVERIFY(!wall.hasThumbnail(QStringLiteral("b2")));
+
+        // MainWindow mounts the wall as a first-class destination (12 domains).
+        zshell::ui::MainWindow win(&state, &transport);
+        win.switchDomain(zshell::ui::WorkDomain::ScreenWall);
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::ScreenWall);
+        auto* mounted = win.screenWallView();
+        QVERIFY(mounted != nullptr);
+        QCOMPARE(mounted->tileCount(), 1);
+        auto* stack = win.findChild<QStackedWidget*>(QStringLiteral("domainStack"));
+        QVERIFY(stack != nullptr);
+        QCOMPARE(stack->count(), 6);
+        QCOMPARE(stack->currentWidget(), mounted);
+    }
+
+    // The wall's first load uses one aggregate read (GET /api/screens/latest)
+    // instead of one GET per beacon, and falls back per-beacon only for what
+    // the aggregate did not cover.
+    void screenWallViewUsesAggregateFirstLoad() {
+        QImage img(64, 48, QImage::Format_RGB32);
+        img.fill(QColor(0x25, 0x63, 0xEB));
+        QByteArray pngBytes;
+        {
+            QBuffer buf(&pngBytes);
+            buf.open(QIODevice::WriteOnly);
+            img.save(&buf, "PNG");
+        }
+        QVERIFY(!pngBytes.isEmpty());
+        const QString dataUrl = QStringLiteral("data:image/png;base64,") + QString::fromLatin1(pngBytes.toBase64());
+
+        zshell::core::Beacon b1;
+        b1.id = QStringLiteral("b1");
+        b1.hostname = QStringLiteral("WIN-DC01");
+        b1.os = QStringLiteral("windows");
+        b1.status = QStringLiteral("online");
+        zshell::core::Beacon b2;
+        b2.id = QStringLiteral("b2");
+        b2.hostname = QStringLiteral("LINUX-WEB");
+        b2.os = QStringLiteral("linux");
+        b2.status = QStringLiteral("online");
+
+        const QString aggregatePath = QStringLiteral("/api/screens/latest?limit=64");
+        auto countGets = [](const MockTransport& t, const QString& needle) {
+            int n = 0;
+            for (const auto& r : t.requests) {
+                if (r.method == QStringLiteral("GET") && r.path.contains(needle)) n++;
+            }
+            return n;
+        };
+
+        // 1. Aggregate success: one request covers both tiles; b2's explicit
+        // has_image=false shows the placeholder without a per-beacon GET.
+        {
+            zshell::core::AppState state;
+            MockTransport transport;
+            QJsonObject s1;
+            s1.insert(QStringLiteral("agent_id"), QStringLiteral("b1"));
+            s1.insert(QStringLiteral("image"), dataUrl);
+            s1.insert(QStringLiteral("has_image"), true);
+            QJsonObject s2;
+            s2.insert(QStringLiteral("agent_id"), QStringLiteral("b2"));
+            s2.insert(QStringLiteral("has_image"), false);
+            QJsonObject body;
+            body.insert(QStringLiteral("screens"), QJsonArray({s1, s2}));
+            body.insert(QStringLiteral("count"), 2);
+            QJsonObject env;
+            env.insert(QStringLiteral("success"), true);
+            env.insert(QStringLiteral("data"), body);
+            transport.routes[aggregatePath] = {
+                QJsonDocument(env).toJson(QJsonDocument::Compact), 200, {}
+            };
+            QJsonObject perBeacon;
+            perBeacon.insert(QStringLiteral("success"), true);
+            perBeacon.insert(QStringLiteral("data"), QJsonObject{{QStringLiteral("image"), dataUrl}});
+            transport.routes[QStringLiteral("/agents/b2/screenshot?format=json")] = {
+                QJsonDocument(perBeacon).toJson(QJsonDocument::Compact), 200, {}
+            };
+
+            zshell::ui::ScreenWallView wall(&state, &transport);
+            state.setBeacons({b1, b2});
+            QCOMPARE(wall.tileCount(), 2);
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b1")));
+            QVERIFY(!wall.thumbnail(QStringLiteral("b1")).isNull());
+            QVERIFY(!wall.hasThumbnail(QStringLiteral("b2")));
+            auto* img2 = wall.findChild<QLabel*>(QStringLiteral("screenWallTileImage_b2"));
+            QVERIFY(img2 != nullptr);
+            QTRY_COMPARE(img2->text(), QStringLiteral("暂无截屏"));
+            QCOMPARE(countGets(transport, QStringLiteral("/api/screens/latest?limit=64")), 1);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b1/screenshot")), 0);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b2/screenshot")), 0);
+            auto* banner = wall.findChild<QFrame*>(QStringLiteral("screenWallErrorBanner"));
+            QVERIFY(banner && banner->isHidden());
+
+            // Per-tile refresh still uses the existing single-beacon read.
+            auto* refresh2 = wall.findChild<QToolButton*>(QStringLiteral("screenWallTileRefresh_b2"));
+            QVERIFY(refresh2 != nullptr);
+            refresh2->click();
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b2/screenshot")), 1);
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b2")));
+
+            // "刷新全部" re-reads the aggregate once more (not per-beacon).
+            auto* refreshAll = wall.findChild<QPushButton*>(QStringLiteral("screenWallRefreshBtn"));
+            QVERIFY(refreshAll != nullptr);
+            refreshAll->click();
+            QCOMPARE(countGets(transport, QStringLiteral("/api/screens/latest?limit=64")), 2);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b1/screenshot")), 0);
+        }
+
+        // 2. Partial coverage: beacons missing from the aggregate response are
+        // fetched with the per-beacon route so the wall never stays blank.
+        {
+            zshell::core::AppState state;
+            MockTransport transport;
+            QJsonObject s1;
+            s1.insert(QStringLiteral("agent_id"), QStringLiteral("b1"));
+            s1.insert(QStringLiteral("image"), dataUrl);
+            s1.insert(QStringLiteral("has_image"), true);
+            QJsonObject env;
+            env.insert(QStringLiteral("success"), true);
+            env.insert(QStringLiteral("data"), QJsonObject{{QStringLiteral("screens"), QJsonArray({s1})}});
+            transport.routes[aggregatePath] = {QJsonDocument(env).toJson(QJsonDocument::Compact), 200, {}};
+            QJsonObject perBeacon;
+            perBeacon.insert(QStringLiteral("success"), true);
+            perBeacon.insert(QStringLiteral("data"), QJsonObject{{QStringLiteral("image"), dataUrl}});
+            transport.routes[QStringLiteral("/agents/b2/screenshot?format=json")] = {
+                QJsonDocument(perBeacon).toJson(QJsonDocument::Compact), 200, {}
+            };
+            zshell::ui::ScreenWallView wall(&state, &transport);
+            state.setBeacons({b1, b2});
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b1")));
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b2")));
+            QCOMPARE(countGets(transport, QStringLiteral("/api/screens/latest?limit=64")), 1);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b1/screenshot")), 0);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b2/screenshot?format=json")), 1);
+        }
+
+        // 3. Aggregate unavailable (404/500 from an older server): transparent
+        // per-beacon fallback, no error banner when the fallback succeeds.
+        {
+            zshell::core::AppState state;
+            MockTransport transport;
+            transport.routes[aggregatePath] = {
+                QByteArrayLiteral("{\"success\":false,\"error\":\"not found\"}"), 404, QStringLiteral("Not Found")
+            };
+            QJsonObject perBeacon;
+            perBeacon.insert(QStringLiteral("success"), true);
+            perBeacon.insert(QStringLiteral("data"), QJsonObject{{QStringLiteral("image"), dataUrl}});
+            const QByteArray perBody = QJsonDocument(perBeacon).toJson(QJsonDocument::Compact);
+            transport.routes[QStringLiteral("/agents/b1/screenshot?format=json")] = {perBody, 200, {}};
+            transport.routes[QStringLiteral("/agents/b2/screenshot?format=json")] = {perBody, 200, {}};
+            zshell::ui::ScreenWallView wall(&state, &transport);
+            state.setBeacons({b1, b2});
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b1")));
+            QTRY_VERIFY(wall.hasThumbnail(QStringLiteral("b2")));
+            QCOMPARE(countGets(transport, QStringLiteral("/api/screens/latest?limit=64")), 1);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b1/screenshot?format=json")), 1);
+            QCOMPARE(countGets(transport, QStringLiteral("/agents/b2/screenshot?format=json")), 1);
+            auto* banner = wall.findChild<QFrame*>(QStringLiteral("screenWallErrorBanner"));
+            QVERIFY(banner && banner->isHidden());
+        }
+    }
+
+    void infraQuickBuildSubmitsPollsAndSaves() {
+        // No listener -> local refusal, nothing sent.
+        {
+            zshell::core::AppState emptyState;
+            MockTransport transport;
+            zshell::ui::InfraPayloadsView view(&emptyState, &transport);
+            view.setActiveSection(zshell::ui::InfraPayloadsView::Section::Payloads);
+            auto* buildBtn = view.findChild<QPushButton*>(QStringLiteral("infraQuickBuildBtn"));
+            auto* banner = view.findChild<QFrame*>(QStringLiteral("infraErrorBanner"));
+            QVERIFY(buildBtn && banner);
+            buildBtn->click();
+            QVERIFY(!banner->isHidden());
+            for (const auto& r : transport.requests) {
+                QVERIFY(!r.path.startsWith(QStringLiteral("/generate/")));
+            }
+        }
+
+        zshell::core::AppState state;
+        zshell::core::Listener l;
+        l.id = QStringLiteral("7");
+        l.name = QStringLiteral("http-main");
+        l.protocol = QStringLiteral("http");
+        l.host = QStringLiteral("0.0.0.0");
+        l.port = 80;
+        state.setListeners({l});
+
+        MockTransport transport;
+        transport.routes[QStringLiteral("/builds?format=json")] = {
+            QByteArrayLiteral("{\"Logs\":[]}"), 200, {}
+        };
+        auto building = QByteArrayLiteral("{\"success\":true,\"data\":{\"build_id\":\"b-77\",\"status\":\"building\"}}");
+        transport.routes[QStringLiteral("/generate/exe")] = {building, 200, {}};
+        transport.routes[QStringLiteral("/generate/linux")] = {
+            QByteArrayLiteral("{\"success\":true,\"build_id\":\"b-88\",\"status\":\"building\"}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/generate/builds/b-77")] = {
+            QByteArrayLiteral("{\"status\":\"completed\"}"), 200, {}
+        };
+
+        zshell::ui::InfraPayloadsView view(&state, &transport);
+        view.setActiveSection(zshell::ui::InfraPayloadsView::Section::Payloads);
+        auto* listenerCombo = view.findChild<QComboBox*>(QStringLiteral("infraQuickListenerCombo"));
+        auto* formatCombo = view.findChild<QComboBox*>(QStringLiteral("infraQuickFormatCombo"));
+        auto* archCombo = view.findChild<QComboBox*>(QStringLiteral("infraQuickArchCombo"));
+        auto* filenameEdit = view.findChild<QLineEdit*>(QStringLiteral("infraQuickFilenameEdit"));
+        auto* versionEdit = view.findChild<QLineEdit*>(QStringLiteral("infraQuickBuildVersionEdit"));
+        auto* buildBtn = view.findChild<QPushButton*>(QStringLiteral("infraQuickBuildBtn"));
+        auto* saveBtn = view.findChild<QPushButton*>(QStringLiteral("infraQuickSaveBtn"));
+        auto* status = view.findChild<QLabel*>(QStringLiteral("infraQuickStatus"));
+        auto* banner = view.findChild<QFrame*>(QStringLiteral("infraErrorBanner"));
+        QVERIFY(listenerCombo && formatCombo && archCombo && filenameEdit && versionEdit && buildBtn && saveBtn && status && banner);
+        QCOMPARE(listenerCombo->count(), 1);
+        QCOMPARE(listenerCombo->currentData().toString(), QStringLiteral("7"));
+        QCOMPARE(formatCombo->currentText(), QStringLiteral("exe"));
+        QCOMPARE(archCombo->currentText(), QStringLiteral("amd64"));
+        QVERIFY(!saveBtn->isEnabled());
+
+        auto postsTo = [&transport](const QString& path) {
+            QList<RecordedRequest> out;
+            for (const auto& r : transport.requests) {
+                if (r.method == QLatin1String("POST_RAW") && r.path == path) out.append(r);
+            }
+            return out;
+        };
+
+        // exe build: form fields travel URL-encoded, 202-style body yields build id.
+        filenameEdit->setText(QStringLiteral("beacon.exe"));
+        versionEdit->setText(QStringLiteral("2026.12.19-a"));
+        buildBtn->click();
+        const auto exePosts = postsTo(QStringLiteral("/generate/exe"));
+        QCOMPARE(exePosts.size(), 1);
+        const QString exeForm = QString::fromUtf8(exePosts.first().rawBody);
+        QVERIFY(exeForm.contains(QStringLiteral("listener_id=7")));
+        QVERIFY(exeForm.contains(QStringLiteral("architecture=amd64")));
+        QVERIFY(exeForm.contains(QStringLiteral("payload_type=exe")));
+        QVERIFY(exeForm.contains(QStringLiteral("filename=beacon.exe")));
+        QVERIFY(exeForm.contains(QStringLiteral("build_version=2026.12.19-a")));
+        QCOMPARE(view.quickBuildId(), QStringLiteral("b-77"));
+        QVERIFY(status->text().contains(QStringLiteral("b-77")));
+        QVERIFY(!saveBtn->isEnabled());
+
+        // Poll says completed -> save enabled.
+        view.pollQuickBuild();
+        QTRY_VERIFY(saveBtn->isEnabled());
+        QVERIFY(status->text().contains(QStringLiteral("完成")));
+
+        // Save to an explicit path: GET /generate/builds/<id>/download bytes land on disk.
+        // QTemporaryDir defaults to the system temp root, which can be
+        // unwritable in constrained CI sandboxes; keep it beside the binary
+        // like the settings dir above.
+        QTemporaryDir dir(QCoreApplication::applicationDirPath() +
+                          QStringLiteral("/quick-build-out-XXXXXX"));
+        QVERIFY2(dir.isValid(), qPrintable(dir.errorString()));
+        const QString outPath = dir.filePath(QStringLiteral("beacon.exe"));
+        const QByteArray artifact = QByteArrayLiteral("MZ-artifact-bytes");
+        transport.routes[QStringLiteral("/generate/builds/b-77/download")] = {artifact, 200, {}};
+        view.saveQuickBuildTo(outPath);
+        QFile out(outPath);
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        QCOMPARE(out.readAll(), artifact);
+        out.close();
+
+        // Failed status surfaces the error banner and leaves saving disabled.
+        formatCombo->setCurrentText(QStringLiteral("exe"));
+        buildBtn->click();
+        QCOMPARE(postsTo(QStringLiteral("/generate/exe")).size(), 2);
+        QVERIFY(!saveBtn->isEnabled());
+        transport.routes[QStringLiteral("/generate/builds/b-77")] = {
+            QByteArrayLiteral("{\"status\":\"failed\",\"error\":\"toolchain missing\"}"), 200, {}
+        };
+        view.pollQuickBuild();
+        QTRY_VERIFY(!banner->isHidden());
+        QVERIFY(!saveBtn->isEnabled());
+
+        // Switching to linux posts to /generate/linux without payload_type.
+        formatCombo->setCurrentText(QStringLiteral("linux"));
+        archCombo->setCurrentText(QStringLiteral("arm64"));
+        filenameEdit->clear();
+        versionEdit->clear();
+        buildBtn->click();
+        const auto linuxPosts = postsTo(QStringLiteral("/generate/linux"));
+        QCOMPARE(linuxPosts.size(), 1);
+        const QString linuxForm = QString::fromUtf8(linuxPosts.first().rawBody);
+        QVERIFY(linuxForm.contains(QStringLiteral("listener_id=7")));
+        QVERIFY(linuxForm.contains(QStringLiteral("architecture=arm64")));
+        QVERIFY(!linuxForm.contains(QStringLiteral("payload_type=")));
+        QCOMPARE(view.quickBuildId(), QStringLiteral("b-88"));
+    }
+
     void lootBulkDeleteUsesDownloadTransferPrefix() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockTransport transport;
         transport.routes[QStringLiteral("/loot?format=json")] = {
             QByteArrayLiteral("{\"CompletedTransfers\":[{\"id\":42,\"agent_id\":\"b1\","
@@ -535,14 +1546,18 @@ private slots:
             {}
         };
 
-        sovereign::ui::OpsLootView view(&state, &transport);
+        zshell::ui::OpsLootView view(&state, &transport);
         view.refreshLoot();
 
-        auto* tabs = view.findChild<QTabWidget*>(QStringLiteral("opsTabs"));
-        QVERIFY(tabs != nullptr);
-        tabs->setCurrentIndex(1);
+        // Loot is its own left-rail destination; the former inner tab strip is
+        // replaced by a stacked page switched through setActiveSection().
+        QVERIFY(view.findChild<QTabWidget*>() == nullptr);
+        view.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        QCOMPARE(view.activeSection(), zshell::ui::OpsLootView::Section::Loot);
 
-        auto* lootPage = tabs->widget(1);
+        auto* lootPage = view.findChild<QWidget*>(QStringLiteral("opsLootPage"));
+        QVERIFY(lootPage != nullptr);
+        QVERIFY(lootPage->isVisibleTo(&view));
         auto* lootTable = lootPage->findChild<QTableView*>();
         QVERIFY(lootTable != nullptr);
         QCOMPARE(lootTable->model()->rowCount(), 1);
@@ -570,61 +1585,548 @@ private slots:
         QVERIFY(sawDelete);
     }
 
-    void overviewDebouncesTaskUpdatedDashboardRefreshAndEventsGuardsStaleTask() {
-        sovereign::core::AppState state;
+    // P5 §7.2 delivery instrumentation: the Loot page hosts the scan panel
+    // for recent landing-page opens / payload downloads, plus clipboard
+    // actions for the landing link and its QR SVG.
+    void opsLootDeliveryEventsAndClipboard() {
+        zshell::core::AppState state;
         MockTransport transport;
-        sovereign::ui::OverviewView overview(&state, &transport);
+        // The loot page's own refresh is not the subject; give it a valid
+        // (empty) payload so the first refreshLoot() does not raise a banner.
+        transport.routes[QStringLiteral("/loot?format=json")] = {
+            QByteArrayLiteral("{}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/api/payloads/events?limit=100")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"events\":["
+                              "{\"kind\":\"download\",\"via\":\"panel\",\"payload_id\":\"p2\",\"filename\":\"b.exe\",\"remote_ip\":\"203.0.113.6\",\"user_agent\":\"ua\",\"at\":\"2026-12-19T02:00:00Z\"},"
+                              "{\"kind\":\"open\",\"via\":\"payload_host\",\"payload_id\":\"\",\"filename\":\"\",\"remote_ip\":\"203.0.113.5\",\"user_agent\":\"ua\",\"at\":\"2026-12-19T01:59:00Z\"}],"
+                              "\"counts\":{\"open\":3,\"download\":1},\"payload_host_running\":true,\"retention_hours\":24,\"max_events\":512}}"),
+            200, {}
+        };
+        const QUrl landing(QStringLiteral("https://example.com/landing?a=1&b=2"));
+        // The expected GET key uses the same QUrlQuery::FullyEncoded encoding
+        // the widget uses (URL plus format=svg).
+        QUrlQuery q;
+        q.addQueryItem(QStringLiteral("url"), landing.toString());
+        q.addQueryItem(QStringLiteral("format"), QStringLiteral("svg"));
+        const QString qrPath = QStringLiteral("/api/payloads/qr?") + q.toString(QUrl::FullyEncoded);
+        const QByteArray qrSvg = QByteArrayLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"/>");
+        transport.routes[qrPath] = {qrSvg, 200, {}};
 
-        for (int i = 0; i < 10; ++i) {
-            state.handleWsFrame(QStringLiteral("task_updated"), QJsonObject{
-                {QStringLiteral("id"), QString::number(i + 1)},
-                {QStringLiteral("beacon_id"), QStringLiteral("b1")},
-                {QStringLiteral("type"), QStringLiteral("shell")},
-                {QStringLiteral("status"), QStringLiteral("completed")},
-            });
+        zshell::ui::OpsLootView view(&state, &transport);
+        view.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        auto* page = view.findChild<QWidget*>(QStringLiteral("opsLootPage"));
+        QVERIFY(page != nullptr);
+        auto* card = page->findChild<QFrame*>(QStringLiteral("opsDeliveryCard"));
+        QVERIFY(card != nullptr);
+        auto* statusLabel = page->findChild<QLabel*>(QStringLiteral("opsDeliveryStatus"));
+        QVERIFY(statusLabel != nullptr);
+        auto* landingEdit = page->findChild<QLineEdit*>(QStringLiteral("opsDeliveryLandingEdit"));
+        QVERIFY(landingEdit != nullptr);
+        auto* deliveryTable = page->findChild<QTableView*>(QStringLiteral("opsDeliveryTable"));
+        QVERIFY(deliveryTable != nullptr);
+        QCOMPARE(view.deliveryEventCount(), 0);
+        QCOMPARE(statusLabel->text(), QStringLiteral("尚未刷新投递事件"));
+
+        // Refresh renders the events (newest first) and the counters.
+        auto* refreshBtn = page->findChild<QPushButton*>(QStringLiteral("opsDeliveryRefreshBtn"));
+        QVERIFY(refreshBtn != nullptr);
+        refreshBtn->click();
+        QCOMPARE(view.deliveryEventCount(), 2);
+        QCOMPARE(deliveryTable->model()->rowCount(), 2);
+        QCOMPARE(deliveryTable->model()->index(0, 0).data().toString(), QStringLiteral("载荷下载"));
+        QCOMPARE(deliveryTable->model()->index(0, 1).data().toString(), QStringLiteral("面板路由"));
+        QCOMPARE(deliveryTable->model()->index(0, 2).data().toString(), QStringLiteral("p2"));
+        QCOMPARE(deliveryTable->model()->index(0, 3).data().toString(), QStringLiteral("b.exe"));
+        QCOMPARE(deliveryTable->model()->index(1, 0).data().toString(), QStringLiteral("落地页打开"));
+        QVERIFY(statusLabel->text().contains(QStringLiteral("3 打开 / 1 下载")));
+        QVERIFY(statusLabel->text().contains(QStringLiteral("保留 24 小时")));
+        QVERIFY(statusLabel->text().contains(QStringLiteral("运行中")));
+        QVERIFY(statusLabel->text().contains(QStringLiteral("2 条")));
+
+        // Invalid landing URLs are refused locally, before any clipboard
+        // write, QR request or POST.
+        auto* copyLinkBtn = page->findChild<QPushButton*>(QStringLiteral("opsDeliveryCopyLinkBtn"));
+        auto* copyQrBtn = page->findChild<QPushButton*>(QStringLiteral("opsDeliveryCopyQrBtn"));
+        QVERIFY(copyLinkBtn != nullptr && copyQrBtn != nullptr);
+        const int before = transport.requests.size();
+        for (const QString& bad : {QStringLiteral(""), QStringLiteral("example.com/x"),
+                                   QStringLiteral("javascript:alert(1)"), QStringLiteral("https://"),
+                                   QStringLiteral("https://example.com/a b"),
+                                   QStringLiteral("https://example.com/") + QString(280, QLatin1Char('a'))}) {
+            view.setDeliveryLandingUrl(bad);
+            copyLinkBtn->click();
+            copyQrBtn->click();
+            QVERIFY(view.lastCopiedText().isEmpty());
+            QVERIFY(statusLabel->text().contains(QStringLiteral("无效")));
+            auto* banner = view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"));
+            // The view itself is never shown in this test, so visibility is
+            // checked through the explicit hide/show state instead.
+            QVERIFY(banner != nullptr && !banner->isHidden());
+            auto* bannerLabel = view.findChild<QLabel*>(QStringLiteral("opsErrorLabel"));
+            QVERIFY(bannerLabel != nullptr && bannerLabel->text().contains(QStringLiteral("落地页 URL 无效")));
         }
-        // Must not fire 10 immediate /api/v1/dashboard calls on burst WS task updates
-        QCOMPARE(transport.requests.size(), 0);
+        QCOMPARE(transport.requests.size(), before);
 
-        // Stale task selection guard in EventsAuditView
-        transport.deferGets = true;
-        transport.routes[QStringLiteral("/api/v1/tasks/t1")] = {
-            QByteArrayLiteral("{\"id\":\"t1\",\"beacon_id\":\"b1\",\"type\":\"shell\","
-                              "\"status\":\"completed\",\"output\":\"STALE_T1_OUTPUT\"}"),
-            200,
-            {}
+        // A valid URL is copied verbatim, with no request.
+        view.setDeliveryLandingUrl(landing.toString());
+        copyLinkBtn->click();
+        QCOMPARE(view.lastCopiedText(), landing.toString());
+        QCOMPARE(transport.requests.size(), before);
+        QVERIFY(view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"))->isHidden());
+        QVERIFY(statusLabel->text().contains(QStringLiteral("已复制落地页链接")));
+        QVERIFY(statusLabel->text().contains(QStringLiteral("字节")));
+        if (auto* clip = QGuiApplication::clipboard()) {
+            QCOMPARE(clip->text(), landing.toString());
+        }
+
+        // Copy QR: GET /api/payloads/qr?url=...&format=svg, then the returned
+        // SVG is kept and placed on the clipboard.
+        copyQrBtn->click();
+        bool sawQrGet = false;
+        for (const auto& r : transport.requests.mid(before)) {
+            if (r.method == QStringLiteral("GET") && r.path.startsWith(QStringLiteral("/api/payloads/qr?")) &&
+                r.path.contains(QStringLiteral("format=svg")) && r.path.contains(QStringLiteral("example.com"))) {
+                sawQrGet = true;
+            }
+        }
+        QVERIFY(sawQrGet);
+        QCOMPARE(view.lastDeliveryQrSvg(), QString::fromUtf8(qrSvg));
+        QCOMPARE(view.lastCopiedText(), QString::fromUtf8(qrSvg));
+        if (auto* clip = QGuiApplication::clipboard()) {
+            QCOMPARE(clip->text(), QString::fromUtf8(qrSvg));
+        }
+        QVERIFY(statusLabel->text().contains(QStringLiteral("已复制二维码 SVG")));
+        QCOMPARE(transport.requests.size(), before + 1);
+
+        // Server-side refusal of the events scan surfaces as a banner and a
+        // status line; the table keeps its previous rows.
+        MockTransport failing;
+        failing.routes[QStringLiteral("/api/payloads/events?limit=100")] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"forbidden\"}"), 403, {}
+        };
+        zshell::ui::OpsLootView denied(&state, &failing);
+        denied.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        denied.refreshDeliveryEvents();
+        auto* deniedStatus = denied.findChild<QLabel*>(QStringLiteral("opsDeliveryStatus"));
+        QVERIFY(deniedStatus != nullptr);
+        QVERIFY(deniedStatus->text().contains(QStringLiteral("加载投递事件失败")));
+        QVERIFY(deniedStatus->text().contains(QStringLiteral("403")));
+        QVERIFY(!denied.findChild<QFrame*>(QStringLiteral("opsErrorBanner"))->isHidden());
+        QCOMPARE(denied.deliveryEventCount(), 0);
+    }
+
+    // Stored agent uploads on the Loot page: per-beacon list
+    // (GET /agents/:id/uploads), save selected to an explicit path
+    // (GET /agents/:id/uploads/:filename), delete (POST /loot/bulk-delete with
+    // upload:<agent>:<filename> ids) and error surfacing.
+    void opsLootUploadsListSaveDelete() {
+        zshell::core::AppState state;
+        zshell::core::Beacon b1;
+        b1.id = QStringLiteral("b1");
+        b1.hostname = QStringLiteral("WIN-DC01");
+        zshell::core::Beacon b2;
+        b2.id = QStringLiteral("b2");
+        b2.hostname = QStringLiteral("LINUX-WEB");
+        state.setBeacons({b1, b2});
+
+        MockTransport transport;
+        transport.routes[QStringLiteral("/loot?format=json")] = {
+            QByteArrayLiteral("{}"), 200, {}
+        };
+        const QByteArray archive = QByteArrayLiteral("PK\x03\x04telegram-pack-archive-bytes");
+        QCOMPARE(archive.size(), 31);
+        transport.routes[QStringLiteral("/agents/b1/uploads")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"uploads\":["
+                              "{\"filename\":\"telegram_pack_b1_1.zip\",\"size\":31,\"created_at\":\"2026-12-19T03:00:00Z\"},"
+                              "{\"filename\":\"browser loot.dat\",\"size\":2048,\"created_at\":\"2026-12-19T02:00:00Z\"}],"
+                              "\"total\":2}}"),
+            200, {}
+        };
+        transport.routes[QStringLiteral("/agents/b2/uploads")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"uploads\":[],\"total\":0}}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/agents/b1/uploads/telegram_pack_b1_1.zip")] = {archive, 200, {}};
+        transport.routes[QStringLiteral("/agents/b1/uploads/browser%20loot.dat")] = {
+            QByteArrayLiteral("spaced-name"), 200, {}
         };
 
-        sovereign::ui::EventsAuditView eventsView(&state, &transport);
-        sovereign::core::Task t1;
-        t1.id = QStringLiteral("t1");
-        t1.beaconId = QStringLiteral("b1");
-        t1.type = QStringLiteral("shell");
-        t1.status = QStringLiteral("completed");
-        sovereign::core::Task t2;
-        t2.id = QStringLiteral("t2");
-        t2.beaconId = QStringLiteral("b1");
-        t2.type = QStringLiteral("shell");
-        t2.status = QStringLiteral("completed");
-        t2.output = QStringLiteral("CURRENT_T2_OUTPUT");
-        eventsView.taskModel()->setTasks({t1, t2});
+        zshell::ui::OpsLootView view(&state, &transport);
+        view.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        auto* page = view.findChild<QWidget*>(QStringLiteral("opsLootPage"));
+        QVERIFY(page != nullptr);
+        auto* card = page->findChild<QFrame*>(QStringLiteral("opsUploadsCard"));
+        QVERIFY(card != nullptr);
+        auto* combo = card->findChild<QComboBox*>(QStringLiteral("opsUploadsAgentCombo"));
+        QVERIFY(combo != nullptr);
+        auto* table = card->findChild<QTableView*>(QStringLiteral("opsUploadsTable"));
+        QVERIFY(table != nullptr);
+        auto* status = card->findChild<QLabel*>(QStringLiteral("opsUploadsStatus"));
+        QVERIFY(status != nullptr);
+        auto* saveBtn = card->findChild<QPushButton*>(QStringLiteral("opsUploadsSaveBtn"));
+        auto* deleteBtn = card->findChild<QPushButton*>(QStringLiteral("opsUploadsDeleteBtn"));
+        auto* refreshBtn = card->findChild<QPushButton*>(QStringLiteral("opsUploadsRefreshBtn"));
+        QVERIFY(saveBtn && deleteBtn && refreshBtn);
+        QCOMPARE(view.uploadCount(), 0);
+        QCOMPARE(status->text(), QStringLiteral("尚未加载已回传文件"));
 
-        auto* tabs = eventsView.findChild<QTabWidget*>(QStringLiteral("eventsAuditTabs"));
-        QVERIFY(tabs != nullptr);
-        auto* tasksPage = tabs->widget(0);
-        auto* tasksTable = tasksPage->findChild<QTableView*>();
-        auto* outputEdit = tasksPage->findChild<QPlainTextEdit*>();
-        QVERIFY(tasksTable && outputEdit);
+        // refreshLoot() also syncs the beacon picker and loads the selected
+        // beacon's uploads; b1 lists two files with sizes and timestamps.
+        view.refreshLoot();
+        QCOMPARE(combo->count(), 2);
+        QCOMPARE(combo->itemData(0).toString(), QStringLiteral("b1"));
+        QVERIFY(combo->itemText(0).contains(QStringLiteral("WIN-DC01")));
+        QCOMPARE(view.uploadCount(), 2);
+        QCOMPARE(table->model()->rowCount(), 2);
+        QCOMPARE(table->model()->index(0, 0).data().toString(), QStringLiteral("telegram_pack_b1_1.zip"));
+        QCOMPARE(table->model()->index(0, 1).data().toString(), QStringLiteral("31"));
+        QCOMPARE(table->model()->index(0, 2).data().toString(), QStringLiteral("2026-12-19T03:00:00Z"));
+        QCOMPARE(table->model()->index(1, 0).data().toString(), QStringLiteral("browser loot.dat"));
+        QCOMPARE(table->model()->index(1, 1).data().toString(), QStringLiteral("2048"));
+        QVERIFY(status->text().contains(QStringLiteral("2 个已回传文件")));
+        QVERIFY(status->text().contains(QStringLiteral("2079 字节")));
+        QVERIFY(view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"))->isHidden());
 
-        tasksTable->selectRow(0); // triggers deferred GET /api/v1/tasks/t1
-        QCOMPARE(transport.deferredGets.size(), 1);
-        tasksTable->selectRow(1); // switches selection to t2 (already has output)
-        QCOMPARE(outputEdit->toPlainText(), QStringLiteral("CURRENT_T2_OUTPUT"));
+        // Nothing selected: save/delete refuse locally without a request.
+        const int beforeEmpty = transport.requests.size();
+        saveBtn->click();
+        deleteBtn->click();
+        QVERIFY(view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"))->isHidden() == false);
+        QVERIFY(status->text().contains(QStringLiteral("暂无已回传文件")) == false);
+        QCOMPARE(transport.requests.size(), beforeEmpty);
+        auto* bannerLabel = view.findChild<QLabel*>(QStringLiteral("opsErrorLabel"));
+        QVERIFY(bannerLabel != nullptr && bannerLabel->text().contains(QStringLiteral("请先选择")));
 
-        // Flush t1 response after switching to t2; output pane must still display t2's output
-        transport.flushDeferredGet(0);
-        QCOMPARE(outputEdit->toPlainText(), QStringLiteral("CURRENT_T2_OUTPUT"));
+        // Saving the first selected row fetches the per-file bytes and writes
+        // them verbatim to the explicit path.
+        table->selectRow(0);
+        QTemporaryDir outDir(m_settingsDir->path() + QStringLiteral("/uploads-out-XXXXXX"));
+        QVERIFY(outDir.isValid());
+        const QString saved = outDir.filePath(QStringLiteral("saved-pack.zip"));
+        view.saveSelectedUploadTo(saved);
+        QCOMPARE(view.lastSavedUploadPath(), saved);
+        QFile out(saved);
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        QCOMPARE(out.readAll(), archive);
+        out.close();
+        QVERIFY(status->text().contains(QStringLiteral("已保存 telegram_pack_b1_1.zip")));
+        QVERIFY(status->text().contains(QStringLiteral("31 字节")));
+        QVERIFY(view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"))->isHidden());
+
+        // A filename with a space is percent-encoded in the serve path.
+        table->selectRow(1);
+        const QString savedSpace = outDir.filePath(QStringLiteral("spaced.dat"));
+        view.saveSelectedUploadTo(savedSpace);
+        QCOMPARE(view.lastSavedUploadPath(), savedSpace);
+        QFile out2(savedSpace);
+        QVERIFY(out2.open(QIODevice::ReadOnly));
+        QCOMPARE(out2.readAll(), QByteArrayLiteral("spaced-name"));
+        out2.close();
+
+        // Deleting posts the composite upload:<agent>:<filename> id(s), then
+        // reloads the list for the current beacon.
+        const int beforeDelete = transport.requests.size();
+        table->selectRow(0);
+        deleteBtn->click();
+        bool sawDelete = false;
+        for (const auto& req : transport.requests.mid(beforeDelete)) {
+            if (req.method == QLatin1String("POST_JSON") && req.path == QLatin1String("/loot/bulk-delete")) {
+                const QJsonArray ids = req.jsonBody.toObject().value(QStringLiteral("ids")).toArray();
+                QCOMPARE(ids.size(), 1);
+                QCOMPARE(ids.at(0).toString(), QStringLiteral("upload:b1:telegram_pack_b1_1.zip"));
+                sawDelete = true;
+            }
+        }
+        QVERIFY(sawDelete);
+        int reloads = 0;
+        for (const auto& req : transport.requests.mid(beforeDelete)) {
+            if (req.method == QLatin1String("GET") && req.path == QStringLiteral("/agents/b1/uploads")) reloads++;
+        }
+        QCOMPARE(reloads, 1);
+
+        // Switching the beacon picker loads that beacon's list (empty here).
+        combo->setCurrentIndex(1);
+        QCOMPARE(view.uploadCount(), 0);
+        QCOMPARE(table->model()->rowCount(), 0);
+        QVERIFY(status->text().contains(QStringLiteral("b2")));
+        QVERIFY(status->text().contains(QStringLiteral("暂无已回传文件")));
+        bool sawB2Get = false;
+        for (const auto& req : transport.requests) {
+            if (req.method == QLatin1String("GET") && req.path == QStringLiteral("/agents/b2/uploads")) sawB2Get = true;
+        }
+        QVERIFY(sawB2Get);
+        // The refresh button re-queries the current beacon without changing it.
+        const int beforeRefresh = transport.requests.size();
+        refreshBtn->click();
+        QCOMPARE(transport.requests.size(), beforeRefresh + 1);
+        QCOMPARE(transport.requests.last().path, QStringLiteral("/agents/b2/uploads"));
+        QCOMPARE(combo->currentIndex(), 1);
+
+        // No beacons at all: no request, explanatory status.
+        zshell::core::AppState emptyState;
+        MockTransport emptyTransport;
+        emptyTransport.routes[QStringLiteral("/loot?format=json")] = {QByteArrayLiteral("{}"), 200, {}};
+        zshell::ui::OpsLootView noBeacons(&emptyState, &emptyTransport);
+        noBeacons.refreshLoot();
+        QCOMPARE(noBeacons.uploadCount(), 0);
+        QVERIFY(noBeacons.uploadsStatusText().contains(QStringLiteral("暂无可用 Beacon")));
+        for (const auto& req : emptyTransport.requests) {
+            QVERIFY(!req.path.contains(QStringLiteral("/uploads")));
+        }
     }
+
+    void opsLootUploadsErrorsSurface() {
+        zshell::core::AppState state;
+        zshell::core::Beacon b;
+        b.id = QStringLiteral("b9");
+        b.hostname = QStringLiteral("DENIED-HOST");
+        state.setBeacons({b});
+        MockTransport transport;
+        transport.routes[QStringLiteral("/loot?format=json")] = {QByteArrayLiteral("{}"), 200, {}};
+        transport.routes[QStringLiteral("/agents/b9/uploads")] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"forbidden\"}"), 403, {}
+        };
+        zshell::ui::OpsLootView view(&state, &transport);
+        view.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        view.refreshLoot();
+        QCOMPARE(view.uploadCount(), 0);
+        QVERIFY(view.uploadsStatusText().contains(QStringLiteral("加载已回传文件失败")));
+        QVERIFY(view.uploadsStatusText().contains(QStringLiteral("403")));
+        auto* banner = view.findChild<QFrame*>(QStringLiteral("opsErrorBanner"));
+        QVERIFY(banner != nullptr && !banner->isHidden());
+
+        // A malformed list payload is refused without crashing; a failed
+        // per-file download on save surfaces the error and writes nothing.
+        MockTransport malformed;
+        malformed.routes[QStringLiteral("/loot?format=json")] = {QByteArrayLiteral("{}"), 200, {}};
+        malformed.routes[QStringLiteral("/agents/b9/uploads")] = {QByteArrayLiteral("not-json"), 200, {}};
+        zshell::ui::OpsLootView bad(&state, &malformed);
+        bad.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        bad.refreshLoot();
+        QCOMPARE(bad.uploadCount(), 0);
+        QVERIFY(bad.uploadsStatusText().contains(QStringLiteral("解析已回传文件响应失败")));
+
+        MockTransport failing;
+        failing.routes[QStringLiteral("/loot?format=json")] = {QByteArrayLiteral("{}"), 200, {}};
+        failing.routes[QStringLiteral("/agents/b9/uploads")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"uploads\":["
+                              "{\"filename\":\"gone.zip\",\"size\":10,\"created_at\":\"2026-12-19T03:00:00Z\"}],\"total\":1}}"),
+            200, {}
+        };
+        failing.routes[QStringLiteral("/agents/b9/uploads/gone.zip")] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"not found\"}"), 404, {}
+        };
+        zshell::ui::OpsLootView gone(&state, &failing);
+        gone.setActiveSection(zshell::ui::OpsLootView::Section::Loot);
+        gone.refreshLoot();
+        QCOMPARE(gone.uploadCount(), 1);
+        auto* table = gone.findChild<QTableView*>(QStringLiteral("opsUploadsTable"));
+        QVERIFY(table != nullptr);
+        table->selectRow(0);
+        QTemporaryDir outDir(m_settingsDir->path() + QStringLiteral("/uploads-gone-XXXXXX"));
+        QVERIFY(outDir.isValid());
+        const QString target = outDir.filePath(QStringLiteral("never-written.zip"));
+        gone.saveSelectedUploadTo(target);
+        QVERIFY(gone.lastSavedUploadPath().isEmpty());
+        QVERIFY(!QFile::exists(target));
+        QVERIFY(gone.uploadsStatusText().contains(QStringLiteral("保存已回传文件失败")));
+        QVERIFY(gone.uploadsStatusText().contains(QStringLiteral("404")));
+    }
+
+    // Rollouts tab lifecycle: per-status button gating, pause/resume/cancel/
+    // rollback POSTs with post-action refresh, GET detail with assignments and
+    // server 409 refusals surfaced verbatim.
+    void payloadDialogRolloutActionsAndDetail() {
+        zshell::core::AppState state;
+        MockTransport transport;
+        transport.deferGets = false;
+        const QByteArray runningList = QByteArrayLiteral(
+            "{\"rollouts\":[{\"id\":9,\"name\":\"canary\",\"status\":\"running\",\"current_wave\":1,"
+            "\"max_failure_percent\":10,\"auto_rollback\":true,\"created_at\":\"2026-12-18T10:00:00Z\"},"
+            "{\"id\":10,\"name\":\"paused-one\",\"status\":\"paused\",\"current_wave\":2,"
+            "\"max_failure_percent\":25,\"auto_rollback\":false,\"created_at\":\"2026-12-18T09:00:00Z\"},"
+            "{\"id\":11,\"name\":\"done-one\",\"status\":\"completed\",\"current_wave\":3,"
+            "\"max_failure_percent\":10,\"auto_rollback\":false,\"created_at\":\"2026-12-18T08:00:00Z\"}]}");
+        transport.routes[QStringLiteral("/api/rollouts")] = {runningList, 200, {}};
+
+        zshell::ui::PayloadDialog dlg(&state, &transport);
+        auto* table = dlg.findChild<QTableWidget*>(QStringLiteral("payloadRolloutsTable"));
+        auto* assignTable = dlg.findChild<QTableWidget*>(QStringLiteral("payloadRolloutAssignmentsTable"));
+        auto* pauseBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutPauseBtn"));
+        auto* resumeBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutResumeBtn"));
+        auto* cancelBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutCancelBtn"));
+        auto* rollbackBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutRollbackBtn"));
+        auto* detailBtn = dlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutDetailBtn"));
+        QVERIFY(table && assignTable && pauseBtn && resumeBtn && cancelBtn && rollbackBtn && detailBtn);
+        QCOMPARE(dlg.rolloutAssignmentCount(), 0);
+        // Nothing selected yet: every lifecycle button is disabled.
+        QVERIFY(!pauseBtn->isEnabled());
+        QVERIFY(!resumeBtn->isEnabled());
+        QVERIFY(!cancelBtn->isEnabled());
+        QVERIFY(!rollbackBtn->isEnabled());
+        QVERIFY(!detailBtn->isEnabled());
+        QVERIFY(dlg.selectedRolloutId().isEmpty());
+
+        dlg.refreshRollouts();
+        QCOMPARE(table->rowCount(), 3);
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("共 3 个 Rollout")));
+
+        // Selecting a running rollout enables pause/cancel/rollback/detail but not resume.
+        dlg.selectRolloutById(QStringLiteral("9"));
+        QCOMPARE(dlg.selectedRolloutId(), QStringLiteral("9"));
+        QVERIFY(pauseBtn->isEnabled());
+        QVERIFY(!resumeBtn->isEnabled());
+        QVERIFY(cancelBtn->isEnabled());
+        QVERIFY(rollbackBtn->isEnabled());
+        QVERIFY(detailBtn->isEnabled());
+
+        // Pause posts to /api/rollouts/9/pause with an empty JSON object, then
+        // re-reads the list; the server's new status drives the button gating.
+        transport.routes[QStringLiteral("/api/rollouts/9/pause")] = {
+            QByteArrayLiteral("{\"rollout\":{\"id\":9,\"status\":\"paused\"}}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/api/rollouts")] = {
+            QByteArrayLiteral("{\"rollouts\":[{\"id\":9,\"name\":\"canary\",\"status\":\"paused\",\"current_wave\":1,"
+                              "\"max_failure_percent\":10,\"auto_rollback\":true,\"created_at\":\"2026-12-18T10:00:00Z\"},"
+                              "{\"id\":10,\"name\":\"paused-one\",\"status\":\"paused\",\"current_wave\":2,"
+                              "\"max_failure_percent\":25,\"auto_rollback\":false,\"created_at\":\"2026-12-18T09:00:00Z\"},"
+                              "{\"id\":11,\"name\":\"done-one\",\"status\":\"completed\",\"current_wave\":3,"
+                              "\"max_failure_percent\":10,\"auto_rollback\":false,\"created_at\":\"2026-12-18T08:00:00Z\"}]}"),
+            200, {}
+        };
+        pauseBtn->click();
+        bool sawPausePost = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/rollouts/9/pause")) {
+                QVERIFY(r.jsonBody.isObject());
+                QCOMPARE(r.jsonBody.toObject().size(), 0);
+                sawPausePost = true;
+            }
+        }
+        QVERIFY(sawPausePost);
+        QCOMPARE(dlg.selectedRolloutId(), QStringLiteral("9"));
+        QCOMPARE(table->rowCount(), 3);
+        // Post-action refresh kept id 9 selected, now in paused state.
+        QVERIFY(resumeBtn->isEnabled());
+        QVERIFY(!pauseBtn->isEnabled());
+        QVERIFY(cancelBtn->isEnabled());
+        QVERIFY(rollbackBtn->isEnabled());
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("已暂停 Rollout 9")));
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("paused")));
+
+        // Resume posts to /api/rollouts/9/resume; row returns to running.
+        transport.routes[QStringLiteral("/api/rollouts/9/resume")] = {
+            QByteArrayLiteral("{\"rollout\":{\"id\":9,\"status\":\"running\"}}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/api/rollouts")] = {runningList, 200, {}};
+        resumeBtn->click();
+        bool sawResumePost = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/rollouts/9/resume")) sawResumePost = true;
+        }
+        QVERIFY(sawResumePost);
+        QVERIFY(pauseBtn->isEnabled());
+        QVERIFY(!resumeBtn->isEnabled());
+
+        // Rollback on a running rollout posts /rollback; server 409 surfaces the
+        // error text and re-enables the buttons for a retry.
+        transport.routes[QStringLiteral("/api/rollouts/9/rollback")] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"no rollback release is configured for this rollout\"}"), 409, {}
+        };
+        rollbackBtn->click();
+        bool sawRollbackPost = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("POST_JSON") && r.path == QStringLiteral("/api/rollouts/9/rollback")) sawRollbackPost = true;
+        }
+        QVERIFY(sawRollbackPost);
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("回滚 Rollout 失败")));
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("no rollback release is configured")));
+        auto* banner = dlg.findChild<QFrame*>(QStringLiteral("payloadErrorBanner"));
+        QVERIFY(banner != nullptr && !banner->isHidden());
+        QVERIFY(rollbackBtn->isEnabled());
+        QVERIFY(pauseBtn->isEnabled());
+
+        // Cancel posts /cancel and the refreshed row is cancelled: all lifecycle
+        // buttons except detail go dark, rollback stays legal (not rolled_back).
+        transport.routes[QStringLiteral("/api/rollouts/9/cancel")] = {
+            QByteArrayLiteral("{\"rollout\":{\"id\":9,\"status\":\"cancelled\"}}"), 200, {}
+        };
+        transport.routes[QStringLiteral("/api/rollouts")] = {
+            QByteArrayLiteral("{\"rollouts\":[{\"id\":9,\"name\":\"canary\",\"status\":\"cancelled\",\"current_wave\":1,"
+                              "\"max_failure_percent\":10,\"auto_rollback\":true,\"created_at\":\"2026-12-18T10:00:00Z\"}]}"),
+            200, {}
+        };
+        cancelBtn->click();
+        QVERIFY(dlg.rolloutStatusText().contains(QStringLiteral("已取消 Rollout 9")));
+        QVERIFY(!pauseBtn->isEnabled());
+        QVERIFY(!resumeBtn->isEnabled());
+        QVERIFY(!cancelBtn->isEnabled());
+        QVERIFY(rollbackBtn->isEnabled());
+        QVERIFY(detailBtn->isEnabled());
+        QVERIFY(banner->isHidden());
+
+        // Detail: GET /api/rollouts/9 lists per-wave assignments and a summary.
+        transport.routes[QStringLiteral("/api/rollouts/9")] = {
+            QByteArrayLiteral("{\"success\":true,\"data\":{\"rollout\":{\"id\":9,\"status\":\"cancelled\"},\"assignments\":["
+                              "{\"wave\":1,\"agent_id\":\"b1\",\"status\":\"succeeded\",\"from_version\":\"2.7.1\",\"target_version\":\"2.7.2-r3\",\"detail\":\"reconnected\"},"
+                              "{\"wave\":2,\"agent_id\":\"b2\",\"status\":\"failed\",\"from_version\":\"2.7.1\",\"target_version\":\"2.7.2-r3\",\"detail\":\"never confirmed\"},"
+                              "{\"wave\":0,\"agent_id\":\"b3\",\"status\":\"skipped\",\"from_version\":\"2.7.2-r3\",\"target_version\":\"2.7.2-r3\",\"detail\":\"already on target version\"}]}}"),
+            200, {}
+        };
+        detailBtn->click();
+        QCOMPARE(dlg.rolloutAssignmentCount(), 3);
+        QCOMPARE(assignTable->item(0, 0)->text(), QStringLiteral("1"));
+        QCOMPARE(assignTable->item(0, 1)->text(), QStringLiteral("b1"));
+        QCOMPARE(assignTable->item(0, 2)->text(), QStringLiteral("succeeded"));
+        QCOMPARE(assignTable->item(0, 3)->text(), QStringLiteral("2.7.1"));
+        QCOMPARE(assignTable->item(0, 4)->text(), QStringLiteral("2.7.2-r3"));
+        QCOMPARE(assignTable->item(0, 5)->text(), QStringLiteral("reconnected"));
+        QCOMPARE(assignTable->item(1, 2)->text(), QStringLiteral("failed"));
+        QCOMPARE(assignTable->item(2, 0)->text(), QStringLiteral("—"));
+        QCOMPARE(assignTable->item(2, 2)->text(), QStringLiteral("skipped"));
+        auto* detailLabel = dlg.findChild<QLabel*>(QStringLiteral("payloadRolloutAssignmentsLabel"));
+        QVERIFY(detailLabel != nullptr);
+        QVERIFY(detailLabel->text().contains(QStringLiteral("3 条分配")));
+        QVERIFY(detailLabel->text().contains(QStringLiteral("成功 1")));
+        QVERIFY(detailLabel->text().contains(QStringLiteral("失败或回滚 1")));
+        QVERIFY(detailLabel->text().contains(QStringLiteral("跳过 1")));
+        bool sawDetailGet = false;
+        for (const auto& r : transport.requests) {
+            if (r.method == QStringLiteral("GET") && r.path == QStringLiteral("/api/rollouts/9")) sawDetailGet = true;
+        }
+        QVERIFY(sawDetailGet);
+
+        // A rolled_back row cannot be rolled back again; cancelling it is not legal either.
+        MockTransport rbTransport;
+        rbTransport.routes[QStringLiteral("/api/rollouts")] = {
+            QByteArrayLiteral("{\"rollouts\":[{\"id\":12,\"name\":\"rolled\",\"status\":\"rolled_back\",\"current_wave\":2,"
+                              "\"max_failure_percent\":10,\"auto_rollback\":true,\"created_at\":\"2026-12-18T07:00:00Z\"}]}"),
+            200, {}
+        };
+        zshell::ui::PayloadDialog rbDlg(&state, &rbTransport);
+        auto* rbTable = rbDlg.findChild<QTableWidget*>(QStringLiteral("payloadRolloutsTable"));
+        QVERIFY(rbTable != nullptr);
+        rbDlg.refreshRollouts();
+        QCOMPARE(rbTable->rowCount(), 1);
+        rbDlg.selectRolloutById(QStringLiteral("12"));
+        QVERIFY(!rbDlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutRollbackBtn"))->isEnabled());
+        QVERIFY(!rbDlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutPauseBtn"))->isEnabled());
+        QVERIFY(!rbDlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutResumeBtn"))->isEnabled());
+        QVERIFY(!rbDlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutCancelBtn"))->isEnabled());
+        QVERIFY(rbDlg.findChild<QPushButton*>(QStringLiteral("payloadRolloutDetailBtn"))->isEnabled());
+
+        // Failed detail load surfaces an error and clears the assignment summary.
+        rbTransport.routes[QStringLiteral("/api/rollouts/12")] = {
+            QByteArrayLiteral("{\"success\":false,\"error\":\"not found\"}"), 404, {}
+        };
+        rbDlg.loadRolloutDetail();
+        QVERIFY(rbDlg.rolloutStatusText().contains(QStringLiteral("共 1 个 Rollout")));
+        auto* rbDetail = rbDlg.findChild<QLabel*>(QStringLiteral("payloadRolloutAssignmentsLabel"));
+        QVERIFY(rbDetail != nullptr && rbDetail->text().contains(QStringLiteral("加载 Rollout 分配失败")));
+        QVERIFY(rbDetail->text().contains(QStringLiteral("404")));
+        QVERIFY(!rbDlg.findChild<QFrame*>(QStringLiteral("payloadErrorBanner"))->isHidden());
+    }
+
 };
 
 QTEST_MAIN(DomainViewsTest)

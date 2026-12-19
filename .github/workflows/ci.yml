@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test ./internal/auditchain/... ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/payload/... ./internal/server/... ./pkg/... ./cmd/... -count=1 -timeout 8m -coverprofile=coverage.out 2>&1 | tee unit.log
+          go test ./internal/auditchain/... ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/obfuscation/... ./internal/payload/... ./internal/server/... ./pkg/... ./cmd/... -count=1 -timeout 8m -coverprofile=coverage.out 2>&1 | tee unit.log
       # The job log needs admin rights to download, and an annotation is the one
       # failure detail a non-admin can read. Collapse the failing-test context
       # into a single annotation instead of one per line (the API caps those).
@@ -108,20 +108,20 @@ jobs:
           stale=$(./checkopenapi -list-stale | tail -n +2 | wc -l)
           test "$stale" -eq 0
       - name: Build server for smoke
-        run: go build -o sovereign-server ./cmd/server
+        run: go build -o zshell-server ./cmd/server
       - name: Version stamp check (ldflags must reach -version)
         run: |
-          go build -ldflags "-X github.com/r0si/sovereign/internal/server.ServerVersion=ci-test" -o sovereign-version-check ./cmd/server
-          test "$(./sovereign-version-check -version)" = "ci-test"
-          rm -f sovereign-version-check
+          go build -ldflags "-X github.com/r0si/zshell/internal/server.ServerVersion=ci-test" -o zshell-version-check ./cmd/server
+          test "$(./zshell-version-check -version)" = "ci-test"
+          rm -f zshell-version-check
       - name: Release repo stamp check (ldflags must reach the binary)
         run: |
           # The update checker polls the repository stamped here. A build that
           # loses the stamp silently checks a wrong (or no) repository and
           # reports "up to date" forever.
-          go build -ldflags "-X github.com/r0si/sovereign/internal/buildinfo.Repo=ci/stamp-check" -o sovereign-repo-check ./cmd/server
-          grep -qa "ci/stamp-check" sovereign-repo-check
-          rm -f sovereign-repo-check
+          go build -ldflags "-X github.com/r0si/zshell/internal/buildinfo.Repo=ci/stamp-check" -o zshell-repo-check ./cmd/server
+          grep -qa "ci/stamp-check" zshell-repo-check
+          rm -f zshell-repo-check
       - name: API smoke (unauth + default admin)
         run: |
           SMOKE_ADMIN_PASSWORD="S1mokeC2-$(openssl rand -hex 8)-9z!Z"
@@ -129,8 +129,8 @@ jobs:
           rm -rf data/db
           mkdir -p data/db
           export SMOKE_ADMIN_PASSWORD
-          ./sovereign-server -config config.ci.yaml > /tmp/sovereign-smoke.log 2>&1 &
-          echo $! > /tmp/sovereign-smoke.pid
+          ./zshell-server -config config.ci.yaml > /tmp/zshell-smoke.log 2>&1 &
+          echo $! > /tmp/zshell-smoke.pid
           for i in $(seq 1 30); do
             if curl -skf https://127.0.0.1:8000/health | grep -q ok; then break; fi
             sleep 1
@@ -138,22 +138,22 @@ jobs:
           chmod +x scripts/ci-api-smoke.sh
           scripts/ci-api-smoke.sh || {
             echo "=== server log (last 200 lines) ==="
-            tail -n 200 /tmp/sovereign-smoke.log
-            kill $(cat /tmp/sovereign-smoke.pid) || true
+            tail -n 200 /tmp/zshell-smoke.log
+            kill $(cat /tmp/zshell-smoke.pid) || true
             exit 1
           }
-          kill $(cat /tmp/sovereign-smoke.pid) || true
+          kill $(cat /tmp/zshell-smoke.pid) || true
       - name: Boot log error patterns (SQLite)
         run: |
           patterns='hash_type|Database statement error.*record not found'
-          if head -n 2000 /tmp/sovereign-smoke.log | grep -Ei "$patterns"; then
+          if head -n 2000 /tmp/zshell-smoke.log | grep -Ei "$patterns"; then
             echo "boot log contains a stale-driver error pattern"
             exit 1
           fi
           echo "boot log error patterns: 0"
       - name: Package smoke
         env:
-          SERVER_BIN: ./sovereign-server
+          SERVER_BIN: ./zshell-server
         run: bash scripts/ci-package-smoke.sh
 
   race:
@@ -256,15 +256,12 @@ jobs:
         run: go test ./internal/server/ -run='^$' -fuzz=FuzzBeaconRequestParsing -fuzztime=60s
       - name: Fuzz beacon identity decode
         run: go test ./internal/server/ -run='^$' -fuzz=FuzzDecodeBeaconIdentity -fuzztime=60s
-      - name: Fuzz malleable transforms
-        run: go test ./internal/malleable/ -run='^$' -fuzz=FuzzTransformChainDecode -fuzztime=60s
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: fuzz-crashers
           path: |
             internal/server/testdata/fuzz/
-            internal/malleable/testdata/fuzz/
 
   smoke:
     runs-on: ubuntu-latest
@@ -356,7 +353,7 @@ jobs:
       - name: Server log (failure only)
         if: failure()
         run: |
-          log="$RUNNER_TEMP/e2e-agent/logs/sovereign.log"
+          log="$RUNNER_TEMP/e2e-agent/logs/zshell.log"
           [ -f "$log" ] && tail -n 200 "$log" || echo "no server log"
       # The job log needs admin rights to download; annotations do not. Collapse
       # the harness's last lines plus the server's into one readable annotation.
@@ -368,7 +365,7 @@ jobs:
             echo '--- harness ---'
             tail -n 40 "$RUNNER_TEMP/e2e.log" 2>/dev/null || echo 'no harness log'
             echo '--- server ---'
-            tail -n 40 "$RUNNER_TEMP/e2e-agent/logs/sovereign.log" 2>/dev/null || echo 'no server log'
+            tail -n 40 "$RUNNER_TEMP/e2e-agent/logs/zshell.log" 2>/dev/null || echo 'no server log'
           } | sed ':a;N;$!ba;s/\n/%0A/g')
           echo "::error::$body"
 

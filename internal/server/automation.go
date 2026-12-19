@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 	"gorm.io/gorm"
 )
 
@@ -362,14 +362,14 @@ func (s *Server) executeWebhook(params struct {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Sovereign-Automation/1.0")
+	req.Header.Set("User-Agent", "Zshell-Automation/1.0")
 	for k, v := range params.Headers {
 		req.Header.Set(k, v)
 	}
 	if params.Secret != "" {
 		h := hmac.New(sha256.New, []byte(params.Secret))
 		h.Write(body)
-		req.Header.Set("X-Sovereign-Signature", hex.EncodeToString(h.Sum(nil)))
+		req.Header.Set("X-Zshell-Signature", hex.EncodeToString(h.Sum(nil)))
 	}
 	resp, err := ssrfSafeClient(s.httpClient).Do(req)
 	if err != nil {

@@ -11,7 +11,7 @@
 #include <QString>
 #include <QTimer>
 
-namespace sovereign::models {
+namespace zshell::models {
 
 class BeaconTableModel : public QAbstractTableModel {
     Q_OBJECT
@@ -25,6 +25,7 @@ public:
         ColOsArch,
         ColProcess,
         ColSleep,
+        ColActiveWindow,
         ColLastSeen,
         ColNote,
         ColCount
@@ -87,4 +88,4 @@ private:
     QString m_tagFilter;
 };
 
-} // namespace sovereign::models
+} // namespace zshell::models

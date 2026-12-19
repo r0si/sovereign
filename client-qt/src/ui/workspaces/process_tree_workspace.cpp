@@ -37,7 +37,7 @@
 #include <QVBoxLayout>
 #include <functional>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 QByteArray encodeFormUrlParams(const QList<QPair<QString, QString>>& fields) {
@@ -152,14 +152,14 @@ ProcessTreeWorkspace::ProcessTreeWorkspace(const core::Beacon& beacon,
 
 void ProcessTreeWorkspace::setupUi() {
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(10, 8, 10, 8);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(16, 12, 16, 14);
+    rootLayout->setSpacing(10);
 
     // Toolbar
     auto* toolbar = new QFrame(this);
     toolbar->setProperty("panel", QStringLiteral("surface"));
     auto* tbLayout = new QHBoxLayout(toolbar);
-    tbLayout->setContentsMargins(8, 6, 8, 6);
+    tbLayout->setContentsMargins(10, 8, 10, 8);
     tbLayout->setSpacing(8);
 
     m_searchEdit = new QLineEdit(toolbar);
@@ -179,14 +179,14 @@ void ProcessTreeWorkspace::setupUi() {
 
     m_refreshBtn = new QPushButton(tr("刷新"), toolbar);
     m_refreshBtn->setObjectName(QStringLiteral("processRefreshBtn"));
-    m_refreshBtn->setFixedHeight(26);
+    m_refreshBtn->setFixedHeight(30);
     connect(m_refreshBtn, &QPushButton::clicked, this, &ProcessTreeWorkspace::refreshTree);
     tbLayout->addWidget(m_refreshBtn);
 
     m_collectBtn = new QPushButton(tr("采集进程树"), toolbar);
     m_collectBtn->setObjectName(QStringLiteral("processCollectBtn"));
     m_collectBtn->setProperty("variant", QStringLiteral("primary"));
-    m_collectBtn->setFixedHeight(26);
+    m_collectBtn->setFixedHeight(30);
     connect(m_collectBtn, &QPushButton::clicked, this, &ProcessTreeWorkspace::collectProcessTree);
     tbLayout->addWidget(m_collectBtn);
 
@@ -884,4 +884,4 @@ void ProcessTreeWorkspace::onTaskUpdated(const core::Task& task) {
     }
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -36,7 +36,7 @@ func (s *Server) handleHandoverExport(c *gin.Context) {
 	}
 
 	stamp := time.Now().UTC().Format("20060102T150405Z")
-	filename := fmt.Sprintf("sovereign-handover-%s.zip", stamp)
+	filename := fmt.Sprintf("zshell-handover-%s.zip", stamp)
 
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	c.Header("Content-Type", "application/zip")
@@ -236,7 +236,7 @@ func (s *Server) handleHandoverExport(c *gin.Context) {
 	}
 
 	// ── README manifest ──
-	readme := fmt.Sprintf(`Sovereign Engagement Handover Bundle
+	readme := fmt.Sprintf(`Zshell Engagement Handover Bundle
 Generated: %s
 Range: last %d days
 
@@ -250,7 +250,7 @@ Contents:
   screenshots.manifest.json    screenshot filename manifest (binaries on server)
   engagement_notes.txt         persistent AI/operator engagement memory
 
-NOTE: plaintext passwords are intentionally excluded. The live Sovereign
+NOTE: plaintext passwords are intentionally excluded. The live Zshell
 credential vault remains the source of truth for reusable secrets.
 `, time.Now().UTC().Format(time.RFC3339), days, agentCount, taskCount, credCount, hostCount, iocCount)
 	if w, err := zw.Create("README.txt"); err == nil {

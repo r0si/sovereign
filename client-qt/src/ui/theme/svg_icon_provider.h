@@ -4,8 +4,8 @@
 #include <QIcon>
 #include <QString>
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 QIcon svgIcon(const QString& name, const QColor& color, int sizePx = 18);
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme

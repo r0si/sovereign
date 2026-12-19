@@ -21,7 +21,7 @@ class ThemeTest : public QObject {
 
 private slots:
     void buildLightPaletteMatchesSpec() {
-        const QPalette pal = sovereign::theme::buildLightPalette();
+        const QPalette pal = zshell::theme::buildLightPalette();
         QCOMPARE(pal.color(QPalette::Window), QColor(QStringLiteral("#F7F8FA")));
         QCOMPARE(pal.color(QPalette::Base), QColor(QStringLiteral("#FFFFFF")));
         QCOMPARE(pal.color(QPalette::WindowText), QColor(QStringLiteral("#111827")));
@@ -55,21 +55,21 @@ private slots:
 
         const QColor tint(QStringLiteral("#111827"));
         for (const QString& name : iconNames) {
-            const QIcon icon = sovereign::theme::svgIcon(name, tint, 20);
+            const QIcon icon = zshell::theme::svgIcon(name, tint, 20);
             QVERIFY2(!icon.isNull(), qPrintable(QStringLiteral("Icon is null: ") + name));
             const QPixmap pm = icon.pixmap(20, 20);
             QVERIFY2(!pm.isNull(), qPrintable(QStringLiteral("Pixmap is null: ") + name));
             QCOMPARE(pm.deviceIndependentSize().toSize(), QSize(20, 20));
         }
 
-        const QIcon missing = sovereign::theme::svgIcon(QStringLiteral("does-not-exist"), tint, 18);
+        const QIcon missing = zshell::theme::svgIcon(QStringLiteral("does-not-exist"), tint, 18);
         QVERIFY(missing.isNull());
     }
 
     void pillStylesMatchSpec() {
-        using sovereign::theme::PillKind;
-        using sovereign::theme::PillStyle;
-        using sovereign::theme::pillStyle;
+        using zshell::theme::PillKind;
+        using zshell::theme::PillStyle;
+        using zshell::theme::pillStyle;
 
         const PillStyle online = pillStyle(PillKind::Online);
         QCOMPARE(online.bg, QColor(QStringLiteral("#ECFDF5")));
@@ -96,7 +96,7 @@ private slots:
         auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
         QVERIFY(app != nullptr);
 
-        sovereign::theme::applyLightTheme(*app);
+        zshell::theme::applyLightTheme(*app);
         QVERIFY(app->style() != nullptr);
         const QString appliedQss = app->styleSheet();
         QVERIFY(!appliedQss.trimmed().isEmpty());
@@ -106,17 +106,17 @@ private slots:
         // Verify the underlying base style behind QStyleSheetStyle is Fusion.
         app->setStyleSheet(QString());
         QCOMPARE(qApp->style()->objectName().compare(QStringLiteral("fusion"), Qt::CaseInsensitive), 0);
-        sovereign::theme::applyLightTheme(*app);
+        zshell::theme::applyLightTheme(*app);
         QCOMPARE(app->styleSheet(), appliedQss);
     }
 
     void pillDelegatePaintsNonTransparentPixels() {
         QStandardItemModel model(1, 1);
         auto* item = new QStandardItem(QStringLiteral("Online"));
-        item->setData(QVariant::fromValue(sovereign::theme::PillKind::Online), Qt::UserRole + 1);
+        item->setData(QVariant::fromValue(zshell::theme::PillKind::Online), Qt::UserRole + 1);
         model.setItem(0, 0, item);
 
-        sovereign::theme::PillDelegate delegate;
+        zshell::theme::PillDelegate delegate;
 
         QImage canvas(140, 36, QImage::Format_ARGB32_Premultiplied);
         canvas.fill(Qt::transparent);
@@ -124,8 +124,8 @@ private slots:
         QPainter painter(&canvas);
         QStyleOptionViewItem option;
         option.rect = QRect(0, 0, 140, 36);
-        option.font = sovereign::theme::Tokens::uiFont();
-        option.palette = sovereign::theme::buildLightPalette();
+        option.font = zshell::theme::Tokens::uiFont();
+        option.palette = zshell::theme::buildLightPalette();
 
         delegate.paint(&painter, option, model.index(0, 0));
         painter.end();
@@ -144,19 +144,19 @@ private slots:
     void disabledAndMutedLabelsRespectThemeColors() {
         auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
         QVERIFY(app != nullptr);
-        sovereign::theme::applyLightTheme(*app);
+        zshell::theme::applyLightTheme(*app);
 
         QLabel disabledLabel(QStringLiteral("Disabled"));
         disabledLabel.setEnabled(false);
         disabledLabel.ensurePolished();
         QCOMPARE(disabledLabel.palette().color(QPalette::Disabled, QPalette::WindowText),
-                 sovereign::theme::Tokens::textMuted);
+                 zshell::theme::Tokens::textMuted);
 
         QLabel secondaryLabel(QStringLiteral("Secondary"));
         secondaryLabel.setProperty("role", QStringLiteral("secondary"));
         secondaryLabel.ensurePolished();
         QCOMPARE(secondaryLabel.palette().color(QPalette::Active, QPalette::WindowText),
-                 sovereign::theme::Tokens::textSecondary);
+                 zshell::theme::Tokens::textSecondary);
     }
 };
 

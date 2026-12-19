@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 // binFormCtx builds a form POST context for parseBinaryForm.
@@ -152,7 +152,7 @@ func TestParseBinaryFormValidation(t *testing.T) {
 }
 
 // TestProfileAuditHash pins the audit fingerprint: deterministic for the same
-// shape and different as soon as a malleable field changes.
+// request shape and different as soon as a beacon field changes.
 func TestProfileAuditHash(t *testing.T) {
 	base := payload.ImplantConfig{BeaconURI: "/api/v1/beacon", Method: "POST", UserAgent: "Mozilla/5.0"}
 	first := profileAuditHash(base)

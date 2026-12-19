@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/api"
+	"github.com/r0si/zshell/api"
 )
 
 func (s *Server) handleAPIDocsYAML(c *gin.Context) {

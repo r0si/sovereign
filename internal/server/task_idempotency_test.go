@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestCreateTaskIdempotencyKey verifies duplicate creation with the same key

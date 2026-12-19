@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func TestMergeC2URLList(t *testing.T) {

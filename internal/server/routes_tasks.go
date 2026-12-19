@@ -2,8 +2,8 @@ package server
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 func (s *Server) registerTaskRoutes(auth *gin.RouterGroup) {
@@ -38,6 +38,10 @@ func (s *Server) registerTaskRoutes(auth *gin.RouterGroup) {
 		tasksWrite.POST("/tasks/:taskId/reject", s.handleRejectTask)
 		// Re-run only the failures that share one shape: after fixing a link, "the timeouts" is the useful set.
 		tasksWrite.POST("/tasks/rerun-by-signature", s.handleRerunBySignature)
+		// Side-effect-free dry run: runs the creation gates and reports every
+		// check (RoE, OPSEC, capability, kill-switch, window, approval) without
+		// queuing a task. POST because it carries a proposed command body.
+		tasksWrite.POST("/api/tasks/preflight", s.handlePreflightTask)
 	}
 
 	auth.POST("/logout", s.handleLogout)

@@ -8,7 +8,7 @@
 #include <QSortFilterProxyModel>
 #include <QString>
 
-namespace sovereign::models {
+namespace zshell::models {
 
 class EventListModel : public QAbstractTableModel {
     Q_OBJECT
@@ -68,4 +68,4 @@ private:
     QString m_searchText;
 };
 
-} // namespace sovereign::models
+} // namespace zshell::models

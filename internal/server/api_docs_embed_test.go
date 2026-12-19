@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/api"
+	"github.com/r0si/zshell/api"
 )
 
 // TestAPIDocsServeTheEmbeddedSpec pins the fix for a release-only failure: the docs endpoint

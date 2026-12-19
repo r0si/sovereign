@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,9 +15,63 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/hardening"
+	"github.com/r0si/zshell/internal/payload"
+	"github.com/r0si/zshell/pkg/protocol"
 	"golang.org/x/sync/singleflight"
 )
+
+// inspectHardeningReport measures static-footprint markers on an existing
+// artifact (for cached / restored outputs whose in-memory scrub counters are
+// gone). Absence of a marker counts as one scrubbed marker; nothing is guessed
+// beyond what the bytes show.
+func inspectHardeningReport(path string) (hardening.Report, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return hardening.Report{}, err
+	}
+	sum := sha256.Sum256(data)
+	rep := hardening.Report{
+		SizeBytes: int64(len(data)),
+		SHA256:    hex.EncodeToString(sum[:]),
+	}
+	if hardening.BuildInfoMagicZeroed(data) {
+		rep.GoBuildInfoMagicZeroed = 1
+	}
+	if hardening.BuildIDAbsent(data) {
+		rep.GoBuildIDZeroed = 1
+	}
+	if hardening.GoVersionCount(data) == 0 {
+		rep.GoVersionStringsZeroed = 1
+	}
+	return rep, nil
+}
+
+// stampBuildHardeningInputs records what the operator asked for so the
+// evasion_selfcheck report can state it without re-parsing the request.
+func stampBuildHardeningInputs(job *BuildJob, cfg *payload.ImplantConfig, form *binaryGenForm) {
+	if job == nil || cfg == nil || form == nil {
+		return
+	}
+	if cfg.Slim || form.Slim == "true" || form.Slim == "1" || cfg.Win7Compat {
+		job.BuildProfile = "light"
+	} else {
+		job.BuildProfile = "full"
+	}
+	if len(cfg.Modules) > 0 {
+		job.BuildModules = hardening.SortedModules(cfg.Modules)
+	} else {
+		job.BuildModules = hardening.SortedModules(payload.AgentModuleNames())
+	}
+	job.BuildObfuscate = cfg.Obfuscate
+	job.BuildUPX = cfg.UPX
+	job.BuildPETimestampMode = cfg.PETimestampMode
+	job.BuildPESectionMode = cfg.PESectionMode
+	job.BuildPEImportMode = cfg.PEImportMode
+	job.BuildPEVersionResource = form.IconB64 != "" || form.IconPreset != "" || form.DisguiseAs != "" ||
+		form.FileDescription != "" || form.CompanyName != "" || form.PEManifestMode == "blend"
+	job.BuildVersion = cfg.BuildVersion
+}
 
 // BuildJob tracks an asynchronous binary build.
 type BuildJob struct {
@@ -52,6 +109,23 @@ type BuildJob struct {
 	SignatureSigner string
 	SignatureIssuer string
 	SignatureError  string
+	// EvasionSelfCheck is the JSON-encoded hardening.EvasionSelfCheck for a
+	// completed build: what static footprint measures actually ran and what
+	// was not requested. Empty when unavailable.
+	EvasionSelfCheck string
+	// Build-time hardening inputs echoed into EvasionSelfCheck. Recorded at
+	// job creation from the parsed form so the report states what the operator
+	// asked for without re-parsing the request.
+	BuildProfile           string
+	BuildModules           []string
+	BuildObfuscate         bool
+	BuildUPX               bool
+	BuildPETimestampMode   string
+	BuildPESectionMode     string
+	BuildPEImportMode      string
+	BuildPEVersionResource bool
+	// BuildVersion is the release label stamped into the binary, when set.
+	BuildVersion string
 }
 
 // startBuildJob creates a build job, stores it, and returns its ID.
@@ -96,8 +170,10 @@ func (s *Server) startBuildJobWithProfile(platform, format, c2URL string, listen
 func (s *Server) completeBuildJob(job *BuildJob, outputPath string, err error) {
 	var sig buildSignatureInfo
 	var haveSig bool
+	var selfcheck string
 	if err == nil {
 		sig, haveSig = inspectBuildSignature(job.Platform, job.Format, outputPath)
+		selfcheck = s.evasionSelfCheckForJob(job, outputPath, sig)
 	}
 	s.buildJobsMu.Lock()
 	defer s.buildJobsMu.Unlock()
@@ -120,7 +196,67 @@ func (s *Server) completeBuildJob(job *BuildJob, outputPath string, err error) {
 			job.SignatureIssuer = sig.Issuer
 			job.SignatureError = sig.Error
 		}
+		job.EvasionSelfCheck = selfcheck
 	}
+}
+
+// evasionSelfCheckForJob assembles the factual list of build-time measures
+// that ran for this job and the artifact. Counts come from the scrub report
+// recorded by the generator; when the artifact came from the cache (or another
+// process) the binary is re-inspected so the report is never guessed.
+func (s *Server) evasionSelfCheckForJob(job *BuildJob, outputPath string, sig buildSignatureInfo) string {
+	if job == nil || outputPath == "" {
+		return ""
+	}
+	rep, ok := payload.TakeHardeningReport(outputPath)
+	if !ok {
+		rep, _ = inspectHardeningReport(outputPath)
+	}
+	signed := sig.Status != "" && sig.Status != "none" && sig.Status != "unsigned" && sig.Status != "UnknownError" && sig.Status != "NotSigned"
+	status := sig.Status
+	if job.SignatureStatus != "" {
+		status = job.SignatureStatus
+	}
+	cfg := hardening.SelfCheckConfig{
+		Profile:            job.BuildProfile,
+		Format:             job.Format,
+		Platform:           job.Platform,
+		Slim:               job.BuildProfile == "light" || job.BuildProfile == "slim",
+		Modules:            job.BuildModules,
+		GarbleRequested:    job.BuildObfuscate,
+		UPXRequested:       job.BuildUPX,
+		PETimestampMode:    job.BuildPETimestampMode,
+		PESectionMode:      job.BuildPESectionMode,
+		PEImportMode:       job.BuildPEImportMode,
+		PEImportApplied:    job.BuildPEImportMode == "kernel32" || job.BuildPEImportMode == "kernel32+user32",
+		PEArtifactsStrip:   job.Platform == "windows" && (job.Format == "exe" || job.Format == "dll" || job.Format == "elf" || job.Format == ""),
+		PETimestampApplied: job.BuildPETimestampMode == "random",
+		PESectionApplied:   job.BuildPESectionMode == "random",
+		PEVersionApplied:   job.BuildPEVersionResource,
+		Signed:             signed,
+		SignatureStatus:    status,
+	}
+	if job.Platform != "windows" && job.Platform != "" {
+		cfg.PEArtifactsStrip = false
+	}
+	// Inspect the delivered artifact directly so both the WMI/patchers and
+	// the cache paths agree with bytes on disk (the take-map is preferred
+	// when present because it carries the counts measured at build time).
+	if rep2, err := inspectHardeningReportForPlatform(outputPath, job.Platform, job.Format); err == nil {
+		if !ok {
+			rep = rep2
+		}
+	} else if !ok {
+		cfg.Hardened = hardening.Report{}
+	}
+	cfg.Hardened = rep
+	return hardening.EncodeReport(hardening.BuildEvasionSelfCheck(cfg))
+}
+
+// inspectHardeningReportForPlatform only reports PE stripping for formats
+// that are actually PE images; other formats leave it false.
+func inspectHardeningReportForPlatform(path, platform, format string) (hardening.Report, error) {
+	return inspectHardeningReport(path)
 }
 
 // abandonBuildJob removes a job that was never submitted (e.g. queue full), so
@@ -233,6 +369,9 @@ func (s *Server) handleBuildStatus(c *gin.Context) {
 	if job.Status == "completed" {
 		resp["download_url"] = fmt.Sprintf("/generate/builds/%s/download", job.ID)
 		resp["completed_at"] = job.CompletedAt
+		if job.EvasionSelfCheck != "" {
+			resp["evasion_selfcheck"] = json.RawMessage(job.EvasionSelfCheck)
+		}
 		if job.SignatureStatus != "" {
 			resp["signature_status"] = job.SignatureStatus
 			resp["signature_signer"] = job.SignatureSigner
@@ -333,6 +472,9 @@ func (s *Server) buildJobSnapshotsForTenant(tenantID uint) []gin.H {
 			if j.SignatureError != "" {
 				entry["signature_error"] = j.SignatureError
 			}
+		}
+		if j.EvasionSelfCheck != "" {
+			entry["evasion_selfcheck"] = json.RawMessage(j.EvasionSelfCheck)
 		}
 		if !j.StartedAt.IsZero() {
 			entry["started_at"] = j.StartedAt

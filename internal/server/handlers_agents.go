@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/payload"
-	"github.com/r0si/sovereign/internal/server/middleware"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/payload"
+	"github.com/r0si/zshell/internal/server/middleware"
+	"github.com/r0si/zshell/pkg/protocol"
 	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 )
@@ -198,7 +198,7 @@ func (s *Server) handleAgentDetail(c *gin.Context) {
 	agentAgeStr := formatDuration(agentAge)
 
 	data := gin.H{
-		"Title":             fmt.Sprintf("Sovereign - Agent %s", agent.Hostname),
+		"Title":             fmt.Sprintf("Zshell - Agent %s", agent.Hostname),
 		"ActiveNav":         "agents",
 		"Agent":             agent,
 		"Tasks":             tasksForOperator(c, tasks),

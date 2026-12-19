@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestNormalizeListenerProtocol pins the derivation of all three protocol

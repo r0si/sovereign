@@ -17,9 +17,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func TestHandleDBBackup_ProducesValidSnapshot(t *testing.T) {
@@ -33,7 +33,7 @@ func TestHandleDBBackup_ProducesValidSnapshot(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "sovereign.db")
+	dbPath := filepath.Join(tmp, "zshell.db")
 	if err := os.WriteFile(dbPath, []byte("placeholder"), 0600); err != nil {
 		t.Fatalf("create placeholder db file: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestHandleDBBackup_RequiresKeyForEncryptedDefault(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	d := testutil.SetupTestDB(t)
 	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "sovereign.db")
+	dbPath := filepath.Join(tmp, "zshell.db")
 	if err := os.WriteFile(dbPath, []byte("placeholder"), 0600); err != nil {
 		t.Fatalf("create placeholder db file: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestHandleDBBackupRefusesPlaintext(t *testing.T) {
 		t.Fatalf("create probe table: %v", err)
 	}
 	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "sovereign.db")
+	dbPath := filepath.Join(tmp, "zshell.db")
 	if err := os.WriteFile(dbPath, []byte("placeholder"), 0600); err != nil {
 		t.Fatalf("create placeholder db file: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestWriteRestoredDB_SwapsValidDatabase(t *testing.T) {
 		t.Fatalf("read dir: %v", err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".sovereign-restore-") {
+		if strings.HasPrefix(e.Name(), ".zshell-restore-") {
 			t.Fatalf("leftover restore temp file: %s", e.Name())
 		}
 	}
@@ -473,7 +473,7 @@ func TestHandleRestoreFromFile_RestoresEncryptedFbk(t *testing.T) {
 	}
 	encrypted := encryptBackupForTest(t, keyHex, raw)
 
-	backupPath := filepath.Join(tmp, "backups", "sovereign_backup_20260101.fbk")
+	backupPath := filepath.Join(tmp, "backups", "zshell_backup_20260101.fbk")
 	if err := os.MkdirAll(filepath.Dir(backupPath), 0700); err != nil {
 		t.Fatalf("create backup dir: %v", err)
 	}
@@ -495,7 +495,7 @@ func TestHandleRestoreFromFile_RestoresEncryptedFbk(t *testing.T) {
 
 	form := url.Values{}
 	form.Set("type", "file")
-	form.Set("name", "sovereign_backup_20260101.fbk")
+	form.Set("name", "zshell_backup_20260101.fbk")
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -581,7 +581,7 @@ func TestHandleRestoreFromFile_RejectsSidecarKeyMismatch(t *testing.T) {
 	keyHex := hex.EncodeToString(keyBytes)
 
 	tmp := t.TempDir()
-	backupPath := filepath.Join(tmp, "backups", "sovereign_backup_20260101.fbk")
+	backupPath := filepath.Join(tmp, "backups", "zshell_backup_20260101.fbk")
 	if err := os.MkdirAll(filepath.Dir(backupPath), 0700); err != nil {
 		t.Fatalf("create backup dir: %v", err)
 	}
@@ -603,7 +603,7 @@ func TestHandleRestoreFromFile_RejectsSidecarKeyMismatch(t *testing.T) {
 
 	form := url.Values{}
 	form.Set("type", "file")
-	form.Set("name", "sovereign_backup_20260101.fbk")
+	form.Set("name", "zshell_backup_20260101.fbk")
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)

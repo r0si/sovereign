@@ -1,7 +1,7 @@
 # Desktop console delivery
 
 The React console is no longer hosted by the Teamserver. It ships only inside the
-Windows Wails v2 desktop client (`dist/sovereign-desktop.exe`), which embeds
+Windows Wails v2 desktop client (`dist/zshell-desktop.exe`), which embeds
 `frontend/out` through `//go:embed all:frontend_dist`. This page records the
 delivery contract, bundle budgets and the verification commands for that path.
 

@@ -4,9 +4,9 @@
 
 class QApplication;
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 QPalette buildLightPalette();
 void applyLightTheme(QApplication& app);
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme

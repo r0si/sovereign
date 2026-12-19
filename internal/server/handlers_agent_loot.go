@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 	"gorm.io/gorm"
 )
 
@@ -185,7 +185,7 @@ func (s *Server) handleLootPage(c *gin.Context) {
 
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":              "Sovereign - Loot",
+		"Title":              "Zshell - Loot",
 		"ActiveNav":          "loot",
 		"Screenshots":        allScreenshots,
 		"KeylogTasks":        mapLootTasks(keylogTasks),
@@ -256,6 +256,18 @@ func (s *Server) handleLootBulkDelete(c *gin.Context) {
 			// row itself would hide even the operator's own rows. Chaining
 			// tenantScope onto Delete's result was a no-op anyway.
 			if s.deleteVisibleLootTask(c, id, []string{"keylogger_dump", "keylogger_start"}) {
+				deleted++
+			}
+		case "upload":
+			// Stored upload files (e.g. telegram_pack auto-exfil archives):
+			// upload:<agent>:<filename>, tenant-gated through agent visibility.
+			if len(parts) != 3 {
+				continue
+			}
+			if !s.agentVisible(c, parts[1]) {
+				continue
+			}
+			if s.deleteUploadFile(parts[1], parts[2]) {
 				deleted++
 			}
 		case "download":

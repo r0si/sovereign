@@ -4,14 +4,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
+	"github.com/r0si/zshell/internal/config"
 )
 
 func testWebRTCConfig() *config.Config {
 	cfg := &config.Config{}
 	cfg.WebRTC.Enabled = true
 	cfg.WebRTC.TurnAddr = ":3478"
-	cfg.WebRTC.Realm = "sovereign"
+	cfg.WebRTC.Realm = "zshell"
 	cfg.WebRTC.RelayMinPort = 49152
 	cfg.WebRTC.RelayMaxPort = 65535
 	cfg.WebRTC.SessionTTLSeconds = 3600
@@ -115,14 +115,14 @@ func TestWebRTCTURNCredentials(t *testing.T) {
 	}
 	defer sess.end("test")
 
-	key, ok := h.authenticateTURN(sess.TurnUser, "sovereign")
+	key, ok := h.authenticateTURN(sess.TurnUser, "zshell")
 	if !ok || len(key) == 0 {
 		t.Fatal("valid TURN credentials must authenticate")
 	}
 	if _, ok := h.authenticateTURN(sess.TurnUser, "other-realm"); ok {
 		t.Fatal("realm mismatch must fail")
 	}
-	if _, ok := h.authenticateTURN("no-such-user", "sovereign"); ok {
+	if _, ok := h.authenticateTURN("no-such-user", "zshell"); ok {
 		t.Fatal("unknown TURN user must fail")
 	}
 
@@ -131,14 +131,14 @@ func TestWebRTCTURNCredentials(t *testing.T) {
 	cred.expires = time.Now().Add(-time.Second)
 	h.turn[sess.TurnUser] = cred
 	sess.hub.mu.Unlock()
-	if _, ok := h.authenticateTURN(sess.TurnUser, "sovereign"); ok {
+	if _, ok := h.authenticateTURN(sess.TurnUser, "zshell"); ok {
 		t.Fatal("expired TURN credentials must fail")
 	}
 }
 
 func TestWebRTCTURNUsesConfiguredRealmFallback(t *testing.T) {
 	cfg := testWebRTCConfig()
-	cfg.WebRTC.Realm = "" // ensureTURN advertises "sovereign" in this case
+	cfg.WebRTC.Realm = "" // ensureTURN advertises "zshell" in this case
 	h := newWebRTCHub(cfg)
 	sess, _, err := h.createSession("agent-1", 1, 0, webrtcStartOptions{}, time.Minute)
 	if err != nil {
@@ -146,9 +146,9 @@ func TestWebRTCTURNUsesConfiguredRealmFallback(t *testing.T) {
 	}
 	defer sess.end("test")
 
-	key, ok := h.authenticateTURN(sess.TurnUser, "sovereign")
+	key, ok := h.authenticateTURN(sess.TurnUser, "zshell")
 	if !ok || len(key) == 0 {
-		t.Fatal("empty configured realm must fall back to sovereign")
+		t.Fatal("empty configured realm must fall back to zshell")
 	}
 	if _, ok := h.authenticateTURN(sess.TurnUser, "other-realm"); ok {
 		t.Fatal("realm mismatch must still fail with the fallback realm")

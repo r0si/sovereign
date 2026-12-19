@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func intentCtx(id string, uid uint, role string) (*gin.Context, *httptest.ResponseRecorder) {

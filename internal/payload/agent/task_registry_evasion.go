@@ -39,4 +39,9 @@ func init() {
 	taskHandlers["sandbox_detect"] = handleSandboxDetect
 	taskHandlers["sandbox_detect_advanced"] = handleSandboxDetectAdvanced
 	taskHandlers["sandbox_noise"] = handleSandboxNoise
+	taskHandlers["defender_exclude_list"] = handleDefenderExcludeList
+	taskHandlers["defender_exclude_add"] = handleDefenderExcludeAdd
+	taskHandlers["defender_exclude_remove"] = handleDefenderExcludeRemove
+	taskHandlers["driver_ioctl"] = handleDriverIoctl
+	taskHandlers["driver_unload"] = handleDriverUnload
 }

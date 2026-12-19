@@ -5,26 +5,28 @@
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
-#include <QAbstractItemView>
-#include <QCompleter>
+#include <QClipboard>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QInputMethodEvent>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QStringListModel>
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextCursor>
@@ -34,11 +36,52 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+#include <algorithm>
+#include <functional>
+
+namespace zshell::ui {
 namespace {
 
 constexpr int kKindFormatProperty = QTextFormat::UserProperty + 1;
 constexpr int kMaxTrackedTasks = 2000;
+
+// Console surface whose only mutable text is the prompt line rendered by
+// TerminalWorkspace at the end of the document. It forwards committed IME
+// text (e.g. Chinese input) to that editor state so typing happens directly
+// inside the console, without a separate bottom input widget.
+class ConsoleView : public QPlainTextEdit {
+public:
+    explicit ConsoleView(QWidget* parent = nullptr) : QPlainTextEdit(parent) {}
+    std::function<void(const QString&)> onCommittedText;
+
+protected:
+    // The console is read-only to Qt's own text editing (all input is applied
+    // by TerminalWorkspace's inline editor), but the operator still sees a
+    // caret at the editing position of the prompt line.
+    void paintEvent(QPaintEvent* event) override {
+        QPlainTextEdit::paintEvent(event);
+        // Draw the caret only while the editing cursor is parked on the
+        // trailing prompt line; a selection elsewhere (e.g. Ctrl+A copy or a
+        // drag-selected scrollback region) must not also show a typing caret.
+        if (!hasFocus() || !document()->lastBlock().isValid() ||
+            textCursor().block() != document()->lastBlock()) {
+            return;
+        }
+        QPainter painter(viewport());
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(palette().color(QPalette::Text));
+        const QRect r = cursorRect();
+        const int caretWidth = 2;
+        painter.drawRect(QRect(r.left(), r.top(), caretWidth, r.height()));
+    }
+
+    void inputMethodEvent(QInputMethodEvent* event) override {
+        if (!event->commitString().isEmpty() && onCommittedText) {
+            onCommittedText(event->commitString());
+        }
+        event->accept();
+    }
+};
 
 const QStringList& builtinCommands() {
     static const QStringList kCommands{
@@ -119,26 +162,26 @@ TerminalWorkspace::TerminalWorkspace(const core::Beacon& beacon,
     }
 
     setFocusPolicy(Qt::StrongFocus);
-    setFocusProxy(m_inputEdit);
+    setFocusProxy(m_outputView);
 }
 
 void TerminalWorkspace::setupUi() {
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(10, 8, 10, 8);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(16, 12, 16, 14);
+    rootLayout->setSpacing(10);
 
     // Toolbar
     auto* toolbar = new QFrame(this);
     toolbar->setProperty("panel", QStringLiteral("surface"));
     auto* tbLayout = new QHBoxLayout(toolbar);
-    tbLayout->setContentsMargins(8, 5, 8, 5);
-    tbLayout->setSpacing(6);
+    tbLayout->setContentsMargins(10, 8, 10, 8);
+    tbLayout->setSpacing(8);
 
     m_beaconBadge = new QLabel(toolbar);
     m_beaconBadge->setObjectName(QStringLiteral("terminalBeaconBadge"));
     m_beaconBadge->setStyleSheet(QStringLiteral(
-        "QLabel { background-color: #F1F3F6; border: 1px solid #E5E7EB; border-radius: 4px; "
-        "padding: 2px 8px; color: #111827; font-weight: 600; }"));
+        "QLabel { background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 12px; "
+        "padding: 3px 10px; color: #1D4ED8; font-weight: 600; }"));
     tbLayout->addWidget(m_beaconBadge);
 
     tbLayout->addStretch(1);
@@ -146,7 +189,7 @@ void TerminalWorkspace::setupUi() {
     m_themeToggleBtn = new QToolButton(toolbar);
     m_themeToggleBtn->setObjectName(QStringLiteral("terminalThemeToggleBtn"));
     m_themeToggleBtn->setCheckable(true);
-    m_themeToggleBtn->setFixedHeight(26);
+    m_themeToggleBtn->setFixedHeight(30);
     m_themeToggleBtn->setText(tr("浅色终端"));
     m_themeToggleBtn->setToolTip(tr("切换浅色纸面 / 暗色石板终端主题"));
     connect(m_themeToggleBtn, &QToolButton::toggled, this, [this](bool checked) {
@@ -157,7 +200,7 @@ void TerminalWorkspace::setupUi() {
     m_searchToggleBtn = new QToolButton(toolbar);
     m_searchToggleBtn->setObjectName(QStringLiteral("terminalSearchToggleBtn"));
     m_searchToggleBtn->setCheckable(true);
-    m_searchToggleBtn->setFixedHeight(26);
+    m_searchToggleBtn->setFixedHeight(30);
     m_searchToggleBtn->setIcon(theme::svgIcon(QStringLiteral("search"), theme::Tokens::textSecondary, 14));
     m_searchToggleBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_searchToggleBtn->setText(tr("搜索 (Ctrl+F)"));
@@ -166,13 +209,13 @@ void TerminalWorkspace::setupUi() {
 
     m_clearBtn = new QPushButton(tr("清空"), toolbar);
     m_clearBtn->setObjectName(QStringLiteral("terminalClearBtn"));
-    m_clearBtn->setFixedHeight(26);
+    m_clearBtn->setFixedHeight(30);
     connect(m_clearBtn, &QPushButton::clicked, this, &TerminalWorkspace::clearOutput);
     tbLayout->addWidget(m_clearBtn);
 
     m_exportBtn = new QPushButton(tr("导出日志"), toolbar);
     m_exportBtn->setObjectName(QStringLiteral("terminalExportBtn"));
-    m_exportBtn->setFixedHeight(26);
+    m_exportBtn->setFixedHeight(30);
     connect(m_exportBtn, &QPushButton::clicked, this, &TerminalWorkspace::exportLog);
     tbLayout->addWidget(m_exportBtn);
 
@@ -183,8 +226,8 @@ void TerminalWorkspace::setupUi() {
     m_searchBar->setObjectName(QStringLiteral("terminalSearchBar"));
     m_searchBar->setProperty("panel", QStringLiteral("surface"));
     auto* searchLayout = new QHBoxLayout(m_searchBar);
-    searchLayout->setContentsMargins(8, 4, 8, 4);
-    searchLayout->setSpacing(6);
+    searchLayout->setContentsMargins(10, 6, 10, 6);
+    searchLayout->setSpacing(8);
 
     m_searchEdit = new QLineEdit(m_searchBar);
     m_searchEdit->setObjectName(QStringLiteral("terminalSearchEdit"));
@@ -222,64 +265,33 @@ void TerminalWorkspace::setupUi() {
     connect(m_searchCloseBtn, &QToolButton::clicked, this, [this]() {
         m_searchBar->hide();
         m_searchToggleBtn->setChecked(false);
-        m_inputEdit->setFocus();
+        if (m_outputView) {
+            m_outputView->setFocus();
+        }
     });
     searchLayout->addWidget(m_searchCloseBtn);
 
     m_searchBar->hide();
     rootLayout->addWidget(m_searchBar);
 
-    // Output view
-    m_outputView = new QPlainTextEdit(this);
+    // Console surface. It is read-only for typed edits: the only mutable part
+    // is the trailing prompt line, which this workspace renders and advances
+    // itself (renderInputLine / handleConsoleKeyPress).
+    auto* consoleView = new ConsoleView(this);
+    consoleView->onCommittedText = [this](const QString& text) { insertInputText(text); };
+    m_outputView = consoleView;
     m_outputView->setObjectName(QStringLiteral("terminalOutputView"));
     m_outputView->setReadOnly(true);
     m_outputView->setUndoRedoEnabled(false);
     m_outputView->setMaximumBlockCount(kMaxOutputBlocks);
     m_outputView->setFont(theme::Tokens::monoFont());
     m_outputView->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    m_outputView->setFocusPolicy(Qt::StrongFocus);
+    m_outputView->setCursorWidth(2);
+    m_outputView->setContextMenuPolicy(Qt::DefaultContextMenu);
+    m_outputView->installEventFilter(this);
+    m_outputView->viewport()->installEventFilter(this);
     rootLayout->addWidget(m_outputView, 1);
-
-    // Input bar
-    auto* inputFrame = new QFrame(this);
-    inputFrame->setProperty("panel", QStringLiteral("surface"));
-    auto* inputLayout = new QHBoxLayout(inputFrame);
-    inputLayout->setContentsMargins(8, 5, 8, 5);
-    inputLayout->setSpacing(6);
-
-    m_promptLabel = new QLabel(inputFrame);
-    m_promptLabel->setObjectName(QStringLiteral("terminalPromptLabel"));
-    m_promptLabel->setFont(theme::Tokens::monoFont());
-    m_promptLabel->setStyleSheet(QStringLiteral("color: #2563EB; font-weight: 600;"));
-    inputLayout->addWidget(m_promptLabel);
-
-    m_inputEdit = new QLineEdit(inputFrame);
-    m_inputEdit->setObjectName(QStringLiteral("terminalInputEdit"));
-    m_inputEdit->setFont(theme::Tokens::monoFont());
-    m_inputEdit->setPlaceholderText(tr("输入命令 (Enter 发送，↑/↓ 历史，Tab/输入自动补全)..."));
-    m_inputEdit->installEventFilter(this);
-
-    auto* completerModel = new QStringListModel(builtinCommands(), this);
-    m_completer = new QCompleter(completerModel, this);
-    m_completer->setCaseSensitivity(Qt::CaseInsensitive);
-    m_completer->setFilterMode(Qt::MatchStartsWith);
-    m_completer->setCompletionMode(QCompleter::PopupCompletion);
-    m_inputEdit->setCompleter(m_completer);
-
-    connect(m_inputEdit, &QLineEdit::returnPressed, this, [this]() {
-        submitCommand(m_inputEdit->text());
-    });
-    inputLayout->addWidget(m_inputEdit, 1);
-
-    m_sendBtn = new QPushButton(tr("发送"), inputFrame);
-    m_sendBtn->setObjectName(QStringLiteral("terminalSendBtn"));
-    m_sendBtn->setProperty("variant", QStringLiteral("primary"));
-    m_sendBtn->setFixedHeight(28);
-    connect(m_sendBtn, &QPushButton::clicked, this, [this]() {
-        submitCommand(m_inputEdit->text());
-    });
-    inputLayout->addWidget(m_sendBtn);
-
-    rootLayout->addWidget(inputFrame);
 
     m_findShortcut = new QShortcut(QKeySequence::Find, this);
     m_findShortcut->setContext(Qt::WidgetWithChildrenShortcut);
@@ -303,8 +315,12 @@ void TerminalWorkspace::updateBeaconBadge() {
     if (m_beaconBadge) {
         m_beaconBadge->setText(QStringLiteral("%1 / %2@%3").arg(host, user, ip));
     }
-    if (m_promptLabel) {
-        m_promptLabel->setText(QStringLiteral("%1>").arg(host));
+    const QString prompt = QStringLiteral("%1> ").arg(host);
+    if (prompt != m_promptText) {
+        m_promptText = prompt;
+        removeInputLine();
+        renderInputLine();
+        syncConsoleCursor();
     }
 }
 
@@ -379,7 +395,7 @@ void TerminalWorkspace::applyTheme() {
 
         m_outputView->setStyleSheet(QStringLiteral(
             "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; "
-            "border-radius: 6px; padding: 6px 8px; selection-background-color: %4; selection-color: %2; }")
+            "border-radius: 10px; padding: 10px 12px; selection-background-color: %4; selection-color: %2; }")
                                         .arg(bg.name(), fg.name(), border, selBg));
 
         // Re-tint already rendered non-stdout fragments to match the active theme.
@@ -449,7 +465,7 @@ QStringList TerminalWorkspace::commandHistory() const {
 }
 
 QString TerminalWorkspace::currentInputText() const {
-    return m_inputEdit ? m_inputEdit->text() : QString();
+    return m_inputBuffer;
 }
 
 void TerminalWorkspace::appendOutput(const QString& text, const QString& kind) {
@@ -517,6 +533,10 @@ void TerminalWorkspace::flushOutputNow() {
     QScrollBar* sb = m_outputView->verticalScrollBar();
     const bool atBottom = !sb || (sb->value() >= sb->maximum() - 4);
 
+    // New console output must appear ABOVE the prompt line, never below it.
+    // Drop the trailing prompt block, append the output, then re-render the
+    // prompt as the new last line.
+    removeInputLine();
     QTextCursor cursor(m_outputView->document());
     cursor.movePosition(QTextCursor::End);
     cursor.beginEditBlock();
@@ -532,6 +552,8 @@ void TerminalWorkspace::flushOutputNow() {
         cursor.insertText(chunk.text, fmt);
     }
     cursor.endEditBlock();
+    renderInputLine();
+    syncConsoleCursor();
 
     if (atBottom && sb) {
         sb->setValue(sb->maximum());
@@ -541,6 +563,14 @@ void TerminalWorkspace::flushOutputNow() {
 void TerminalWorkspace::submitCommand(const QString& cmd) {
     const QString trimmed = cmd.trimmed();
     if (trimmed.isEmpty()) {
+        // An empty Enter only opens a fresh prompt line.
+        m_inputBuffer.clear();
+        m_inputCursor = 0;
+        m_tabPrefix.clear();
+        m_tabIndex = -1;
+        removeInputLine();
+        renderInputLine();
+        syncConsoleCursor();
         return;
     }
 
@@ -552,59 +582,62 @@ void TerminalWorkspace::submitCommand(const QString& cmd) {
     }
     m_historyIndex = m_history.size();
     m_historyDraft.clear();
-
-    if (m_inputEdit) {
-        m_inputEdit->clear();
-    }
+    m_inputBuffer.clear();
+    m_inputCursor = 0;
+    m_tabPrefix.clear();
+    m_tabIndex = -1;
 
     const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
     const QString host = m_beacon.hostname.isEmpty() ? m_beacon.id : m_beacon.hostname;
+    // The prompt line that was being edited becomes the echoed command. No
+    // extra blank line is emitted: a real shell overwrites its prompt with the
+    // command it received, and the next output starts on the following line.
+    removeInputLine();
+    renderInputLine();
+    syncConsoleCursor();
     appendOutput(QStringLiteral("[%1] %2> %3").arg(ts, host, trimmed), QStringLiteral("command"));
 
-    if (!m_api || m_beacon.id.isEmpty()) {
-        return;
+    if (m_api && !m_beacon.id.isEmpty()) {
+        const QString defaultShell =
+            (!m_beacon.os.isEmpty() && !m_beacon.os.startsWith(QStringLiteral("win"), Qt::CaseInsensitive))
+                ? QStringLiteral("/bin/sh")
+                : QStringLiteral("cmd.exe");
+        const QJsonObject payload{
+            {QStringLiteral("command"), trimmed},
+            {QStringLiteral("shell"), defaultShell},
+        };
+        const QString beaconId = m_beacon.id;
+        QPointer<TerminalWorkspace> guard(this);
+        m_api->postJson(
+            QStringLiteral("/agents/%1/command").arg(beaconId),
+            payload,
+            [guard](const QByteArray&, int status, const QString& err) {
+                if (!guard) {
+                    return;
+                }
+                if (!err.isEmpty() || status < 200 || status >= 300) {
+                    const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
+                    guard->appendOutput(tr("[错误] 命令下发失败: %1").arg(reason), QStringLiteral("error"));
+                }
+            });
     }
-
-    const QString defaultShell =
-        (!m_beacon.os.isEmpty() && !m_beacon.os.startsWith(QStringLiteral("win"), Qt::CaseInsensitive))
-            ? QStringLiteral("/bin/sh")
-            : QStringLiteral("cmd.exe");
-    const QJsonObject payload{
-        {QStringLiteral("command"), trimmed},
-        {QStringLiteral("shell"), defaultShell},
-    };
-
-    QPointer<TerminalWorkspace> guard(this);
-    m_api->postJson(
-        QStringLiteral("/agents/%1/command").arg(m_beacon.id),
-        payload,
-        [guard](const QByteArray&, int status, const QString& err) {
-            if (!guard) {
-                return;
-            }
-            if (!err.isEmpty() || status < 200 || status >= 300) {
-                const QString reason = err.isEmpty() ? tr("HTTP %1").arg(status) : err;
-                guard->appendOutput(tr("[错误] 命令下发失败: %1").arg(reason), QStringLiteral("error"));
-            }
-        });
 }
 
 void TerminalWorkspace::navigateHistoryUp() {
-    if (!m_inputEdit || m_history.isEmpty()) {
+    if (m_history.isEmpty()) {
         return;
     }
     if (m_historyIndex >= m_history.size()) {
-        m_historyDraft = m_inputEdit->text();
+        m_historyDraft = m_inputBuffer;
         m_historyIndex = m_history.size() - 1;
     } else if (m_historyIndex > 0) {
         --m_historyIndex;
     }
-    m_inputEdit->setText(m_history.at(m_historyIndex));
-    m_inputEdit->end(false);
+    setInputBuffer(m_history.at(m_historyIndex));
 }
 
 void TerminalWorkspace::navigateHistoryDown() {
-    if (!m_inputEdit || m_history.isEmpty()) {
+    if (m_history.isEmpty()) {
         return;
     }
     if (m_historyIndex >= m_history.size()) {
@@ -613,11 +646,10 @@ void TerminalWorkspace::navigateHistoryDown() {
     ++m_historyIndex;
     if (m_historyIndex >= m_history.size()) {
         m_historyIndex = m_history.size();
-        m_inputEdit->setText(m_historyDraft);
+        setInputBuffer(m_historyDraft);
     } else {
-        m_inputEdit->setText(m_history.at(m_historyIndex));
+        setInputBuffer(m_history.at(m_historyIndex));
     }
-    m_inputEdit->end(false);
 }
 
 void TerminalWorkspace::clearOutput() {
@@ -628,6 +660,8 @@ void TerminalWorkspace::clearOutput() {
     m_pendingLineCount = 0;
     if (m_outputView) {
         m_outputView->clear();
+        renderInputLine();
+        syncConsoleCursor();
     }
 }
 
@@ -659,7 +693,7 @@ bool TerminalWorkspace::exportLogToFile(const QString& filePath, QString* errorO
 void TerminalWorkspace::exportLog() {
     const QString host = m_beacon.hostname.isEmpty() ? m_beacon.id : m_beacon.hostname;
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    const QString suggestedName = QStringLiteral("sovereign-%1-%2.log").arg(host, stamp);
+    const QString suggestedName = QStringLiteral("zshell-%1-%2.log").arg(host, stamp);
 
     const QString path = QFileDialog::getSaveFileName(
         this,
@@ -688,8 +722,8 @@ void TerminalWorkspace::toggleSearchBar() {
     if (showBar && m_searchEdit) {
         m_searchEdit->setFocus();
         m_searchEdit->selectAll();
-    } else if (m_inputEdit) {
-        m_inputEdit->setFocus();
+    } else if (m_outputView) {
+        m_outputView->setFocus();
     }
 }
 
@@ -731,54 +765,380 @@ void TerminalWorkspace::findText(bool backward) {
     }
 }
 
-bool TerminalWorkspace::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_inputEdit && event->type() == QEvent::KeyPress) {
-        auto* ke = static_cast<QKeyEvent*>(event);
-        const bool popupVisible =
-            m_completer && m_completer->popup() && m_completer->popup()->isVisible();
-        if (ke->key() == Qt::Key_Tab && m_completer) {
-            if (popupVisible) {
-                const QModelIndex idx = m_completer->popup()->currentIndex();
-                const QString completion = idx.isValid()
-                    ? idx.data(m_completer->completionRole()).toString()
-                    : m_completer->currentCompletion();
-                if (!completion.isEmpty()) {
-                    m_inputEdit->setText(completion);
-                }
-                m_completer->popup()->hide();
-            } else {
-                m_completer->setCompletionPrefix(m_inputEdit->text());
-                const int count = m_completer->completionCount();
-                if (count == 1) {
-                    m_inputEdit->setText(m_completer->currentCompletion());
-                } else if (count > 1) {
-                    m_completer->complete();
-                    if (m_completer->popup() && m_completer->completionModel() &&
-                        m_completer->completionModel()->rowCount() > 0) {
-                        m_completer->popup()->setCurrentIndex(
-                            m_completer->completionModel()->index(0, 0));
-                    }
-                }
+// ── Inline console editing ────────────────────────────────────────────────
+//
+// The prompt and the text being typed are part of the console document's last
+// block. Nothing below the terminal is used for input.
+
+void TerminalWorkspace::removeInputLine() {
+    if (!m_outputView) {
+        return;
+    }
+    QTextDocument* doc = m_outputView->document();
+    // The prompt line is always the last block. Clear only that block's text
+    // (leaving the empty final block), so preceding output is never touched.
+    QTextCursor cursor(doc->lastBlock());
+    cursor.movePosition(QTextCursor::StartOfBlock);
+    cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+    cursor.removeSelectedText();
+}
+
+void TerminalWorkspace::renderInputLine() {
+    if (!m_outputView) {
+        return;
+    }
+    QTextDocument* doc = m_outputView->document();
+    QTextCursor cursor(doc);
+    cursor.movePosition(QTextCursor::End);
+
+    // Output without a trailing newline leaves text in the final block: the
+    // prompt starts on its own fresh line below it.
+    if (!doc->lastBlock().text().isEmpty()) {
+        cursor.insertBlock();
+    }
+
+    QTextCharFormat promptFmt;
+    promptFmt.setForeground(m_theme == TerminalTheme::DarkSlate
+                                ? QColor(QStringLiteral("#60A5FA"))
+                                : theme::Tokens::accent);
+    promptFmt.setFontWeight(QFont::DemiBold);
+    promptFmt.setProperty(kKindFormatProperty, static_cast<int>(ChunkKind::Command));
+    cursor.insertText(m_promptText, promptFmt);
+
+    QTextCharFormat inputFmt;
+    inputFmt.setFontWeight(QFont::Normal);
+    cursor.insertText(m_inputBuffer, inputFmt);
+}
+
+void TerminalWorkspace::syncConsoleCursor() {
+    if (!m_outputView) {
+        return;
+    }
+    QTextDocument* doc = m_outputView->document();
+    QTextBlock last = doc->lastBlock();
+    const int cursorPos = last.position() + m_promptText.size() + qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+    QTextCursor c = m_outputView->textCursor();
+    c.setPosition(qBound(0, cursorPos, doc->characterCount() - 1));
+    m_outputView->setTextCursor(c);
+    m_outputView->ensureCursorVisible();
+}
+
+void TerminalWorkspace::setInputBuffer(const QString& text) {
+    m_inputBuffer = text;
+    m_inputCursor = static_cast<int>(text.size());
+    m_tabPrefix.clear();
+    m_tabIndex = -1;
+    removeInputLine();
+    renderInputLine();
+    syncConsoleCursor();
+}
+
+void TerminalWorkspace::insertInputText(const QString& text) {
+    if (text.isEmpty()) {
+        return;
+    }
+    QString cleaned = text;
+    cleaned.remove(QLatin1Char('\r'));
+    cleaned.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    m_tabPrefix.clear();
+    m_tabIndex = -1;
+    const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+    m_inputBuffer.insert(pos, cleaned);
+    m_inputCursor = pos + static_cast<int>(cleaned.size());
+    removeInputLine();
+    renderInputLine();
+    syncConsoleCursor();
+}
+
+void TerminalWorkspace::handleInlineTab(bool backward) {
+    // Completion applies to the command word (first token); arguments already
+    // typed after it are kept.
+    const QString trimmedStart = m_inputBuffer.trimmed();
+    if (trimmedStart.isEmpty()) {
+        return;
+    }
+    const qsizetype sp = trimmedStart.indexOf(QLatin1Char(' '));
+    const QString word = sp >= 0 ? trimmedStart.left(sp) : trimmedStart;
+    const QString args = sp >= 0 ? trimmedStart.mid(sp) : QString();
+    const int lead = static_cast<int>(m_inputBuffer.indexOf(trimmedStart.at(0)));
+
+    auto candidatesFor = [](const QString& prefix) {
+        QStringList out;
+        for (const QString& cmd : builtinCommands()) {
+            if (cmd.startsWith(prefix, Qt::CaseInsensitive)) {
+                out.append(cmd);
             }
+        }
+        return out;
+    };
+
+    // Repeated Tab cycles through the matches for the originally typed prefix;
+    // as soon as the command word is edited by hand, completion starts over.
+    QString prefix = word;
+    int index = 0;
+    if (m_tabIndex >= 0 && !m_tabPrefix.isEmpty()) {
+        const QStringList prior = candidatesFor(m_tabPrefix);
+        if (m_tabIndex < prior.size() && word == prior.at(m_tabIndex)) {
+            prefix = m_tabPrefix;
+            index = (m_tabIndex + (backward ? static_cast<int>(prior.size()) - 1 : 1)) % static_cast<int>(prior.size());
+        }
+    }
+    const QStringList candidates = candidatesFor(prefix);
+    if (candidates.isEmpty()) {
+        m_tabIndex = -1;
+        return;
+    }
+    m_tabPrefix = prefix;
+    m_tabIndex = index;
+    const QString chosen = candidates.at(index);
+    m_inputBuffer = QString(lead, QLatin1Char(' ')) + chosen + args;
+    m_inputCursor = static_cast<int>(lead + chosen.size());
+    removeInputLine();
+    renderInputLine();
+    syncConsoleCursor();
+}
+
+bool TerminalWorkspace::handleConsoleKeyPress(QKeyEvent* event) {
+    if (!event) {
+        return false;
+    }
+    const int key = event->key();
+    const Qt::KeyboardModifiers mods = event->modifiers();
+    const bool ctrl = mods.testFlag(Qt::ControlModifier);
+    const bool alt = mods.testFlag(Qt::AltModifier);
+    const bool shift = mods.testFlag(Qt::ShiftModifier);
+    const bool plain = !ctrl && !alt;
+
+    // Clipboard: Ctrl+C copies the selected output (or cancels the current
+    // input when nothing is selected), Ctrl+V pastes into the prompt line,
+    // Ctrl+X cuts the selected input text. Ctrl+A selects the whole output for
+    // copying, as in a native console.
+    if (ctrl && key == Qt::Key_C) {
+        QTextCursor sel = m_outputView ? m_outputView->textCursor() : QTextCursor();
+        if (sel.hasSelection()) {
+            if (QClipboard* cb = QGuiApplication::clipboard()) {
+                cb->setText(sel.selectedText());
+            }
+        } else {
+            m_inputBuffer.clear();
+            m_inputCursor = 0;
+            removeInputLine();
+            renderInputLine();
+            syncConsoleCursor();
+        }
+        return true;
+    }
+    if (ctrl && key == Qt::Key_V) {
+        if (QClipboard* cb = QGuiApplication::clipboard()) {
+            insertInputText(cb->text());
+        }
+        return true;
+    }
+    if (ctrl && key == Qt::Key_X) {
+        const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+        // Cut the selection in the prompt line, if any.
+        QTextCursor sel = m_outputView->textCursor();
+        const int promptStart = m_outputView->document()->lastBlock().position() + static_cast<int>(m_promptText.size());
+        if (sel.hasSelection()) {
+            const int a = qMax(promptStart, qMin(sel.selectionStart(), sel.selectionEnd()));
+            const int b = qMax(promptStart, qMax(sel.selectionStart(), sel.selectionEnd()));
+            const int start = a - promptStart;
+            const int end = b - promptStart;
+            if (end > start && start >= 0 && end <= static_cast<int>(m_inputBuffer.size())) {
+                if (QClipboard* cb = QGuiApplication::clipboard()) {
+                    cb->setText(m_inputBuffer.mid(start, end - start));
+                }
+                m_inputBuffer.remove(start, end - start);
+                m_inputCursor = qMin(pos, start);
+                removeInputLine();
+                renderInputLine();
+                syncConsoleCursor();
+                return true;
+            }
+        }
+        if (pos > 0 && pos <= static_cast<int>(m_inputBuffer.size())) {
+            if (QClipboard* cb = QGuiApplication::clipboard()) {
+                cb->setText(m_inputBuffer.left(pos));
+            }
+            m_inputBuffer.remove(0, pos);
+            m_inputCursor = 0;
+            removeInputLine();
+            renderInputLine();
+            syncConsoleCursor();
+        }
+        return true;
+    }
+    if (ctrl && key == Qt::Key_A) {
+        QTextCursor c(m_outputView->document());
+        c.select(QTextCursor::Document);
+        m_outputView->setTextCursor(c);
+        return true;
+    }
+    if (ctrl && key == Qt::Key_U) {
+        m_inputBuffer.clear();
+        m_inputCursor = 0;
+        removeInputLine();
+        renderInputLine();
+        syncConsoleCursor();
+        return true;
+    }
+    if (ctrl && key == Qt::Key_K) {
+        const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+        m_inputBuffer.truncate(pos);
+        removeInputLine();
+        renderInputLine();
+        syncConsoleCursor();
+        return true;
+    }
+    // Other Ctrl/Alt chords stay with the standard shortcuts (Ctrl+F search,
+    // Ctrl+C/Q copy/quit at application level where applicable).
+    if (ctrl && key != Qt::Key_Backspace && key != Qt::Key_Delete && key != Qt::Key_Left && key != Qt::Key_Right &&
+        key != Qt::Key_Home && key != Qt::Key_End) {
+        return false;
+    }
+    if (alt) {
+        return false;
+    }
+
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+        if (!plain) {
+            return false;
+        }
+        submitCommand(m_inputBuffer);
+        return true;
+    }
+    if (key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+        if (shift || key == Qt::Key_Backtab) {
+            handleInlineTab(true);
+        } else if (mods == Qt::NoModifier) {
+            handleInlineTab(false);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    if (key == Qt::Key_Backspace) {
+        const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+        if (pos > 0) {
+            m_inputBuffer.remove(pos - 1, 1);
+            m_inputCursor = pos - 1;
+            m_tabPrefix.clear();
+            m_tabIndex = -1;
+            removeInputLine();
+            renderInputLine();
+            syncConsoleCursor();
+        }
+        return true;
+    }
+    if (key == Qt::Key_Delete) {
+        const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+        if (pos < static_cast<int>(m_inputBuffer.size())) {
+            m_inputBuffer.remove(pos, 1);
+            m_tabPrefix.clear();
+            m_tabIndex = -1;
+            removeInputLine();
+            renderInputLine();
+            syncConsoleCursor();
+        }
+        return true;
+    }
+    if (key == Qt::Key_Left) {
+        m_inputCursor = qMax(0, m_inputCursor - 1);
+        syncConsoleCursor();
+        return true;
+    }
+    if (key == Qt::Key_Right) {
+        m_inputCursor = qMin(static_cast<int>(m_inputBuffer.size()), m_inputCursor + 1);
+        syncConsoleCursor();
+        return true;
+    }
+    if (key == Qt::Key_Home) {
+        m_inputCursor = 0;
+        syncConsoleCursor();
+        return true;
+    }
+    if (key == Qt::Key_End) {
+        m_inputCursor = static_cast<int>(m_inputBuffer.size());
+        syncConsoleCursor();
+        return true;
+    }
+    if (key == Qt::Key_Up) {
+        navigateHistoryUp();
+        return true;
+    }
+    if (key == Qt::Key_Down) {
+        navigateHistoryDown();
+        return true;
+    }
+    if (key == Qt::Key_Escape) {
+        // Restore the output surface's normal copy selection cursor.
+        QTextCursor c(m_outputView->document());
+        c.clearSelection();
+        m_outputView->setTextCursor(c);
+        return true;
+    }
+    if (key == Qt::Key_PageUp || key == Qt::Key_PageDown) {
+        return false; // let QPlainTextEdit scroll the scrollback
+    }
+
+    // Printable text (including IME-composed text via insertInputText).
+    const QString typed = event->text();
+    if (!typed.isEmpty()) {
+        bool printable = true;
+        for (const QChar ch : typed) {
+            if (ch.category() == QChar::Other_Control) {
+                printable = false;
+                break;
+            }
+        }
+        if (printable) {
+            m_tabPrefix.clear();
+            m_tabIndex = -1;
+            const int pos = qBound(0, m_inputCursor, static_cast<int>(m_inputBuffer.size()));
+            m_inputBuffer.insert(pos, typed);
+            m_inputCursor = pos + static_cast<int>(typed.size());
+            removeInputLine();
+            renderInputLine();
+            syncConsoleCursor();
             return true;
         }
-        if (!popupVisible) {
-            if (ke->key() == Qt::Key_Up) {
-                navigateHistoryUp();
-                return true;
-            }
-            if (ke->key() == Qt::Key_Down) {
-                navigateHistoryDown();
-                return true;
-            }
+    }
+    return false;
+}
+
+bool TerminalWorkspace::eventFilter(QObject* watched, QEvent* event) {
+    QWidget* outputViewport = (m_outputView && m_outputView->viewport()) ? m_outputView->viewport() : nullptr;
+    if (watched == m_outputView && event->type() == QEvent::KeyPress) {
+        // All typing happens directly in the console surface: no separate
+        // bottom input widget receives focus or keyboard events.
+        return handleConsoleKeyPress(static_cast<QKeyEvent*>(event));
+    }
+    if (watched == m_outputView && event->type() == QEvent::InputMethod) {
+        auto* ime = static_cast<QInputMethodEvent*>(event);
+        if (!ime->commitString().isEmpty()) {
+            insertInputText(ime->commitString());
         }
-    } else if (watched == m_searchEdit && event->type() == QEvent::KeyPress) {
+        return true;
+    }
+    if (outputViewport && watched == outputViewport && event->type() == QEvent::MouseButtonPress) {
+        // Click inside the console to type there; drag-selection of scrollback
+        // still works for copying.
+        if (m_outputView) {
+            m_outputView->setFocus(Qt::MouseFocusReason);
+        }
+        return false;
+    }
+    if (watched == m_outputView && event->type() == QEvent::FocusIn) {
+        syncConsoleCursor();
+        return false;
+    }
+    if (watched == m_searchEdit && event->type() == QEvent::KeyPress) {
         auto* ke = static_cast<QKeyEvent*>(event);
         if (ke->key() == Qt::Key_Escape) {
             m_searchBar->hide();
             m_searchToggleBtn->setChecked(false);
-            if (m_inputEdit) {
-                m_inputEdit->setFocus();
+            if (m_outputView) {
+                m_outputView->setFocus();
             }
             return true;
         }
@@ -873,4 +1233,4 @@ void TerminalWorkspace::onBeaconUpserted(const core::Beacon& beacon) {
     }
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

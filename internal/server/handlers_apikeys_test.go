@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 func postAPIKey(t *testing.T, s *Server, username, role string, userID uint, body string) *httptest.ResponseRecorder {

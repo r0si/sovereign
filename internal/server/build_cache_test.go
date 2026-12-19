@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 func cacheTestKey(ch byte) string { return strings.Repeat(string(ch), 64) }
@@ -705,12 +705,12 @@ func TestBuildContextWithBuildSlotWaitCancellation(t *testing.T) {
 
 func BenchmarkGenerateCacheKey(b *testing.B) {
 	cfg := &payload.ImplantConfig{
-		C2URL:                   "https://primary.example.com:8443",
-		Protocol:                "https",
-		BeaconURI:               "/updates",
-		Method:                  "POST",
-		Modules:                 []string{"collection", "credentials"},
-		MalleableRequestHeaders: map[string]string{"X-Client": "agent", "X-Channel": "stable"},
+		C2URL:               "https://primary.example.com:8443",
+		Protocol:            "https",
+		BeaconURI:           "/updates",
+		Method:              "POST",
+		Modules:             []string{"collection", "credentials"},
+		ContentLengthJitter: 256,
 	}
 	b.ReportAllocs()
 	for b.Loop() {

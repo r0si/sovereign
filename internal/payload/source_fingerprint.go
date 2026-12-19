@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/winproc"
+	"github.com/r0si/zshell/pkg/winproc"
 )
 
 const (
@@ -86,7 +86,7 @@ func sourceFingerprint(filesystems ...fs.FS) (string, error) {
 // go.mod/go.sum order. A missing file has its own literal marker; other read
 // failures make the fingerprint unavailable.
 func ModuleGraphFingerprint() string {
-	root, err := sovereignModuleRoot()
+	root, err := zshellModuleRoot()
 	if err != nil {
 		return fingerprintUnavailable
 	}

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // TestFrontendAPIPathsExist checks the paths the console actually calls against the routes the

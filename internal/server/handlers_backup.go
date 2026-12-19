@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 type backupEntry struct {
@@ -119,7 +119,7 @@ func writeRestoredDB(src io.Reader, dbPath string) error {
 		return fmt.Errorf("prepare database directory: %w", err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".sovereign-restore-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".zshell-restore-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}

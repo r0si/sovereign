@@ -11,7 +11,7 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 ListenerDialog::ListenerDialog(QWidget* parent)
     : QDialog(parent) {
@@ -47,6 +47,7 @@ void ListenerDialog::setupUi() {
         QStringLiteral("quic"),
         QStringLiteral("ssh"),
         QStringLiteral("icmp"),
+        QStringLiteral("mqtt"),
     });
     m_protocolCombo->setCurrentText(QStringLiteral("https"));
     form->addRow(tr("协议"), m_protocolCombo);
@@ -64,19 +65,13 @@ void ListenerDialog::setupUi() {
     m_portSpin->setFont(theme::Tokens::monoFont(9.5));
     form->addRow(tr("端口"), m_portSpin);
 
-    m_profileCombo = new QComboBox(this);
-    m_profileCombo->setObjectName(QStringLiteral("listenerProfileCombo"));
-    m_profileCombo->setEditable(true);
-    m_profileCombo->addItem(QString());
-    form->addRow(tr("Malleable Profile"), m_profileCombo);
-
     root->addLayout(form);
 
     m_errorLabel = new QLabel(this);
     m_errorLabel->setObjectName(QStringLiteral("listenerErrorLabel"));
     m_errorLabel->setStyleSheet(QStringLiteral(
         "background-color: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; "
-        "border-radius: 4px; padding: 6px 8px;"));
+        "border-radius: 8px; padding: 8px 10px;"));
     m_errorLabel->setWordWrap(true);
     m_errorLabel->hide();
     root->addWidget(m_errorLabel);
@@ -97,16 +92,9 @@ void ListenerDialog::setupUi() {
         else if (proto == QLatin1String("h2c")) m_portSpin->setValue(8080);
         else if (proto == QLatin1String("quic")) m_portSpin->setValue(4433);
         else if (proto == QLatin1String("ssh")) m_portSpin->setValue(2222);
+        else if (proto == QLatin1String("mqtt")) m_portSpin->setValue(1883);
         else if (proto == QLatin1String("udp") || proto == QLatin1String("icmp")) m_portSpin->setValue(0);
     });
-}
-
-void ListenerDialog::setAvailableProfiles(const QStringList& profiles) {
-    const QString current = m_profileCombo->currentText();
-    m_profileCombo->clear();
-    m_profileCombo->addItem(QString());
-    m_profileCombo->addItems(profiles);
-    m_profileCombo->setCurrentText(current);
 }
 
 bool ListenerDialog::validateListenerInput(const QString& name,
@@ -145,10 +133,6 @@ int ListenerDialog::port() const {
     return m_portSpin->value();
 }
 
-QString ListenerDialog::profile() const {
-    return m_profileCombo->currentText().trimmed();
-}
-
 QJsonObject ListenerDialog::requestPayload() const {
     const QString proto = protocol();
     QJsonObject obj{
@@ -158,11 +142,6 @@ QJsonObject ListenerDialog::requestPayload() const {
         {QStringLiteral("host"), host()},
         {QStringLiteral("port"), port()},
     };
-    const QString prof = profile();
-    if (!prof.isEmpty()) {
-        obj.insert(QStringLiteral("profile"), prof);
-        obj.insert(QStringLiteral("malleable_profile"), prof);
-    }
     return obj;
 }
 
@@ -177,4 +156,4 @@ void ListenerDialog::accept() {
     QDialog::accept();
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

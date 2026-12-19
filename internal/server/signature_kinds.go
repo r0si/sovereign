@@ -1,7 +1,7 @@
 package server
 
 import (
-	"github.com/r0si/sovereign/internal/auditchain"
+	"github.com/r0si/zshell/internal/auditchain"
 )
 
 // The objects this system calls a "signature", named so a response can say which one it means.

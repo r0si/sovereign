@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDockWidget>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,7 +14,6 @@
 #include <QStandardItem>
 #include <QStandardItemModel>
 #include <QStandardPaths>
-#include <QTabWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -28,10 +28,10 @@
 #include "net/transport_iface.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
-#include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
 #include "ui/workspaces/file_browser_workspace.h"
 #include "ui/workspaces/process_tree_workspace.h"
+#include "ui/workspaces/workspace_window.h"
 
 namespace {
 
@@ -43,7 +43,7 @@ struct RecordedRequest {
     QString contentType;
 };
 
-class MockFileProcessTransport : public sovereign::net::TransportIface {
+class MockFileProcessTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit MockFileProcessTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -51,9 +51,9 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
 
-    void get(const QString& path, sovereign::net::ApiCallback cb) override {
+    void get(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("GET"), path, {}, {}, {}});
         if (nextGetErrorStatus >= 400 && path.contains(QLatin1String("process-tree"))) {
             if (cb) {
@@ -86,7 +86,7 @@ public:
         }
     }
 
-    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void postJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST"), path, body, {}, QStringLiteral("application/json")});
         if (path.endsWith(QLatin1String("/transfers"))) {
             transferCommittedOffset = 0;
@@ -132,7 +132,7 @@ public:
         }
     }
 
-    void putJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void putJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("PUT"), path, body, {}, QStringLiteral("application/json")});
         if (path.contains(QLatin1String("/transfers/")) && path.endsWith(QLatin1String("/chunk"))) {
             const QJsonObject obj = body.toObject();
@@ -165,7 +165,7 @@ public:
         }
     }
 
-    void deleteReq(const QString& path, sovereign::net::ApiCallback cb) override {
+    void deleteReq(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("DELETE"), path, {}, {}, {}});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
@@ -175,7 +175,7 @@ public:
     void postRaw(const QString& path,
                  const QByteArray& data,
                  const QString& contentType,
-                 sovereign::net::ApiCallback cb) override {
+                 zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST_RAW"), path, {}, data, contentType});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true,\"data\":{}}"), 200, {});
@@ -195,7 +195,7 @@ public:
     QByteArray transferStatusResponse;
     bool deferChunkCompletion = false;
     bool resumeReturnsCompleted = true;
-    sovereign::net::ApiClient* streamClient = nullptr;
+    zshell::net::ApiClient* streamClient = nullptr;
     int nextGetErrorStatus = 0;
     qint64 transferCommittedOffset = 0;
     QList<qsizetype> uploadedChunkSizes;
@@ -205,9 +205,9 @@ private:
     QUrl m_baseUrl;
 };
 
-sovereign::core::Beacon makeBeacon(const QString& id,
+zshell::core::Beacon makeBeacon(const QString& id,
                                    const QString& hostname = QStringLiteral("WIN-APP01")) {
-    sovereign::core::Beacon b;
+    zshell::core::Beacon b;
     b.id = id;
     b.hostname = hostname;
     b.internalIp = QStringLiteral("10.10.1.5");
@@ -260,7 +260,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_tempDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -269,7 +269,7 @@ private slots:
     }
 
     void processTreeBuildsParentChildHierarchyAndHandlesOrphans() {
-        QList<sovereign::core::ProcessNode> nodes;
+        QList<zshell::core::ProcessNode> nodes;
         nodes.append({4, 0, QStringLiteral("System"), QStringLiteral("NT AUTHORITY\\SYSTEM"), QStringLiteral("amd64"), {}});
         nodes.append({100, 4, QStringLiteral("services.exe"), QStringLiteral("SYSTEM"), QStringLiteral("amd64"), QStringLiteral("C:\\Windows\\System32\\services.exe")});
         nodes.append({200, 100, QStringLiteral("svchost.exe"), QStringLiteral("LOCAL SERVICE"), QStringLiteral("amd64"), QStringLiteral("C:\\Windows\\System32\\svchost.exe")});
@@ -279,7 +279,7 @@ private slots:
         nodes.append({501, 500, QStringLiteral("cycle_b.exe"), QStringLiteral("user"), QStringLiteral("amd64"), {}});
 
         std::unique_ptr<QStandardItemModel> model(
-            sovereign::ui::ProcessTreeWorkspace::buildProcessTreeModel(nodes));
+            zshell::ui::ProcessTreeWorkspace::buildProcessTreeModel(nodes));
         QVERIFY(model != nullptr);
         QCOMPARE(countModelItems(model.get()), 7);
 
@@ -307,8 +307,8 @@ private slots:
     }
 
     void fileTreeModelSortsDirectoriesBeforeFiles() {
-        sovereign::models::FileTreeModel model;
-        QList<sovereign::core::FileEntry> entries;
+        zshell::models::FileTreeModel model;
+        QList<zshell::core::FileEntry> entries;
         entries.append({QStringLiteral("Zebra.bin"), QStringLiteral("C:\\Zebra.bin"), false, 2048, QStringLiteral("2026-01-01"), QStringLiteral("-rw-")});
         entries.append({QStringLiteral("zeta"), QStringLiteral("C:\\zeta"), true, 0, QStringLiteral("2026-01-01"), QStringLiteral("drwx")});
         entries.append({QStringLiteral("alpha.txt"), QStringLiteral("C:\\alpha.txt"), false, 512, QStringLiteral("2026-01-01"), QStringLiteral("-rw-")});
@@ -326,19 +326,19 @@ private slots:
         QCOMPARE(model.entryAt(3)->name, QStringLiteral("Zebra.bin"));
         QVERIFY(!model.entryAt(3)->isDir);
 
-        QCOMPARE(sovereign::models::FileTreeModel::formatByteSize(0), QStringLiteral("0 B"));
-        QCOMPARE(sovereign::models::FileTreeModel::formatByteSize(1536), QStringLiteral("1.5 KB"));
-        QCOMPARE(sovereign::models::FileTreeModel::formatByteSize(2LL * 1024 * 1024), QStringLiteral("2.0 MB"));
-        QCOMPARE(sovereign::models::FileTreeModel::formatByteSize(1024LL * 1024 * 1024), QStringLiteral("1.0 GB"));
+        QCOMPARE(zshell::models::FileTreeModel::formatByteSize(0), QStringLiteral("0 B"));
+        QCOMPARE(zshell::models::FileTreeModel::formatByteSize(1536), QStringLiteral("1.5 KB"));
+        QCOMPARE(zshell::models::FileTreeModel::formatByteSize(2LL * 1024 * 1024), QStringLiteral("2.0 MB"));
+        QCOMPARE(zshell::models::FileTreeModel::formatByteSize(1024LL * 1024 * 1024), QStringLiteral("1.0 GB"));
     }
 
     void processTreeWorkspaceFiltersRecursivelyAndSurfacesErrors() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockFileProcessTransport transport;
         transport.processTreeResponse = QByteArrayLiteral(
             R"({"success":true,"data":{"processes":"PID\tPPID\tUSER\tNAME\n4\t0\tSYSTEM\tSystem\n100\t4\tSYSTEM\tservices.exe\n200\t100\tSVC\tsvchost.exe\n","source":"process_tree","kind":"process_tree","collected_at":"2026-12-01T10:00:00Z"}})");
 
-        sovereign::ui::ProcessTreeWorkspace procWs(makeBeacon(QStringLiteral("b-proc")), &state, &transport);
+        zshell::ui::ProcessTreeWorkspace procWs(makeBeacon(QStringLiteral("b-proc")), &state, &transport);
 
         auto* treeView = procWs.findChild<QTreeView*>(QStringLiteral("processTreeView"));
         auto* searchEdit = procWs.findChild<QLineEdit*>(QStringLiteral("processSearchEdit"));
@@ -369,7 +369,7 @@ private slots:
     }
 
     void fileBrowserStreamsChunkedUploadAndMountsInMainWindow() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockFileProcessTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-file-mw"));
         state.setBeacons({beacon});
@@ -386,7 +386,7 @@ private slots:
             QCOMPARE(f.write(expectedBytes), expectedBytes.size());
         }
 
-        sovereign::ui::FileBrowserWorkspace fileWs(beacon, &state, &transport);
+        zshell::ui::FileBrowserWorkspace fileWs(beacon, &state, &transport);
         fileWs.uploadFileToPath(uploadSrc, QStringLiteral("C:\\Temp\\payload.bin"));
 
         QTRY_COMPARE_WITH_TIMEOUT(transport.uploadedChunkSizes.size(), 3, 2000);
@@ -395,23 +395,30 @@ private slots:
         QCOMPARE(transport.uploadedChunkSizes.at(2), qsizetype(88 * 1024));
         QCOMPARE(transport.uploadedBytes, expectedBytes);
 
-        // Verify MainWindow mounts FileBrowserWorkspace and ProcessTreeWorkspace instead of placeholders.
-        sovereign::ui::MainWindow win(&state, &transport);
+        // Verify MainWindow opens FileBrowserWorkspace and ProcessTreeWorkspace
+        // as independent top-level windows from the beacon context-menu route.
+        zshell::ui::MainWindow win(&state, &transport);
         win.sessionsView()->selectBeaconById(QStringLiteral("b-file-mw"));
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer")) == nullptr);
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("workspaceDock")) == nullptr);
 
-        auto* filesBtn = win.beaconInspector()->findChild<QPushButton*>(QStringLiteral("openFilesBtn"));
-        auto* procBtn = win.beaconInspector()->findChild<QPushButton*>(QStringLiteral("openProcessBtn"));
-        QVERIFY(filesBtn && procBtn);
+        win.openBeaconWorkspace(QStringLiteral("files"), beacon);
+        QVERIFY(win.hasWorkspaceWindow(QStringLiteral("files:b-file-mw")));
+        auto* filesWindow = win.workspaceWindow(QStringLiteral("files:b-file-mw"));
+        QVERIFY(filesWindow != nullptr);
+        QVERIFY(filesWindow->isWindow());
+        QVERIFY(filesWindow->isVisible());
+        QVERIFY(qobject_cast<zshell::ui::FileBrowserWorkspace*>(filesWindow->content()) != nullptr);
 
-        filesBtn->click();
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("files:b-file-mw")));
-        auto* tabs = win.findChild<QTabWidget*>(QStringLiteral("workspaceTabs"));
-        QVERIFY(tabs != nullptr);
-        QVERIFY(qobject_cast<sovereign::ui::FileBrowserWorkspace*>(tabs->currentWidget()) != nullptr);
-
-        procBtn->click();
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("process:b-file-mw")));
-        QVERIFY(qobject_cast<sovereign::ui::ProcessTreeWorkspace*>(tabs->currentWidget()) != nullptr);
+        win.openBeaconWorkspace(QStringLiteral("process"), beacon);
+        QVERIFY(win.hasWorkspaceWindow(QStringLiteral("process:b-file-mw")));
+        auto* processWindow = win.workspaceWindow(QStringLiteral("process:b-file-mw"));
+        QVERIFY(processWindow != nullptr);
+        QVERIFY(processWindow->isWindow());
+        QVERIFY(processWindow->isVisible());
+        QVERIFY(processWindow != filesWindow);
+        QVERIFY(qobject_cast<zshell::ui::ProcessTreeWorkspace*>(processWindow->content()) != nullptr);
+        QCOMPARE(win.workspaceWindowCount(), 2);
 
         // Verify chunked pull download writes file cleanly and TSV ls parsing handles dirs/files.
         transport.downloadPayload = QByteArrayLiteral("downloaded-chunk-bytes-0123456789");
@@ -424,19 +431,19 @@ private slots:
             QCOMPARE(dl.readAll(), transport.downloadPayload);
         }
 
-        const auto parsedEntries = sovereign::ui::FileBrowserWorkspace::parseLsText(
+        const auto parsedEntries = zshell::ui::FileBrowserWorkspace::parseLsText(
             QStringLiteral("Type\tName\tSize\tModified\nFILE\tz.log\t1536\t2026-12-01\nDIR\talpha\t-\t2026-12-01\n"),
             QStringLiteral("C:\\Temp"),
             false);
         QCOMPARE(parsedEntries.size(), 2);
-        QCOMPARE(sovereign::ui::FileBrowserWorkspace::parentRemotePath(QStringLiteral("C:\\Temp\\Sub"), false),
+        QCOMPARE(zshell::ui::FileBrowserWorkspace::parentRemotePath(QStringLiteral("C:\\Temp\\Sub"), false),
                  QStringLiteral("C:\\Temp"));
-        QCOMPARE(sovereign::ui::FileBrowserWorkspace::parentRemotePath(QStringLiteral("/var/log"), true),
+        QCOMPARE(zshell::ui::FileBrowserWorkspace::parentRemotePath(QStringLiteral("/var/log"), true),
                  QStringLiteral("/var"));
     }
 
     void zeroByteUploadWaitsForCompletedStatus() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockFileProcessTransport transport;
         transport.deferChunkCompletion = true;
 
@@ -446,7 +453,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
         }
 
-        sovereign::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-zero")), &state, &transport);
+        zshell::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-zero")), &state, &transport);
         auto* transferBar = fileWs.findChild<QWidget*>(QStringLiteral("fileTransferBar"));
         QVERIFY(transferBar != nullptr);
 
@@ -463,7 +470,7 @@ private slots:
         // Now server finishes task 99 and reports transfer status "completed".
         transport.transferStatusResponse = QByteArrayLiteral(
             R"({"success":true,"data":{"transfer":{"id":42,"committed_offset":0,"status":"completed"}}})");
-        sovereign::core::Task doneTask;
+        zshell::core::Task doneTask;
         doneTask.id = QStringLiteral("99");
         doneTask.beaconId = QStringLiteral("b-zero");
         doneTask.type = QStringLiteral("upload");
@@ -498,8 +505,8 @@ private slots:
             }
         });
 
-        sovereign::core::AppState state;
-        sovereign::net::ApiClient streamApi;
+        zshell::core::AppState state;
+        zshell::net::ApiClient streamApi;
         streamApi.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())));
 
         MockFileProcessTransport transport;
@@ -507,7 +514,7 @@ private slots:
         transport.resumeReturnsCompleted = false;
         transport.downloadPayload = streamBody;
 
-        sovereign::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-stream")), &state, &transport);
+        zshell::ui::FileBrowserWorkspace fileWs(makeBeacon(QStringLiteral("b-stream")), &state, &transport);
         const QString destPath = m_tempDir->filePath(QStringLiteral("streamed.bin"));
         fileWs.downloadFileToPath(QStringLiteral("C:\\Temp\\streamed.bin"), destPath, streamBody.size());
 
@@ -517,7 +524,7 @@ private slots:
             .arg(streamBody.size())
             .toUtf8();
 
-        sovereign::core::Task pullTask;
+        zshell::core::Task pullTask;
         pullTask.id = QStringLiteral("100");
         pullTask.beaconId = QStringLiteral("b-stream");
         pullTask.type = QStringLiteral("download");

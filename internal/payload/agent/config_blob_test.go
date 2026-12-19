@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +124,33 @@ func TestConfigBlobAppliesTLSFingerprint(t *testing.T) {
 	}
 	if ChameleonProfileStr != "firefox" {
 		t.Fatalf("ChameleonProfileStr = %q, want firefox", ChameleonProfileStr)
+	}
+}
+
+// TestConfigBlobAppliesModuleHostWatchDir proves the build-time plugin_host
+// directory hot-loader path reaches the atomic runtime setting the watcher
+// reads. Empty input leaves the watcher disabled.
+func TestConfigBlobAppliesModuleHostWatchDir(t *testing.T) {
+	raw, err := json.Marshal(agentConfigBlob{ModuleHostWatchDir: "OtherPlugins"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	origBlob := ConfigBlob
+	defer func() {
+		ConfigBlob = origBlob
+		_ = setModuleHostWatchDir("")
+	}()
+
+	_ = setModuleHostWatchDir("")
+	ConfigBlob = obfuscateForTest(t, raw)
+	loadConfigBlob()
+	if got := getModuleHostWatchDir(); got != "OtherPlugins" {
+		t.Fatalf("getModuleHostWatchDir() = %q, want OtherPlugins", got)
+	}
+	if !validModuleHostWatchDir("OtherPlugins") {
+		t.Fatal("valid watch dir rejected")
+	}
+	if validModuleHostWatchDir("bad\npath") || validModuleHostWatchDir(strings.Repeat("x", 261)) {
+		t.Fatal("invalid watch dir accepted")
 	}
 }

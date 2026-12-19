@@ -15,6 +15,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -31,7 +32,6 @@
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
 #include "ui/views/ai_console_view.h"
-#include "ui/views/ai_settings_view.h"
 #include "ui/views/settings_view.h"
 
 namespace {
@@ -42,7 +42,7 @@ struct RecordedRequest {
     QJsonValue jsonBody;
 };
 
-class MockAiTransport : public sovereign::net::TransportIface {
+class MockAiTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit MockAiTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -50,9 +50,9 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
 
-    void get(const QString& path, sovereign::net::ApiCallback cb) override {
+    void get(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("GET"), path, {}});
         if (cb) {
             if (routes.contains(path)) {
@@ -64,7 +64,7 @@ public:
         }
     }
 
-    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void postJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST_JSON"), path, body});
         if (cb) {
             if (routes.contains(path)) {
@@ -76,21 +76,21 @@ public:
         }
     }
 
-    void putJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void putJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("PUT_JSON"), path, body});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
         }
     }
 
-    void deleteReq(const QString& path, sovereign::net::ApiCallback cb) override {
+    void deleteReq(const QString& path, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("DELETE"), path, {}});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
         }
     }
 
-    void postRaw(const QString& path, const QByteArray&, const QString&, sovereign::net::ApiCallback cb) override {
+    void postRaw(const QString& path, const QByteArray&, const QString&, zshell::net::ApiCallback cb) override {
         requests.append({QStringLiteral("POST_RAW"), path, {}});
         if (cb) {
             cb(QByteArrayLiteral("{\"success\":true}"), 200, {});
@@ -127,7 +127,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -136,7 +136,7 @@ private slots:
     }
 
     void sseParserHandlesChunkBoundariesAndMultibyteUtf8() {
-        sovereign::net::SseParser parser;
+        zshell::net::SseParser parser;
 
         // "你好，世界" in UTF-8:
         // 你 = E4 BD A0, 好 = E5 A5 BD, ， = EF BC 8C, 世 = E4 B8 96, 界 = E7 95 8C
@@ -158,7 +158,7 @@ private slots:
         QVERIFY(posNi > 0);
         QVERIFY(posShi > posNi);
 
-        QList<sovereign::net::SseEvent> collected;
+        QList<zshell::net::SseEvent> collected;
         collected.append(parser.feed(fullStream.left(posNi + 1)));                     // ends mid-'你' (1/3)
         collected.append(parser.feed(fullStream.mid(posNi + 1, 1)));                   // mid-'你' (2/3)
         collected.append(parser.feed(fullStream.mid(posNi + 2, (posShi + 2) - (posNi + 2)))); // finishes '你' and splits mid-'世' (2/3)
@@ -181,13 +181,13 @@ private slots:
     }
 
     void aiConsoleRendersToolApprovalCardAndEmitsDecision() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockAiTransport transport;
-        sovereign::ui::AiConsoleView view(&state, &transport);
+        zshell::ui::AiConsoleView view(&state, &transport);
 
         QVERIFY(!view.isToolApprovalVisible());
 
-        QSignalSpy decisionSpy(&view, &sovereign::ui::AiConsoleView::toolApprovalDecided);
+        QSignalSpy decisionSpy(&view, &zshell::ui::AiConsoleView::toolApprovalDecided);
 
         const QByteArray payload = QJsonDocument(QJsonObject{
             {QStringLiteral("call_id"), QStringLiteral("intent-001")},
@@ -224,9 +224,9 @@ private slots:
     }
 
     void aiConsoleStreamsAssistantDeltas() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockAiTransport transport;
-        sovereign::ui::AiConsoleView view(&state, &transport);
+        zshell::ui::AiConsoleView view(&state, &transport);
 
         view.handleSseEvent({QStringLiteral("text"), QStringLiteral("正在分析 "), QStringLiteral("1")});
         view.handleSseEvent({QStringLiteral("text"), QStringLiteral("Beacon 状态。"), QStringLiteral("2")});
@@ -237,7 +237,7 @@ private slots:
     }
 
     void settingsViewLoadsAndSavesConfigAndIsolatesQSettings() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         state.setConnectionMeta(QStringLiteral("https://10.0.0.5:8443"), true, 12);
 
         MockAiTransport transport;
@@ -259,12 +259,12 @@ private slots:
             {}
         };
 
-        sovereign::ui::SettingsView settingsView(&state, &transport);
+        zshell::ui::SettingsView settingsView(&state, &transport);
         settingsView.refreshSettings();
 
         auto* dataDirEdit = settingsView.findChild<QLineEdit*>(QStringLiteral("settingsLocalDataDirEdit"));
         QVERIFY(dataDirEdit != nullptr);
-        QCOMPARE(dataDirEdit->text(), sovereign::net::ServerLauncher::defaultDataDir());
+        QCOMPARE(dataDirEdit->text(), zshell::net::ServerLauncher::defaultDataDir());
 
         auto* logLevelCombo = settingsView.findChild<QComboBox*>(QStringLiteral("settingsLogLevelCombo"));
         QVERIFY(logLevelCombo != nullptr);
@@ -285,28 +285,29 @@ private slots:
         QVERIFY(sawSaveServer);
     }
 
-    void aiSettingsViewPlugsIntoMainWindowWithLazyLoad() {
-        sovereign::core::AppState state;
+    void aiConsoleAndSettingsAreSeparateLeftRailDestinationsWithLazyLoad() {
+        zshell::core::AppState state;
         MockAiTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
-        // Lazy load: before switching to WorkDomain::AiSettings, neither /ai/sessions nor /settings is requested.
+        // Lazy load: before visiting either destination, neither /ai/sessions
+        // nor /settings is requested.
         for (const auto& req : transport.requests) {
             QVERIFY(req.path != QLatin1String("/ai/sessions"));
             QVERIFY(req.path != QLatin1String("/settings"));
         }
 
-        win.switchDomain(sovereign::ui::WorkDomain::AiSettings);
-        QCOMPARE(win.currentDomain(), sovereign::ui::WorkDomain::AiSettings);
-
-        auto* aiSettings = win.findChild<sovereign::ui::AiSettingsView*>();
-        QVERIFY(aiSettings != nullptr);
-        auto* tabs = aiSettings->findChild<QTabWidget*>(QStringLiteral("aiSettingsTabs"));
-        QVERIFY(tabs != nullptr);
-        QCOMPARE(tabs->count(), 2);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("AI 控制台"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("系统设置"));
-
+        // AI Console is its own left-rail destination and only loads /ai/sessions.
+        win.switchDomain(zshell::ui::WorkDomain::AiConsole);
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::AiConsole);
+        auto* aiConsole = win.findChild<zshell::ui::AiConsoleView*>();
+        QVERIFY(aiConsole != nullptr);
+        QVERIFY(win.findChild<zshell::ui::AiConsoleView*>()->isVisibleTo(&win));
+        auto* stack = win.findChild<QStackedWidget*>(QStringLiteral("domainStack"));
+        QVERIFY(stack != nullptr);
+        QCOMPARE(stack->currentWidget(), aiConsole);
+        // No combined "AI & Settings" tab container remains.
+        QVERIFY(win.findChild<QTabWidget*>(QStringLiteral("aiSettingsTabs")) == nullptr);
         bool sawSessions = false;
         bool sawSettings = false;
         for (const auto& req : transport.requests) {
@@ -314,15 +315,39 @@ private slots:
             if (req.path == QLatin1String("/settings")) sawSettings = true;
         }
         QVERIFY(sawSessions);
+        QVERIFY(!sawSettings);
+
+        // System Settings is a sibling destination, not a tab inside AI Console.
+        transport.requests.clear();
+        win.switchDomain(zshell::ui::WorkDomain::Settings);
+        QCOMPARE(win.currentDomain(), zshell::ui::WorkDomain::Settings);
+        auto* settings = win.findChild<zshell::ui::SettingsView*>();
+        QVERIFY(settings != nullptr);
+        QCOMPARE(stack->currentWidget(), settings);
+        QVERIFY(settings->isVisibleTo(&win));
+        QVERIFY(!aiConsole->isVisibleTo(&win));
+        sawSettings = false;
+        for (const auto& req : transport.requests) {
+            if (req.path == QLatin1String("/settings")) sawSettings = true;
+        }
         QVERIFY(sawSettings);
+        QVERIFY(stack->currentWidget() != aiConsole);
+
+        // Returning to AI Console does not re-issue /ai/sessions again (lazy once).
+        transport.requests.clear();
+        win.switchDomain(zshell::ui::WorkDomain::AiConsole);
+        QCOMPARE(stack->currentWidget(), aiConsole);
+        for (const auto& req : transport.requests) {
+            QVERIFY(req.path != QLatin1String("/ai/sessions"));
+        }
     }
 
     void aiConsoleRejectsPendingApprovalFromToolEventAndStreamsLiveReplyWithStop() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockAiTransport transport;
-        sovereign::ui::AiConsoleView view(&state, &transport);
+        zshell::ui::AiConsoleView view(&state, &transport);
 
-        QSignalSpy decisionSpy(&view, &sovereign::ui::AiConsoleView::toolApprovalDecided);
+        QSignalSpy decisionSpy(&view, &zshell::ui::AiConsoleView::toolApprovalDecided);
 
         // Simulate Go ai_stream.go "tool" event carrying pending_approval result
         const QByteArray toolEv = QJsonDocument(QJsonObject{
@@ -404,9 +429,9 @@ private slots:
             }
         });
 
-        sovereign::net::ApiClient liveClient;
+        zshell::net::ApiClient liveClient;
         liveClient.setBaseUrl(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(sseServer.serverPort())));
-        sovereign::ui::AiConsoleView liveView(&state, &liveClient);
+        zshell::ui::AiConsoleView liveView(&state, &liveClient);
 
         auto* promptEdit = liveView.findChild<QPlainTextEdit*>(QStringLiteral("aiPromptEdit"));
         auto* sendBtn = liveView.findChild<QPushButton*>(QStringLiteral("aiSendBtn"));
@@ -430,7 +455,7 @@ private slots:
     }
 
     void settingsViewPreservesSystemPromptAndEngagementNotesOnSaveAiConfig() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockAiTransport transport;
         transport.routes[QStringLiteral("/settings")] = {
             QByteArrayLiteral("{\"server_address\":\"0.0.0.0:8000\",\"log_level\":\"info\"}"),
@@ -447,7 +472,7 @@ private slots:
             {}
         };
 
-        sovereign::ui::SettingsView settingsView(&state, &transport);
+        zshell::ui::SettingsView settingsView(&state, &transport);
         settingsView.refreshSettings();
 
         auto* saveAiBtn = settingsView.findChild<QPushButton*>(QStringLiteral("settingsSaveAiBtn"));
@@ -469,7 +494,7 @@ private slots:
     }
 
     void aiConsoleIgnoresEmptyErrorDuringApprovalClearsOnSessionSwitchAndRollsBackFailedSend() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         MockAiTransport transport;
         transport.routes[QStringLiteral("/ai/sessions")] = {
             QByteArrayLiteral("{\"success\":true,\"data\":{\"id\":42,\"title\":\"Session 42\"}}"),
@@ -482,7 +507,7 @@ private slots:
             {}
         };
 
-        sovereign::ui::AiConsoleView view(&state, &transport);
+        zshell::ui::AiConsoleView view(&state, &transport);
         auto* errorBanner = view.findChild<QFrame*>(QStringLiteral("aiErrorBanner"));
         QVERIFY(errorBanner != nullptr);
         QVERIFY(errorBanner->isHidden());

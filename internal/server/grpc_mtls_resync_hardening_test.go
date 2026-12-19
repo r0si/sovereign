@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // TestResyncRefusedWhileSessionLive closes the UUID-existence oracle: a frame

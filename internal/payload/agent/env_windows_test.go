@@ -110,3 +110,37 @@ func TestClassifyHighValueServerKeepsShell(t *testing.T) {
 		t.Fatal("high_value should still suppress injection")
 	}
 }
+
+// A real Windows 11 workstation with VBS enabled reports a hypervisor and may
+// have no files modified in Documents/Desktop/Downloads in the last 24 hours.
+// Neither signal proves a sandbox; interactive shell must stay available.
+func TestQuietHypervisorWorkstationIsNotSandbox(t *testing.T) {
+	ed := liveDetector(t)
+	ed.stubRecentFiles = 0
+	ed.stubHypervisor = true
+	ed.users = 5
+	ed.isDomainJoined = false
+	ed.classify()
+	if ed.profile == nil {
+		t.Fatal("nil profile")
+	}
+	if ed.profile.Class == EnvSandbox {
+		t.Fatalf("quiet workstation with VBS hypervisor bit classified as %s", ed.profile.ClassLabel)
+	}
+	if !ed.profile.AllowShell {
+		t.Fatal("quiet workstation profile blocked shell")
+	}
+}
+
+func TestVMGuestArtifactsClassifySandboxButShellRemainsAllowed(t *testing.T) {
+	ed := liveDetector(t)
+	ed.stubHypervisor = true
+	ed.stubVMGuest = true
+	ed.classify()
+	if ed.profile == nil || ed.profile.Class != EnvSandbox {
+		t.Fatalf("VM guest artifacts should classify sandbox, got %+v", ed.profile)
+	}
+	if !ed.profile.AllowShell {
+		t.Fatal("explicit operator-issued shell must remain available even in a sandbox-classified environment")
+	}
+}

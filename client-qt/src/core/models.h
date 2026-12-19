@@ -7,7 +7,7 @@
 #include <QStringList>
 #include <QtGlobal>
 
-namespace sovereign::core {
+namespace zshell::core {
 
 struct Beacon {
     QString id;
@@ -21,6 +21,7 @@ struct Beacon {
     QString processName;
     QString integrity;
     QString status; // "online" | "sleep" | "offline"
+    QString activeWindow; // foreground window title reported with each check-in
     int sleepSec = 0;
     int jitterPct = 0;
     QString lastSeen;
@@ -218,4 +219,4 @@ struct ConnectionProfile {
 
 QList<Beacon> parseBeaconsResponse(const QByteArray& body);
 
-} // namespace sovereign::core
+} // namespace zshell::core

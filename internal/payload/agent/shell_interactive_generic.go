@@ -35,7 +35,7 @@ func startInteractiveShell(shellType string) (*InteractiveShell, error) {
 			// `prompt $S` blanks its own prompt (a single space): both belong to the
 			// console, which renders the agent's hostname/user itself. Without them
 			// a session showed `host\user> ipconfig` followed by cmd's literal
-			// `C:\Users\<user>\...\sovereign-ps-local>` prompt.
+			// `C:\Users\<user>\...\zshell-ps-local>` prompt.
 			shellArgs = []string{"/Q", "/K", "@echo off & chcp 65001>nul & prompt $S"}
 		}
 	default:

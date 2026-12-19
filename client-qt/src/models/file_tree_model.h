@@ -6,7 +6,7 @@
 #include <QList>
 #include <QString>
 
-namespace sovereign::models {
+namespace zshell::models {
 
 class FileTreeModel : public QAbstractTableModel {
     Q_OBJECT
@@ -36,4 +36,4 @@ private:
     QList<core::FileEntry> m_entries;
 };
 
-} // namespace sovereign::models
+} // namespace zshell::models

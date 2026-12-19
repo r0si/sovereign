@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // auditReadyChainWindow bounds the work /ready does on the audit chain: enough to
@@ -285,7 +285,7 @@ func (s *Server) handleBuildLogs(c *gin.Context) {
 	nextPage := p.Page + 1
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":          "Sovereign - Build Logs",
+		"Title":          "Zshell - Build Logs",
 		"ActiveNav":      "builds",
 		"Logs":           logs,
 		"Page":           p.Page,

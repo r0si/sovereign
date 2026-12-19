@@ -62,6 +62,7 @@ func init() {
 		"file_thumb":        handleFileThumb,
 		"file_scan":         handleFileScan,
 		"session_recon":     handleSessionRecon,
+		"remote_message":    handleRemoteMessage,
 		"ls":                handleLS,
 		"delete":            handleDelete,
 		"read":              handleRead,

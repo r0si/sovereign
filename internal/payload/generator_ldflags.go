@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/r0si/sovereign/pkg/peimage"
+	"github.com/r0si/zshell/pkg/peimage"
 )
 
 // buildLdflags returns the linker flags for the agent build. The runtime config
@@ -20,8 +20,8 @@ import (
 // copy that patchSelfCheckHash must not patch). Instead they are delivered
 // through an ephemeral generated source file — see writeConfigInjectFile — so
 // the returned values are (ldflags, configBlob, sConfigKey).
-func buildLdflags(cfg ImplantConfig, profile MalleableProfile, goos string) (string, string, string) {
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+func buildLdflags(cfg ImplantConfig, goos string) (string, string, string) {
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 
 	flags := "-s -w -buildid="
 	if goos == "windows" && !cfg.Debug {

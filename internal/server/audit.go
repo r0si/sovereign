@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/auditchain"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/auditchain"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -441,7 +441,7 @@ func (s *Server) handleExportAuditChain(c *gin.Context) {
 	}
 	// Same timestamp convention as the task export: two downloads in a day must not overwrite each
 	// other in the browser.
-	name := "sovereign-audit-chain_" + time.Now().Format("2006-01-02_150405") + ".ndjson"
+	name := "zshell-audit-chain_" + time.Now().Format("2006-01-02_150405") + ".ndjson"
 	c.Header("X-Audit-Export-Rows", strconv.Itoa(len(rows)))
 	// Silent truncation is the failure mode worth preventing here: a limited export looks exactly like
 	// a complete one, and an investigator verifying a chain would not know part of it was left behind.
@@ -452,7 +452,7 @@ func (s *Server) handleExportAuditChain(c *gin.Context) {
 	}
 	selectionWarning := ""
 	if filtered {
-		name = "sovereign-audit-chain_filtered_" + time.Now().Format("2006-01-02_150405") + ".ndjson"
+		name = "zshell-audit-chain_filtered_" + time.Now().Format("2006-01-02_150405") + ".ndjson"
 		c.Header("X-Audit-Export-Filtered", "true")
 		// 199 is the "miscellaneous warning" class; the text is what a human reads.
 		selectionWarning = `199 - "filtered export: rows are a selection, not a contiguous hash chain; verify the unfiltered export"`

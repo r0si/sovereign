@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sovereign — Development Environment Setup
+# Zshell — Development Environment Setup
 # Usage: bash scripts/setup-dev.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 cd "$ROOT_DIR"
 
-echo "=== Sovereign Development Setup ==="
+echo "=== Zshell Development Setup ==="
 echo ""
 
 # Check prerequisites
@@ -60,7 +60,7 @@ server:
 
 database:
   driver: "sqlite"
-  path: "data/db/sovereign.db"
+  path: "data/db/zshell.db"
 
 plugins:
   # Verify the bundled plugin packages by default. Third-party packages must
@@ -109,16 +109,16 @@ echo "  Go dependencies ready"
 echo ""
 
 # Build the server binary (same host-OS suffix rule as `make build`)
-echo "Building sovereign-server..."
-SERVER_BIN="sovereign-server"
-if [ "$(go env GOOS)" = "windows" ]; then SERVER_BIN="sovereign-server.exe"; fi
+echo "Building zshell-server..."
+SERVER_BIN="zshell-server"
+if [ "$(go env GOOS)" = "windows" ]; then SERVER_BIN="zshell-server.exe"; fi
 go build -ldflags="-s -w" -o "$SERVER_BIN" ./cmd/server
 echo "  Binary ready: $SERVER_BIN"
 echo ""
 
 # Run backend tests (CI package set)
 echo "Running backend tests..."
-go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/malleable/... ./internal/obfuscation/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 || true
+go test ./internal/config/... ./internal/crypto/... ./internal/db/... ./internal/obfuscation/... ./internal/server/... ./pkg/... -count=1 -timeout 5m 2>&1 || true
 echo ""
 
 echo "=== Setup Complete ==="

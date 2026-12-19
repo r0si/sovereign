@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 	"gorm.io/gorm"
 )
 
@@ -25,7 +25,7 @@ var (
 // returns far faster than a wrong-password branch, leaking username existence.
 func dummyHash() string {
 	dummyHashOnce.Do(func() {
-		h, err := middleware.HashPassword("sovereign-timing-equalizer-dummy")
+		h, err := middleware.HashPassword("zshell-timing-equalizer-dummy")
 		if err == nil {
 			dummyPasswordHash = h
 		}
@@ -182,7 +182,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 	if rememberMe {
 		maxAge = RememberMeMaxAgeSec
 	}
-	middleware.SetCookieWithSameSite(c, "sovereign_session", token, maxAge, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
+	middleware.SetCookieWithSameSite(c, "zshell_session", token, maxAge, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
 
 	// Fail closed when the CSRF binding key is unavailable: issuing a session
 	// without its CSRF cookie only produces confusing 403s on every later
@@ -203,7 +203,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 	}
 
 	csrfToken := middleware.DeriveCSRFToken(token, csrfSecret)
-	middleware.SetCookieWithSameSite(c, "sovereign_csrf", csrfToken, 0, "/", middleware.CookieSecure, false, http.SameSiteLaxMode)
+	middleware.SetCookieWithSameSite(c, "zshell_csrf", csrfToken, 0, "/", middleware.CookieSecure, false, http.SameSiteLaxMode)
 
 	s.clearLoginLockout(clientIP)
 	s.loginLockout.resetAccount(username)
@@ -256,11 +256,11 @@ func (s *Server) handleLogout(c *gin.Context) {
 
 	s.LogAuditRecord(c, "logout", "auth", username, "User logged out", true, nil)
 	slog.Info("User logged out", "username", username, "ip", c.ClientIP())
-	if tokenStr, err := c.Cookie("sovereign_session"); err == nil && tokenStr != "" {
+	if tokenStr, err := c.Cookie("zshell_session"); err == nil && tokenStr != "" {
 		s.revokeSession(tokenStr)
 	}
-	middleware.SetCookieWithSameSite(c, "sovereign_session", "", -1, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
-	middleware.SetCookieWithSameSite(c, "sovereign_csrf", "", -1, "/", middleware.CookieSecure, false, http.SameSiteLaxMode)
+	middleware.SetCookieWithSameSite(c, "zshell_session", "", -1, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
+	middleware.SetCookieWithSameSite(c, "zshell_csrf", "", -1, "/", middleware.CookieSecure, false, http.SameSiteLaxMode)
 	respond(c, gin.H{"message": "logged out"})
 }
 
@@ -331,7 +331,7 @@ func (s *Server) handleExtendSession(c *gin.Context) {
 		return
 	}
 
-	tokenStr, err := c.Cookie("sovereign_session")
+	tokenStr, err := c.Cookie("zshell_session")
 	if err != nil || tokenStr == "" {
 		respondError(c, http.StatusUnauthorized, "no session token")
 		return
@@ -363,7 +363,7 @@ func (s *Server) handleExtendSession(c *gin.Context) {
 	if rememberMe {
 		maxAge = RememberMeMaxAgeSec
 	}
-	middleware.SetCookieWithSameSite(c, "sovereign_session", newToken, maxAge, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
+	middleware.SetCookieWithSameSite(c, "zshell_session", newToken, maxAge, "/", middleware.CookieSecure, true, http.SameSiteLaxMode)
 
 	// Rotate the session: revoke the old token's row so a copied (pre-rotation)
 	// cookie is invalidated immediately, then track the new token in a fresh

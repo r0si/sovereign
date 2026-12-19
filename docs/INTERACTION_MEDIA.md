@@ -1,0 +1,259 @@
+# Interaction, Media and Browser Automation (P2 modules)
+
+This page documents the ten task types added in milestone **M2 (P2)** of the
+[parity plan](PARITY_PLAN.md): two-way remote chat, screen recording, hidden
+desktops and browser automation. Two new optional agent modules were added
+(`interaction`, `browser_automation`); screen recording and hidden desktops
+live in the existing `screen` module. Task specs live in
+[`pkg/protocol/taskspec_data.go`](../pkg/protocol/taskspec_data.go) (259 specs at
+the end of M2; 267 after M3) and every module is selectable at generation time
+through `modules` (see [AGENT_MODULES.md](AGENT_MODULES.md)).
+
+None of these ten task types is approval-gated: they are interactive
+operator-facing features on the same footing as `screenshot`, `screen_stream_*`
+and `remote_message`. All of them still pass through the standard task path:
+tenant scope, RoE, OPSEC, agent capability, kill-switch, approval posture,
+capacity, collaboration lock and the `task_create` audit row.
+
+## Task catalogue
+
+| task type | module | approval | platforms | notes |
+|---|---|---|---|---|
+| `remote_chat_open` | `interaction` | no | Windows (Win32 dialogs) | `command="lock=true\|false"` (or empty → false). Creates a topmost window with a read-only transcript (`EDIT`), a single-line reply box and a Send button. `lock=true` makes it a full-screen topmost popup — **not** a Winlogon lock screen; `Alt+F4` or `remote_chat_close` still closes it. Returns `chat open: id=chat-…` immediately (the window runs on its own goroutine and never blocks a task worker). A second `remote_chat_open` while one is open is allowed (each has its own id) but at most one Send dialog is expected on screen. |
+| `remote_chat_send` | `interaction` | no | Windows | `command="<session_id>\|<text>"`: only the first `\|` splits the fields, so the operator's text may contain pipes. Text is sanitised (`\r\n\t` → space, control chars/NUL stripped, UTF-8 repaired, ≤1024 bytes) and **displayed, never executed**. Appends `Operator: <text>` to the transcript, then returns every `User: <reply>` line typed since the previous call. No new replies → `delivered …; no new user replies`. Unknown/closed session → explicit error. |
+| `remote_chat_close` | `interaction` | no | Windows | `command="<session_id>"`. Posts `WM_CLOSE`, waits for the window goroutine (≤6 s), returns `closed_by=` and the bounded transcript (`transcript (N lines): Operator: … / User: …`). Already-closed/session-not-found is an explicit error. |
+| `screen_record_start` | `screen` | no | Windows (`gdigrab`), Linux X11 (`x11grab`), macOS (`avfoundation`) | `command` optional `display=0..8` (0 or absent = whole virtual desktop); `data` optional `fps=1..30` (default 15), `max_seconds=1..3600` (default 600), `fmt=mp4` (only mp4). Locates `ffmpeg` (env `FORGEC2_FFMPEG`, `PATH`, `ffmpeg.exe` beside the agent). Starts one background ffmpeg encoding H.264 (`libx264 -preset veryfast -pix_fmt yuv420p`, no audio) into a temporary `fc2-rec-*.mp4`. Only one active recording per agent; a second start reports the active id. Returns `recording started: id=rec-… fps=… max_seconds=… path=…`. The file is not uploaded by the task; use `download` to fetch it. |
+| `screen_record_stop` | `screen` | no | same | Sends `q` on ffmpeg's stdin so the MP4 `moov` trailer is flushed and the encoder exits cleanly; waits up to 8 s, then kills the process and waits up to 3 s more. Returns `recording stopped: id path bytes duration`; a non-zero ffmpeg exit is surfaced as a `warning:` line with its bounded stderr, and an empty/missing output file is an error. If no recording is active → explicit error. |
+| `hidden_desktop_start` | `screen` | no | Windows (explicit error elsewhere) | `command` optional executable (default `explorer.exe`; must be a single path/name without shell metacharacters or quotes; resolved via `LookPath`/`filepath.Abs` and must exist), `data` optional arguments (≤4096 bytes, no NUL/CR/LF; never passed through a shell). Calls `CreateDesktopW`, starts the process with `STARTUPINFO.lpDesktop` on that desktop (`CreateProcess`, `SW_HIDE`, `CREATE_UNICODE_ENVIRONMENT\|CREATE_NEW_CONSOLE`), places it in a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and returns `hidden_desktop started: id=hd-N pid=… program=… desktop=ZshellHD-hd-N`. One active hidden desktop per agent: starting another stops the previous. |
+| `hidden_desktop_stop` | `screen` | no | Windows | `command="hd-N"` optional (empty = the active one). Closes the Job Object (which terminates the whole child tree), closes the process handle and calls `CloseDesktop`. Returns `hidden_desktop stopped: id=… pid=… (job closed, desktop released)`. No active desktop or mismatched id → explicit error. |
+| `browser_automation_start` | `browser_automation` | no | Windows / Linux / macOS | `command` optional browser executable (path or PATH name; empty = auto-detect Chrome/Chromium/Edge per OS). `data` optional `headless=true\|false` and `proxy=host:port` (optional scheme). Launches a **separate** browser process with `--remote-debugging-port=0`, a fresh `--user-data-dir=<temp>`, `--no-first-run`, `--disable-extensions`, etc.; reads the chosen port from `<temp>/DevToolsActivePort`; reads `http://127.0.0.1:<port>/json/list`; requires the first page target's `webSocketDebuggerUrl` to be `ws://` on `127.0.0.1`/`localhost`/`[::1]`; dials it with `gorilla/websocket` (no proxy). Returns `browser session started: id=br-… pid=… port=… executable=… profile=… headless=…`. At most 2 concurrent sessions. The operator's own browser profile is never touched. |
+| `browser_automation_cmd` | `browser_automation` | no | same | `command="br-…"`; `data` = JSON `{"method":"<whitelisted>","params":{…}}` (params optional, object, ≤64 KiB; any other top-level key refused). Sends one CDP request over the session's websocket and returns `session=… method=…` followed by the bounded JSON `result` (≤512 KiB). Asynchronous CDP events and non-matching ids are skipped. CDP errors are returned as task errors. The method whitelist is closed and mirrored server-side (see below). |
+| `browser_automation_stop` | `browser_automation` | no | same | `command="br-…"`. Closes the websocket, kills the browser process if it is still running (wait ≤4 s), removes the dedicated temporary profile (`os.MkdirTemp("", "fc2-browser-*")`), returns `browser session stopped: id=… (browser terminated, temporary profile removed)`. Unknown session → explicit error. |
+
+### CDP method whitelist
+
+`Browser.getVersion`, `Page.enable`, `Page.navigate`, `Page.reload`,
+`Page.captureScreenshot`, `Page.printToPDF`, `Page.getNavigationHistory`,
+`Runtime.enable`, `Runtime.evaluate`, `Input.dispatchKeyEvent`,
+`Input.dispatchMouseEvent`, `Input.insertText`, `Network.enable`,
+`Network.getCookies`, `Network.getAllCookies`, `Network.clearBrowserCache`,
+`DOM.getDocument`, `DOM.querySelector`, `DOM.getOuterHTML`, `DOM.getBoxModel`,
+`Emulation.setDeviceMetricsOverride`, `Emulation.clearDeviceMetricsOverride`,
+`Target.getTargets`, `Target.activateTarget`.
+
+Anything outside this list (for example `System.exec`, `Browser.close`,
+`Target.createTarget`) is refused on the server with `400` (no task queued) and
+again on the agent. The server list (`p2BrowserMethods` in
+[`internal/server/handlers_p2.go`](../internal/server/handlers_p2.go)) and the
+agent list (`browserAutomationMethods` in
+[`internal/payload/agent/browser_automation.go`](../internal/payload/agent/browser_automation.go))
+are pinned to one literal list by their package tests.
+
+## HTTP endpoints
+
+All four live on the `agentCmd` group (`/agents/:id`, `agents:write`) and also
+call `requireOperator()` in the handler. JSON and form bodies are both
+accepted; the form whitelist is `op, session_id, text, lock, display, fps,
+max_seconds, program, args, desktop_id, executable, headless, proxy, method,
+params, format` (`params` as a JSON string in a form body).
+
+| endpoint | body | tasks dispatched |
+|---|---|---|
+| `POST /agents/:id/remote_chat` | `{"op":"open","lock":bool}` / `{"op":"send","session_id":"chat-…","text":"…"}` / `{"op":"close","session_id":"chat-…"}` | `remote_chat_open` / `_send` / `_close` |
+| `POST /agents/:id/screen_record` | `{"op":"start","display":0-8,"fps":1-30,"max_seconds":1-3600,"format":"mp4"}` / `{"op":"stop"}` | `screen_record_start` / `_stop` |
+| `POST /agents/:id/hidden_desktop` | `{"op":"start","program":"explorer.exe","args":"…"}` / `{"op":"stop","desktop_id":"hd-N"}` | `hidden_desktop_start` / `_stop` |
+| `POST /agents/:id/browser_automation` | `{"op":"start","executable":"…","headless":bool,"proxy":"host:port"}` / `{"op":"cmd","session_id":"br-…","method":"Page.navigate","params":{…}}` / `{"op":"stop","session_id":"br-…"}` | `browser_automation_start` / `_cmd` / `_stop` |
+
+Validation runs before `issueAgentTask`, so malformed requests return `400`
+and queue nothing. Session ids must be `chat-…` (≤40 chars) or `br-…` (≤40
+chars) with alphanumeric/hyphen/underscore bodies — pipes, spaces and path
+separators are refused. `remote_chat_send` text is checked for valid UTF-8,
+no NUL and ≤1024 bytes; pipes are allowed inside the text because the agent
+splits on the first one only.
+
+## Agent modules and generator
+
+| module | tasks | exclusive files |
+|---|---|---|
+| `interaction` (new) | `remote_chat_open`, `remote_chat_send`, `remote_chat_close` | `interaction.go`, `interaction_windows.go`, `interaction_other.go` |
+| `browser_automation` (new) | `browser_automation_start`, `browser_automation_cmd`, `browser_automation_stop` | `browser_automation.go` |
+| `screen` (extended, now 13 tasks) | adds `screen_record_start`, `screen_record_stop`, `hidden_desktop_start`, `hidden_desktop_stop` | adds `task_screen_record.go`, `task_hidden_desktop.go`, `hidden_desktop_windows.go`, `hidden_desktop_other.go` |
+
+`interaction_other.go` (linux/darwin) answers `remote_chat_open` with
+`remote_chat_open is Windows-only` and finishes the session cleanly;
+`hidden_desktop_other.go` does the same for both hidden-desktop tasks. The
+chat window needs the Win32 common controls, while browser automation is
+cross-platform (pure Go CDP client over `gorilla/websocket`).
+
+The `browser_automation` module adds `github.com/gorilla/websocket` to the
+generated `go.mod` when it is compiled in (and no Pion dependency). Legacy
+Win7 builds exclude `browser_automation` alongside `webrtc`, because their
+pinned `go.mod` intentionally has no gorilla/websocket. `buildGoMod` takes
+two optional flags (`webrtc`, `browser_automation`); older single-flag callers
+keep working.
+
+## Qt client
+
+### Screen wall (P2 §4.5, 本轮新增)
+
+`client-qt/src/ui/views/screen_wall_view.{h,cpp}` + 图标 `client-qt/resources/icons/wall.svg`：
+
+- **入口**：`WorkDomain::ScreenWall`（左侧导航「屏幕墙」，`navItem_domain:wall`，位于「后渗透」分区；`kWorkDomainCount` 11→**12**，`domainMetas` 中插入在 Opsec 之后、AiConsole 之前）。`pageIndexFor` 增加独立页面索引 5（`kDomainPageCount` 5→**6**）。首次切换到该域时 `switchDomain` 调 `refreshAll()` 拉取所有 beacon 的最新截屏。
+- **数据来源**：`ScreenWallView` 构造时连接 `AppState::screenFrameReceived`（WebSocket `screenshot`/`screen_frame` 广播，由 `AppState::handleWsFrame` 发出）；每张卡片的「刷新」按钮走现有的 `GET /agents/:id/screenshot?format=json`（属于 `agentCmd` 组，需 `agents:write`；GET 本身只读取最新截屏，不创建任务；`data:` base64 解码为 `QPixmap`）。首屏加载与「刷新全部」按钮走聚合读 `GET /api/screens/latest?limit=64`（`agentsRead` 组，需 `agents:read`）：一次请求返回至多 64 个可见 Beacon 的最新帧（实时监视缓存优先，否则磁盘最新图片），带图条目直接解码填充、显式 `has_image:false` 的条目显示占位且不再发逐条 GET；响应未覆盖的 Beacon（超过上限/旧服务端）或聚合请求失败时，对缺失卡片回退逐条 `GET /agents/:id/screenshot?format=json`，聚合失败本身不弹横幅。
+- **卡片**：`QFrame` `screenWallTile_<id>`（`panel=surface`），含 `screenWallTileCaption_<id>`（hostname）、`screenWallTileImage_<id>`（236×132 缩略图，`KeepAspectRatio`）、`screenWallTileMeta_<id>`（OS · 状态）、`screenWallTileState_<id>`（「已更新 / 暂无截屏 / 获取失败：… / 加载中…」）、`screenWallTileRefresh_<id>`（单卡刷新）。`QGridLayout` 固定 3 列，外层 `QScrollArea`（`screenWallRefreshBtn`、`screenWallStatus`、`screenWallErrorBanner`、`screenWallEmptyHint`）。
+- **行为**：beacon 集合变化（`beaconsReset`/`beaconUpserted`/`beaconRemoved`）时 `reconcileTiles()` 增删卡片并重排网格（移除的卡片 `hide()` 后 `deleteLater()`，对应缩略图缓存一并清除）；404 只标记「暂无截屏」，不弹错误横幅；其它 HTTP 错误也只体现在该卡片状态；实时帧到达时若 beacon 仍在 state 中则更新缩略图并取消失败标记，不额外发 GET（测试断言 GET 次数不变）。不会发送任何输入或控制任务。
+- **聚合接口**（`internal/server/handlers_screen_wall.go`，`GET /api/screens/latest?limit=1..64`，默认 24）：按调用者租户作用域（`tenantScope`）返回 `{screens:[{agent_id,hostname,os,status,has_image,image,mime,width,height,source(live|file),capture_id,captured_at}],count,total,generated_at}`，按 `last_seen desc` 排序；实时监视缓存（`latestScreenFrame` 且 `IsScreenMonitoring`）优先，过期监视条目被丢弃并回退磁盘上 `mtime` 最新的图片；每帧上限 16 MiB，空文件/非图片扩展/目录/超限文件视为无帧；只读：不建任务、不写审计、`total` 是租户可见总数。`limit` 非 1..64 整数返回 400。
+- **测试**：`test_domain_views.cpp` 新增 `screenWallViewUsesAggregateFirstLoad()`（两 Beacon 首屏只发一次 `/api/screens/latest?limit=64`、`has_image:false` 占位且无逐条 GET、单卡刷新仍走 `/agents/b2/screenshot`、「刷新全部」再发一次聚合；聚合只覆盖一个 Beacon 时另一个回退逐条 GET；聚合 404 时两 Beacon 全部回退逐条 GET 且不弹错误横幅）。Go 侧新增 `internal/server/handlers_screen_wall_test.go`（CI 执行：最新文件按 mtime 选取、非图片/空文件被忽略、实时缓存 `source=live`、无帧占位、`status` 由 `last_seen` 判定、`limit` 截断与 `total`、过期监视条目回退磁盘、非法 `limit` 400、租户作用域、路径穿越/超限文件拒绝）。**隔离验证实例**（`.beacon-build\verify\verify.yaml`，127.0.0.1:48101 控制台/48100 beacon/48082 载荷端口，`go build -o .beacon-build/verify/wall-verify-server.exe ./cmd/server` 后以隐藏窗口启动，验证后停止并删除临时 exe 与种入的 PNG）：登录后 `GET /api/screens/latest` → 200 `count=1 total=1`，`source=file`、`mime=image/png`、`width=1 height=1`、`capture_id=screenshot_900_1.png`，`data:image/png;base64,` 解码 67 字节 PNG 头 `89 50 4E 47 0D 0A 1A 0A`；`limit=1` → `count=1 total=1`；`limit=0/65/abc/-1` 全部 400；无会话 401；调用前后 `/agents/{id}/tasks` 与 `/audit/logs?limit=200` 响应长度不变（62847、21543 字节）。**待 CI/VM**：Go 单测未在本机运行（AGENTS.md 禁止），Qt 用 `MockTransport` 验证请求/响应路径、未对真实服务做窗口级联调。
+- **持久化迁移**：切换域保存键从 `MainWindow/currentDomainV3` 改为 `currentDomainV4`；读取旧 V3 时 `9→AiConsole`、`10→Settings`（因新域插入到索引 9），其余保持；V2/旧版迁移逻辑不变。
+- **测试**：`test_domain_views.cpp` 新增 `screenWallViewTilesBeaconsAndFetchesThumbnails()`（空墙提示；两个 beacon 按顺序生成卡片与 hostname；b1 的 200 `image` data URL 解码出非空 pixmap 且状态「已更新」；b2 的 404 只显示「暂无截屏」不弹横幅；WS `screenshot` 帧直接填充 b2 且不增加 GET 次数；单卡刷新只重取 b2；移除 b2 后卡片隐藏、缩略图被清、`tileCount()==1`；`MainWindow.switchDomain(ScreenWall)` 后 `screenWallView()` 非空、stack 有 6 页且当前页为该视图）。`test_main_window.cpp` 同步改为 12 个目的地、stack 6 页。`ctest` **12/12** 全过。
+
+### 尚未实现（P2 §4.5 的其余项）
+
+- **双向语音对讲**（`talk_start/talk_stop` 信令 + agent 播放）与 **WASAPI 原生回环采集**未做；现有 WebRTC 音频为 agent → operator 单向采集（`audio_mode=mic|speaker`，后者依赖 Stereo Mix/virtual-audio-capturer）。
+- **Qt 内嵌 WebEngine 实时桌面**未做：本机 Qt 6.8.3 只装了 `mingw_64` 套件且不含 `Qt6WebEngineWidgets`/`Qt6Multimedia` 模块；`remote_desktop_workspace` 目前仍是原生 `ScreenCanvasWidget` 轮询截屏 + 输入转发。计划书中的回退（系统浏览器打开 `/ws/rd/operator`）也未接线。
+- **`remote_message` 发送框已补**（本轮新增，见下面「Remote message composer」一节）：它只覆盖 P2 §4.5 中的单向通知一项；`remote_chat_open/send/close`（双向交谈窗口）仍由右击菜单的 `互动与媒体` 动作经 `/remote_chat` 派发，未在会话面板内嵌独立聊天视图。
+- **屏幕墙**已按上面「Screen wall」一节落地（本轮新增）；首屏与「刷新全部」走 `GET /api/screens/latest?limit=64` 聚合读（`agentsRead` 组 / `agents:read`，只读）；未覆盖/失败时回退现有 `GET /agents/:id/screenshot?format=json`（`agentCmd` 组 / `agents:write`），单卡刷新仍用逐条路由。
+
+### Remote message composer（P2 §4.5 的 `remote_message` 发送框，本轮新增）
+
+`client-qt/src/ui/workspaces/remote_desktop_workspace.{h,cpp}` 在画布下方新增一个 `QFrame`（`screenMessagePanel`）：
+
+- **控件**：`screenMessageTitleEdit`（`QLineEdit`，可选标题）、`screenMessageTextEdit`（`QPlainTextEdit`，正文，提示 ≤1024 字节）、`screenMessageSendBtn`（「发送消息」）→ `RemoteDesktopWorkspace::sendRemoteMessage()`、`screenMessageStatus`（状态行：`未发送` / `发送中...` / `已提交消息` / `发送失败：…` / `消息正文为空` / `消息正文超限` / `消息标题超限`）。
+- **本地校验**（不发请求）：正文经 `trimmed()` 后为空 → 错误横幅「消息正文不能为空」；正文 UTF-8 >1024 字节或含 NUL → 「消息正文过长或包含非法字符（最多 1024 字节）」；标题 UTF-8 >128 字节或含 NUL → 「消息标题过长（最多 128 字节）」。这些阈值对齐服务端 `handleSysadminRemoteMessage`（正文上限 1024+256 余量、agent 侧 1024 字节裁剪；标题服务端只拒 >256，agent 截到 128，本客户端直接按 128 拒绝而不是静默截断）。
+- **发送**：`POST_JSON /agents/<encoded id>/remote_message`（`agentCmd` 组 `requireOperator()` + `agents:write`，与右击菜单/`handleSysadminRemoteMessage` 同一路由），正文 `{text, title?}`（标题为空时不带 `title`）。点发送后禁用按钮；HTTP 2xx：状态改「已提交消息」、清空正文输入框（标题保留）、按钮恢复启用；HTTP ≥400 或传输错误：显示错误横幅「发送消息失败: …」、状态「发送失败：…」、**保留草稿**并恢复按钮便于重发。UI 线程同步回调语义与工作区其它 POST 处理一致，用 `QPointer` 守卫对象生命周期。
+- **不耦合截屏路径**：发送消息不会调用 `startMonitoring`/`stopMonitoring` 或轮询截屏，也不发送任何输入事件。
+- **Qt 测试**（`client-qt/src/tests/test_remote_desktop.cpp` 新增 `remoteDesktopWorkspaceSendsRemoteMessage`）：空正文点击本地拒绝（无 POST、横幅可见、状态含「为空」）；填标题 + 正文（含 `|` 字符）后 POST 到 `/agents/b1/remote_message` 且 `text`/`title` 与输入一致，状态含「已提交」、正文框清空、横幅隐藏；无标题时只发送 `text`；1100 字符正文本地拒绝不再发请求；140 字符标题本地拒绝并提示标题超限；`nextPostStatus=403` 时显示错误横幅、状态含「发送失败」、草稿保留且按钮恢复启用（`MockRemoteDesktopTransport` 新增 `nextPostStatus`/`nextPostError` 一次性注入）。`ctest --preset windows-mingw-release --output-on-failure` **12/12**（`test_remote_desktop` 全部用例通过）。
+
+### Screen recording controls（P2 §4.2 的 Qt 录屏启停，本轮新增）
+
+`client-qt/src/ui/workspaces/remote_desktop_workspace.{h,cpp}` 的工具栏新增三件套（在「保存截屏」之后）：
+
+- **控件**：`screenRecordStartBtn`（「开始录屏」）→ `startScreenRecording()`、`screenRecordStopBtn`（「停止录屏」，初始禁用）→ `stopScreenRecording()`、`screenRecordStatus`（状态标签：`未录制` / `正在开始录屏...` / `录制中（任务已提交）` / `正在停止录屏...` / `已停止（等待 MP4 尾写入）` / `开始录屏失败：…` / `停止录屏失败：…`）；公有访问 `isRecording()`、`recordStatusText()`。
+- **开始**：`POST_JSON /agents/<id>/screen_record`，正文 `{op:"start", display:0, fps:15, max_seconds:600, format:"mp4"}`（与 `handleP2ScreenRecord` 的边界一致：display 0..8，0=整个虚拟桌面；fps 1..30 默认 15；max_seconds 1..3600 默认 600；format 只能 `mp4`）。请求期间开始/停止按钮都禁用；2xx → `m_recording=true`、开始禁用/停止启用、状态「录制中（任务已提交）」；HTTP ≥400 或传输错误 → 显示错误横幅「开始录屏失败: …」、状态「开始录屏失败：…」、恢复开始按钮且保持未录制。`m_recording` 为真时再次点开始被本地忽略，不发请求。
+- **停止**：仅在 `m_recording` 为真时发请求，正文 `{op:"stop"}`（不带 fps/max_seconds）；2xx → `m_recording=false`、开始启用/停止禁用、状态「已停止（等待 MP4 尾写入）」；失败 → 横幅「停止录屏失败: …」、状态「停止录屏失败：…」，**保留 `m_recording=true` 和停止按钮可用**便于重试（agent 侧录制仍在进行）。未录制时点停止是本地空操作。
+- **与其它路径的关系**：录屏启停不调用 `startMonitoring`/`stopMonitoring`，不改变截屏轮询状态，也不发送输入事件；agent 侧异步任务失败（如目标机没有 ffmpeg）体现在任务结果/会话面板，不在本工具栏同步显示。
+- **Qt 测试**（`test_remote_desktop.cpp` 新增 `remoteDesktopWorkspaceRecordsScreen`）：初始按钮/状态；未录制时点停止 0 POST；点开始后 `/agents/b1/screen_record` POST 正文逐字段等于 `{op:"start", display:0, fps:15, max_seconds:600, format:"mp4"}`，`isRecording()==true`、开始禁用/停止启用、状态含「录制中」、`isMonitoring()==false`、横幅隐藏；录制中再点开始不新增请求；点停止后 POST 正文仅 `{op:"stop"}`，回到未录制/开始可用状态、状态含「已停止」；`nextPostStatus=400` 开始失败 → 横幅可见、仍 `!isRecording()`、开始可用、状态含「开始录屏失败」；停止时 `nextPostStatus=500` → 横幅可见、仍 `isRecording()`、停止按钮保持可用、状态含「停止录屏失败」，重试成功后回到空闲。`ctest` **12/12**。
+
+### Hidden desktop session controls（P2 §4.3 的 Qt 隐藏桌面会话，本轮新增）
+
+`client-qt/src/ui/workspaces/remote_desktop_workspace.{h,cpp}` 在消息面板下方新增 `QFrame`（`screenHiddenDesktopPanel`）：
+
+- **控件**：`screenHiddenProgramEdit`（`QLineEdit`，可执行文件，留空默认 `explorer.exe`）、`screenHiddenArgsEdit`（参数，可选，不经 shell）、`screenHiddenDesktopIdEdit`（停止时的桌面 ID，可选 `hd-N`）、`screenHiddenStartBtn`（「启动隐藏桌面」）→ `startHiddenDesktop()`、`screenHiddenStopBtn`（「停止隐藏桌面」，初始禁用）→ `stopHiddenDesktop()`、`screenHiddenStatus`（状态：`未启动` / `正在启动隐藏桌面...` / `隐藏桌面已启动（任务已提交）` / `正在停止隐藏桌面...` / `已停止隐藏桌面` / `程序无效` / `参数无效` / `桌面 ID 无效` / `启动隐藏桌面失败：…` / `停止隐藏桌面失败：…`）；公有访问 `isHiddenDesktopActive()`、`hiddenDesktopStatusText()`。
+- **本地校验**（不发请求）：程序名沿用服务端 `p2HiddenProgramOK` 的规则（UTF-8 ≤1024 字节，不含 `\x00 \r \n " ' | & ; < > % ^ \``）→ 否则横幅「程序名含非法字符或超过 1024 字节」、状态「程序无效」；参数 UTF-8 >4096 字节或含 CR/LF/NUL → 横幅「参数含非法控制字符或超过 4096 字节」、状态「参数无效」；停止时的桌面 ID 非空时必须匹配 `hd-` + 数字且长度 4..24（与服务端 `p2HiddenDesktopIDOK`、agent 侧 `hiddenDesktopIdOk` 一致）→ 否则横幅「桌面 ID 必须形如 hd-1」、状态「桌面 ID 无效」。
+- **启动**：`POST_JSON /agents/<id>/hidden_desktop`，正文 `{op:"start", program:<输入或 explorer.exe>, args:<原样（可为空串）>}`（对应服务端 `handleP2HiddenDesktop` 的 `op=start|""` 分支与 `hidden_desktop_start` 任务）。请求期间开始按钮禁用；2xx → `m_hiddenActive=true`、开始禁用/停止启用、状态「隐藏桌面已启动（任务已提交）」；HTTP ≥400 或传输错误 → 横幅「启动隐藏桌面失败: …」、状态「启动隐藏桌面失败：…」、恢复开始按钮并保持未启动。`m_hiddenActive` 为真时再次点启动被本地忽略。
+- **停止**：仅在 `m_hiddenActive` 为真时发请求，正文 `{op:"stop"}`（`desktop_id` 输入非空时附带）；2xx → `m_hiddenActive=false`、开始启用/停止禁用、状态「已停止隐藏桌面」；失败 → 横幅「停止隐藏桌面失败: …」、**保留 `m_hiddenActive=true` 与停止按钮可用**便于重试（隐藏桌面可能仍在目标机运行）。未启动时点停止为本地空操作。
+- **与其它路径的关系**：隐藏桌面启停不触碰截屏轮询/录屏控件，也不发送输入事件；agent 侧 `hidden_desktop_start` 返回的 `hd-N` 由任务结果带回（服务端异步），本工具栏的桌面 ID 框用于让操作员在停止时指定要释放的会话（留空 = 当前活动的一个）。Windows 之外 agent 返回明确错误，条目状态在任务结果/会话面板可见。
+- **Qt 测试**（`test_remote_desktop.cpp` 新增 `remoteDesktopWorkspaceHiddenDesktopSession`）：初始状态与按钮；空闲时点停止 0 POST；含 `|` 的程序名本地拒绝且不发请求；含换行的参数本地拒绝；合法 `explorer.exe` + `/root,C:\Work` 的 POST 正文按字段断言，`isHiddenDesktopActive()==true`、开始禁用/停止启用、状态含「已启动」、横幅隐藏、`isMonitoring()==false`；活动时再点启动不新增请求；不带 ID 停止的正文仅 `{op:"stop"}` 且回到空闲；空程序启动的 payload 回退为 `explorer.exe`；`hd-x` 非法 ID 本地拒绝且保持活动态；`hd-12` 合法 ID 随 `desktop_id` 发送；`nextPostStatus=409` 启动失败 → 横幅/状态/空闲态断言；启动后再以 `nextPostStatus=500` 停止失败 → 保持活动态且可重试，重试成功回到空闲；全程未出现 `/agents/b1/screen/start` 请求。`ctest` **12/12**。
+
+### Remote chat session panel（P2 §4.1 / §4.5 的 Qt 双向交谈会话，本轮新增）
+
+`client-qt/src/ui/workspaces/remote_desktop_workspace.{h,cpp}` 在隐藏桌面面板下方新增 `QFrame`（`screenChatPanel`），把此前只存在于右击菜单对话框的 `remote_chat_*` 接进常驻面板并带上任务轮询与只读记录：
+
+- **控件**：`screenChatLockCheck`（「锁屏模式」复选框，对应 `lock`：全屏置顶窗口，不是系统锁屏，Alt+F4 仍可关闭）、`screenChatOpenBtn`（「打开交谈窗口」）→ `openRemoteChat()`、`screenChatSessionEdit`（会话 ID `chat-…`，open 成功后自动填入）、`screenChatStatus`（状态：`未打开` / `正在打开交谈窗口...` / `等待目标机打开窗口（任务 N）...` / `交谈窗口已打开（chat-…）` / `正在发送交谈消息...` / `等待目标机送达消息（任务 N）...` / `消息已送达（N）` / `正在关闭交谈窗口...` / `交谈窗口已关闭` / `会话 ID 无效` / `交谈内容为空` / `交谈内容超限` / `打开交谈窗口失败：…` 等）、`screenChatTranscript`（只读 `QPlainTextEdit`，追加任务输出）、`screenChatInputEdit`、`screenChatSendBtn`（「发送」，初始禁用）→ `sendRemoteChat()`、`screenChatCloseBtn`（「关闭交谈」，初始禁用）→ `closeRemoteChat()`；私有 `m_chatPollTimer`（700 ms）→ `pollChatTask()`；公有 `isChatActive()`、`chatSessionId()`、`chatTranscript()`、`chatStatusText()`。
+- **open**：`POST_JSON /agents/<id>/remote_chat`，正文 `{op:"open", lock:<复选框>}`。成功响应解出 `task_id`（字符串或数字）后进入轮询并在状态行显示任务号；`m_chatPendingTaskId` 非空时 open/send/close 按钮、会话 ID 与锁屏复选框都被 `updateChatControls()` 禁用，防止并发派发。失败（≥400/传输错误/无 `task_id`）→ 横幅「打开交谈窗口失败: …」、恢复空闲控件。
+- **轮询与结果处理**：`GET /agents/:id/tasks/:taskId`（客户端把已保存的 taskId 做 URL 百分号编码后拼路径；`agentCmd` 只读路由 `handleGetTaskStatus`，响应外层 `data` 内含 `status`/`result`/`error`）。`pending`/`running` 继续等；`completed`/`success`/`succeeded`：
+  - `open`：从 `result` 的 `chat opened: id=chat-…` 行解析会话 ID（`chatOpenSessionId()`，按服务端 `p2SessionIDOK` 规则校验 `chat-` + 1..36 个字母数字/`-`/`_`，总长 ≤40）；找到则 `m_chatActive=true`、`m_chatSessionId=id`、回填会话 ID 框、原文追加到记录、状态「交谈窗口已打开（chat-…）」；找不到则报「任务结果里没有会话 ID」并保留原文。
+  - `send`：把本次发送的文本以 `[我方] <text>` 追加到记录，再把任务输出的回复行原文追加；清空输入框；状态「消息已送达（任务号）」。
+  - `close`：`m_chatActive=false`、原文输出（`closed_by=…` 与 `transcript (N lines):`）追加到记录、状态「交谈窗口已关闭」，控件回到空闲（可再次打开）。
+  - `failed`/`error`：停表、清 pending、状态「交谈任务失败：<error>」、横幅显示错误、并把 `[失败] <error>` 追加到记录（会话保持活动态由操作员决定是否显式关闭）；404 状态查询 → 状态「交谈任务 N 不存在」并回到空闲态；其它查询错误保留 pending 并显示横幅，定时器继续重试。
+- **send 本地校验**（不发请求）：`chatSessionIdOk(会话 ID 框)` 不通过 → 横幅「会话 ID 无效：必须是 remote_chat_open 返回的 chat-… id」；文本 `trimmed()` 为空 → 「交谈内容不能为空」；UTF-8 >1024 字节或含 NUL → 「交谈内容过长（最多 1024 字节）或含非法字符」。合法时 `POST_JSON /agents/<id>/remote_chat` 正文 `{op:"send", session_id, text}`（`|` 允许出现在 text 内，服务端按首个 `|` 拆分）；否则 `{op:"send"}` 不会被发送。
+- **close**：按同样的会话 ID 校验后发 `{op:"close", session_id}`。未打开时点发送/关闭为本地空操作，不发请求。
+- **与其它路径解耦**：交谈面板不调用截屏监控、录屏或隐藏桌面接口，也不发送输入事件；打开/发送/关闭各产生一个 `agentCmd` 任务（需 `agents:write`），若是 Windows 之外的 agent 会在任务结果里返回明确错误（如 `remote_chat_open is Windows-only`）并以 `failed` 形式显示在面板。
+- **Qt 测试**（`test_remote_desktop.cpp` 新增 `remoteDesktopWorkspaceRemoteChatSession`；`MockRemoteDesktopTransport` 新增 `queuedPosts`/`queuedGets` 按路径的队列响应，供 700 ms 轮询在测试内 QTRY 等待）：初始状态与按钮；空闲时点发送/关闭 0 POST；勾选锁屏后 open 的 POST 正文 `{op:"open", lock:true}`、响应 `task_id=21`；`/agents/b1/tasks/21` 先 `running` 后 `completed` 带 `id=chat-0123456789abcdef`，`isChatActive()` 变真、会话 ID 自动回填、记录含 `chat opened`、发送/关闭启用、GET 至少 2 次；空文本与 1100 字符文本均本地拒绝不再发 POST；含 `|` 的发送 POST 正文 `{op:"send", session_id, text}`，任务 22 完成后输入框清空、记录含 `[我方] hello | there` 与 `user: hi back`、状态「已送达」并恢复按钮；任务 23 `failed` 带 `chat session is closed` 时横幅/状态/记录 `[失败]` 断言且仍活动；关闭 POST `{op:"close", session_id}`，任务 24 完成后 `isChatActive()==false`、监听控件回到空闲、记录含 `closed_by=operator_closed`；服务端 403 时横幅可见、空闲可重试、未触发 `/agents/b1/screen/start`。`ctest` **12/12**（`test_remote_desktop` 全过）。
+
+### 原有 P2 右击菜单
+
+The ten P2 actions live **directly on the beacon right-click menu** (both the
+sessions table and topology beacon nodes), as a labeled **互动与媒体** section
+with ten leaf actions — no workspace window, no tab switch, no nested
+submenu is required. The shared implementation is
+[`client-qt/src/ui/beacon_interaction_actions.h`](../client-qt/src/ui/beacon_interaction_actions.h)
+(`addInteractionActions` builds the menu entries, `runInteractionMenuAction`
+prompts for the op's minimal input and POSTs the same endpoint the server
+documents above):
+
+- **双向远程交谈**: 打开远程交谈窗口… (`lock` checkbox), 发送交谈消息… (session id + text), 关闭交谈窗口并取回记录… (session id).
+- **屏幕录制**: 开始屏幕录制… (display / fps / max_seconds) , 停止屏幕录制 (immediate).
+- **隐藏桌面**: 启动隐藏桌面… (program / args), 停止隐藏桌面… (optional `hd-N`).
+- **浏览器自动化**: 启动浏览器自动化… (executable / headless / proxy), 执行 CDP 命令… (session id, method picker from
+  `browserAutomationMethods()`, JSON object params validated client-side),
+  停止浏览器自动化并清理 Profile… (session id).
+
+Session ids, length limits, the JSON params object and the CDP method list are
+validated client-side before any request is sent. Success or failure is shown
+inline on the sessions page (`sessionsActionNotice` / `sessionsErrorBanner`).
+
+`BeaconManageWorkspace` keeps five tabs (配置 / 持久化 / Token / 流量 /
+系统管理); the former sixth "互动与媒体" tab (`manageP2Tab`, `manageP2Output`)
+was removed so the features are not buried behind workspace → tab navigation.
+`test_beacon_table` asserts the ten leaf actions, that all ten ops are posted
+directly, and that the sessions right-click menu dispatches without opening a
+workspace; `test_remote_desktop` asserts the five-tab workspace.
+
+## MITRE mapping
+
+| technique | task types |
+|---|---|
+| T1113 Screen Capture (Collection) | adds `screen_record_start`, `screen_record_stop` |
+| T1564.003 Hidden Window (Defense Evasion) | `hidden_desktop_start`, `hidden_desktop_stop` |
+| T1056 Input Capture (Collection) | adds `browser_automation_cmd` |
+
+`check:mitre-coverage` passes (all referenced task types are registered specs).
+
+## Verification
+
+| check | result |
+|---|---|
+| `go build ./...` | passed |
+| `go vet ./internal/server/ ./internal/payload/ ./pkg/protocol/ ./cmd/server/` | passed (compiles the new tests too) |
+| `go vet ./internal/payload/agent/` (GOOS=windows) | only the pre-existing `possible misuse of unsafe.Pointer` warnings that `AGENTS.md` documents; no new findings in the P2 files |
+| agent cross-compile windows/amd64, linux/amd64, darwin/arm64 (`CGO_ENABLED=0`) | passed |
+| staged exclusion builds (all, core-only, no-screen, no-interaction, no-browser_automation, no-webrtc, no-sysadmin, no-collection, no-evasion, no-runtime_modules) | passed (ad-hoc `.beacon-build\tmp\exclbuild` replica of `TestAgentModuleExclusionBuilds`) |
+| `node scripts/check-backend-gates.mjs` | 23/23 passed (after `sync-win7shim` and `gen-readme-facts`) |
+| `gofmt -l` / `git diff --check` | clean |
+| Qt `cmake --build --preset windows-mingw-release` + `ctest --preset windows-mingw-release --output-on-failure` | passed, 12/12 |
+| Go unit tests (`interaction_test.go`, `browser_automation_test.go`, `task_screen_record_test.go`, `handlers_p2_test.go`) | written and compiled by `go vet`; **not executed on this workstation (AGENTS.md prohibits local backend test binaries) — pending CI** |
+
+Not yet verified: real Windows desktop actions (chat window rendering and
+reply round-trip, ffmpeg recording, `CreateDesktopW` hidden desktop and job
+cleanup) and a live browser CDP round-trip need a real agent on a Windows VM;
+the isolated verification instance only has an offline fixture agent. This
+page records the implementation and static checks, not a VM acceptance run.
+
+### Isolated verification instance (HTTP layer only)
+
+Note (screen wall, superseded by the 2026-12-19 aggregate read): the wall's
+first load and full refresh now use `GET /api/screens/latest?limit=64`, with
+the existing `GET /agents/:id/screenshot?format=json` route kept for per-tile
+refresh and as the fallback for uncovered beacons. The OpenAPI entry
+(`getScreensLatest`) was added for the aggregate route.
+
+Built with `go build -o .beacon-build\verify\zshell-server-rollout.exe ./cmd/server`
+(128,172,032 bytes) and started against `.beacon-build\verify\verify.yaml`
+(console `127.0.0.1:48101`, beacon `48100`, payload host `48082`; stopped after
+the run; the production `dist\zshell-qt` instance was not touched).
+
+- `GET /api/tasks/specs` returned **259** specs, with the 10 new types present
+  and `requires_approval` absent on all of them.
+- Every valid op returned `200 {"data":{"task_id":N},"success":true}` and the
+  stored row matched the documented wire format (tasks 21–35: e.g. task 22
+  `remote_chat_open cmd="lock=true"`; task 23 `remote_chat_send
+  cmd="chat-0123456789abcdef|Hello | there"`; task 25 `screen_record_start
+  cmd="" data="fps=15,max_seconds=600,fmt=mp4"`; task 29 `hidden_desktop_start
+  cmd="C:\Windows\System32\cmd.exe" data="/c whoami"`; task 33
+  `browser_automation_cmd cmd="br-0123456789abcdef"
+  data={"method":"Page.navigate","params":{"url":"https://example.test/"}}`;
+  task 34 without `params`; task 35 `browser_automation_stop`).
+- All 19 invalid requests returned `400` (unknown ops, bad booleans, invalid
+  session ids with a pipe, empty/over-long chat text, display/fps/max_seconds/
+  format out of range, shell metacharacters in program/executable, disallowed
+  CDP method, non-object or oversized params) and wrote no task rows beyond
+  the valid ones.
+- A form-urlencoded `remote_chat` send returned `200` (task 36
+  `cmd="chat-0123456789abcdef|from form"`).
+- `/audit/logs?limit=60` showed the `task_create` rows for the new tasks.
+- With `security.require_approval: true` active on that instance the valid P2
+  tasks were created as `pending`, not `pending_approval` — the approval
+  posture described above.
+- The verification DB `.beacon-build\verify\data\verify.db` now additionally
+  contains tasks 21–36 from this run.

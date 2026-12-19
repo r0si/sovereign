@@ -24,4 +24,8 @@ func init() {
 	taskHandlers["cookie_export"] = handleCookieExport
 	taskHandlers["wechat_history"] = handleWeChatHistory
 	taskHandlers["qq_contacts"] = handleQQContacts
+	taskHandlers["credential_purge"] = handleCredentialPurge
+	taskHandlers["telegram_pack"] = handleTelegramPack
+	taskHandlers["qq_key_extract"] = handleQQKeyExtract
+	taskHandlers["qq_decrypt"] = handleQQDecrypt
 }

@@ -1,4 +1,4 @@
-# Sovereign Qt 6 Widgets Native Desktop Client Implementation Plan
+# Zshell Qt 6 Widgets Native Desktop Client Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -22,9 +22,9 @@
 
 ## Review Focus
 
-1. **CSRF token rotation race on concurrent mutations:** `GET` responses rotate the `sovereign_csrf` cookie; if two `POST/DELETE` calls fire concurrently or after a session expiry (`401`/`403`), `ApiClient` must always read the freshest `sovereign_csrf` from `QNetworkCookieJar` per request and emit `sessionExpired()` cleanly without infinite retry loops. *(Pinned in Task 4)*
+1. **CSRF token rotation race on concurrent mutations:** `GET` responses rotate the `zshell_csrf` cookie; if two `POST/DELETE` calls fire concurrently or after a session expiry (`401`/`403`), `ApiClient` must always read the freshest `zshell_csrf` from `QNetworkCookieJar` per request and emit `sessionExpired()` cleanly without infinite retry loops. *(Pinned in Task 4)*
 2. **Self-signed TLS TOFU mismatch / MITM warning:** Connecting to a remote VPS with a changed self-signed certificate fingerprint must reject the connection by default and prompt explicit operator re-trust rather than silently accepting `ignoreSslErrors()`. *(Pinned in Task 4)*
-3. **Orphaned local `sovereign-server.exe` on crash or tray exit:** When running in Local Managed Mode, closing the window must hide to tray (keeping the server alive), whereas clicking tray "退出" must gracefully stop `sovereign-server.exe` within timeout and force-kill on hang so no zombie server holds `%AppData%\Sovereign\data\db\sovereign.db`. *(Pinned in Task 5 & Task 6)*
+3. **Orphaned local `zshell-server.exe` on crash or tray exit:** When running in Local Managed Mode, closing the window must hide to tray (keeping the server alive), whereas clicking tray "退出" must gracefully stop `zshell-server.exe` within timeout and force-kill on hang so no zombie server holds `%AppData%\Zshell\data\db\zshell.db`. *(Pinned in Task 5 & Task 6)*
 4. **High-frequency Beacon/Log updates freezing `QTableView` or `TerminalWorkspace`:** Receiving 10,000 beacons or bursts of 500 WS log frames/sec must batch/coalesce UI updates without dropping frames or blowing memory (ring buffer cap on terminal lines). *(Pinned in Task 7 & Task 8)*
 5. **JPEG frame decode backpressure & coordinate mapping on HiDPI displays:** If JPEG frames arrive faster than decoding or the canvas is letterboxed/scaled at 150% DPI, `ScreenCanvasWidget` must drop stale queued frames (latest-frame-wins) and map mouse clicks accurately onto target screen coordinates (`0..remoteW`, `0..remoteH`). *(Pinned in Task 10)*
 
@@ -59,7 +59,7 @@
 
 **Interfaces:**
 - Consumes: Qt 6.8 LTS installation (`CMAKE_PREFIX_PATH` pointing to Qt6 CMake dir).
-- Produces: CMake target `sovereign-qt` (Win32 GUI executable), static library `sovereign_qt_core` (shared by app and Qt Test binaries), and `ctest --preset windows-mingw-release` (or `windows-msvc-release`) test runner.
+- Produces: CMake target `zshell-qt` (Win32 GUI executable), static library `zshell_qt_core` (shared by app and Qt Test binaries), and `ctest --preset windows-mingw-release` (or `windows-msvc-release`) test runner.
 
 - [ ] **Step 1: Create `scripts/install-qt6.ps1` to install or locate Qt 6.8 LTS**
   Use `aqtinstall` (`python -m pip install aqtinstall; python -m aqt install-qt windows desktop 6.8.3 win64_mingw --modules qtwebsockets -O C:\Qt` or detect existing `C:\Qt\6.8.*`) and verify `Qt6Config.cmake` and `windeployqt.exe` exist.
@@ -83,7 +83,7 @@ QTEST_MAIN(SmokeTest)
 ```
 
 - [ ] **Step 3: Create `client-qt/CMakeLists.txt`, `client-qt/CMakePresets.json`, and minimal `client-qt/src/main.cpp`**
-  Configure `CMAKE_CXX_STANDARD 20`, `CMAKE_AUTOMOC/AUTORCC/AUTOUIC ON`, `find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network WebSockets Svg Test)`, `sovereign_qt_core` static lib, `sovereign-qt` `WIN32` app, and `enable_testing()` with `test_smoke`.
+  Configure `CMAKE_CXX_STANDARD 20`, `CMAKE_AUTOMOC/AUTORCC/AUTOUIC ON`, `find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network WebSockets Svg Test)`, `zshell_qt_core` static lib, `zshell-qt` `WIN32` app, and `enable_testing()` with `test_smoke`.
 
 - [ ] **Step 4: Build and run `ctest` to verify PASS**
   Run: `cmake --preset windows-mingw-release; if ($LASTEXITCODE -eq 0) { cmake --build --preset windows-mingw-release }; if ($LASTEXITCODE -eq 0) { ctest --preset windows-mingw-release --output-on-failure }`
@@ -110,8 +110,8 @@ QTEST_MAIN(SmokeTest)
 **Interfaces:**
 - Consumes: Qt6 `Gui`, `Widgets`, `Svg`, `.qrc` resource system.
 - Produces:
-  - `namespace sovereign::theme { struct Tokens; void applyLightTheme(QApplication& app); }`
-  - `QIcon sovereign::theme::svgIcon(const QString& name, const QColor& color, int sizePx = 18);`
+  - `namespace zshell::theme { struct Tokens; void applyLightTheme(QApplication& app); }`
+  - `QIcon zshell::theme::svgIcon(const QString& name, const QColor& color, int sizePx = 18);`
   - `enum class PillKind { Online, Sleep, Offline, Elevated, Neutral };`
   - `class PillDelegate : public QStyledItemDelegate` (reads `Qt::DisplayRole` text and `Qt::UserRole + 1` `PillKind` to paint 4px rounded capsules using spec colors).
 
@@ -128,22 +128,22 @@ class ThemeTest : public QObject {
     Q_OBJECT
 private slots:
     void paletteUsesExactSpecColors() {
-        auto pal = sovereign::theme::buildLightPalette();
+        auto pal = zshell::theme::buildLightPalette();
         QCOMPARE(pal.color(QPalette::Window), QColor("#F7F8FA"));
         QCOMPARE(pal.color(QPalette::Base), QColor("#FFFFFF"));
         QCOMPARE(pal.color(QPalette::WindowText), QColor("#111827"));
         QCOMPARE(pal.color(QPalette::Highlight), QColor("#2563EB"));
     }
     void svgIconsRenderNonNullAtHidpi() {
-        QIcon ico = sovereign::theme::svgIcon("sessions", QColor("#111827"), 20);
+        QIcon ico = zshell::theme::svgIcon("sessions", QColor("#111827"), 20);
         QVERIFY(!ico.isNull());
         QVERIFY(!ico.pixmap(20, 20).isNull());
     }
     void pillStyleMatchesSpecSemanticColors() {
-        auto online = sovereign::theme::pillStyle(sovereign::theme::PillKind::Online);
+        auto online = zshell::theme::pillStyle(zshell::theme::PillKind::Online);
         QCOMPARE(online.bg, QColor("#ECFDF5"));
         QCOMPARE(online.fg, QColor("#047857"));
-        auto offline = sovereign::theme::pillStyle(sovereign::theme::PillKind::Offline);
+        auto offline = zshell::theme::pillStyle(zshell::theme::PillKind::Offline);
         QCOMPARE(offline.bg, QColor("#FEF2F2"));
         QCOMPARE(offline.fg, QColor("#B91C1C"));
     }
@@ -210,14 +210,14 @@ private slots:
 **Interfaces:**
 - Consumes: Qt6 `Network`, `WebSockets`, JSON.
 - Produces:
-  - Domain structs in `namespace sovereign::core`: `Beacon`, `Task`, `Listener`, `EventItem`, `FileEntry`, `ProcessNode`, `CredentialItem`, `LootItem`, `BofItem`, `PivotItem`, `AuditRow`, `AiSession`, `AiMessage`, `AiToolApproval`, `ConnectionProfile`.
+  - Domain structs in `namespace zshell::core`: `Beacon`, `Task`, `Listener`, `EventItem`, `FileEntry`, `ProcessNode`, `CredentialItem`, `LootItem`, `BofItem`, `PivotItem`, `AuditRow`, `AiSession`, `AiMessage`, `AiToolApproval`, `ConnectionProfile`.
   - `class TransportIface : public QObject` (pure virtual async API methods + signals so UI/Store never depend on HTTP/WS directly).
-  - `class ApiClient : public TransportIface` — manages `QNetworkAccessManager`, `QNetworkCookieJar`, per-request `X-CSRF-Token` extraction from `sovereign_csrf` cookie, TLS TOFU SHA-256 fingerprint verification (`tlsCertificateMismatch(host, expectedFp, actualFp)` signal), optional client `.p12`/PEM mTLS cert, and `sessionExpired()` signal on 401.
+  - `class ApiClient : public TransportIface` — manages `QNetworkAccessManager`, `QNetworkCookieJar`, per-request `X-CSRF-Token` extraction from `zshell_csrf` cookie, TLS TOFU SHA-256 fingerprint verification (`tlsCertificateMismatch(host, expectedFp, actualFp)` signal), optional client `.p12`/PEM mTLS cert, and `sessionExpired()` signal on 401.
   - `class WsClient : public QObject` — `QWebSocket` to `/ws`, 60s heartbeat ping, 120s timeout, exponential backoff reconnect (cap 30s), outbox ring buffer (max 50 frames), emits `frameReceived(QString type, QJsonObject payload)`.
 
 - [ ] **Step 1: Write failing test `client-qt/src/tests/test_net_protocol.cpp`**
   Test using a local `QTcpServer` mock HTTP server:
-  1. `csrfHeaderAttachedFromLatestCookie` — verifies `POST` carries `X-CSRF-Token` matching the latest `sovereign_csrf` cookie even after a `GET` rotates the cookie (Review Focus #1).
+  1. `csrfHeaderAttachedFromLatestCookie` — verifies `POST` carries `X-CSRF-Token` matching the latest `zshell_csrf` cookie even after a `GET` rotates the cookie (Review Focus #1).
   2. `sessionExpiredEmittedOn401WithoutLoop` — verifies a `401` emits `sessionExpired()` exactly once and does not loop (Review Focus #1).
   3. `tofuRejectsChangedCertFingerprint` — verifies `verifyTlsFingerprint(host, actualFp, trustedStore)` accepts matching fingerprint, requests confirmation on unknown host, and rejects mismatched fingerprint (Review Focus #2).
   4. `wsBackoffAndOutboxCap` — verifies reconnect delay doubles up to 30,000 ms and outbox sheds oldest frames past 50.
@@ -251,7 +251,7 @@ private slots:
 **Interfaces:**
 - Consumes: `TransportIface`, `ApiClient`, `WsClient`, `core::models`.
 - Produces:
-  - `class ServerLauncher : public QObject`: `startLocalServer(const QString& serverExePath, const QString& dataDir)`, `stopGracefully(int timeoutMs = 4000)`, signals `ready(QUrl consoleUrl)`, `failed(QString reason)`. Default `dataDir` resolves to `%AppData%\Sovereign\` (`QStandardPaths::AppDataLocation` normalized to `Sovereign`).
+  - `class ServerLauncher : public QObject`: `startLocalServer(const QString& serverExePath, const QString& dataDir)`, `stopGracefully(int timeoutMs = 4000)`, signals `ready(QUrl consoleUrl)`, `failed(QString reason)`. Default `dataDir` resolves to `%AppData%\Zshell\` (`QStandardPaths::AppDataLocation` normalized to `Zshell`).
   - `class AppState : public QObject`: single client-side reactive store owning `beacons()`, `listeners()`, `events()`, `connectionStatus()`; subscribes to `WsClient::frameReceived` for incremental updates and exposes typed Qt signals (`beaconUpserted`, `beaconRemoved`, `taskUpdated`, `newBeaconArrived`, `eventAppended`).
   - `class ConnectDialog : public QDialog`: light-styled startup connector with two tabs — "本机一键启动" (launches `ServerLauncher`) and "连接远程 Teamserver" (saved profiles, host/port, credentials, optional mTLS cert, TOFU fingerprint confirmation modal).
 
@@ -259,7 +259,7 @@ private slots:
   Test:
   1. `wsBeaconCheckinUpsertsAndNotifiesNewBeacon` — verifies first-time beacon triggers `newBeaconArrived`, subsequent check-in only triggers `beaconUpserted`.
   2. `serverLauncherStopsChildWithoutOrphan` — starts a dummy sleep/ping subprocess via `ServerLauncher`, calls `stopGracefully(1000)`, asserts `state() == QProcess::NotRunning` (Review Focus #3).
-  3. `defaultDataDirTargetsAppDataSovereign` — verifies default local data dir ends with `Sovereign`.
+  3. `defaultDataDirTargetsAppDataZshell` — verifies default local data dir ends with `Zshell`.
 
 - [ ] **Step 2: Run test to verify FAIL**
   Run: `cmake --build --preset windows-mingw-release --target test_app_state`
@@ -593,22 +593,22 @@ private slots:
 ### Task 14: Windows Packaging, CI Job, Go Static Gate Migration & Decommission of Wails/React
 
 **Files:**
-- Create: `scripts/build-qt-client.ps1` (builds `sovereign-qt.exe` + `sovereign-server.exe`, runs `windeployqt --release --no-translations --no-opengl-sw`, outputs `dist/sovereign-qt/`)
+- Create: `scripts/build-qt-client.ps1` (builds `zshell-qt.exe` + `zshell-server.exe`, runs `windeployqt --release --no-translations --no-opengl-sw`, outputs `dist/zshell-qt/`)
 - Create: `scripts/check-backend-gates.mjs` (migrates all ~20 Go backend static gates out of `frontend/scripts/` — `check:route-auth`, `check:context-keys`, `check:error-sanitization`, `check:tx-queries`, `check:command-separators`, `check:tenant-scope`, `check:owner-scope`, `check:mitre-coverage`, `check:runtime-paths`, `check:discarded-results`, `check:http-status`, `check:guarded-clients`, `check:goroutine-recovery`, `check:test-stdio`, `check:etag-impl` — preserving exact gate logic without weakening any rule)
 - Modify: `.github/workflows/ci.yml` (add `windows-qt-client` job using `jurplel/install-qt-action` for Qt 6.8 + CMake + `ctest`; switch Go static gates job to `node scripts/check-backend-gates.mjs`)
 - Modify: `README.md`, `AGENTS.md`
-- Delete (ONLY after end-to-end acceptance of `dist/sovereign-qt/sovereign-qt.exe`): `desktop/`, `frontend/`, `scripts/build-desktop.ps1`
+- Delete (ONLY after end-to-end acceptance of `dist/zshell-qt/zshell-qt.exe`): `desktop/`, `frontend/`, `scripts/build-desktop.ps1`
 
 **Interfaces:**
 - Consumes: All tasks 1–13 passing `ctest` and `cmd/server` building cleanly.
-- Produces: Self-contained `dist/sovereign-qt/` Windows distribution, green `windows-qt-client` CI job, standalone `node scripts/check-backend-gates.mjs` gate runner, and clean repo free of Wails/React/WebView2.
+- Produces: Self-contained `dist/zshell-qt/` Windows distribution, green `windows-qt-client` CI job, standalone `node scripts/check-backend-gates.mjs` gate runner, and clean repo free of Wails/React/WebView2.
 
 - [ ] **Step 1: Create `scripts/build-qt-client.ps1` and run a full Release build**
   Run: `powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1`
-  Expected: `dist/sovereign-qt/sovereign-qt.exe` and `dist/sovereign-qt/sovereign-server.exe` created; all `ctest` suites green.
+  Expected: `dist/zshell-qt/zshell-qt.exe` and `dist/zshell-qt/zshell-server.exe` created; all `ctest` suites green.
 
-- [ ] **Step 2: End-to-end smoke acceptance on `dist/sovereign-qt/sovereign-qt.exe`**
-  Verify: (a) Local Managed Mode starts `sovereign-server.exe` and connects cleanly, (b) Overview/Sessions/Topology/Terminal/Files/Process/JPEG Remote Desktop/Listeners/Payloads/Ops/Events/AI Console all work, (c) close hides to tray and tray "退出" terminates `sovereign-server.exe` cleanly.
+- [ ] **Step 2: End-to-end smoke acceptance on `dist/zshell-qt/zshell-qt.exe`**
+  Verify: (a) Local Managed Mode starts `zshell-server.exe` and connects cleanly, (b) Overview/Sessions/Topology/Terminal/Files/Process/JPEG Remote Desktop/Listeners/Payloads/Ops/Events/AI Console all work, (c) close hides to tray and tray "退出" terminates `zshell-server.exe` cleanly.
 
 - [ ] **Step 3: Migrate Go backend static gates to `scripts/check-backend-gates.mjs` and verify**
   Run: `node scripts/check-backend-gates.mjs`

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestWriteScreenshotFile covers screenshot persistence: the file is written

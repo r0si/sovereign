@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // ── Task wait / result helpers ────────────────────────────────────────────

@@ -3,9 +3,7 @@ package server
 import (
 	"context"
 	"crypto/x509"
-	"encoding/json"
 	"encoding/pem"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/infrastructure"
+	"github.com/r0si/zshell/internal/infrastructure"
 )
 
 type infraGenerateRequest struct {
@@ -27,7 +25,6 @@ type infraGenerateRequest struct {
 	ExtC2Paths []string `json:"extc2_paths"`
 	BlockedIPs []string `json:"blocked_ips"`
 	UserAgent  string   `json:"user_agent"`
-	Profile    string   `json:"profile"`
 }
 
 type acmeProvisionRequest struct {
@@ -182,49 +179,6 @@ func (s *Server) handleACMECertProvision(c *gin.Context) {
 	})
 }
 
-func (s *Server) handleProfileExport(c *gin.Context) {
-	format := c.DefaultQuery("format", "json")
-
-	s.configMu.RLock()
-	profile := s.cfg.Malleable // struct copy: the header maps are replaced, not mutated in place
-	s.configMu.RUnlock()
-
-	var content string
-	switch format {
-	case "json":
-		data, err := json.MarshalIndent(profile, "", "  ")
-		if err != nil {
-			slog.Error("JSON marshal indent failed", "error", err)
-			respondError(c, http.StatusInternalServerError, "failed to marshal profile")
-			return
-		}
-		content = string(data)
-	case "nginx":
-		content = fmt.Sprintf(`# Sovereign Malleable Profile 鈥?Nginx map
-# Apply to your nginx redirector to replicate C2 response behavior
-
-map $request_uri $c2_content_type {
-    default "%s";
-}
-
-map $request_uri $c2_status_code {
-    default %d;
-}
-`, profile.ContentType, profile.StatusCode)
-	case "env":
-		content = fmt.Sprintf(`# Sovereign Malleable Profile 鈥?Environment variables
-FORGEC2_PROFILE_NAME=%s
-FORGEC2_STATUS_CODE=%d
-FORGEC2_CONTENT_TYPE=%s
-`, profile.ProfileName, profile.StatusCode, profile.ContentType)
-	default:
-		respondError(c, http.StatusBadRequest, "unsupported format: "+format)
-		return
-	}
-
-	respond(c, gin.H{"content": content})
-}
-
 func toRedirectorConfig(req infraGenerateRequest, rtype string) infrastructure.RedirectorConfig {
 	if req.ExtC2Paths == nil {
 		req.ExtC2Paths = []string{}
@@ -243,6 +197,5 @@ func toRedirectorConfig(req infraGenerateRequest, rtype string) infrastructure.R
 		WSEnabled:  req.WSEnabled,
 		BlockedIPs: req.BlockedIPs,
 		UserAgent:  req.UserAgent,
-		Profile:    req.Profile,
 	}
 }

@@ -3,6 +3,7 @@
 #include "core/app_state.h"
 #include "net/server_launcher.h"
 #include "net/transport_iface.h"
+#include "ui/theme/page_header.h"
 #include "ui/theme/svg_icon_provider.h"
 #include "ui/theme/theme_tokens.h"
 
@@ -25,11 +26,11 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
-constexpr const char kSettingsOrg[] = "Sovereign";
-constexpr const char kSettingsApp[] = "SovereignQt";
+constexpr const char kSettingsOrg[] = "Zshell";
+constexpr const char kSettingsApp[] = "ZshellQt";
 constexpr const char kProfilesKey[] = "ConnectionProfiles/list";
 
 QJsonObject unwrapSettingsObject(const QByteArray& body, bool* ok = nullptr) {
@@ -108,29 +109,27 @@ SettingsView::SettingsView(core::AppState* state,
 
 void SettingsView::setupUi() {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 12, 16, 12);
+    root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
 
-    // Top bar
-    auto* headerRow = new QHBoxLayout();
-    headerRow->setSpacing(10);
-    auto* pageTitle = new QLabel(tr("系统与 Teamserver 设置"), this);
-    pageTitle->setProperty("role", QStringLiteral("pageTitle"));
-    headerRow->addWidget(pageTitle);
-    m_statusLabel = new QLabel(this);
+    auto* pageHeader = new PageHeader(
+        QStringLiteral("SYSTEM · SETTINGS"),
+        tr("系统设置"),
+        tr("Teamserver 配置、Agent 默认参数与 AI 接入设置"),
+        this);
+    m_statusLabel = new QLabel(pageHeader);
     m_statusLabel->setObjectName(QStringLiteral("settingsStatusLabel"));
     m_statusLabel->setProperty("role", QStringLiteral("success"));
     m_statusLabel->hide();
-    headerRow->addWidget(m_statusLabel);
-    headerRow->addStretch(1);
+    pageHeader->addAction(m_statusLabel);
 
-    auto* refreshBtn = new QPushButton(tr("刷新设置"), this);
+    auto* refreshBtn = new QPushButton(tr("刷新设置"), pageHeader);
     refreshBtn->setObjectName(QStringLiteral("settingsRefreshBtn"));
     refreshBtn->setIcon(theme::svgIcon(QStringLiteral("refresh"), theme::Tokens::textSecondary, 14));
     refreshBtn->setIconSize(QSize(14, 14));
     connect(refreshBtn, &QPushButton::clicked, this, &SettingsView::refreshSettings);
-    headerRow->addWidget(refreshBtn);
-    root->addLayout(headerRow);
+    pageHeader->addAction(refreshBtn);
+    root->addWidget(pageHeader);
 
     // Error banner
     m_errorBanner = new QFrame(this);
@@ -596,4 +595,4 @@ void SettingsView::showStatusFeedback(const QString& message) {
     m_statusLabel->show();
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

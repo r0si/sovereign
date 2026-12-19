@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestNavStatsListenerCountIsTenantScoped: the sidebar badge counted every

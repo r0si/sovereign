@@ -6,7 +6,7 @@
 #include <QJsonValue>
 #include <initializer_list>
 
-namespace sovereign::core {
+namespace zshell::core {
 namespace {
 
 QString jsonValueToIdString(const QJsonValue& val) {
@@ -125,6 +125,7 @@ Beacon Beacon::fromJson(const QJsonObject& obj) {
     b.processName = readString(obj, {"processName", "process_name"});
     b.integrity = readString(obj, {"integrity"});
     b.status = readString(obj, {"status"});
+    b.activeWindow = readString(obj, {"active_window", "activeWindow"});
     b.sleepSec = readInt(obj, {"sleepSec", "sleep_sec", "current_interval"});
     b.jitterPct = readInt(obj, {"jitterPct", "jitter_pct", "current_jitter"});
     b.lastSeen = readString(obj, {"lastSeen", "last_seen"});
@@ -152,6 +153,7 @@ QJsonObject Beacon::toJson() const {
         {QStringLiteral("processName"), processName},
         {QStringLiteral("integrity"), integrity},
         {QStringLiteral("status"), status},
+        {QStringLiteral("activeWindow"), activeWindow},
         {QStringLiteral("sleepSec"), sleepSec},
         {QStringLiteral("jitterPct"), jitterPct},
         {QStringLiteral("lastSeen"), lastSeen},
@@ -518,4 +520,4 @@ QList<Beacon> parseBeaconsResponse(const QByteArray& body) {
     return beacons;
 }
 
-} // namespace sovereign::core
+} // namespace zshell::core

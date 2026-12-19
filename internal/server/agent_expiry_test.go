@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestExpiredAgentRefusesTasks covers the engagement deadline: a deadline that exists only on the

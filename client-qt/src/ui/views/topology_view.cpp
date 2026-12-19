@@ -33,7 +33,7 @@
 #include <cmath>
 #include <limits>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 namespace {
 
 constexpr qreal kSlotWidth = 236.0;
@@ -900,10 +900,21 @@ void TopologyView::showBeaconContextMenu(const core::Beacon& beacon, const QPoin
         tr("远程桌面"));
     QAction* manageAct = menu.addAction(
         theme::svgIcon(QStringLiteral("settings"), theme::Tokens::textSecondary, 15),
-        tr("配置管理"));
+        tr("配置管理（工作区）"));
+
+    menu.addSeparator();
+    // P2 interaction / media / browser automation actions are directly
+    // reachable from a topology beacon node too.
+    m_interactionActions = addInteractionActions(menu);
 
     QAction* chosen = menu.exec(globalPos);
     if (!chosen) {
+        return;
+    }
+
+    if (m_api && runInteractionMenuAction(chosen, m_interactionActions, this, m_api, beacon,
+                                          [this](const QString& msg) { emit interactionNotice(msg); },
+                                          [this](const QString& msg) { emit interactionError(msg); })) {
         return;
     }
 
@@ -939,4 +950,4 @@ void TopologyView::updateSceneRect() {
     m_scene->setSceneRect(bounds);
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

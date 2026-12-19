@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 func TestHandleLogin_LockoutAfterFailures(t *testing.T) {
@@ -97,7 +97,7 @@ func TestHandleLogout_RevokesSession(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequest(http.MethodPost, "/logout", nil)
-	c.Request.AddCookie(&http.Cookie{Name: "sovereign_session", Value: token})
+	c.Request.AddCookie(&http.Cookie{Name: "zshell_session", Value: token})
 	c.Set("user", user.Username)
 	c.Set("user_id", user.ID)
 	s.handleLogout(c)
@@ -553,7 +553,7 @@ func TestHandleExtendSession_RotatesTokenAndCookie(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequest(http.MethodPost, "/api/auth/extend", nil)
-	c.Request.AddCookie(&http.Cookie{Name: "sovereign_session", Value: token})
+	c.Request.AddCookie(&http.Cookie{Name: "zshell_session", Value: token})
 	c.Set("user_id", user.ID)
 	c.Set("user", user.Username)
 	c.Set("user_role", user.Role)
@@ -564,17 +564,17 @@ func TestHandleExtendSession_RotatesTokenAndCookie(t *testing.T) {
 		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
 	}
 
-	// Set-Cookie: sovereign_session=<new token>; Max-Age=86400...
+	// Set-Cookie: zshell_session=<new token>; Max-Age=86400...
 	setCookies := w.Result().Cookies()
 	var newCookie *http.Cookie
 	for _, ck := range setCookies {
-		if ck.Name == "sovereign_session" {
+		if ck.Name == "zshell_session" {
 			newCookie = ck
 			break
 		}
 	}
 	if newCookie == nil {
-		t.Fatal("expected sovereign_session cookie to be set")
+		t.Fatal("expected zshell_session cookie to be set")
 	}
 	if newCookie.Value == token {
 		t.Fatal("expected a rotated (different) session token")
@@ -635,7 +635,7 @@ func TestHandleExtendSession_PreservesRememberMe(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequest(http.MethodPost, "/api/auth/extend", nil)
-	c.Request.AddCookie(&http.Cookie{Name: "sovereign_session", Value: token})
+	c.Request.AddCookie(&http.Cookie{Name: "zshell_session", Value: token})
 	c.Set("user_id", user.ID)
 	c.Set("user", user.Username)
 	c.Set("user_role", user.Role)
@@ -647,13 +647,13 @@ func TestHandleExtendSession_PreservesRememberMe(t *testing.T) {
 	}
 	var newCookie *http.Cookie
 	for _, ck := range w.Result().Cookies() {
-		if ck.Name == "sovereign_session" {
+		if ck.Name == "zshell_session" {
 			newCookie = ck
 			break
 		}
 	}
 	if newCookie == nil {
-		t.Fatal("expected sovereign_session cookie to be set")
+		t.Fatal("expected zshell_session cookie to be set")
 	}
 	if newCookie.MaxAge != RememberMeMaxAgeSec {
 		t.Errorf("expected Max-Age=%d (remember-me preserved), got %d", RememberMeMaxAgeSec, newCookie.MaxAge)
@@ -676,7 +676,7 @@ func TestHandleExtendSession_Unauthenticated(t *testing.T) {
 	}
 	// No cookie should be issued for an anonymous extend.
 	for _, ck := range w.Result().Cookies() {
-		if ck.Name == "sovereign_session" {
+		if ck.Name == "zshell_session" {
 			t.Fatalf("must not set a session cookie for unauthenticated extend")
 		}
 	}

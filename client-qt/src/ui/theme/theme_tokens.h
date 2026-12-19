@@ -4,7 +4,7 @@
 #include <QFont>
 #include <QString>
 
-namespace sovereign::theme {
+namespace zshell::theme {
 
 struct Tokens {
     static inline const QColor bgCanvas{0xF7, 0xF8, 0xFA};          // #F7F8FA
@@ -82,4 +82,4 @@ inline QFont Tokens::monoFont(qreal pointSize) {
     return font;
 }
 
-}  // namespace sovereign::theme
+}  // namespace zshell::theme

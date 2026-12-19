@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // TestListenerTypesMatchTheEnforcedSet is the point of the registry: the table the API
@@ -46,7 +46,7 @@ func TestListenerTypesMatchTheEnforcedSet(t *testing.T) {
 			"http": "http", "https": "http",
 			"dns": "dns", "icmp": "icmp", "ssh": "ssh",
 			"h2c": "h2c", "udp": "udp", "quic": "quic",
-			"tcp": "tcp", "tls": "tcp",
+			"tcp": "tcp", "tls": "tcp", "mqtt": "mqtt",
 		}[spec.Scheme]
 		if wantType == "" {
 			t.Fatalf("%q has no expected listener Type in this test; add it when adding a scheme", spec.Scheme)

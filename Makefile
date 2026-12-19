@@ -3,11 +3,11 @@
 .PHONY: tidy deps
 .PHONY: db-reset help
 
-BINARY   ?= sovereign-server
+BINARY   ?= zshell-server
 GOOS     ?= $(shell go env GOOS)
 BIN_EXT  := $(if $(filter windows,$(GOOS)),.exe,)
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
-LDFLAGS  := -s -w -buildid= -X github.com/r0si/sovereign/internal/server.ServerVersion=$(VERSION)
+LDFLAGS  := -s -w -buildid= -X github.com/r0si/zshell/internal/server.ServerVersion=$(VERSION)
 
 # ---------- Core ----------
 
@@ -37,15 +37,15 @@ test:
 lint: vet
 	@echo "Install golangci-lint for full linting: https://golangci-lint.run/usage/install/"
 
-# ---------- Windows Desktop Client (Qt 6 Widgets -> dist/sovereign-qt/) ----------
+# ---------- Windows Desktop Client (Qt 6 Widgets -> dist/zshell-qt/) ----------
 
 desktop:
 	powershell -ExecutionPolicy Bypass -File scripts/build-qt-client.ps1
 
-# Full C/S build pipeline: Qt 6 Widgets desktop client (dist/sovereign-qt/) + headless Go server
+# Full C/S build pipeline: Qt 6 Widgets desktop client (dist/zshell-qt/) + headless Go server
 build-all: desktop build
 
-# ---------- Cross-compilation (Teamserver only; Qt client bundle is dist/sovereign-qt/) ----------
+# ---------- Cross-compilation (Teamserver only; Qt client bundle is dist/zshell-qt/) ----------
 
 build-linux:
 	GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -trimpath -buildvcs=false -o $(BINARY)-linux-amd64 ./cmd/server
@@ -78,7 +78,7 @@ dev:
 db-reset:
 	@echo "WARNING: This deletes the database. Press Ctrl+C to abort."
 	@timeout /t 3 >nul 2>&1 || sleep 3
-	rm -f data/db/sovereign.db
+	rm -f data/db/zshell.db
 
 # ---------- Cleanup ----------
 
@@ -93,12 +93,12 @@ clean:
 # ---------- Help ----------
 
 help:
-	@echo "Sovereign Makefile"
+	@echo "Zshell Makefile"
 	@echo ""
 	@echo "  make build          Build the headless server for the host OS"
-	@echo "  make desktop        Build the Windows Qt 6 desktop client (dist/sovereign-qt/)"
-	@echo "  make build-all      Build the Qt 6 desktop client (dist/sovereign-qt/) and the headless server"
-	@echo "  make bundle         Build the dist/sovereign-qt/ client bundle and headless server"
+	@echo "  make desktop        Build the Windows Qt 6 desktop client (dist/zshell-qt/)"
+	@echo "  make build-all      Build the Qt 6 desktop client (dist/zshell-qt/) and the headless server"
+	@echo "  make bundle         Build the dist/zshell-qt/ client bundle and headless server"
 	@echo "  make test           Run all Go tests"
 	@echo "  make vet            Run go vet"
 	@echo "  make tidy           Run go mod tidy"

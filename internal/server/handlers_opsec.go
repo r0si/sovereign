@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/opsec"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/opsec"
 )
 
 // handleOpsecCheck performs OPSEC validation before executing a task.

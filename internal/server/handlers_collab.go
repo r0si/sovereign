@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
-	"github.com/r0si/sovereign/internal/util"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
+	"github.com/r0si/zshell/internal/util"
 )
 
 // handleCollabAgents returns the list of agents along with their current

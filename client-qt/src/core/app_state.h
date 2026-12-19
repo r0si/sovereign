@@ -9,7 +9,7 @@
 #include <QString>
 #include <optional>
 
-namespace sovereign::core {
+namespace zshell::core {
 
 class AppState : public QObject {
     Q_OBJECT
@@ -37,17 +37,17 @@ public:
 
 signals:
     void beaconsReset();
-    void beaconUpserted(sovereign::core::Beacon beacon);
+    void beaconUpserted(zshell::core::Beacon beacon);
     void beaconRemoved(QString id);
-    void newBeaconArrived(sovereign::core::Beacon beacon);
-    void taskUpdated(sovereign::core::Task task);
+    void newBeaconArrived(zshell::core::Beacon beacon);
+    void taskUpdated(zshell::core::Task task);
     void beaconOutputChunk(const QString& beaconId,
                            const QString& taskId,
                            const QString& chunk,
                            const QString& streamKind);
     void listenersChanged();
     void eventsReset();
-    void eventAppended(sovereign::core::EventItem event);
+    void eventAppended(zshell::core::EventItem event);
     void connectionMetaChanged();
     void screenFrameReceived(const QString& beaconId, const QByteArray& imageBytes, const QString& rect);
     void screenStreamError(const QString& beaconId, const QString& errorMessage);
@@ -70,4 +70,4 @@ private:
     int m_wsLatencyMs = -1;
 };
 
-} // namespace sovereign::core
+} // namespace zshell::core

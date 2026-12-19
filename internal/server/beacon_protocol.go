@@ -3,7 +3,7 @@ package server
 import (
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // Local copies of protocol types (agent package is not importable as it is package main + build constrained)

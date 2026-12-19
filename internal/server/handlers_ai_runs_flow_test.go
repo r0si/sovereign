@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // aiRunsTestServer is the storage harness plus a tenant-1 admin operator and an

@@ -7,6 +7,7 @@ const (
 	TaskTypeTokenRevert      = "token_revert"
 	TaskTypeRev2Self         = "rev2self"
 	TaskTypeTokenWhoami      = "token_whoami"
+	TaskTypeExecModule       = "exec_module"
 	TaskTypeNamedPipeImp     = "named_pipe_impersonate"
 	TaskTypeJuicyPotato      = "juicy_potato"
 	TaskTypeFodhelper        = "fodhelper"
@@ -295,6 +296,77 @@ const (
 	TaskTypeEDRKill   = "edr_kill"
 	TaskTypeBYOVDLoad = "byovd_load"
 	TaskTypePPLCheck  = "ppl_check"
+
+	// System administration pack (optional "sysadmin" agent module). The
+	// first block changes host state and is approval-gated server-side; the
+	// read-only queries (hosts_get, reg_list, lock_screen, remote_message)
+	// are not.
+	TaskTypeServiceManage = "service_manage"
+	TaskTypeProxySet      = "proxy_set"
+	TaskTypeProxyClear    = "proxy_clear"
+	TaskTypeHostsGet      = "hosts_get"
+	TaskTypeHostsAdd      = "hosts_add"
+	TaskTypeHostsRemove   = "hosts_remove"
+	TaskTypeRegList       = "reg_list"
+	TaskTypeLockScreen    = "lock_screen"
+	TaskTypeLogoff        = "logoff"
+	TaskTypeSleep         = "sleep"
+	TaskTypeHibernate     = "hibernate"
+
+	// RemoteMessage is the standalone, one-way operator dialog task. It
+	// lives in core (not the webrtc module) so a plain agent can deliver a
+	// notice without a live WebRTC session.
+	TaskTypeRemoteMessage = "remote_message"
+
+	// Interaction, media and browser automation (P2 parity). remote_chat_*
+	// live in the optional "interaction" module, screen_record_* and
+	// hidden_desktop_* in the "screen" module, browser_automation_* in the
+	// optional "browser_automation" module.
+	TaskTypeRemoteChatOpen         = "remote_chat_open"
+	TaskTypeRemoteChatSend         = "remote_chat_send"
+	TaskTypeRemoteChatClose        = "remote_chat_close"
+	TaskTypeScreenRecordStart      = "screen_record_start"
+	TaskTypeScreenRecordStop       = "screen_record_stop"
+	TaskTypeHiddenDesktopStart     = "hidden_desktop_start"
+	TaskTypeHiddenDesktopStop      = "hidden_desktop_stop"
+	TaskTypeBrowserAutomationStart = "browser_automation_start"
+	TaskTypeBrowserAutomationCmd   = "browser_automation_cmd"
+	TaskTypeBrowserAutomationStop  = "browser_automation_stop"
+
+	// P3 parity: system depth and client data. file_fast_search lives in the
+	// optional "fast_search" module; the Defender exclusion tasks live in
+	// "evasion"; credential_purge, telegram_pack, qq_key_extract and qq_decrypt
+	// live in "collection".
+	TaskTypeFileFastSearch        = "file_fast_search"
+	TaskTypeDefenderExcludeList   = "defender_exclude_list"
+	TaskTypeDefenderExcludeAdd    = "defender_exclude_add"
+	TaskTypeDefenderExcludeRemove = "defender_exclude_remove"
+	TaskTypeCredentialPurge       = "credential_purge"
+	TaskTypeTelegramPack          = "telegram_pack"
+	TaskTypeQQKeyExtract          = "qq_key_extract"
+	TaskTypeQQDecrypt             = "qq_decrypt"
+
+	// P4 parity: BYOVD control plane (evasion), kernel rootkit plugin
+	// (kernel_rootkit) and the resident plugin host (plugin_host).
+	TaskTypeDriverIoctl      = "driver_ioctl"
+	TaskTypeDriverUnload     = "driver_unload"
+	TaskTypeRootkitLoad      = "rootkit_load"
+	TaskTypeRootkitUnload    = "rootkit_unload"
+	TaskTypeRootkitStatus    = "rootkit_status"
+	TaskTypeRootkitHide      = "rootkit_hide"
+	TaskTypeRootkitUnhide    = "rootkit_unhide"
+	TaskTypeRootkitProtect   = "rootkit_protect"
+	TaskTypeRootkitUnprotect = "rootkit_unprotect"
+	TaskTypeRootkitInject    = "rootkit_inject"
+	TaskTypeModuleLoad       = "module_load"
+	TaskTypeModuleCall       = "module_call"
+	TaskTypeModuleList       = "module_list"
+	TaskTypeModuleUnload     = "module_unload"
+
+	// P5 parity: operator-driven bounded stress tests (optional "stress" module).
+	TaskTypeStressTestStart  = "stress_test_start"
+	TaskTypeStressTestStop   = "stress_test_stop"
+	TaskTypeStressTestStatus = "stress_test_status"
 )
 
 // AllTaskTypes returns every defined task type constant in a deduplicated slice.
@@ -493,6 +565,7 @@ func AllTaskTypes() []string {
 		TaskTypeTokenRevert,
 		TaskTypeRev2Self,
 		TaskTypeTokenWhoami,
+		TaskTypeExecModule,
 		TaskTypeNamedPipeImp,
 		TaskTypeJuicyPotato,
 		TaskTypeFodhelper,
@@ -547,6 +620,53 @@ func AllTaskTypes() []string {
 		TaskTypeEDRKill,
 		TaskTypeBYOVDLoad,
 		TaskTypePPLCheck,
+		TaskTypeServiceManage,
+		TaskTypeProxySet,
+		TaskTypeProxyClear,
+		TaskTypeHostsGet,
+		TaskTypeHostsAdd,
+		TaskTypeHostsRemove,
+		TaskTypeRegList,
+		TaskTypeLockScreen,
+		TaskTypeLogoff,
+		TaskTypeSleep,
+		TaskTypeHibernate,
+		TaskTypeRemoteMessage,
+		TaskTypeRemoteChatOpen,
+		TaskTypeRemoteChatSend,
+		TaskTypeRemoteChatClose,
+		TaskTypeScreenRecordStart,
+		TaskTypeScreenRecordStop,
+		TaskTypeHiddenDesktopStart,
+		TaskTypeHiddenDesktopStop,
+		TaskTypeBrowserAutomationStart,
+		TaskTypeBrowserAutomationCmd,
+		TaskTypeBrowserAutomationStop,
+		TaskTypeFileFastSearch,
+		TaskTypeDefenderExcludeList,
+		TaskTypeDefenderExcludeAdd,
+		TaskTypeDefenderExcludeRemove,
+		TaskTypeCredentialPurge,
+		TaskTypeTelegramPack,
+		TaskTypeQQKeyExtract,
+		TaskTypeQQDecrypt,
+		TaskTypeDriverIoctl,
+		TaskTypeDriverUnload,
+		TaskTypeRootkitLoad,
+		TaskTypeRootkitUnload,
+		TaskTypeRootkitStatus,
+		TaskTypeRootkitHide,
+		TaskTypeRootkitUnhide,
+		TaskTypeRootkitProtect,
+		TaskTypeRootkitUnprotect,
+		TaskTypeRootkitInject,
+		TaskTypeModuleLoad,
+		TaskTypeModuleCall,
+		TaskTypeModuleList,
+		TaskTypeModuleUnload,
+		TaskTypeStressTestStart,
+		TaskTypeStressTestStop,
+		TaskTypeStressTestStatus,
 	}
 }
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestAuditAIToolCall verifies every authorized AI tool invocation lands in

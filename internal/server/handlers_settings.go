@@ -19,8 +19,8 @@ import (
 	"unicode"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 	"gorm.io/gorm"
 )
 
@@ -40,9 +40,7 @@ func (s *Server) handleSettingsPage(c *gin.Context) {
 
 	// One read window: every s.cfg field this page renders is copied under
 	// configMu.RLock, so the page shows a coherent snapshot and the beacon /
-	// reloader paths that hold the write lock cannot tear a value mid-render
-	// (notably the Malleable header maps, which used to be handed to the
-	// template by reference while a save replaced them).
+	// reloader paths that hold the write lock cannot tear a value mid-render.
 	s.configMu.RLock()
 	cfgSnap := struct {
 		dbPath, jwtSecret, certFile                    string
@@ -56,11 +54,6 @@ func (s *Server) handleSettingsPage(c *gin.Context) {
 		tlsEnabled, tcpEnabled                         bool
 		tcpAddr, logLevel                              string
 		offlineThreshold, sessionMaxAge, cleanupRet    int
-		malEnabled                                     bool
-		malStatus                                      int
-		malCT, malPrepend, malAppend                   string
-		malReqPrepend, malReqAppend                    string
-		malHeaders, malReqHeaders                      map[string]string
 	}{
 		dbPath:              s.cfg.Database.Path,
 		jwtSecret:           s.cfg.Server.JWTSecret,
@@ -83,24 +76,6 @@ func (s *Server) handleSettingsPage(c *gin.Context) {
 		offlineThreshold:    s.cfg.Server.OfflineThreshold,
 		sessionMaxAge:       s.cfg.Server.SessionMaxAgeHours,
 		cleanupRet:          s.cfg.Server.CleanupRetentionDays,
-		malEnabled:          s.cfg.Malleable.Enabled,
-		malStatus:           s.cfg.Malleable.StatusCode,
-		malCT:               s.cfg.Malleable.ContentType,
-		malPrepend:          s.cfg.Malleable.Prepend,
-		malAppend:           s.cfg.Malleable.Append,
-		malReqPrepend:       s.cfg.Malleable.RequestPrepend,
-		malReqAppend:        s.cfg.Malleable.RequestAppend,
-		malHeaders:          s.cfg.Malleable.Headers,
-		malReqHeaders:       s.cfg.Malleable.RequestHeaders,
-	}
-	// Copied out so the template never reads a map the next save could replace.
-	malHeaders := make(map[string]string, len(cfgSnap.malHeaders))
-	for k, v := range cfgSnap.malHeaders {
-		malHeaders[k] = v
-	}
-	malReqHeaders := make(map[string]string, len(cfgSnap.malReqHeaders))
-	for k, v := range cfgSnap.malReqHeaders {
-		malReqHeaders[k] = v
 	}
 	s.configMu.RUnlock()
 
@@ -161,63 +136,54 @@ func (s *Server) handleSettingsPage(c *gin.Context) {
 
 	stats := s.getNavStats(c)
 	data := gin.H{
-		"Title":                   "Sovereign - Settings",
-		"ActiveNav":               "settings",
-		"CurrentUsername":         currentUser,
-		"CurrentUserRole":         currentRole,
-		"CurrentUserId":           currentUserID,
-		"ProfileInfo":             profileInfo,
-		"TotalUsers":              totalUsers,
-		"DefaultInterval":         cfgSnap.defaultInterval,
-		"DefaultJitter":           cfgSnap.defaultJitter,
-		"DefaultSkipTLS":          cfgSnap.defaultSkipTLS,
-		"DefaultUA":               cfgSnap.defaultUA,
-		"ServerPort":              cfgSnap.serverPort,
-		"ServerHost":              cfgSnap.serverHost,
-		"TLSEnabled":              cfgSnap.tlsEnabled,
-		"TCPEnabled":              cfgSnap.tcpEnabled,
-		"TCPAddr":                 cfgSnap.tcpAddr,
-		"LogLevel":                cfgSnap.logLevel,
-		"ServerAddress":           fmt.Sprintf("%s:%d", cfgSnap.serverHost, cfgSnap.serverPort),
-		"DatabasePath":            "***",
-		"DatabaseSize":            dbSize,
-		"DataDir":                 "***",
-		"JWTMasked":               jwtMasked,
-		"TotalAgents":             counts.TotalAgents,
-		"OnlineAgents":            counts.OnlineAgents,
-		"PendingTasks":            counts.PendingTasks,
-		"CompletedTasks":          counts.CompletedTasks,
-		"FailedTasks":             counts.FailedTasks,
-		"TotalAudits":             counts.TotalAudits,
-		"TotalCredentials":        counts.TotalCreds,
-		"TotalTokens":             counts.TotalTokens,
-		"TotalSocks":              counts.TotalSocks,
-		"TotalListeners":          counts.TotalListeners,
-		"Uptime":                  uptime,
-		"GoVersion":               runtime.Version(),
-		"Goroutines":              runtime.NumGoroutine(),
-		"AllocMem":                int64(m.Alloc),
-		"TotalAllocMem":           int64(m.TotalAlloc),
-		"NumCPU":                  runtime.NumCPU(),
-		"GOOS":                    runtime.GOOS,
-		"GOARCH":                  runtime.GOARCH,
-		"OfflineThreshold":        cfgSnap.offlineThreshold,
-		"SessionMaxAge":           cfgSnap.sessionMaxAge,
-		"CleanupRetention":        cfgSnap.cleanupRet,
-		"MalleableEnabled":        cfgSnap.malEnabled,
-		"MalleableStatus":         cfgSnap.malStatus,
-		"MalleableCT":             cfgSnap.malCT,
-		"MalleableHeaders":        malHeaders,
-		"MalleablePrepend":        cfgSnap.malPrepend,
-		"MalleableAppend":         cfgSnap.malAppend,
-		"MalleableRequestPrepend": cfgSnap.malReqPrepend,
-		"MalleableRequestAppend":  cfgSnap.malReqAppend,
-		"MalleableRequestHeaders": malReqHeaders,
-		"WorkingStart":            cfgSnap.workingStart,
-		"WorkingEnd":              cfgSnap.workingEnd,
-		"WorkingTZ":               cfgSnap.workingTZ,
-		"BeaconRandomization":     cfgSnap.beaconRandomization,
-		"MaxRandomIntervalMs":     cfgSnap.maxRandomIntervalMs,
+		"Title":               "Zshell - Settings",
+		"ActiveNav":           "settings",
+		"CurrentUsername":     currentUser,
+		"CurrentUserRole":     currentRole,
+		"CurrentUserId":       currentUserID,
+		"ProfileInfo":         profileInfo,
+		"TotalUsers":          totalUsers,
+		"DefaultInterval":     cfgSnap.defaultInterval,
+		"DefaultJitter":       cfgSnap.defaultJitter,
+		"DefaultSkipTLS":      cfgSnap.defaultSkipTLS,
+		"DefaultUA":           cfgSnap.defaultUA,
+		"ServerPort":          cfgSnap.serverPort,
+		"ServerHost":          cfgSnap.serverHost,
+		"TLSEnabled":          cfgSnap.tlsEnabled,
+		"TCPEnabled":          cfgSnap.tcpEnabled,
+		"TCPAddr":             cfgSnap.tcpAddr,
+		"LogLevel":            cfgSnap.logLevel,
+		"ServerAddress":       fmt.Sprintf("%s:%d", cfgSnap.serverHost, cfgSnap.serverPort),
+		"DatabasePath":        "***",
+		"DatabaseSize":        dbSize,
+		"DataDir":             "***",
+		"JWTMasked":           jwtMasked,
+		"TotalAgents":         counts.TotalAgents,
+		"OnlineAgents":        counts.OnlineAgents,
+		"PendingTasks":        counts.PendingTasks,
+		"CompletedTasks":      counts.CompletedTasks,
+		"FailedTasks":         counts.FailedTasks,
+		"TotalAudits":         counts.TotalAudits,
+		"TotalCredentials":    counts.TotalCreds,
+		"TotalTokens":         counts.TotalTokens,
+		"TotalSocks":          counts.TotalSocks,
+		"TotalListeners":      counts.TotalListeners,
+		"Uptime":              uptime,
+		"GoVersion":           runtime.Version(),
+		"Goroutines":          runtime.NumGoroutine(),
+		"AllocMem":            int64(m.Alloc),
+		"TotalAllocMem":       int64(m.TotalAlloc),
+		"NumCPU":              runtime.NumCPU(),
+		"GOOS":                runtime.GOOS,
+		"GOARCH":              runtime.GOARCH,
+		"OfflineThreshold":    cfgSnap.offlineThreshold,
+		"SessionMaxAge":       cfgSnap.sessionMaxAge,
+		"CleanupRetention":    cfgSnap.cleanupRet,
+		"WorkingStart":        cfgSnap.workingStart,
+		"WorkingEnd":          cfgSnap.workingEnd,
+		"WorkingTZ":           cfgSnap.workingTZ,
+		"BeaconRandomization": cfgSnap.beaconRandomization,
+		"MaxRandomIntervalMs": cfgSnap.maxRandomIntervalMs,
 	}
 	for k, v := range stats {
 		data[k] = v
@@ -630,83 +596,6 @@ func (s *Server) handleSaveServerConfig(c *gin.Context) {
 	respond(c, gin.H{"message": "Server configuration saved"})
 }
 
-func (s *Server) handleSaveMalleableProfile(c *gin.Context) {
-	values, present := requestValues(c)
-
-	s.configMu.Lock()
-	// Omitted fields keep their current value. `PostForm("enabled") == "true"` was
-	// false for an ABSENT field, so a console save (which posts JSON, unread here)
-	// silently turned the profile OFF and cleared the cover it could not see.
-	if present["enabled"] {
-		s.cfg.Malleable.Enabled = settingsBool(values["enabled"])
-	}
-	if present["status_code"] && strings.TrimSpace(values["status_code"]) != "" {
-		v, err := strconv.Atoi(strings.TrimSpace(values["status_code"]))
-		if err != nil || v < MinHTTPStatusCode || v > MaxHTTPStatusCode {
-			s.configMu.Unlock()
-			respondError(c, http.StatusBadRequest,
-				fmt.Sprintf("status_code must be an integer between %d and %d", MinHTTPStatusCode, MaxHTTPStatusCode))
-			return
-		}
-		s.cfg.Malleable.StatusCode = v
-	}
-	if present["content_type"] && values["content_type"] != "" {
-		s.cfg.Malleable.ContentType = values["content_type"]
-	}
-	if present["prepend"] {
-		s.cfg.Malleable.Prepend = values["prepend"]
-	}
-	if present["append"] {
-		s.cfg.Malleable.Append = values["append"]
-	}
-	if present["request_prepend"] {
-		s.cfg.Malleable.RequestPrepend = values["request_prepend"]
-	}
-	if present["request_append"] {
-		s.cfg.Malleable.RequestAppend = values["request_append"]
-	}
-
-	parseHeaderLines := func(text string) map[string]string {
-		headers := make(map[string]string)
-		for _, line := range strings.Split(text, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			if idx := strings.Index(line, ":"); idx > 0 {
-				k := strings.TrimSpace(line[:idx])
-				v := strings.TrimSpace(line[idx+1:])
-				if k != "" {
-					headers[k] = v
-				}
-			}
-		}
-		return headers
-	}
-	// An empty box keeps the stored headers (the console always submits the field),
-	// which is what lets an operator edit one line without retyping the rest.
-	if headersText := values["headers_text"]; present["headers_text"] && headersText != "" {
-		if headers := parseHeaderLines(headersText); len(headers) > 0 {
-			s.cfg.Malleable.Headers = headers
-		}
-	}
-	if reqHeadersText := values["request_headers_text"]; present["request_headers_text"] && reqHeadersText != "" {
-		if headers := parseHeaderLines(reqHeadersText); len(headers) > 0 {
-			s.cfg.Malleable.RequestHeaders = headers
-		}
-	}
-
-	if !s.validateAndSaveConfigLocked(c, "malleable_profile") {
-		s.configMu.Unlock()
-		return
-	}
-	enabledOut, statusOut := s.cfg.Malleable.Enabled, s.cfg.Malleable.StatusCode
-	s.configMu.Unlock()
-
-	slog.Info("Malleable profile saved", "enabled", enabledOut, "status_code", statusOut)
-	respond(c, gin.H{"message": "Malleable C2 profile saved"})
-}
-
 func (s *Server) handlePurgeTasks(c *gin.Context) {
 	if !s.requireOperator(c) {
 		return
@@ -1039,7 +928,7 @@ func (s *Server) handleTestSettingsWebhook(c *gin.Context) {
 			From:     req.From,
 			To:       req.To,
 		}
-		msg := buildMIMEMessage(cfg.From, cfg.To, "Sovereign Test Notification", "<h1>Sovereign Test Notification</h1><p>This is a test email from Sovereign.</p>")
+		msg := buildMIMEMessage(cfg.From, cfg.To, "Zshell Test Notification", "<h1>Zshell Test Notification</h1><p>This is a test email from Zshell.</p>")
 		if err := sendEmailWithRetry(cfg, msg); err != nil {
 			respondError(c, http.StatusInternalServerError, sanitizeError(err, "Email test"))
 			return
@@ -1060,7 +949,7 @@ func (s *Server) handleTestSettingsWebhook(c *gin.Context) {
 		return
 	}
 
-	payload := gin.H{"text": "Sovereign test notification", "content": "This is a test notification from Sovereign."}
+	payload := gin.H{"text": "Zshell test notification", "content": "This is a test notification from Zshell."}
 	body, ok := marshalJSONSafe(payload)
 	if !ok {
 		respondError(c, http.StatusInternalServerError, "failed to marshal payload")

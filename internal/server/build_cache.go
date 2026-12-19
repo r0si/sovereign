@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/r0si/sovereign/internal/payload"
+	"github.com/r0si/zshell/internal/payload"
 )
 
 // BuildCacheEntry represents a cached build artifact.
@@ -65,7 +65,7 @@ type BuildCacheConfig struct {
 // DefaultBuildCacheConfig returns the default build cache configuration.
 func DefaultBuildCacheConfig() BuildCacheConfig {
 	return BuildCacheConfig{
-		CacheDir:   filepath.Join(os.TempDir(), "sovereign-build-cache"),
+		CacheDir:   filepath.Join(os.TempDir(), "zshell-build-cache"),
 		MaxSize:    10 * 1024 * 1024 * 1024, // 10GB
 		MaxEntries: 1000,
 		TTL:        7 * 24 * time.Hour, // 7 days

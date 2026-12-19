@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 type redirectorRequest struct {
@@ -382,7 +382,7 @@ func (s *Server) handleRedirectorGenerate(c *gin.Context) {
     ProxyPassReverse / %s://127.0.0.1:%d/
 </VirtualHost>`, req.Domain, req.Protocol, req.TargetPort, req.Protocol, req.TargetPort)
 	case "haproxy":
-		config = fmt.Sprintf(`frontend sovereign
+		config = fmt.Sprintf(`frontend zshell
     bind *:80
     default_backend c2_nodes
 

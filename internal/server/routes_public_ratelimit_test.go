@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // TestPublicRoutesRateLimitConfigured verifies login and public download

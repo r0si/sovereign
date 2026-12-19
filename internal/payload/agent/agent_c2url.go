@@ -162,6 +162,8 @@ func transportSchemes(name string) []string {
 		return []string{"tcp", "tls"}
 	case "http":
 		return []string{"http", "https", "h2c", "ws", "wss"}
+	case "mqtt":
+		return []string{"mqtt"}
 	case "dns":
 		return []string{"dns"}
 	case "icmp":

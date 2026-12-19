@@ -14,7 +14,7 @@
 #include <cmath>
 #include <utility>
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 QRectF computeLetterboxRect(const QSizeF& widgetSize, const QSize& remoteSize) {
     if (widgetSize.width() <= 0.0 || widgetSize.height() <= 0.0 ||
@@ -392,4 +392,4 @@ QString ScreenCanvasWidget::mapQtKeyToRemoteKey(const QKeyEvent* event) {
     return seq.toString(QKeySequence::PortableText).toLower();
 }
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

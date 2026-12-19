@@ -12,7 +12,7 @@
 #include <QSslError>
 #include <QStandardPaths>
 
-namespace sovereign::net {
+namespace zshell::net {
 namespace {
 
 bool isLoopbackHost(const QString& host) {
@@ -57,22 +57,22 @@ QString ServerLauncher::defaultDataDir() {
 #ifdef Q_OS_WIN
     const QString appData = qEnvironmentVariable("APPDATA").trimmed();
     if (!appData.isEmpty()) {
-        return QDir::cleanPath(QDir(appData).filePath(QStringLiteral("Sovereign")));
+        return QDir::cleanPath(QDir(appData).filePath(QStringLiteral("Zshell")));
     }
 #endif
     const QString genericData =
         QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (!genericData.isEmpty()) {
-        return QDir::cleanPath(QDir(genericData).filePath(QStringLiteral("Sovereign")));
+        return QDir::cleanPath(QDir(genericData).filePath(QStringLiteral("Zshell")));
     }
-    return QDir::cleanPath(QDir::home().filePath(QStringLiteral(".sovereign/Sovereign")));
+    return QDir::cleanPath(QDir::home().filePath(QStringLiteral(".zshell/Zshell")));
 }
 
 QString ServerLauncher::defaultServerExePath() {
 #ifdef Q_OS_WIN
-    const QString exeName = QStringLiteral("sovereign-server.exe");
+    const QString exeName = QStringLiteral("zshell-server.exe");
 #else
-    const QString exeName = QStringLiteral("sovereign-server");
+    const QString exeName = QStringLiteral("zshell-server");
 #endif
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
@@ -362,4 +362,4 @@ void ServerLauncher::probeHealth() {
     });
 }
 
-} // namespace sovereign::net
+} // namespace zshell::net

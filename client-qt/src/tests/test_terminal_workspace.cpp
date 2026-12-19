@@ -2,15 +2,16 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
-#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QUrl>
@@ -21,9 +22,9 @@
 #include "net/transport_iface.h"
 #include "ui/main_window.h"
 #include "ui/theme/light_palette.h"
-#include "ui/views/beacon_inspector_drawer.h"
 #include "ui/views/sessions_view.h"
 #include "ui/workspaces/terminal_workspace.h"
+#include "ui/workspaces/workspace_window.h"
 
 namespace {
 
@@ -32,7 +33,7 @@ struct RecordedPost {
     QJsonValue body;
 };
 
-class RecordingTransport : public sovereign::net::TransportIface {
+class RecordingTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit RecordingTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -40,21 +41,21 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
-    void get(const QString&, sovereign::net::ApiCallback cb) override {
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
+    void get(const QString&, zshell::net::ApiCallback cb) override {
         if (cb) {
             cb(QByteArrayLiteral("[]"), 200, {});
         }
     }
-    void postJson(const QString& path, const QJsonValue& body, sovereign::net::ApiCallback cb) override {
+    void postJson(const QString& path, const QJsonValue& body, zshell::net::ApiCallback cb) override {
         posts.append({path, body});
         if (cb) {
             cb(QByteArrayLiteral("{\"task_id\":\"t-1\"}"), nextPostStatus, nextPostError);
         }
     }
-    void putJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void deleteReq(const QString&, sovereign::net::ApiCallback) override {}
-    void postRaw(const QString&, const QByteArray&, const QString&, sovereign::net::ApiCallback) override {}
+    void putJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void deleteReq(const QString&, zshell::net::ApiCallback) override {}
+    void postRaw(const QString&, const QByteArray&, const QString&, zshell::net::ApiCallback) override {}
 
     int nextPostStatus = 200;
     QString nextPostError;
@@ -64,11 +65,11 @@ private:
     QUrl m_baseUrl;
 };
 
-sovereign::core::Beacon makeBeacon(const QString& id,
+zshell::core::Beacon makeBeacon(const QString& id,
                                    const QString& hostname = QStringLiteral("WIN-DC01"),
                                    const QString& username = QStringLiteral("CORP\\ops"),
                                    const QString& ip = QStringLiteral("10.10.0.10")) {
-    sovereign::core::Beacon b;
+    zshell::core::Beacon b;
     b.id = id;
     b.hostname = hostname;
     b.internalIp = ip;
@@ -97,7 +98,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -106,11 +107,11 @@ private slots:
     }
 
     void burstOutputIsCoalescedAndBounded() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-burst"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
 
         QElapsedTimer timer;
         timer.start();
@@ -141,13 +142,13 @@ private slots:
     }
 
     void historyNavigationAndThemeToggle() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-hist"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
 
-        QCOMPARE(term.terminalTheme(), sovereign::ui::TerminalTheme::PaperLight);
+        QCOMPARE(term.terminalTheme(), zshell::ui::TerminalTheme::PaperLight);
         QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#FAFAFA")));
 
         term.submitCommand(QStringLiteral("whoami"));
@@ -176,22 +177,22 @@ private slots:
         QVERIFY(themeBtn != nullptr);
         themeBtn->click();
 
-        QCOMPARE(term.terminalTheme(), sovereign::ui::TerminalTheme::DarkSlate);
+        QCOMPARE(term.terminalTheme(), zshell::ui::TerminalTheme::DarkSlate);
         QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#1E2430")));
 
         themeBtn->click();
-        QCOMPARE(term.terminalTheme(), sovereign::ui::TerminalTheme::PaperLight);
+        QCOMPARE(term.terminalTheme(), zshell::ui::TerminalTheme::PaperLight);
         QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#FAFAFA")));
     }
 
     void taskUpdatedForMatchingBeaconStreamsOutput() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-target"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
 
-        sovereign::core::Task otherTask;
+        zshell::core::Task otherTask;
         otherTask.id = QStringLiteral("t-other");
         otherTask.beaconId = QStringLiteral("b-other");
         otherTask.command = QStringLiteral("hostname");
@@ -199,7 +200,7 @@ private slots:
         otherTask.output = QStringLiteral("FOREIGN-BEACON-SECRET");
         emit state.taskUpdated(otherTask);
 
-        sovereign::core::Task matchingTask;
+        zshell::core::Task matchingTask;
         matchingTask.id = QStringLiteral("t-match");
         matchingTask.beaconId = QStringLiteral("b-target");
         matchingTask.command = QStringLiteral("whoami");
@@ -225,36 +226,49 @@ private slots:
     }
 
     void mainWindowOpensTerminalWorkspaceForBeacon() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-mw-term"), QStringLiteral("APP-09"));
         state.setBeacons({beacon});
 
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
         win.sessionsView()->selectBeaconById(QStringLiteral("b-mw-term"));
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("inspectorDrawer")) == nullptr);
 
-        auto* termBtn = win.beaconInspector()->findChild<QPushButton*>(QStringLiteral("openTerminalBtn"));
-        QVERIFY(termBtn != nullptr);
-        termBtn->click();
-
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b-mw-term")));
-        auto* tabs = win.findChild<QTabWidget*>(QStringLiteral("workspaceTabs"));
-        QVERIFY(tabs != nullptr);
-        auto* ws = qobject_cast<sovereign::ui::TerminalWorkspace*>(tabs->currentWidget());
+        win.openBeaconWorkspace(QStringLiteral("terminal"), beacon);
+        QVERIFY(win.hasWorkspaceWindow(QStringLiteral("terminal:b-mw-term")));
+        QVERIFY(win.findChild<QDockWidget*>(QStringLiteral("workspaceDock")) == nullptr);
+        auto* window = win.workspaceWindow(QStringLiteral("terminal:b-mw-term"));
+        QVERIFY(window != nullptr);
+        QVERIFY(window->isWindow());
+        QVERIFY(window->isVisible());
+        QCOMPARE(window->parentWidget(), nullptr);
+        auto* ws = qobject_cast<zshell::ui::TerminalWorkspace*>(window->content());
         QVERIFY(ws != nullptr);
         QCOMPARE(ws->beacon().id, QStringLiteral("b-mw-term"));
+        auto* title = window->findChild<QLabel*>(QStringLiteral("workspaceTitleLabel"));
+        auto* subtitle = window->findChild<QLabel*>(QStringLiteral("workspaceSubtitleLabel"));
+        auto* statusPill = window->findChild<QLabel*>(QStringLiteral("workspaceStatusPill"));
+        QVERIFY(title && subtitle && statusPill);
+        QVERIFY(title->text().contains(QStringLiteral("APP-09")));
+        QVERIFY(subtitle->text().contains(QStringLiteral("CORP\\ops")));
+        QVERIFY(subtitle->text().contains(QStringLiteral("10.10.0.10")));
+        QCOMPARE(statusPill->text(), QStringLiteral("在线"));
+        QCOMPARE(statusPill->property("tone").toString(), QStringLiteral("online"));
 
-        // Re-opening focuses existing tab rather than creating a duplicate.
-        termBtn->click();
-        QCOMPARE(win.workspaceTabCount(), 1);
+        // Re-opening focuses the existing independent window rather than
+        // creating a duplicate.
+        win.openBeaconWorkspace(QStringLiteral("terminal"), beacon);
+        QCOMPARE(win.workspaceWindowCount(), 1);
+        QCOMPARE(win.workspaceWindow(QStringLiteral("terminal:b-mw-term")), window);
     }
 
     void searchClearAndExportLogWork() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-io"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
         term.appendOutput(QStringLiteral("alpha line"), QStringLiteral("stdout"));
         term.appendOutput(QStringLiteral("needle match here"), QStringLiteral("success"));
         term.flushOutputNow();
@@ -284,15 +298,16 @@ private slots:
         auto* clearBtn = term.findChild<QPushButton*>(QStringLiteral("terminalClearBtn"));
         QVERIFY(clearBtn != nullptr);
         clearBtn->click();
-        QVERIFY(edit->toPlainText().isEmpty());
+        // "Clear" wipes scrollback; only the fresh console prompt line remains.
+        QCOMPARE(edit->toPlainText(), QStringLiteral("WIN-DC01> "));
     }
 
     void tabKeyCompletesBuiltinCommandsAndThemeRetintsMultiColorSpans() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-tab"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
         term.appendOutput(QStringLiteral("prompt line"), QStringLiteral("command"));
         term.appendOutput(QStringLiteral("ok line"), QStringLiteral("success"));
         term.appendOutput(QStringLiteral("err line"), QStringLiteral("error"));
@@ -300,34 +315,43 @@ private slots:
         term.flushOutputNow();
 
         // Multi-span theme toggle must re-tint without iterator invalidation.
-        term.setTerminalTheme(sovereign::ui::TerminalTheme::DarkSlate);
+        term.setTerminalTheme(zshell::ui::TerminalTheme::DarkSlate);
         QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#1E2430")));
-        term.setTerminalTheme(sovereign::ui::TerminalTheme::PaperLight);
+        term.setTerminalTheme(zshell::ui::TerminalTheme::PaperLight);
         QCOMPARE(term.terminalBackgroundColor(), QColor(QStringLiteral("#FAFAFA")));
 
-        auto* input = term.findChild<QLineEdit*>(QStringLiteral("terminalInputEdit"));
+        // The console surface itself receives typing: there is no separate
+        // bottom input line widget.
+        QVERIFY(term.findChild<QLineEdit*>(QStringLiteral("terminalInputEdit")) == nullptr);
+        auto* input = term.findChild<QPlainTextEdit*>(QStringLiteral("terminalOutputView"));
         QVERIFY(input != nullptr);
+        input->setFocus();
 
         // Unique prefix completes immediately on Tab.
-        input->setText(QStringLiteral("wh"));
+        QTest::keyClicks(input, QStringLiteral("wh"));
+        QVERIFY(input->toPlainText().endsWith(QStringLiteral("WIN-DC01> wh")));
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral("whoami"));
+        QCOMPARE(term.currentInputText(), QStringLiteral("whoami"));
+        QVERIFY(input->toPlainText().endsWith(QStringLiteral("WIN-DC01> whoami")));
 
-        // Ambiguous prefix opens completer popup on first Tab, accepts on second Tab.
-        input->setText(QStringLiteral("p"));
+        // Ctrl+U clears the prompt line; an ambiguous prefix cycles through
+        // matching built-ins in place with repeated Tab (no popup).
+        QTest::keyClick(input, Qt::Key_U, Qt::ControlModifier);
+        QVERIFY(term.currentInputText().isEmpty());
+        QTest::keyClicks(input, QStringLiteral("p"));
         QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(term.currentInputText(), QStringLiteral("ps"));
         QTest::keyClick(input, Qt::Key_Tab);
-        QVERIFY(input->text() == QStringLiteral("ps") ||
-                input->text() == QStringLiteral("pwd") ||
-                input->text() == QStringLiteral("persist"));
+        QCOMPARE(term.currentInputText(), QStringLiteral("pwd"));
+        QVERIFY(input->toPlainText().endsWith(QStringLiteral("WIN-DC01> pwd")));
     }
 
     void streamedTaskOutputAndShellOutputFramesRenderOver4KB() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         RecordingTransport transport;
         const auto beacon = makeBeacon(QStringLiteral("b-stream"));
 
-        sovereign::ui::TerminalWorkspace term(beacon, &state, &transport);
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
 
         // Build > 4 KB shell result split across multiple task_output frames, matching server_ws.go.
         QString chunk1;
@@ -392,6 +416,73 @@ private slots:
         QVERIFY(rendered.contains(QStringLiteral("interactive-shell-line")));
         QVERIFY(!rendered.contains(QStringLiteral("FOREIGN-STREAM-DATA")));
         QVERIFY(!rendered.contains(QStringLiteral("[任务 #42] 已完成")));
+    }
+
+    void typingHappensDirectlyInsideConsoleSurfaceWithoutInputWidget() {
+        zshell::core::AppState state;
+        RecordingTransport transport;
+        const auto beacon = makeBeacon(QStringLiteral("b-inline"));
+
+        zshell::ui::TerminalWorkspace term(beacon, &state, &transport);
+        term.resize(900, 500);
+        term.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&term));
+
+        auto* output = term.findChild<QPlainTextEdit*>(QStringLiteral("terminalOutputView"));
+        QVERIFY(output != nullptr);
+        QVERIFY(output->isReadOnly());
+
+        // No separate input field / docked bar / send button exists anywhere.
+        QVERIFY(term.findChild<QLineEdit*>(QStringLiteral("terminalInputEdit")) == nullptr);
+        QVERIFY(term.findChild<QWidget*>(QStringLiteral("terminalInputFrame")) == nullptr);
+        QVERIFY(term.findChild<QPushButton*>(QStringLiteral("terminalSendBtn")) == nullptr);
+        QCOMPARE(term.focusProxy(), static_cast<QWidget*>(output));
+
+        // The caret lives on the last line of the console document, right in
+        // the surface itself.
+        QVERIFY(output->toPlainText().endsWith(QStringLiteral("WIN-DC01> ")));
+        output->setFocus();
+        QVERIFY(output->hasFocus());
+
+        // Typing + Enter directly in the console sends the command, like a
+        // shell. Text is edited only at the trailing prompt line.
+        QTest::keyClicks(output, QStringLiteral("whoami"));
+        QCOMPARE(term.currentInputText(), QStringLiteral("whoami"));
+        QCOMPARE(output->toPlainText(), QStringLiteral("WIN-DC01> whoami"));
+        QTest::keyClick(output, Qt::Key_Return);
+        QCOMPARE(transport.posts.size(), 1);
+        QCOMPARE(transport.posts.at(0).body.toObject().value(QStringLiteral("command")).toString(),
+                 QStringLiteral("whoami"));
+        QVERIFY(term.currentInputText().isEmpty());
+        term.flushOutputNow();
+        QString text = output->toPlainText();
+        QVERIFY(text.contains(QStringLiteral("WIN-DC01> whoami")));
+        QVERIFY(text.endsWith(QStringLiteral("WIN-DC01> ")));
+
+        // Output appended later is inserted above the prompt line; the prompt
+        // always remains the last line of the console.
+        for (int i = 0; i < 80; ++i) {
+            term.appendOutput(QStringLiteral("line-%1").arg(i), QStringLiteral("stdout"));
+        }
+        term.flushOutputNow();
+        text = output->toPlainText();
+        QVERIFY(text.endsWith(QStringLiteral("line-79\nWIN-DC01> ")));
+        QCOMPARE(text.count(QStringLiteral("WIN-DC01> ")), 2); // the submitted echo + live prompt
+
+        // Editing keys operate on the prompt line in place.
+        QTest::keyClicks(output, QStringLiteral("abc"));
+        QTest::keyClick(output, Qt::Key_Left);
+        QTest::keyClicks(output, QStringLiteral("X"));
+        QCOMPARE(term.currentInputText(), QStringLiteral("abXc"));
+        QTest::keyClick(output, Qt::Key_Backspace);
+        QCOMPARE(term.currentInputText(), QStringLiteral("abc"));
+        QTest::keyClick(output, Qt::Key_Home);
+        QTest::keyClicks(output, QStringLiteral("Z"));
+        QCOMPARE(term.currentInputText(), QStringLiteral("Zabc"));
+        // Caret sits after "Z"; Delete removes the character to its right.
+        QTest::keyClick(output, Qt::Key_Delete);
+        QCOMPARE(term.currentInputText(), QStringLiteral("Zbc"));
+        QVERIFY(output->toPlainText().endsWith(QStringLiteral("WIN-DC01> Zbc")));
     }
 };
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // Hot-reload sync table.
@@ -95,7 +95,6 @@ func reloadGroups() []reloadGroup {
 		{Token: "rate_limit.extc2", Mode: reloadHot},
 		{Token: "server.dns", Mode: reloadStatic},
 		{Token: "server.grpc", Mode: reloadStatic},
-		{Token: "malleable", Mode: reloadHot},
 		{Token: "server.geoip_enabled", Mode: reloadHot},
 		{Token: "server.cleanup_retention_days", Mode: reloadHot},
 		{Token: "server.reg_secret_orphan_ttl_hours", Mode: reloadHot},

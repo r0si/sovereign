@@ -16,8 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -372,9 +372,9 @@ func authFail(c *gin.Context, logMsg string, args ...any) {
 	c.Abort()
 }
 
-// clearSessionCookie removes the sovereign_session cookie (used on auth failures).
+// clearSessionCookie removes the zshell_session cookie (used on auth failures).
 func clearSessionCookie(c *gin.Context) {
-	SetCookieWithSameSite(c, "sovereign_session", "", -1, "/", CookieSecure, true, http.SameSiteLaxMode)
+	SetCookieWithSameSite(c, "zshell_session", "", -1, "/", CookieSecure, true, http.SameSiteLaxMode)
 }
 
 // AutoOperator is the single-exe desktop operator auth: the embedded teamserver
@@ -471,7 +471,7 @@ func AuthRequired(database *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		tokenStr, err := c.Cookie("sovereign_session")
+		tokenStr, err := c.Cookie("zshell_session")
 		if err != nil {
 			authFail(c, "Auth failed: no session token", "path", c.Request.URL.Path, "ip", c.ClientIP())
 			return

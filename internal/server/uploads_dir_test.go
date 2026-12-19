@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // TestUploadsRootRefusesEmptyDataDir pins the same defect class that produced hundreds of

@@ -2,8 +2,8 @@ package server
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 func (s *Server) registerSettingsRoutes(auth *gin.RouterGroup) {
@@ -24,7 +24,6 @@ func (s *Server) registerSettingsRoutes(auth *gin.RouterGroup) {
 		settingsWrite.POST("/settings/password", s.handleChangePassword)
 		settingsWrite.POST("/settings/agent", s.handleSaveAgentConfig)
 		settingsWrite.POST("/settings/server", s.handleSaveServerConfig)
-		settingsWrite.POST("/settings/malleable", s.handleSaveMalleableProfile)
 		settingsWrite.POST("/config/reload", s.handleConfigReload)
 		// Destructive / team-wide actions are admin-only.
 		settingsWrite.POST("/settings/purge/tasks", middleware.RequireRole(db.RoleAdmin), s.handlePurgeTasks)

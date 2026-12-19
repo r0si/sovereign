@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/util"
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/util"
+	"github.com/r0si/zshell/pkg/protocol"
 	"gorm.io/gorm"
 )
 
@@ -572,7 +572,7 @@ var phaseOrder = []string{
 	"Exfiltration", "Impact",
 }
 
-// taskPhase maps a Sovereign task type to a MITRE ATT&CK phase.
+// taskPhase maps a Zshell task type to a MITRE ATT&CK phase.
 func taskPhase(taskType string) string {
 	t := strings.ToLower(taskType)
 	switch {

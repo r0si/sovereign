@@ -9,7 +9,7 @@
 #include <QSortFilterProxyModel>
 #include <QString>
 
-namespace sovereign::models {
+namespace zshell::models {
 
 class TaskTableModel : public QAbstractTableModel {
     Q_OBJECT
@@ -71,4 +71,4 @@ private:
     QString m_statusFilter;
 };
 
-} // namespace sovereign::models
+} // namespace zshell::models

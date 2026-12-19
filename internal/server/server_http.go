@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/server/middleware"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/server/middleware"
 )
 
 // consoleListenAddr returns the configured address for the operator-plane listener,
@@ -93,8 +93,8 @@ func (s *Server) EnableNoAccountAuth() { s.noAccountAuth = true }
 
 // consoleEnabled reports whether this instance serves the operator plane.
 //
-// Nil-safe and lock-guarded like malleableEnabled: it is read from route
-// registration (boot), and a bare test Server carries a nil config.
+// It is read from route registration (boot), and a bare test Server carries a
+// nil config.
 // Defaulting to true when the field is unset keeps hand-built fixtures
 // behaving like a normal deployment.
 func (s *Server) consoleEnabled() bool {
@@ -107,15 +107,6 @@ func (s *Server) consoleEnabled() bool {
 	// indistinguishable here; DefaultConfig sets true, and every loader starts from
 	// it, so only a deployment that wrote false turns the plane off.
 	return s.cfg.Server.ConsoleEnabled
-}
-
-func (s *Server) malleableEnabled() bool {
-	if s == nil || s.cfg == nil {
-		return false
-	}
-	s.configMu.RLock()
-	defer s.configMu.RUnlock()
-	return s.cfg.Malleable.Enabled
 }
 
 // newHTTPServer creates an http.Server with standard timeout configuration.

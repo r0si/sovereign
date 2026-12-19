@@ -32,7 +32,7 @@ for (const { model, scope } of cases) {
 package server
 import (
   "github.com/gin-gonic/gin"
-  "github.com/r0si/sovereign/internal/db"
+  "github.com/r0si/zshell/internal/db"
 )
 func (s *Server) handleGood(c *gin.Context) {
   _ = ${scope}(c)
@@ -55,7 +55,7 @@ test("check-owner-scope accepts relationship-scoped PhishingEvent BuildLog and M
 package server
 import (
   "github.com/gin-gonic/gin"
-  "github.com/r0si/sovereign/internal/db"
+  "github.com/r0si/zshell/internal/db"
 )
 func (s *Server) handlePhishing(c *gin.Context) {
   _ = s.phishingEventScope(c)

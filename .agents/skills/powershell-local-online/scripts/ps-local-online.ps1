@@ -1,4 +1,4 @@
-# Sovereign: bring a Go agent online on THIS machine through PowerShell.
+# Zshell: bring a Go agent online on THIS machine through PowerShell.
 #
 # The PowerShell *delivery* path: PowerShell downloads the real Go EXE and
 # starts it. The generated beacon.ps1 template is NOT usable against current
@@ -9,7 +9,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File ps-local-online.ps1 `
 #       -User admin -Password '<pw>' -Port 8000 -BeaconPort 8443
 #
-# Requires: curl.exe (Windows 10+), and a running Sovereign server. No
+# Requires: curl.exe (Windows 10+), and a running Zshell server. No
 # database client needed: everything goes through the operator REST API.
 [CmdletBinding()]
 param(
@@ -19,7 +19,7 @@ param(
     [int]$BeaconPort = 8443,
     [int]$Interval = 5,
     [int]$Jitter = 0,
-    [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) 'sovereign-ps-local'),
+    [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) 'zshell-ps-local'),
     [int]$BuildTimeoutSec = 900,
     [int]$OnlineTimeoutSec = 120,
     [int]$TaskTimeoutSec = 90,
@@ -92,11 +92,11 @@ function CurlJson([string]$method, [string]$url, [string]$body = $null, [string]
 function Read-Csrf {
     if (-not (Test-Path $jar)) { return $null }
     foreach ($line in [System.IO.File]::ReadAllLines($jar)) {
-        if ($line -notmatch 'sovereign_csrf') { continue }
+        if ($line -notmatch 'zshell_csrf') { continue }
         # curl's jar may prefix HttpOnly domains with "#HttpOnly_"; the
         # name/value columns are unaffected.
         $f = $line -split "`t"
-        if ($f.Count -ge 7 -and $f[5] -eq 'sovereign_csrf') { return $f[6] }
+        if ($f.Count -ge 7 -and $f[5] -eq 'zshell_csrf') { return $f[6] }
     }
     return $null
 }
@@ -113,7 +113,7 @@ function Invoke-TaskRoundTrip {
     # One shell round-trip proves dispatch, execution gating and result storage.
     # A host the agent classifies as a sandbox refuses shell by design, and that
     # refusal is the correct end-to-end outcome there.
-    $body = (@{ agent_id = $agentId; type = 'shell'; command = 'echo SOVEREIGN-PS-LOCAL-OK' } | ConvertTo-Json -Compress)
+    $body = (@{ agent_id = $agentId; type = 'shell'; command = 'echo ZSHELL-PS-LOCAL-OK' } | ConvertTo-Json -Compress)
     $task = CurlJson 'POST' "$BaseUrl/api/v1/tasks" $body (Join-Path $WorkDir 'task-create.json')
     $taskId = $task.Body.data.id
     if (-not $taskId) { Fail "task was not created: $(Get-Content $task.Path -Raw)" }
@@ -125,7 +125,7 @@ function Invoke-TaskRoundTrip {
         if ($t.status -eq 'completed' -or $t.status -eq 'failed') { break }
     }
     $result = [string]$t.result
-    if ($t.status -eq 'completed' -and $result -match 'SOVEREIGN-PS-LOCAL-OK') {
+    if ($t.status -eq 'completed' -and $result -match 'ZSHELL-PS-LOCAL-OK') {
         Ok "shell round-trip: $($result.Trim())"
     } elseif ([string]$t.error -match 'blocked by ops profile') {
         Ok "shell refused by ops profile (host classified sandbox): $($t.error)"
@@ -164,7 +164,7 @@ try {
     }
 
     if (-not $Password) {
-        Fail "pass -Password (the console login). The server prints a generated default on first boot; it is in logs\sovereign.log."
+        Fail "pass -Password (the console login). The server prints a generated default on first boot; it is in logs\zshell.log."
     }
 
     Step '1/7 log in and read the CSRF cookie'
@@ -179,7 +179,7 @@ try {
     $me = CurlJson 'GET' "$BaseUrl/api/me" $null (Join-Path $WorkDir 'me.json')
     if ($me.Code -ne 200) { Fail "GET /api/me returned $($me.Code)" }
     $script:csrf = Read-Csrf
-    if (-not $script:csrf) { Fail 'sovereign_csrf cookie not found after login' }
+    if (-not $script:csrf) { Fail 'zshell_csrf cookie not found after login' }
     Ok "logged in as $User, csrf $($script:csrf.Substring(0, [Math]::Min(8, $script:csrf.Length)))..."
 
     Step "2/7 resolve the loopback listener on 127.0.0.1:$BeaconPort"
@@ -327,7 +327,7 @@ try {
             $row = $rows | Where-Object { $_.status -eq 'online' } | Select-Object -First 1
             if ($row -and $row.hostname) { break }
         }
-        if (-not $row) { Fail "the one-liner agent never appeared online (see $matrixFile and logs\sovereign.log)" }
+        if (-not $row) { Fail "the one-liner agent never appeared online (see $matrixFile and logs\zshell.log)" }
         $agentId = $row.id
         Ok "agent $agentId online host=$($row.hostname) os=$($row.os)/$($row.arch)"
 
@@ -341,7 +341,7 @@ try {
     }
 
     Step '3/7 ask for a real windows/exe agent'
-    $agentName = 'sovereign-local-agent.exe'
+    $agentName = 'zshell-local-agent.exe'
     $form = "listener_id=$listenerId&interval=$Interval&jitter=$Jitter&filename=$agentName"
     # /generate/exe binds form fields, so send a form body instead of JSON.
     $genFile = Join-Path $WorkDir 'generate.json'
@@ -428,7 +428,7 @@ try {
         # encrypted beacon, so waiting for hostname covers the refresh path.
         if ($row -and $row.hostname) { break }
     }
-    if (-not $row) { Fail "the agent never appeared as online (check logs\sovereign.log for the beacon rejection reason)" }
+    if (-not $row) { Fail "the agent never appeared as online (check logs\zshell.log for the beacon rejection reason)" }
     $agentId = $row.id
     Ok "agent $agentId online host=$($row.hostname) os=$($row.os)/$($row.arch) tls_profile=$($row.tls_profile)"
 
@@ -489,7 +489,7 @@ finally {
     } elseif (-not $green -and (Test-Path $WorkDir)) {
         # A red run keeps the cookie jar, artifacts and responses for diagnosis.
         Write-Host "  artifacts kept in $WorkDir"
-        $log = Join-Path $PSScriptRoot '..\..\..\logs\sovereign.log'
+        $log = Join-Path $PSScriptRoot '..\..\..\logs\zshell.log'
         if (Test-Path $log) {
             Write-Host '  last beacon-related server log lines:'
             Get-Content $log -Tail 400 | Select-String -Pattern 'Beacon|beacon' | Select-Object -Last 10 | ForEach-Object { Write-Host "    $_" }

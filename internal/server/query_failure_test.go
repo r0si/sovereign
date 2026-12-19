@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 // These handlers used to log a database failure and fall through to a

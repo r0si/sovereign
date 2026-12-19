@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // ensureResultID assigns a per-result unique id when the producer did not

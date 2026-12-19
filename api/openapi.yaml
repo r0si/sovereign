@@ -1,15 +1,15 @@
 openapi: 3.0.3
 info:
-  title: Sovereign Command & Control API
+  title: Zshell Command & Control API
   description: |
-    Sovereign is a professional-grade command and control framework for red team operations.
+    Zshell is a professional-grade command and control framework for red team operations.
 
     ## Authentication
-    Most endpoints require a session cookie (`sovereign_session`) from `POST /api/login`.
+    Most endpoints require a session cookie (`zshell_session`) from `POST /api/login`.
     Unauthenticated access to `/api/*` returns **JSON 401** (`{success:false,error:...}`), not HTML.
 
     ## CSRF
-    State-changing requests need double-submit CSRF: cookie `sovereign_csrf` + header `X-CSRF-Token`.
+    State-changing requests need double-submit CSRF: cookie `zshell_csrf` + header `X-CSRF-Token`.
 
     ## Spec quality (honest)
     - Route inventory is kept complete (CI coverage 100%, stale=0).
@@ -29,8 +29,8 @@ info:
 
   version: 2.7.1
   contact:
-    name: Sovereign Support
-    email: support@sovereign.io
+    name: Zshell Support
+    email: support@zshell.io
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -1784,40 +1784,6 @@ paths:
       responses:
         '200':
           description: Config saved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-
-  /settings/malleable:
-    post:
-      tags: [Settings]
-      summary: Save malleable profile
-      description: Save malleable C2 profile configuration
-      operationId: saveMalleableProfile
-      security:
-        - SessionCookie: []
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              properties:
-                enabled:
-                  type: boolean
-                status_code:
-                  type: integer
-                content_type:
-                  type: string
-                prepend:
-                  type: string
-                append:
-                  type: string
-                headers_text:
-                  type: string
-      responses:
-        '200':
-          description: Profile saved
           content:
             application/json:
               schema:
@@ -6339,62 +6305,13 @@ paths:
   /generate/delivery:
     post:
       tags: [Generate]
-      summary: Build HTML smuggling, URL shortcut, LNK, or ISO wrapper
+      summary: Build HTML smuggling, URL shortcut, LNK, ISO, CHM, or ZIP wrapper
       operationId: generateDelivery
       security:
         - SessionCookie: []
       responses:
         '200':
           description: Base64 delivery artifact
-  /api/generate/profile/import:
-    post:
-      tags: [Generate]
-      summary: Import malleable profile
-      operationId: generateProfileImport
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/generate/profile/import-text:
-    post:
-      tags: [Generate]
-      summary: Import malleable profile from pasted JSON or Cobalt Strike text
-      operationId: generateProfileImportText
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/generate/profile/validate:
-    post:
-      tags: [Generate]
-      summary: Validate malleable profile without saving
-      operationId: generateProfileValidate
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-
-  /api/generate/profile/{name}:
-    delete:
-      tags: [Generate]
-      summary: Delete malleable profile
-      operationId: generateProfileDelete
-      security:
-        - SessionCookie: []
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
-
   /api/traffic:
     get:
       tags: [Monitor]
@@ -6838,7 +6755,7 @@ paths:
   /api/agents/{id}/profile-rotate:
     post:
       tags: [Agents]
-      summary: Rotate malleable profile
+      summary: Rotate runtime beacon endpoint and user agent
       operationId: agentProfileRotate
       security:
         - SessionCookie: []
@@ -6850,7 +6767,6 @@ paths:
       responses:
         '200':
           description: OK
-
 
   /api/login:
     post:
@@ -7293,6 +7209,60 @@ paths:
                             type: integer
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/screens/latest:
+    get:
+      tags: [Agents]
+      summary: Latest screenshot per visible beacon (screen wall aggregate)
+      description: >-
+        One bounded read for the screen wall. Returns the newest frame for up to 64
+        beacons visible to the caller (ordered by last_seen desc), preferring the live
+        monitor cache over the newest persisted capture. Read-only: it never queues a
+        task or starts a monitor.
+      operationId: getScreensLatest
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 64, default: 24 }
+          description: Maximum number of beacons to include (ordered by last_seen desc)
+      responses:
+        '200':
+          description: Latest screens per beacon
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          screens:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                agent_id: { type: string }
+                                hostname: { type: string }
+                                os: { type: string }
+                                status: { type: string }
+                                has_image: { type: boolean }
+                                image: { type: string }
+                                mime: { type: string }
+                                width: { type: integer }
+                                height: { type: integer }
+                                source: { type: string }
+                                capture_id: { type: string }
+                                captured_at: { type: string }
+                          count: { type: integer }
+                          total: { type: integer }
+                          generated_at: { type: string }
+        '400':
+          description: limit must be an integer between 1 and 64
 
   /agents/{id}/rportfwd/status:
     get:
@@ -8628,6 +8598,437 @@ paths:
         '200':
           description: OK
 
+  /agents/{id}/service_manage:
+    post:
+      tags: [Agents]
+      summary: "Queue a service control action (start/stop/restart/pause/resume/config/delete; approval-gated)"
+      operationId: post_agents_id_service_manage
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/proxy:
+    post:
+      tags: [Agents]
+      summary: "Set or clear the target's WinINET system proxy (approval-gated)"
+      operationId: post_agents_id_proxy
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/hosts:
+    post:
+      tags: [Agents]
+      summary: "Read, add or remove entries in the target's hosts file (writes approval-gated)"
+      operationId: post_agents_id_hosts
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/power:
+    post:
+      tags: [Agents]
+      summary: "Lock, log off, sleep or hibernate the target host (logoff/sleep/hibernate approval-gated)"
+      operationId: post_agents_id_power
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/reg_list:
+    post:
+      tags: [Agents]
+      summary: "Bounded read-only registry key listing (Windows)"
+      operationId: post_agents_id_reg_list
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/remote_message:
+    post:
+      tags: [Agents]
+      summary: "Show a one-way operator notice dialog on the target"
+      operationId: post_agents_id_remote_message
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/remote_chat:
+    post:
+      tags: [Agents]
+      summary: "Two-way operator chat window: op=open|send|close"
+      operationId: post_agents_id_remote_chat
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/screen_record:
+    post:
+      tags: [Agents]
+      summary: "Screen recording with ffmpeg: op=start|stop"
+      operationId: post_agents_id_screen_record
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/hidden_desktop:
+    post:
+      tags: [Agents]
+      summary: "Hidden desktop launch and termination: op=start|stop (Windows only)"
+      operationId: post_agents_id_hidden_desktop
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/browser_automation:
+    post:
+      tags: [Agents]
+      summary: "Browser automation session over Chrome DevTools Protocol: op=start|cmd|stop"
+      operationId: post_agents_id_browser_automation
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/fast_search:
+    post:
+      tags: [Agents]
+      summary: "Fast file search over the NTFS USN journal (falls back to file_search when unavailable)"
+      operationId: post_agents_id_fast_search
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/defender_exclude:
+    post:
+      tags: [Agents]
+      summary: "Windows Defender exclusion lists: op=list|add|remove (Windows only)"
+      operationId: post_agents_id_defender_exclude
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/credential_purge:
+    post:
+      tags: [Agents]
+      summary: "Purge saved client credentials for a target (360, chrome, ie, qq, skype, sogou, telegram, all)"
+      operationId: post_agents_id_credential_purge
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/telegram_pack:
+    post:
+      tags: [Agents]
+      summary: "Locate and zip the Telegram Desktop tdata directory on the target"
+      description: >-
+        Archives tdata on the target, then (by default) streams the zip back as
+        MAC-chained upload chunks of up to 32 MiB and commits it to
+        data_dir/uploads/<agent>/ when the terminal manifest result matches;
+        get_upload lists it and GET /agents/{id}/uploads/{filename} downloads it.
+        Pass keep=true to pin the archive on the target for a manual file pull.
+        The body accepts path (explicit tdata dir, mutually exclusive with
+        max_bytes), max_bytes (1 MiB..2 GiB-1), and keep / exfil (booleans,
+        mutually exclusive).
+      operationId: post_agents_id_telegram_pack
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/qq_key:
+    post:
+      tags: [Agents]
+      summary: "Extract QQKey material from the running QQ client process (Windows only)"
+      operationId: post_agents_id_qq_key
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/qq_decrypt:
+    post:
+      tags: [Agents]
+      summary: "Decrypt local QQ/NTQQ databases with a supplied 32-byte key (Windows only)"
+      operationId: post_agents_id_qq_decrypt
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/driver_ioctl:
+    post:
+      tags: [Agents]
+      summary: "Issue one IOCTL to a loaded driver device and return the output as hex (Windows only)"
+      operationId: post_agents_id_driver_ioctl
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/driver_unload:
+    post:
+      tags: [Agents]
+      summary: "Stop and delete a kernel service created by byovd_load (Windows only)"
+      operationId: post_agents_id_driver_unload
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/rootkit:
+    post:
+      tags: [Agents]
+      summary: "Kernel rootkit driver plugin: op=status|load|unload|clear|hide|unhide|protect|unprotect|inject (Windows x64 only)"
+      operationId: post_agents_id_rootkit
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/module:
+    post:
+      tags: [Agents]
+      summary: "Resident plugin host: op=list|load|call|unload for operator-approved PE modules (Windows only)"
+      operationId: post_agents_id_module
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /agents/{id}/stress_test:
+    post:
+      tags: [Agents]
+      summary: "Bounded stress testing: op=start|stop|status (tcp, udp, http, https, icmp, rawip)"
+      operationId: post_agents_id_stress_test
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+  /api/payloads/sideload:
+    post:
+      tags: [Agents]
+      summary: "White-plus-black sideload bundle: validate an operator-supplied signed host EXE + proxy DLL and zip them (never re-signed)"
+      operationId: post_api_payloads_sideload
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+
+  /api/payloads/delivery-kit:
+    post:
+      tags: [Generate]
+      summary: "Delivery kit zip: operator payload + themed decoy HTML + .url shortcut + talk script + SHA-256 manifest + embedded landing QR SVG"
+      description: |
+        Builds an in-memory zip (payload/<name>, decoy/<theme>.html,
+        link/<name>.url, talk-script.md, manifest.json) from the operator's
+        payload bytes and a closed set of lure themes. Requires agents-write
+        permission and writes an audit row. Nothing is persisted or executed.
+      operationId: post_api_payloads_delivery_kit
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: OK
+
+  /api/payloads/qr:
+    get:
+      tags: [Generate]
+      summary: "QR code for an operator landing URL (JSON with SVG + matrix size, or raw image/svg+xml)"
+      description: |
+        Pure-Go QR encoder, byte mode, EC level L, versions 1..10 (URLs up to
+        271 bytes); no third-party service is contacted and the URL is neither
+        shortened nor rewritten. `format=svg` returns the bare SVG document.
+      operationId: get_api_payloads_qr
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema: { type: string }
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [json, svg] }
+        - name: scale
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 64 }
+      responses:
+        '200':
+          description: OK
+
+  /api/payloads/events:
+    get:
+      tags: [Generate]
+      summary: "Delivery instrumentation: landing-page opens and payload downloads recorded in memory"
+      description: |
+        Recent delivery events recorded by the dedicated payload host (landing
+        shape served with 200 = open; a served payload file = download) and
+        the panel download route (a GET that completed with 200 = download).
+        The log is an in-memory bounded ring of 512 events with a 24-hour
+        retention, evicted lazily; nothing is persisted and probe/404
+        requests are never recorded. Newest first; `kind` filters to open or
+        download; `limit` is 1..512 (default 100). `counts` covers every
+        retained event and ignores the filter. `payload_host_running` reports
+        whether the dedicated payload listener is live. Read-only: no audit
+        row is written.
+      operationId: get_api_payloads_events
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [open, download] }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 512 }
+      responses:
+        '200':
+          description: OK
+
   /agents/{id}/set_sleep_mask_advanced:
     post:
       tags: [Agents]
@@ -8994,14 +9395,14 @@ paths:
   /generate_204:
     get:
       tags: [API]
-      summary: Malleable beacon GET alias
+      summary: Legacy beacon GET alias
       operationId: get_generate_204
       responses:
         '200':
           description: Beacon response
     post:
       tags: [API]
-      summary: Malleable beacon POST alias
+      summary: Legacy beacon POST alias
       operationId: post_generate_204
       responses:
         '200':
@@ -9037,14 +9438,14 @@ paths:
   /th:
     get:
       tags: [API]
-      summary: Malleable beacon GET alias
+      summary: Legacy beacon GET alias
       operationId: get_th
       responses:
         '200':
           description: Beacon response
     post:
       tags: [API]
-      summary: Malleable beacon POST alias
+      summary: Legacy beacon POST alias
       operationId: post_th
       responses:
         '200':
@@ -9665,16 +10066,6 @@ paths:
       tags: [Settings]
       summary: Download OpenAPI YAML
       operationId: get__api_docs_openapi_yaml
-      security:
-        - SessionCookie: []
-      responses:
-        '200':
-          description: OK
-  /api/generate/profiles:
-    get:
-      tags: [Generate]
-      summary: List generate profiles
-      operationId: get__api_generate_profiles
       security:
         - SessionCookie: []
       responses:
@@ -11743,14 +12134,6 @@ paths:
                 ids: {type: array, items: {type: integer}}
       responses:
         '200': {description: Verification dispatched}
-  /api/generate/profile:
-    post:
-      tags: [Generate]
-      summary: Validate or preview a generation profile before building
-      operationId: generateProfile
-      security: [{SessionCookie: []}]
-      responses:
-        '200': {description: Profile preview}
   /api/ioc:
     get:
       tags: [Report]
@@ -12951,13 +13334,167 @@ paths:
         - {name: transfer_id, in: path, required: true, schema: {type: integer}}
       responses: {'200': {description: File bytes}}
 
+  /agents/{id}/uploads:
+    get:
+      tags: [Files]
+      summary: List files the agent pushed into the uploads store (for example a telegram_pack auto-exfil archive)
+      operationId: listAgentUploads
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Uploaded files newest first
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          uploads:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                filename: {type: string}
+                                size: {type: integer}
+                                created_at: {type: string}
+                          total: {type: integer}
+
+  /agents/{id}/uploads/{filename}:
+    get:
+      tags: [Files]
+      summary: Download a file from the uploads store (supports Range)
+      operationId: downloadUpload
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: filename, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: File bytes}
+
+
+  /api/releases:
+    get:
+      tags: [Payloads]
+      summary: List signed agent releases available for fleet rollout
+      operationId: listAgentReleases
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Releases visible to the caller's tenant
+    post:
+      tags: [Payloads]
+      summary: Register a signed agent release from a completed build or hosted payload
+      operationId: registerAgentRelease
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Registered release (sha256, ed25519 signature, payload reference)
+  /api/releases/{id}/revoke:
+    post:
+      tags: [Payloads]
+      summary: Revoke a release and pause rollouts that target it
+      operationId: revokeAgentRelease
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Revocation confirmation
+  /api/rollouts:
+    get:
+      tags: [Payloads]
+      summary: List fleet rollouts
+      operationId: listAgentRollouts
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Rollouts ordered newest first
+    post:
+      tags: [Payloads]
+      summary: Create a phased cohort rollout of a signed release
+      operationId: createAgentRollout
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Rollout with wave count and first-wave dispatch result
+  /api/rollouts/{id}:
+    get:
+      tags: [Payloads]
+      summary: Get a rollout with its per-wave agent assignments
+      operationId: getAgentRollout
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Rollout and assignments
+  /api/rollouts/{id}/pause:
+    post:
+      tags: [Payloads]
+      summary: Pause a running rollout
+      operationId: pauseAgentRollout
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Paused rollout
+  /api/rollouts/{id}/resume:
+    post:
+      tags: [Payloads]
+      summary: Resume a paused rollout (next wave or renewed observation window)
+      operationId: resumeAgentRollout
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Resumed rollout
+  /api/rollouts/{id}/cancel:
+    post:
+      tags: [Payloads]
+      summary: Cancel a running or paused rollout without queueing further waves
+      operationId: cancelAgentRollout
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Cancelled rollout
+  /api/rollouts/{id}/rollback:
+    post:
+      tags: [Payloads]
+      summary: Send the pinned rollback release to every agent the rollout touched
+      operationId: rollbackAgentRollout
+      security: [{SessionCookie: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Rollback queued; rollout marked rolled_back
+  /api/tasks/preflight:
+    post:
+      tags: [Tasks]
+      summary: Dry-run a proposed task through every creation gate without queueing it
+      operationId: preflightTask
+      security: [{SessionCookie: []}]
+      responses:
+        '200':
+          description: Structured per-gate verdict plus RoE targets (no side effects)
+
 
 components:
   securitySchemes:
     SessionCookie:
       type: apiKey
       in: cookie
-      name: sovereign_session
+      name: zshell_session
       description: Session cookie obtained from login endpoint
     AgentToken:
       type: apiKey
@@ -13713,9 +14250,6 @@ components:
           type: string
           enum: [running, stopped, error]
           description: Runtime status
-        malleable_profile:
-          type: string
-          description: Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile.
         created_at:
           type: string
           format: date-time
@@ -13748,9 +14282,6 @@ components:
           type: string
           enum: [running, stopped, error]
           description: Runtime status
-        malleable_profile:
-          type: string
-          description: Profile file name under data/profiles (without .json). Empty inherits the server-wide malleable profile.
 
     ListenerUpdate:
       type: object

@@ -21,19 +21,19 @@ class QTimer;
 class QToolButton;
 class QTreeView;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::models {
+namespace zshell::models {
 class FileTreeModel;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 class FileBrowserWorkspace : public QWidget {
     Q_OBJECT
@@ -72,7 +72,7 @@ public slots:
 private slots:
     void onContextMenuRequested(const QPoint& pos);
     void onEntryDoubleClicked(const QModelIndex& index);
-    void onTaskUpdated(const sovereign::core::Task& task);
+    void onTaskUpdated(const zshell::core::Task& task);
     void onTransferPollTimeout();
 
 private:
@@ -161,4 +161,4 @@ private:
     QTimer* m_transferPollTimer = nullptr;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

@@ -11,7 +11,7 @@
 
 class QNetworkReply;
 
-namespace sovereign::net {
+namespace zshell::net {
 
 enum class TlsTrustDecision {
     TrustedMatch,
@@ -69,4 +69,4 @@ signals:
     void tlsUntrustedCertificate(const QString& host, const QString& actualFp);
 };
 
-} // namespace sovereign::net
+} // namespace zshell::net

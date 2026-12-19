@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // sendUDPBeacon sends the (already envelope-wrapped) beacon payload as UDP
@@ -99,8 +99,7 @@ func sendUDPBeaconAt(hostPort string, body []byte) []byte {
 }
 
 // readUDPResponse reads until one complete reply is assembled or the attempt
-// times out. Both plain and fragmented replies use the same malleable cover as
-// TCP; non-JSON datagrams are noise, not successful beacon responses.
+// times out; non-JSON datagrams are noise, not successful beacon responses.
 func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte, timeout time.Duration) []byte {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -116,7 +115,6 @@ func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte
 		}
 		data := rbuf[:n]
 		if protocol.DatagramMaybePlain(data) {
-			data = stripMalleableWrapping(data)
 			if beaconResponseBodyIsJSON(data) {
 				return data
 			}
@@ -130,7 +128,6 @@ func readUDPResponse(conn *net.UDPConn, asm *protocol.ICMPAssembler, rbuf []byte
 		if asmErr != nil || full == nil {
 			continue
 		}
-		full = stripMalleableWrapping(full)
 		if beaconResponseBodyIsJSON(full) {
 			return full
 		}

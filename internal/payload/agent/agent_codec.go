@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	mathRand "math/rand"
 
-	"github.com/r0si/sovereign/pkg/encoding"
+	"github.com/r0si/zshell/pkg/encoding"
 )
 
 // encodeBeacon marshals a BeaconRequest using multi-format rotation.

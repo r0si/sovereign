@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/r0si/sovereign/pkg/peimage"
+	"github.com/r0si/zshell/pkg/peimage"
 )
 
 // Smoke test: generate a real Windows agent with the config-blob ldflags to

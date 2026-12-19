@@ -14,45 +14,53 @@
 class QAction;
 class QButtonGroup;
 class QCloseEvent;
-class QDockWidget;
 class QLabel;
 class QMenu;
 class QPushButton;
-class QShortcut;
 class QStackedWidget;
-class QTabWidget;
 class QToolButton;
 class QWidget;
 
-namespace sovereign::core {
+namespace zshell::core {
 class AppState;
 }
 
-namespace sovereign::net {
+namespace zshell::net {
 class ServerLauncher;
 class TransportIface;
 }
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
-class AiSettingsView;
-class BeaconInspectorDrawer;
-class CommandPalette;
-class EventsAuditView;
+class AiConsoleView;
 class InfraPayloadsView;
 class OpsLootView;
-class OverviewView;
+class ScreenWallView;
 class SessionsView;
+class SettingsView;
 class TopologyView;
+class WorkspaceWindow;
+struct WorkspaceChrome;
 
+// Every independent feature is a first-class entry on the left navigation
+// rail. Several destinations may share one host content page (for example the
+// three infrastructure sections live in InfraPayloadsView), but each one is
+// addressable independently and lazily loads only its own data.
 enum class WorkDomain {
-    Overview = 0,
-    Sessions = 1,
-    InfraPayloads = 2,
-    OpsLoot = 3,
-    EventsAudit = 4,
-    AiSettings = 5,
+    Sessions = 0,
+    Listeners = 1,
+    Payloads = 2,
+    Credentials = 3,
+    Loot = 4,
+    Bof = 5,
+    Pivoting = 6,
+    Opsec = 7,
+    ScreenWall = 8,
+    AiConsole = 9,
+    Settings = 10,
 };
+
+inline constexpr int kWorkDomainCount = 11;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -60,7 +68,6 @@ class MainWindow : public QMainWindow {
 public:
     static constexpr int kNavCollapsedWidth = 56;
     static constexpr int kNavExpandedWidth = 184;
-    static constexpr int kInspectorWidth = 320;
     static constexpr int kStatusBarHeight = 28;
 
     explicit MainWindow(core::AppState* state,
@@ -73,17 +80,20 @@ public:
     void switchDomain(WorkDomain domain);
     WorkDomain currentDomain() const { return m_currentDomain; }
 
-    void openWorkspaceTab(const QString& key, const QString& title, QWidget* widget);
-    bool hasWorkspaceTab(const QString& key) const;
-    int workspaceTabCount() const;
-    QString activeWorkspaceTabKey() const;
-
-    void setInspectorWidget(QWidget* widget);
-    void setInspectorVisible(bool visible);
+    // Opens (or focuses) an independent top-level workspace window. The
+    // workspace is never docked into the main window.
+    void openWorkspaceWindow(const QString& key, const QString& title, QWidget* widget);
+    void openWorkspaceWindow(const QString& key, const QString& title, QWidget* widget,
+                             const WorkspaceChrome& chrome);
+    bool hasWorkspaceWindow(const QString& key) const;
+    int workspaceWindowCount() const;
+    QString activeWorkspaceWindowKey() const;
+    WorkspaceWindow* workspaceWindow(const QString& key) const;
+    void openBeaconWorkspace(const QString& kind, const core::Beacon& beacon);
 
     SessionsView* sessionsView() const;
     TopologyView* topologyView() const;
-    BeaconInspectorDrawer* beaconInspector() const;
+    ScreenWallView* screenWallView() const;
 
     void setTrayEnabledForTesting(bool enabled);
     void resetForServerSwitch();
@@ -91,45 +101,43 @@ public:
     void setShutdownCallback(std::function<void()> cb);
 
 public slots:
-    void openCommandPalette();
     void toggleNavExpanded();
 
 signals:
-    void domainChanged(sovereign::ui::WorkDomain domain);
+    void domainChanged(zshell::ui::WorkDomain domain);
     void switchServerRequested();
     void beaconSelected(const QString& beaconId);
-    void workspaceOpenRequested(const QString& kind, const sovereign::core::Beacon& beacon);
+    void workspaceOpenRequested(const QString& kind, const zshell::core::Beacon& beacon);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private slots:
-    void onWorkspaceTabCloseRequested(int index);
     void onTrayActivated(QSystemTrayIcon::ActivationReason reason);
-    void onNewBeaconArrived(const sovereign::core::Beacon& beacon);
-    void onPaletteEntryActivated(const QString& id);
+    void onNewBeaconArrived(const zshell::core::Beacon& beacon);
     void refreshStatusBar();
 
 private:
     void setupUi();
     void setupNavRail(QWidget* parentLayoutHost);
-    void setupDocks();
     void setupStatusBar();
     void setupTrayIcon();
-    void setupShortcuts();
     void updateNavRailAppearance();
     bool isTrayActive() const;
     void saveLayoutSettings();
     void restoreLayoutSettings();
     void invokeShutdownOnce();
-    void openBeaconWorkspace(const QString& kind, const core::Beacon& beacon);
+    void closeAllWorkspaceWindows();
+    void hideAllWorkspaceWindows();
+    void showAllWorkspaceWindows();
+    void focusWorkspaceWindow(WorkspaceWindow* window);
     QWidget* createDomainPlaceholder(WorkDomain domain) const;
 
     core::AppState* m_state = nullptr;
     net::TransportIface* m_api = nullptr;
     net::ServerLauncher* m_launcher = nullptr;
 
-    WorkDomain m_currentDomain = WorkDomain::Overview;
+    WorkDomain m_currentDomain = WorkDomain::Sessions;
     bool m_navExpanded = false;
     bool m_forceQuit = false;
     bool m_shutdownInvoked = false;
@@ -138,25 +146,22 @@ private:
 
     QWidget* m_navRail = nullptr;
     QButtonGroup* m_navButtonGroup = nullptr;
-    std::array<QToolButton*, 6> m_navButtons{};
-    QToolButton* m_paletteButton = nullptr;
+    std::array<QToolButton*, kWorkDomainCount> m_navButtons{};
     QToolButton* m_navToggleButton = nullptr;
     QStackedWidget* m_domainStack = nullptr;
 
-    QDockWidget* m_workspaceDock = nullptr;
-    QTabWidget* m_workspaceTabs = nullptr;
-    QHash<QString, QPointer<QWidget>> m_workspaceTabWidgets;
+    QHash<QString, QPointer<WorkspaceWindow>> m_workspaceWindows;
+    QString m_activeWorkspaceKey;
+    int m_workspaceCascade = 0;
 
-    QDockWidget* m_inspectorDock = nullptr;
-    QPointer<OverviewView> m_overviewView;
     QPointer<SessionsView> m_sessionsView;
     QPointer<TopologyView> m_topologyView;
     QPointer<InfraPayloadsView> m_infraView;
     QPointer<OpsLootView> m_opsView;
-    QPointer<EventsAuditView> m_eventsAuditView;
-    QPointer<AiSettingsView> m_aiSettingsView;
-    QPointer<BeaconInspectorDrawer> m_beaconInspector;
-    std::array<bool, 6> m_domainInitialized{};
+    QPointer<AiConsoleView> m_aiConsoleView;
+    QPointer<SettingsView> m_settingsView;
+    QPointer<ScreenWallView> m_screenWallView;
+    std::array<bool, kWorkDomainCount> m_domainInitialized{};
 
     QLabel* m_tlsIconLabel = nullptr;
     QLabel* m_serverUrlLabel = nullptr;
@@ -170,9 +175,6 @@ private:
     QMenu* m_trayMenu = nullptr;
     QAction* m_trayShowAction = nullptr;
     QAction* m_trayQuitAction = nullptr;
-
-    QShortcut* m_paletteShortcut = nullptr;
-    CommandPalette* m_commandPalette = nullptr;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

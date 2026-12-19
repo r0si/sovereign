@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // TestApprovedIntentThatFailedIsNotRecordedAsExecuted: a tool that answers with an

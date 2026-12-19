@@ -14,8 +14,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/r0si/sovereign/internal/db"
-	"github.com/r0si/sovereign/internal/util"
+	"github.com/r0si/zshell/internal/db"
+	"github.com/r0si/zshell/internal/util"
 )
 
 func gzipCompress(data []byte) ([]byte, error) {
@@ -437,10 +437,8 @@ func (s *Server) wsReadPump(beacon *WebSocketBeacon) {
 			break
 		}
 
-		// Mirror the HTTP beacon path: strip request-side malleable wrapping
-		// (no-op when the agent does not wrap) and the ContentLengthJitter
-		// length-prefixed padding before decoding the envelope.
-		message = s.stripMalleableRequest(message, "")
+		// Strip the ContentLengthJitter length-prefixed padding before
+		// decoding the envelope.
 		message = s.stripBodyPadding(message)
 		env, req, kind := s.decodeBeaconEnvelope(message)
 		if kind == frameRejected {
@@ -837,7 +835,7 @@ func (s *Server) sendOperatorSyncSnapshot(conn *websocket.Conn, tenantID uint) {
 }
 
 // handleOperatorWS handles operator WebSocket connections for real-time updates.
-// Requires a valid sovereign_session cookie (unlike agent beacons which use the
+// Requires a valid zshell_session cookie (unlike agent beacons which use the
 // transport envelope for auth).
 func (s *Server) handleOperatorWS(c *gin.Context) {
 	claims, tokenStr, ok := s.authenticateOperatorWS(c)

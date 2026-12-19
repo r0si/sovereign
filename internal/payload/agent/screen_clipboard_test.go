@@ -9,7 +9,7 @@ import "testing"
 // actual Global allocation size (GlobalSize) rather than a fixed 1MB view,
 // which previously read/wrote past the allocation into adjacent heap memory.
 func TestClipboardRoundtripBounded(t *testing.T) {
-	const want = "sovereign-clipboard-test"
+	const want = "zshell-clipboard-test"
 	if err := clipboardSetWindows(want); err != nil {
 		t.Skipf("clipboard unavailable (headless?): %v", err)
 	}

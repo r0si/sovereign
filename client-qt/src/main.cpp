@@ -16,7 +16,7 @@
 
 namespace {
 
-QList<sovereign::core::Listener> parseListenersResponse(const QByteArray& body) {
+QList<zshell::core::Listener> parseListenersResponse(const QByteArray& body) {
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
     if (err.error != QJsonParseError::NoError || doc.isNull()) {
@@ -38,21 +38,21 @@ QList<sovereign::core::Listener> parseListenersResponse(const QByteArray& body) 
         }
     }
 
-    QList<sovereign::core::Listener> out;
+    QList<zshell::core::Listener> out;
     out.reserve(arr.size());
     for (const QJsonValue& item : arr) {
         if (item.isObject()) {
-            out.append(sovereign::core::Listener::fromJson(item.toObject()));
+            out.append(zshell::core::Listener::fromJson(item.toObject()));
         }
     }
     return out;
 }
 
-void hydrateInitialState(sovereign::net::ApiClient& api, sovereign::core::AppState& state) {
+void hydrateInitialState(zshell::net::ApiClient& api, zshell::core::AppState& state) {
     api.get(QStringLiteral("/api/agents"),
             [&state](const QByteArray& body, int status, const QString& err) {
                 if (err.isEmpty() && status >= 200 && status < 300) {
-                    state.setBeacons(sovereign::core::parseBeaconsResponse(body));
+                    state.setBeacons(zshell::core::parseBeaconsResponse(body));
                 }
             });
 
@@ -69,31 +69,31 @@ void hydrateInitialState(sovereign::net::ApiClient& api, sovereign::core::AppSta
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
-    app.setOrganizationName(QStringLiteral("Sovereign"));
-    app.setApplicationName(QStringLiteral("SovereignQt"));
-    app.setApplicationVersion(sovereign::appVersion());
+    app.setOrganizationName(QStringLiteral("Zshell"));
+    app.setApplicationName(QStringLiteral("ZshellQt"));
+    app.setApplicationVersion(zshell::appVersion());
 
-    sovereign::theme::applyLightTheme(app);
+    zshell::theme::applyLightTheme(app);
 
-    sovereign::core::AppState state;
-    sovereign::net::ApiClient api;
-    sovereign::net::ServerLauncher launcher;
-    sovereign::net::WsClient ws(&api);
+    zshell::core::AppState state;
+    zshell::net::ApiClient api;
+    zshell::net::ServerLauncher launcher;
+    zshell::net::WsClient ws(&api);
 
-    QObject::connect(&ws, &sovereign::net::WsClient::connected, &state, [&]() {
+    QObject::connect(&ws, &zshell::net::WsClient::connected, &state, [&]() {
         state.setConnectionMeta(api.baseUrl().toString(), true, state.wsLatencyMs());
     });
-    QObject::connect(&ws, &sovereign::net::WsClient::disconnected, &state, [&]() {
+    QObject::connect(&ws, &zshell::net::WsClient::disconnected, &state, [&]() {
         state.setConnectionMeta(api.baseUrl().toString(), false, -1);
     });
-    QObject::connect(&ws, &sovereign::net::WsClient::latencyMeasured, &state, [&](int rttMs) {
+    QObject::connect(&ws, &zshell::net::WsClient::latencyMeasured, &state, [&](int rttMs) {
         state.setConnectionMeta(api.baseUrl().toString(), ws.isConnected(), rttMs);
     });
-    QObject::connect(&ws, &sovereign::net::WsClient::frameReceived,
-                     &state, &sovereign::core::AppState::handleWsFrame);
+    QObject::connect(&ws, &zshell::net::WsClient::frameReceived,
+                     &state, &zshell::core::AppState::handleWsFrame);
 
     {
-        sovereign::ui::ConnectDialog initialDialog(&api, &launcher);
+        zshell::ui::ConnectDialog initialDialog(&api, &launcher);
         if (initialDialog.exec() != QDialog::Accepted) {
             launcher.stopGracefully();
             return 0;
@@ -104,7 +104,7 @@ int main(int argc, char* argv[]) {
     ws.connectToServer(api.baseUrl());
     hydrateInitialState(api, state);
 
-    sovereign::ui::MainWindow window(&state, &api, &launcher);
+    zshell::ui::MainWindow window(&state, &api, &launcher);
 
     bool reconnectDialogOpen = false;
     auto openSwitchDialog = [&](bool sessionExpiredPrompt) {
@@ -117,7 +117,7 @@ int main(int argc, char* argv[]) {
                                  QObject::tr("会话已过期"),
                                  QObject::tr("当前会话认证已失效，请重新登录或切换服务器。"));
         }
-        sovereign::ui::ConnectDialog dlg(&api, &launcher, &window);
+        zshell::ui::ConnectDialog dlg(&api, &launcher, &window);
         if (dlg.exec() == QDialog::Accepted) {
             ws.disconnectFromServer();
             if (!dlg.isLocalManaged() && launcher.isRunning()) {
@@ -132,9 +132,9 @@ int main(int argc, char* argv[]) {
         reconnectDialogOpen = false;
     };
 
-    QObject::connect(&window, &sovereign::ui::MainWindow::switchServerRequested,
+    QObject::connect(&window, &zshell::ui::MainWindow::switchServerRequested,
                      &window, [&]() { openSwitchDialog(false); });
-    QObject::connect(&api, &sovereign::net::TransportIface::sessionExpired,
+    QObject::connect(&api, &zshell::net::TransportIface::sessionExpired,
                      &window, [&]() { openSwitchDialog(true); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit,
                      &launcher, [&]() { launcher.stopGracefully(); });

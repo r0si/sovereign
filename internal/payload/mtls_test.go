@@ -53,7 +53,6 @@ func selfSignedMTLSPair(t *testing.T) (certPEM, keyPEM string) {
 // never appears in the emitted blob.
 func TestConfigBlobCarriesMTLSMaterial(t *testing.T) {
 	certPEM, keyPEM := selfSignedMTLSPair(t)
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:       "https://10.3.3.3:8443",
 		Protocol:    "https",
@@ -64,7 +63,7 @@ func TestConfigBlobCarriesMTLSMaterial(t *testing.T) {
 		MTLSCAPEM:   certPEM,
 	}
 
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	if blob == "" || sConfigKey == "" {
 		t.Fatal("buildConfigBlobKeyed returned empty")
 	}
@@ -95,7 +94,7 @@ func TestConfigBlobCarriesMTLSMaterial(t *testing.T) {
 	}
 
 	// The private key must never land on the go build argv either.
-	ldflags, _, _ := buildLdflags(cfg, profile, "windows")
+	ldflags, _, _ := buildLdflags(cfg, "windows")
 	for _, leak := range []string{"main.MTLSCertStr=", "main.MTLSKeyStr=", "main.MTLSCAStr="} {
 		if containsString(ldflags, leak) {
 			t.Errorf("mTLS material leaked into ldflags: %s", leak)
@@ -105,7 +104,7 @@ func TestConfigBlobCarriesMTLSMaterial(t *testing.T) {
 	// Empty material must stay empty (no accidental re-encoding of "").
 	emptyCfg := cfg
 	emptyCfg.MTLSCertPEM, emptyCfg.MTLSKeyPEM, emptyCfg.MTLSCAPEM = "", "", ""
-	emptyBlob, emptyKey := buildConfigBlobKeyed(emptyCfg, profile)
+	emptyBlob, emptyKey := buildConfigBlobKeyed(emptyCfg)
 	emptyHex, ok := recoverBlobKeyHex(emptyKey)
 	if !ok {
 		t.Fatal("failed to recover key for empty-config blob")
@@ -129,7 +128,6 @@ func TestConfigBlobCarriesMTLSMaterial(t *testing.T) {
 // delivered post-registration.
 func TestBootstrapBlobCarriesMTLSMaterial(t *testing.T) {
 	certPEM, keyPEM := selfSignedMTLSPair(t)
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:                 "https://10.4.4.4:8443",
 		Protocol:              "https",
@@ -139,7 +137,7 @@ func TestBootstrapBlobCarriesMTLSMaterial(t *testing.T) {
 		MTLSCertPEM:           certPEM,
 		MTLSKeyPEM:            keyPEM,
 	}
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	keyHex, ok := recoverBlobKeyHex(sConfigKey)
 	if !ok {
 		t.Fatal("failed to recover per-build key")
@@ -168,7 +166,6 @@ func TestBootstrapBlobCarriesMTLSMaterial(t *testing.T) {
 // bootstrap blob. A regression here silently ships "linear" for a build the
 // operator chose as gaussian/exponential/two_stage/adaptive.
 func TestBootstrapBlobCarriesBeaconRandomization(t *testing.T) {
-	profile := defaultMalleableProfile()
 	cfg := ImplantConfig{
 		C2URL:                 "https://10.4.4.4:8443",
 		Protocol:              "https",
@@ -179,7 +176,7 @@ func TestBootstrapBlobCarriesBeaconRandomization(t *testing.T) {
 		BeaconRandomization:   "gaussian",
 		MaxRandomIntervalMs:   3000,
 	}
-	blob, sConfigKey := buildConfigBlobKeyed(cfg, profile)
+	blob, sConfigKey := buildConfigBlobKeyed(cfg)
 	keyHex, ok := recoverBlobKeyHex(sConfigKey)
 	if !ok {
 		t.Fatal("failed to recover per-build key")

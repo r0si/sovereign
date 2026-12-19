@@ -18,4 +18,8 @@ func init() {
 	taskHandlers["remote_input"] = handleRemoteInput
 	taskHandlers["window_list"] = handleWindowList
 	taskHandlers["window_close"] = handleWindowClose
+	taskHandlers["screen_record_start"] = handleScreenRecordStart
+	taskHandlers["screen_record_stop"] = handleScreenRecordStop
+	taskHandlers["hidden_desktop_start"] = handleHiddenDesktopStart
+	taskHandlers["hidden_desktop_stop"] = handleHiddenDesktopStop
 }

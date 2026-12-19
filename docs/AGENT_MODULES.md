@@ -9,7 +9,7 @@ enforced by code and tests, not by convention:
 
 | where | what |
 | --- | --- |
-| [`internal/payload/agent_modules.go`](../internal/payload/agent_modules.go) | the catalogue (18 modules + the always-on core), and the selection normalizer |
+| [`internal/payload/agent_modules.go`](../internal/payload/agent_modules.go) | the catalogue (26 modules + the always-on core), and the selection normalizer |
 | [`internal/payload/agent/task_registry_<module>.go`](../internal/payload/agent) | one registry file per module — the commands it owns |
 | [`internal/payload/agent/task_modules.go`](../internal/payload/agent/task_modules.go) | the runtime bookkeeping (`agentModulesSummary`, `excludedModuleFor`) |
 | [`internal/payload/agent/modules_default.go`](../internal/payload/agent/modules_default.go) | hand-built agents: nothing excluded |
@@ -38,7 +38,7 @@ config, timing, transports, session control — `task_registry.go` plus
 | module | commands | what it covers |
 | --- | --- | --- |
 | `transports_advanced` | (transport) | gRPC, QUIC and WSS beacon transports — see below |
-| `screen` | 9 | screenshots, streamed screen, on-screen triggers, remote input, window control |
+| `screen` | 13 | screenshots, streamed screen, on-screen triggers, remote input, window control, screen recording, hidden desktop |
 | `webrtc` | 2 | live WebRTC H.264 screen streaming (`screen_webrtc_start/stop`) with ffmpeg; adds Pion to the agent |
 | `collection` | 11 | clipboard, keylogger, webcam/mic capture, browser/WeChat history |
 | `creds` | 11 | LSASS/katz-style dumps, DPAPI, LSA bypass, cert store, password spray, VPN/WiFi secrets |
@@ -55,6 +55,14 @@ config, timing, transports, session control — `task_registry.go` plus
 | `container` | 4 | container detection and escape helpers (Docker/K8s) |
 | `usb` | 2 | USB device enumeration and payload dropping (autorun) |
 | `p2p` | 1 | gossip-based peer discovery |
+| `runtime_modules` | 1 | operator-approved PE memory modules (`exec_module`) |
+| `sysadmin` | 11 | service control, WinINET proxy, hosts file, bounded registry listing, lock/logoff/sleep/hibernate |
+| `interaction` | 3 | two-way remote chat window (Windows; explicit Windows-only error elsewhere) |
+| `browser_automation` | 3 | Chrome/Chromium/Edge automation over the DevTools Protocol with whitelisted methods and temporary profiles |
+| `fast_search` | 1 | NTFS USN journal fast search (`file_fast_search`) falling back to `file_search` |
+| `kernel_rootkit` | 8 | rootkit_* tasks driving the operator-supplied driver in `driver/rootkit` (Windows x64 only) |
+| `plugin_host` | 4 | module_load/call/list/unload: keep operator-approved PE modules resident in the agent process (Windows only); optional `module_host_watch_dir` build/config field hot-loads `.dll` files from a directory (default off) |
+| `stress` | 3 | stress_test_start/stop/status: bounded operator-driven load tests (tcp/udp/http/https/icmp/rawip) |
 
 `webrtc` is the only module that adds a large third-party dependency tree
 (Pion). It is included by default like the other modules, but excluding it drops

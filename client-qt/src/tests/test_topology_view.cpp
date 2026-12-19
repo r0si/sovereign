@@ -24,7 +24,7 @@
 
 namespace {
 
-class DummyTransport : public sovereign::net::TransportIface {
+class DummyTransport : public zshell::net::TransportIface {
     Q_OBJECT
 public:
     explicit DummyTransport(QObject* parent = nullptr) : TransportIface(parent) {}
@@ -32,19 +32,19 @@ public:
     void setBaseUrl(const QUrl& url) override { m_baseUrl = url; }
     QUrl baseUrl() const override { return m_baseUrl; }
 
-    void login(const QString&, const QString&, sovereign::net::ApiCallback) override {}
-    void get(const QString&, sovereign::net::ApiCallback) override {}
-    void postJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void putJson(const QString&, const QJsonValue&, sovereign::net::ApiCallback) override {}
-    void deleteReq(const QString&, sovereign::net::ApiCallback) override {}
-    void postRaw(const QString&, const QByteArray&, const QString&, sovereign::net::ApiCallback) override {}
+    void login(const QString&, const QString&, zshell::net::ApiCallback) override {}
+    void get(const QString&, zshell::net::ApiCallback) override {}
+    void postJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void putJson(const QString&, const QJsonValue&, zshell::net::ApiCallback) override {}
+    void deleteReq(const QString&, zshell::net::ApiCallback) override {}
+    void postRaw(const QString&, const QByteArray&, const QString&, zshell::net::ApiCallback) override {}
 
 private:
     QUrl m_baseUrl;
 };
 
-sovereign::core::Listener makeListener(const QString& id, const QString& name, int port = 8443) {
-    sovereign::core::Listener l;
+zshell::core::Listener makeListener(const QString& id, const QString& name, int port = 8443) {
+    zshell::core::Listener l;
     l.id = id;
     l.name = name;
     l.protocol = QStringLiteral("https");
@@ -54,12 +54,12 @@ sovereign::core::Listener makeListener(const QString& id, const QString& name, i
     return l;
 }
 
-sovereign::core::Beacon makeBeacon(const QString& id,
+zshell::core::Beacon makeBeacon(const QString& id,
                                    const QString& hostname,
                                    const QString& status,
                                    const QString& listenerId,
                                    const QString& parentId = {}) {
-    sovereign::core::Beacon b;
+    zshell::core::Beacon b;
     b.id = id;
     b.hostname = hostname;
     b.internalIp = QStringLiteral("10.10.0.10");
@@ -89,7 +89,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir->path());
         if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
-            sovereign::theme::applyLightTheme(*app);
+            zshell::theme::applyLightTheme(*app);
         }
     }
 
@@ -98,12 +98,12 @@ private slots:
     }
 
     void syncCreatesNodesAndPivotEdges() {
-        sovereign::ui::TopologyView view;
+        zshell::ui::TopologyView view;
 
-        const QList<sovereign::core::Listener> listeners = {
+        const QList<zshell::core::Listener> listeners = {
             makeListener(QStringLiteral("l1"), QStringLiteral("https-main")),
         };
-        const QList<sovereign::core::Beacon> beacons = {
+        const QList<zshell::core::Beacon> beacons = {
             makeBeacon(QStringLiteral("a"), QStringLiteral("EDGE-01"), QStringLiteral("online"),
                        QStringLiteral("l1")),
             makeBeacon(QStringLiteral("b"), QStringLiteral("DC-01"), QStringLiteral("sleep"),
@@ -121,7 +121,7 @@ private slots:
         QCOMPARE(view.beaconStatusColor(QStringLiteral("b")), QColor(QStringLiteral("#B45309")));
 
         // Unknown listener falls back to Teamserver -> Beacon, and stale nodes are pruned.
-        const QList<sovereign::core::Beacon> nextBeacons = {
+        const QList<zshell::core::Beacon> nextBeacons = {
             makeBeacon(QStringLiteral("c"), QStringLiteral("ORPHAN-01"), QStringLiteral("online"),
                        QStringLiteral("missing-listener")),
         };
@@ -133,12 +133,12 @@ private slots:
     }
 
     void statusUpdateMutatesInPlaceWithoutRecreatingNodes() {
-        sovereign::ui::TopologyView view;
+        zshell::ui::TopologyView view;
 
-        const QList<sovereign::core::Listener> listeners = {
+        const QList<zshell::core::Listener> listeners = {
             makeListener(QStringLiteral("l1"), QStringLiteral("https-main")),
         };
-        QList<sovereign::core::Beacon> beacons = {
+        QList<zshell::core::Beacon> beacons = {
             makeBeacon(QStringLiteral("a"), QStringLiteral("EDGE-01"), QStringLiteral("online"),
                        QStringLiteral("l1")),
             makeBeacon(QStringLiteral("b"), QStringLiteral("DC-01"), QStringLiteral("sleep"),
@@ -192,7 +192,7 @@ private slots:
     }
 
     void zoomClampsWithinBoundsAndToolbarButtonsExist() {
-        sovereign::ui::TopologyView view;
+        zshell::ui::TopologyView view;
         auto* fitBtn = view.findChild<QToolButton*>(QStringLiteral("topoFitBtn"));
         auto* zoomInBtn = view.findChild<QToolButton*>(QStringLiteral("topoZoomInBtn"));
         auto* zoomOutBtn = view.findChild<QToolButton*>(QStringLiteral("topoZoomOutBtn"));
@@ -219,11 +219,11 @@ private slots:
     }
 
     void doubleClickEmitsOpenWorkspaceAndMainWindowWiresTopology() {
-        sovereign::core::AppState state;
+        zshell::core::AppState state;
         DummyTransport transport;
-        sovereign::ui::MainWindow win(&state, &transport);
+        zshell::ui::MainWindow win(&state, &transport);
 
-        auto* topo = win.findChild<sovereign::ui::TopologyView*>();
+        auto* topo = win.findChild<zshell::ui::TopologyView*>();
         QVERIFY(topo != nullptr);
 
         state.setListeners({
@@ -237,7 +237,7 @@ private slots:
         QCOMPARE(topo->nodeCount(), 3);
         QCOMPARE(topo->edgeCount(), 2);
 
-        win.switchDomain(sovereign::ui::WorkDomain::Sessions);
+        win.switchDomain(zshell::ui::WorkDomain::Sessions);
         auto* topoToggle = win.sessionsView()->findChild<QToolButton*>(QStringLiteral("viewToggleTopology"));
         QVERIFY(topoToggle != nullptr);
         topoToggle->click();
@@ -248,14 +248,14 @@ private slots:
         QVERIFY(node != nullptr);
         topo->fitView();
 
-        QSignalSpy openSpy(topo, &sovereign::ui::TopologyView::openWorkspaceRequested);
+        QSignalSpy openSpy(topo, &zshell::ui::TopologyView::openWorkspaceRequested);
         const QPoint viewportPt = topo->graphicsView()->mapFromScene(node->scenePos());
         QTest::mouseDClick(topo->graphicsView()->viewport(), Qt::LeftButton, Qt::NoModifier, viewportPt);
 
         QCOMPARE(openSpy.count(), 1);
         QCOMPARE(openSpy.at(0).at(0).toString(), QStringLiteral("terminal"));
-        QCOMPARE(openSpy.at(0).at(1).value<sovereign::core::Beacon>().id, QStringLiteral("b1"));
-        QVERIFY(win.hasWorkspaceTab(QStringLiteral("terminal:b1")));
+        QCOMPARE(openSpy.at(0).at(1).value<zshell::core::Beacon>().id, QStringLiteral("b1"));
+        QVERIFY(win.hasWorkspaceWindow(QStringLiteral("terminal:b1")));
     }
 };
 

@@ -1,4 +1,4 @@
-# Sovereign Go-agent local E2E: a throwaway server generates a real agent through
+# Zshell Go-agent local E2E: a throwaway server generates a real agent through
 # the generate API, the agent registers/beacons, and real tasks round-trip.
 #
 #   powershell -NoProfile -File scripts\e2e-agent-local.ps1     # Windows EXE
@@ -44,7 +44,7 @@
 [CmdletBinding()]
 param(
     [string]$RepoRoot,
-    [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) 'sovereign-agent-e2e'),
+    [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) 'zshell-agent-e2e'),
     [int]$Port = 8110,
     [int]$BeaconPort = 8111,
     [string]$User = 'admin',
@@ -80,7 +80,7 @@ if (($TargetOs -eq 'windows') -ne $HostIsWindows) {
     throw "TargetOs=$TargetOs cannot execute on this host; pass -TargetOs $other"
 }
 $Curl = if ($HostIsWindows) { 'curl.exe' } else { 'curl' }
-$SrvExe = if ($HostIsWindows) { 'sovereign-server.exe' } else { 'sovereign-server' }
+$SrvExe = if ($HostIsWindows) { 'zshell-server.exe' } else { 'zshell-server' }
 
 function Step([string]$m) { Write-Host "=== $m ===" }
 
@@ -148,9 +148,9 @@ function Get-CsrfToken([string]$jarPath) {
     foreach ($line in [System.IO.File]::ReadAllLines($jarPath)) {
         # The CSRF cookie is HttpOnly, so its domain field may carry the curl
         # "#HttpOnly_" prefix; the name/value columns are unaffected.
-        if ($line -notmatch 'sovereign_csrf') { continue }
+        if ($line -notmatch 'zshell_csrf') { continue }
         $fields = $line -split "`t"
-        if ($fields.Count -ge 7 -and $fields[5] -eq 'sovereign_csrf') { return $fields[6] }
+        if ($fields.Count -ge 7 -and $fields[5] -eq 'zshell_csrf') { return $fields[6] }
     }
     return $null
 }
@@ -175,11 +175,11 @@ try {
     # server-build failure would leave the diagnostic path empty and the whole point
     # of the tail ("the server log carries the real reason") would be lost exactly
     # when it is needed. Join-Path, not a literal "\": SetupLogRotation keeps only
-    # filepath.Dir(-log-file) and writes sovereign.log under it, and on Linux a
-    # backslash is not a separator, so "$WorkDir/logs\sovereign.log" is ONE filename —
-    # the log landed at $WorkDir/sovereign.log while both the tail below and the CI
-    # step read logs/sovereign.log. Every E2E failure printed "no server log".
-    $script:LogFile = Join-Path (Join-Path $WorkDir 'logs') 'sovereign.log'
+    # filepath.Dir(-log-file) and writes zshell.log under it, and on Linux a
+    # backslash is not a separator, so "$WorkDir/logs\zshell.log" is ONE filename —
+    # the log landed at $WorkDir/zshell.log while both the tail below and the CI
+    # step read logs/zshell.log. Every E2E failure printed "no server log".
+    $script:LogFile = Join-Path (Join-Path $WorkDir 'logs') 'zshell.log'
     $script:reqFile = "$WorkDir/request.json"
     $base = "http://127.0.0.1:$Port"
     Step "work dir: $WorkDir (target os: $TargetOs)"
@@ -204,12 +204,12 @@ try {
     $cfg = $cfg -replace '(?m)^([ \t]*)data_dir: data\b', "`${1}data_dir: $WorkDir/data"
     # SQLite is the only supported backend; the throwaway database lives under
     # the isolated -WorkDir data directory.
-    $cfg = $cfg -replace '(?m)^(\s*)path: data/db/sovereign\.db', "`${1}path: $WorkDir/data/db/sovereign.db"
+    $cfg = $cfg -replace '(?m)^(\s*)path: data/db/zshell\.db', "`${1}path: $WorkDir/data/db/zshell.db"
     $cfg = $cfg -replace '(?m)^(\s*)beacon_key: ""', "`${1}beacon_key: `"$BeaconKey`""
     $cfg = $cfg -replace '(?m)^(\s*)default_password: .*', "`${1}default_password: `"$Password`""
     if ($cfg -notmatch "port: $Port" -or $cfg -notmatch 'tls_enabled: false' -or
         $cfg -notmatch 'require_tls_for_auth: false' -or $cfg -notmatch [regex]::Escape("data_dir: $WorkDir/data") -or
-        $cfg -notmatch [regex]::Escape("path: $WorkDir/data/db/sovereign.db") -or
+        $cfg -notmatch [regex]::Escape("path: $WorkDir/data/db/zshell.db") -or
         $cfg -notmatch [regex]::Escape($Password) -or $cfg -notmatch [regex]::Escape($BeaconKey)) {
         throw 'config rewrite did not apply cleanly - is config.example.yaml unchanged?'
     }
@@ -220,8 +220,8 @@ try {
 
     Step "3/9 start the throwaway server on $base"
     # The server must run with the repository as its working directory: agent
-    # generation adds a `replace github.com/r0si/sovereign => <module root>`
-    # directive found by walking up from the CWD (payload.sovereignModuleReplace),
+    # generation adds a `replace github.com/r0si/zshell => <module root>`
+    # directive found by walking up from the CWD (payload.zshellModuleReplace),
     # so a server started elsewhere cannot build payloads. Logs are redirected
     # into the work dir with -log-file to keep the repository's logs/ untouched
     # ($script:LogFile, resolved up top so the finally block can tail it even if a
@@ -256,7 +256,7 @@ try {
     # (see AGENTS.md); mutations below echo it back in X-CSRF-Token.
     [void](Api-Get "$base/api/v1/tasks" "$WorkDir/csrf-probe.json")
     $script:csrf = Get-CsrfToken $script:jar
-    if (-not $script:csrf) { throw 'sovereign_csrf cookie not found after login' }
+    if (-not $script:csrf) { throw 'zshell_csrf cookie not found after login' }
     Write-Host "  logged in as $User, csrf $($script:csrf.Substring(0, [Math]::Min(8, $script:csrf.Length)))..."
 
     Step "5/9 create the HTTP beacon listener on 127.0.0.1:$BeaconPort"
@@ -280,7 +280,7 @@ try {
     if ($listenerStatus -ne 'running') { throw "listener did not start (status=$listenerStatus)" }
 
     Step '6/9 generate a real agent through the API'
-    $agentName = if ($TargetOs -eq 'windows') { 'sovereign-e2e-agent.exe' } else { 'sovereign-e2e-agent' }
+    $agentName = if ($TargetOs -eq 'windows') { 'zshell-e2e-agent.exe' } else { 'zshell-e2e-agent' }
     $genPath = if ($TargetOs -eq 'windows') { '/generate/exe' } else { '/generate/linux' }
     # interval=2 keeps the round-trip fast; the clamp floor is 1s.
     $genForm = "listener_id=$listenerId&interval=2&jitter=0&filename=$agentName"
@@ -387,8 +387,8 @@ try {
 
     Step '8/9 create the file fixtures and dispatch tasks'
     $markerHex = New-Hex 6
-    $shellMarker = "SOVEREIGN-E2E-SHELL-$markerHex"
-    $fileMarker = "SOVEREIGN-E2E-FILE-$markerHex"
+    $shellMarker = "ZSHELL-E2E-SHELL-$markerHex"
+    $fileMarker = "ZSHELL-E2E-FILE-$markerHex"
     $markerName = "e2e-marker-$markerHex.txt"
     $markerPath = "$WorkDir/$markerName"
     [System.IO.File]::WriteAllText($markerPath, $fileMarker, (New-Object System.Text.UTF8Encoding($false)))
@@ -518,7 +518,7 @@ finally {
         }
         Get-ChildItem $WorkDir -Filter 'task-*.json' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Get-ChildItem $WorkDir -Filter 'e2e-marker-*.txt' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Get-ChildItem $WorkDir -Filter 'sovereign-e2e-agent*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-ChildItem $WorkDir -Filter 'zshell-e2e-agent*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Write-Host '  cleaned run artifacts'
     } else {
         Write-Host "  artifacts kept in $WorkDir"

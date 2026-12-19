@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/r0si/sovereign/internal/crypto"
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/crypto"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // ── Shutdown + Run (background loops, transports, HTTP serve) ─────────────
@@ -72,6 +72,8 @@ func (s *Server) shutdown() {
 		slog.Info("Shutting down QUIC listener")
 		s.quicListener.Close()
 	}
+	s.StopPayloadHost()
+	s.StopMCPServer()
 	// Tunnel helpers own FDs + pump goroutines outside the listener set:
 	// SOCKS/rportfwd/lportfwd/TUN must drain here, not just transports.
 	if s.tunEngine != nil {
@@ -281,6 +283,13 @@ func (s *Server) Run() error {
 		s.periodicRPortFwdCleanup()
 	}()
 	s.startMetricAlertLoop()
+	// Fleet rollout scheduler: observes each wave's self_update tasks and
+	// advances/pauses/rolls back. Uses s.ctx so shutdown drains it with s.wg.
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.startRolloutLoop()
+	}()
 	// Rebuild the in-memory pending counters from the DB before serving:
 	// otherwise every restart under-counts until the first 5-minute tick,
 	// wrongly admitting tasks past MaxPendingTasksPerAgent.
@@ -592,13 +601,20 @@ func (s *Server) Run() error {
 		return err
 	}
 
+	// Dedicated read-only payload host + external MCP listener. Both are
+	// opt-in and keep their own ports so the C2 and console planes stay
+	// untouched. A bind failure degrades to the panel URL / logs an error
+	// rather than taking the teamserver down.
+	s.StartPayloadHost()
+	s.StartMCPServer()
+
 	// Check main server port availability before attempting to bind
 	addr := s.cfg.Server.Host + ":" + itoa(s.cfg.Server.Port)
 	if !isPortAvailable(s.cfg.Server.Host, s.cfg.Server.Port) {
 		return fmt.Errorf("port %s is already in use — check for another server instance or change server.port in config.yaml", addr)
 	}
 
-	slog.Info("Starting Sovereign server", "addr", addr, "tls", s.cfg.Server.TLSEnabled)
+	slog.Info("Starting Zshell server", "addr", addr, "tls", s.cfg.Server.TLSEnabled)
 
 	// A same-authority browser needs no allowlist entry, so with a wildcard
 	// bind anything that can route to this port can load the login page and

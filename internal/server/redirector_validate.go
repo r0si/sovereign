@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/r0si/sovereign/internal/infrastructure"
+	"github.com/r0si/zshell/internal/infrastructure"
 )
 
 // redirectorHostPattern is a hostname or IPv4 literal. Deliberately strict: the value is written

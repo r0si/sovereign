@@ -14,15 +14,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/r0si/sovereign/internal/config"
-	"github.com/r0si/sovereign/internal/testutil"
+	"github.com/r0si/zshell/internal/config"
+	"github.com/r0si/zshell/internal/testutil"
 )
 
 func backupTestManager(t *testing.T) *BackupManager {
 	t.Helper()
 	ginSetTestMode(t)
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "sovereign.db")
+	dbPath := filepath.Join(dir, "zshell.db")
 	database := testutil.SetupTestDB(t)
 	bm, err := NewBackupManager(database, dbPath, filepath.Join(dir, "backups"), testStorageKeyHex)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestBackupRetentionIsConfigurable(t *testing.T) {
 }
 
 func backupNameForTest(i int) string {
-	return "sovereign_backup_2026010" + string(rune('0'+i)) + "_000000.fbk"
+	return "zshell_backup_2026010" + string(rune('0'+i)) + "_000000.fbk"
 }
 
 // TestBackupHealthTracksResults proves freshness state is recorded for both
@@ -285,23 +285,23 @@ func TestBackupMetricsExpositionNeverSucceeded(t *testing.T) {
 			gauges[family.GetName()] = family.GetMetric()[0].Gauge.GetValue()
 		}
 	}
-	if age := gauges["sovereign_backup_age_seconds"]; !math.IsInf(age, 1) {
+	if age := gauges["zshell_backup_age_seconds"]; !math.IsInf(age, 1) {
 		t.Fatalf("exported never-succeeded age = %v, want +Inf", age)
 	}
 	for name, want := range map[string]float64{
-		"sovereign_backup_never_succeeded":                1,
-		"sovereign_backup_manager_up":                     0,
-		"sovereign_backup_ready_status":                   0,
-		"sovereign_backup_last_success_timestamp_seconds": 0,
+		"zshell_backup_never_succeeded":                1,
+		"zshell_backup_manager_up":                     0,
+		"zshell_backup_ready_status":                   0,
+		"zshell_backup_last_success_timestamp_seconds": 0,
 	} {
 		if got, ok := gauges[name]; !ok || got != want {
 			t.Errorf("exported %s = %v (present=%v), want %v", name, got, ok, want)
 		}
 	}
-	if got := gauges["sovereign_backup_ready_warnings"]; got == 0 {
+	if got := gauges["zshell_backup_ready_warnings"]; got == 0 {
 		t.Fatal("exported unhealthy backup has no readiness warnings")
 	}
-	if got := gauges["sovereign_backup_probe_timestamp_seconds"]; got <= 0 {
+	if got := gauges["zshell_backup_probe_timestamp_seconds"]; got <= 0 {
 		t.Fatalf("exported probe timestamp = %v, want a Unix timestamp", got)
 	}
 }
@@ -486,7 +486,7 @@ func TestManualBackupFailureCountedOnce(t *testing.T) {
 	ginSetTestMode(t)
 	d := testutil.SetupTestDB(t)
 	tmp := t.TempDir()
-	dbPath := filepath.Join(tmp, "sovereign.db")
+	dbPath := filepath.Join(tmp, "zshell.db")
 	if err := os.WriteFile(dbPath, []byte("placeholder"), 0o600); err != nil {
 		t.Fatal(err)
 	}

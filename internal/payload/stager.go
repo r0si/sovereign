@@ -22,7 +22,6 @@ type StagerConfig struct {
 	OS            string
 	Format        string // exe or dll (raw shellcode is not a Go-buildable artifact)
 	UserAgent     string
-	Profile       string
 	SkipTLSVerify bool
 	DNSDomain     string
 	DNSServer     string
@@ -42,7 +41,7 @@ func defaultStagerKeyPath() string {
 	if exe, err := os.Executable(); err == nil {
 		return filepath.Join(filepath.Dir(exe), "data", "stager.key")
 	}
-	return filepath.Join(os.TempDir(), "sovereign", "stager.key")
+	return filepath.Join(os.TempDir(), "zshell", "stager.key")
 }
 
 var (
@@ -174,9 +173,8 @@ func stagerImplantConfig(cfg StagerConfig, proto string, withDNS bool) ImplantCo
 		Jitter:        20,
 		UserAgent:     cfg.UserAgent,
 		SkipTLSVerify: cfg.SkipTLSVerify,
-		Filename:      uniqueBuildName("sovereign_stage2", ""),
+		Filename:      uniqueBuildName("zshell_stage2", ""),
 		Debug:         false,
-		Profile:       cfg.Profile,
 		ListenerID:    cfg.ListenerID,
 		Architecture:  cfg.Architecture,
 		BeaconKey:     cfg.BeaconKey,

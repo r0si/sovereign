@@ -1,4 +1,4 @@
-# Sovereign Qt 6 Widgets 原生桌面客户端重构设计文档
+# Zshell Qt 6 Widgets 原生桌面客户端重构设计文档
 
 - **日期**：2026-12-17
 - **状态**：待评审（Draft for Approval）
@@ -9,7 +9,7 @@
 
 ## 1. 背景与目标（Intent & Why）
 
-Sovereign 当前桌面端基于 Wails v2 + React/WebView2（`desktop/` + `frontend/`），存在 WebView2 内存开销偏高、前端工程静态门禁与打包链沉重、难以发挥原生表格/停靠窗口/多显示器协作优势等问题。
+Zshell 当前桌面端基于 Wails v2 + React/WebView2（`desktop/` + `frontend/`），存在 WebView2 内存开销偏高、前端工程静态门禁与打包链沉重、难以发挥原生表格/停靠窗口/多显示器协作优势等问题。
 
 本次重构采用**标准三层 C2 工程架构**（Go Teamserver 负责全部业务逻辑与状态持久化，Qt 6 Widgets 客户端作为纯原生瘦客户端），同时**彻底跳出传统黑底荧光 C2（Havoc / Cobalt Strike / 银狐）的陈旧视觉范式**，打造一套**浅色主题、高精度仪器/现代 IDE 风格**的原生桌面工作台。
 
@@ -22,7 +22,7 @@ Sovereign 当前桌面端基于 Wails v2 + React/WebView2（`desktop/` + `fronte
    - 可停靠/多显示器工作区（`QDockWidget` + `QSplitter` 布局持久化）
    - 节点拓扑图（`QGraphicsView` 矢量场景，支持缩放、拖拽、右键操作）
    - 低延迟远程桌面与文件树/断点续传管理
-4. **C/S 双模连接**：启动时通过连接器（Connection Dialog）支持连接**远程 Linux VPS 上的 `sovereign-server`**，也支持**一键拉起本机 `sovereign-server.exe`**（通过 `QProcess` 托管子进程，退出时优雅停止）。
+4. **C/S 双模连接**：启动时通过连接器（Connection Dialog）支持连接**远程 Linux VPS 上的 `zshell-server`**，也支持**一键拉起本机 `zshell-server.exe`**（通过 `QProcess` 托管子进程，退出时优雅停止）。
 5. **协议层可演进**：网络层隔离在 `client-qt/src/net/`，定义清晰的抽象服务接口；首期复用现有 Go Teamserver 的 TLS REST + WebSocket，未来若切换 gRPC + Protobuf + mTLS，仅替换网络适配层，UI 层零改动。
 6. **平稳迁移**：在独立目录 `client-qt/` 并行开发；核心闭环验收通过后，再完整移除 `desktop/`（Wails）与 `frontend/`（React）。
 
@@ -109,7 +109,7 @@ Sovereign 当前桌面端基于 Wails v2 + React/WebView2（`desktop/` + `fronte
 ### 3.4 高频交互细节与系统托盘
 - **全局命令面板（`Ctrl+K`）**：无边框居中浮窗，支持模糊匹配 Beacon、跳转工作域、触发常用操作。
 - **Beacon 交互终端**：默认采用与主界面一致的**浅色纸面终端**（`#FAFAFA` 底 + `#111827` 等宽字 + 蓝/绿/红语义高亮），工具栏提供一键切换暗色终端（`#1E2430`）；支持上下键历史、Tab 命令补全、输出搜索（`Ctrl+F`）、导出日志。
-- **系统托盘与原生上线通知**（默认决策）：集成 `QSystemTrayIcon`，新 Beacon 上线时发送系统原生通知气泡；窗口关闭按钮默认最小化到托盘（保持与托管 `sovereign-server.exe` 在线），通过托盘菜单“退出”才执行完整退出并优雅停止子进程。
+- **系统托盘与原生上线通知**（默认决策）：集成 `QSystemTrayIcon`，新 Beacon 上线时发送系统原生通知气泡；窗口关闭按钮默认最小化到托盘（保持与托管 `zshell-server.exe` 在线），通过托盘菜单“退出”才执行完整退出并优雅停止子进程。
 - **布局记忆**：退出时通过 `QSettings` 自动保存窗口几何、停靠面板位置、表格列宽与排序偏好。
 
 ---
@@ -133,7 +133,7 @@ client-qt/
 │   ├── net/                   # 网络与协议隔离层（未来切 gRPC 仅替换此目录）
 │   │   ├── api_client.h/.cpp  # QNetworkAccessManager 封装：Login, CSRF 自动轮换, TLS/mTLS, 重试
 │   │   ├── ws_client.h/.cpp   # QWebSocket 事件流：心跳保活、指数退避重连、出站缓冲
-│   │   ├── server_launcher.h/.cpp # 可选托管本机 sovereign-server.exe 子进程（QProcess）
+│   │   ├── server_launcher.h/.cpp # 可选托管本机 zshell-server.exe 子进程（QProcess）
 │   │   └── transport_iface.h  # 面向 UI/Store 的纯抽象服务接口
 │   ├── models/                # Qt Model/View 数据模型
 │   │   ├── beacon_table_model.h/.cpp  # 虚拟滚动高性能 QAbstractTableModel + FilterProxy
@@ -151,12 +151,12 @@ client-qt/
 
 ### 4.2 通信与认证契约（对接现有 Go Teamserver）
 - **认证流程（远程模式）**：
-  1. `POST /api/login`（携带用户名/密码）→ `QNetworkCookieJar` 保存会话 Cookie 与 `sovereign_csrf`。
+  1. `POST /api/login`（携带用户名/密码）→ `QNetworkCookieJar` 保存会话 Cookie 与 `zshell_csrf`。
   2. 立即 `GET /api/me` 验证会话并获取最新 CSRF Cookie。
-  3. 所有 `POST/PUT/PATCH/DELETE` 请求自动从 CookieJar 提取 `sovereign_csrf` 写入 `X-CSRF-Token` 请求头。
+  3. 所有 `POST/PUT/PATCH/DELETE` 请求自动从 CookieJar 提取 `zshell_csrf` 写入 `X-CSRF-Token` 请求头。
   4. 支持自签 TLS 证书：首次连接展示 SHA-256 指纹供操作员确认并按主机持久化信任（TOFU）；支持配置客户端证书（`.p12` / PEM）用于 mTLS。
 - **本机一键启动模式（Local Managed Mode，默认决策）**：
-  - 连接器中点击“启动本机 Teamserver”：在 `%AppData%\Sovereign\`（无缝兼容现有配置与 SQLite 数据库）拉起 `sovereign-server.exe -local-loopback-noauth -config <cfg>`。
+  - 连接器中点击“启动本机 Teamserver”：在 `%AppData%\Zshell\`（无缝兼容现有配置与 SQLite 数据库）拉起 `zshell-server.exe -local-loopback-noauth -config <cfg>`。
   - 服务端绑定 `127.0.0.1:0` 动态回环端口并通过 stdout/状态文件告知客户端实际端口；客户端探测 `/api/me` 就绪后免密直连；客户端完整退出时向子进程发送优雅终止信号并等待清理。
 - **实时事件流（`/ws`）**：
   - 建立 `QWebSocket` 长连接，携带会话 Cookie；实现 60s 心跳、120s 超时检测、指数退避自动重连（上限 30s）。
@@ -175,7 +175,7 @@ client-qt/
 
 - **Qt 6 版本**：Qt **6.8 LTS**（MinGW 64-bit 或 MSVC 2022 64-bit，需包含模块：`Core`、`Gui`、`Widgets`、`Network`、`WebSockets`、`Svg`、`Test`）。
 - **构建系统**：CMake ≥ 3.24 + Ninja + `CMakePresets.json`。
-- **Windows 分发打包**：`scripts/build-qt-client.ps1` 一键编译 `sovereign-qt.exe`，调用 `windeployqt --release --no-translations --no-opengl-sw` 收集精简 Qt 运行时 DLL，并与 `sovereign-server.exe` 打包至 `dist/sovereign-qt/`（预计总体积 ~40–60 MB，无 WebView2 依赖）。
+- **Windows 分发打包**：`scripts/build-qt-client.ps1` 一键编译 `zshell-qt.exe`，调用 `windeployqt --release --no-translations --no-opengl-sw` 收集精简 Qt 运行时 DLL，并与 `zshell-server.exe` 打包至 `dist/zshell-qt/`（预计总体积 ~40–60 MB，无 WebView2 依赖）。
 - **CI 集成**：在 `.github/workflows/ci.yml` 增加 `windows-qt-client` job（使用 `jurplel/install-qt-action` 安装 Qt 6.8 LTS），自动执行 CMake 编译 + `ctest`（Qt Test 单元测试）验证。
 - **旧代码下线与 Go 静态门禁迁移策略（默认决策）**：
   - 阶段 1~4 期间保持 `desktop/`（Wails）与 `frontend/`（React）原封不动且 CI 全绿。

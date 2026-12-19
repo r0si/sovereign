@@ -10,7 +10,7 @@
 #include <QSslConfiguration>
 #include <QtGlobal>
 
-namespace sovereign::net {
+namespace zshell::net {
 namespace {
 
 QSslCertificate peerCertFromSocket(const QWebSocket* sock) {
@@ -320,4 +320,4 @@ void WsClient::onSslErrors(const QList<QSslError>& errors) {
     m_apiClient->reportTlsUntrusted(host, actualFp);
 }
 
-} // namespace sovereign::net
+} // namespace zshell::net

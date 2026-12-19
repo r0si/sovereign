@@ -22,5 +22,14 @@
         <file>icons/check.svg</file>
         <file>icons/chevron-down.svg</file>
         <file>icons/chevron-up.svg</file>
+        <file>icons/listeners.svg</file>
+        <file>icons/payloads.svg</file>
+        <file>icons/profile.svg</file>
+        <file>icons/credentials.svg</file>
+        <file>icons/loot.svg</file>
+        <file>icons/bof.svg</file>
+        <file>icons/pivoting.svg</file>
+        <file>icons/opsec.svg</file>
+        <file>icons/wall.svg</file>
     </qresource>
 </RCC>

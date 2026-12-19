@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/r0si/sovereign/internal/db"
+	"github.com/r0si/zshell/internal/db"
 )
 
 // ── JSON structures ───────────────────────────────────────────────────────
@@ -400,7 +400,7 @@ func (s *Server) buildTools() []toolDef {
 			Type: "function",
 			Function: toolFuncDef{
 				Name:        "get_coverage_gaps",
-				Description: "Get MITRE ATT&CK coverage gaps: techniques mapped by Sovereign but NOT yet exercised in tasks, grouped by tactic. Combine with known host/cred context to recommend next techniques.",
+				Description: "Get MITRE ATT&CK coverage gaps: techniques mapped by Zshell but NOT yet exercised in tasks, grouped by tactic. Combine with known host/cred context to recommend next techniques.",
 				Parameters: map[string]interface{}{
 					"type":       "object",
 					"properties": map[string]interface{}{},

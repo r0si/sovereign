@@ -20,7 +20,7 @@ class QPaintEvent;
 class QThread;
 class QWheelEvent;
 
-namespace sovereign::ui {
+namespace zshell::ui {
 
 QRectF computeLetterboxRect(const QSizeF& widgetSize, const QSize& remoteSize);
 
@@ -106,4 +106,4 @@ private:
     QElapsedTimer m_moveThrottleTimer;
 };
 
-} // namespace sovereign::ui
+} // namespace zshell::ui

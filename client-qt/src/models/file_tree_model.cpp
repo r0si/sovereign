@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace sovereign::models {
+namespace zshell::models {
 
 FileTreeModel::FileTreeModel(QObject* parent)
     : QAbstractTableModel(parent) {}
@@ -140,4 +140,4 @@ const core::FileEntry* FileTreeModel::entryAt(int row) const {
     return &m_entries.at(row);
 }
 
-} // namespace sovereign::models
+} // namespace zshell::models

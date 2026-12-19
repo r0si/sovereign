@@ -3,7 +3,7 @@
 #include "ui/theme/pill_delegate.h"
 #include "ui/theme/theme_tokens.h"
 
-namespace sovereign::models {
+namespace zshell::models {
 namespace {
 
 QString normalizedLevel(const QString& level) {
@@ -195,4 +195,4 @@ bool EventFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex& s
     return true;
 }
 
-} // namespace sovereign::models
+} // namespace zshell::models
